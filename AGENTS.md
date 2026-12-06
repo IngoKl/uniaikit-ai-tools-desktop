@@ -47,8 +47,9 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
   `npm run contract:sync` (committed HEAD only). Never edit it here and never
   hand-edit `src/api/generated/`. A change is proposed to the platform team
   as a diff against their file; once it is committed there, sync and fix
-  what the compiler finds. Operations marked `x-uniaikit-pending` have no
-  server route yet.
+  what the compiler finds. The contract is frozen at v1 (`1.0.0`): every
+  operation has a server route, and within v1 it only grows where an open
+  set allows.
 - **No business rules in the client.** Content, permissions and money are
   decided on the server (spec: „What Lives Where“). The UI renders what the
   server sends: tools, forms (`Tool.fields`), labels, limits, switches.

@@ -32,8 +32,9 @@ repo owns it (`rest_api/openapi/v1.yaml`, served at `GET /api/v1/openapi.yaml`);
 `npm run contract:sync` copies the committed version here and regenerates the
 TypeScript types, so a contract change shows up as compile errors wherever the
 client must follow. CI fails when the generated file is stale
-(`npm run contract:check`). Operations marked `x-uniaikit-pending` have no
-server route yet. Changes are proposed to the platform team as diffs against
+(`npm run contract:check`). The contract is frozen at v1 (`1.0.0`): every
+operation has a server route, and within v1 it only grows where an open set
+allows. Changes are proposed to the platform team as diffs against
 their file.
 
 Key rules from the contract:

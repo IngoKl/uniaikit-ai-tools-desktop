@@ -1,14 +1,17 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 1.0.0-draft.6
+  version: 1.0.0
   summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
   description: |
-    Contract for the desktop client (spec/v1.md, "API Contract").
+    Contract for the desktop client (the desktop repository's `spec/v1.md`,
+    "API Contract").
 
-    **Status:** draft. The canonical copy will live in the platform repository
-    at `rest_api/openapi/v1.yaml` and be served at `/api/v1/openapi.yaml`.
-    Until then this file is the working draft both sides review.
+    **Status:** v1, frozen. The canonical copy is `rest_api/openapi/v1.yaml`
+    in the platform repository, served unchanged at `/api/v1/openapi.yaml`.
+    Every operation here has a server route. Within v1 the contract only
+    grows in the ways the open-set convention below allows, so a client
+    built against 1.0.0 keeps working.
 
     ## Conventions
 

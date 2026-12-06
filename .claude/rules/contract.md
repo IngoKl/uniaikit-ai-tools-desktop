@@ -19,8 +19,10 @@ paths:
 - `src/api/generated/schema.ts` is generated (openapi-typescript) and checked
   for freshness in CI (`npm run contract:check`). Never hand-edit it; Biome
   skips it.
-- `x-uniaikit-pending: true` marks operations without a server route yet.
-  Build against them with the mock; expect 404 from a real server.
+- The contract is frozen at v1 (`1.0.0`): every operation has a server
+  route (the platform's contract tests check both directions). Within v1 it
+  only grows where an open set allows; the mock still has to model every
+  error response the contract names.
 - Type aliases for app code live in `src/api/types.ts`; import from there,
   not from the generated file.
 
