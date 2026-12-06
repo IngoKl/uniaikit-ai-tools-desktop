@@ -1,0 +1,57 @@
+/**
+ * Renders the whole app against the mock platform, as a person would see it.
+ * The browser bridge stands in for Tauri; MSW answers the platform calls.
+ */
+
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { vi } from "vitest";
+import { App, InstanceSetupApp } from "@/app/App";
+import { createQueryClient } from "@/app/queryClient";
+import { createAppRouter } from "@/app/router";
+import { createServices } from "@/app/services";
+import { createI18n } from "@/i18n";
+import { createHandlers } from "@/mocks/handlers";
+import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
+
+export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
+
+export interface RenderAppOptions {
+  path?: string;
+  signedIn?: boolean;
+}
+
+function testBridge() {
+  const storage = window.sessionStorage;
+  const restart = vi.fn();
+  const bridge = createBrowserBridge({
+    storage,
+    fetch: (request) => globalThis.fetch(request),
+    restart,
+  });
+  return { bridge, storage, restart };
+}
+
+/** First start: no instance chosen yet. */
+export async function renderInstanceSetup() {
+  window.sessionStorage.clear();
+  const { bridge, storage, restart } = testBridge();
+  const result = render(<InstanceSetupApp bridge={bridge} i18n={await createI18n("de")} />);
+  return { ...result, bridge, storage, restart };
+}
+
+export async function renderApp({ path = "/", signedIn = true }: RenderAppOptions = {}) {
+  window.sessionStorage.clear();
+  storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
+  const { bridge, storage, restart } = testBridge();
+  if (signedIn) await bridge.auth.signIn();
+
+  const services = await createServices(bridge, await createI18n("de"));
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+
+  const result = render(<App services={services} queryClient={queryClient} router={router} />);
+  return { ...result, router, services, storage, restart };
+}

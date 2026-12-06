@@ -1,0 +1,32 @@
+import { QueryClient } from "@tanstack/react-query";
+import { isApiError } from "@/api/errors";
+
+/** Retries only what a retry can fix: network trouble and server errors. */
+export function shouldRetry(failureCount: number, error: unknown): boolean {
+  if (failureCount >= 2) return false;
+  if (!isApiError(error)) return false;
+  return error.isNetwork || error.status >= 500;
+}
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: shouldRetry,
+        staleTime: 30_000,
+        refetchOnWindowFocus: true,
+      },
+      mutations: { retry: false },
+    },
+  });
+}
+
+/** Every query key in one place, so invalidation stays consistent. */
+export const queryKeys = {
+  session: ["session"] as const,
+  clientConfig: ["client-config"] as const,
+  me: ["me"] as const,
+  tools: ["tools", "desktop"] as const,
+  runs: ["runs"] as const,
+  run: (id: string) => ["runs", id] as const,
+};

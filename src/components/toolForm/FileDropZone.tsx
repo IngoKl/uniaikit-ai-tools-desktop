@@ -1,0 +1,119 @@
+/**
+ * File input with drag and drop.
+ *
+ * The Tauri window has `dragDropEnabled: false`, so dropped files arrive as
+ * normal HTML `File` objects here. The app reads only files the person picks
+ * or drops (spec: Security and Privacy).
+ */
+import { Button, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
+import { AttachRegular, DismissRegular, DocumentRegular } from "@fluentui/react-icons";
+import { type DragEvent, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+const useStyles = makeStyles({
+  zone: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: tokens.spacingVerticalS,
+    padding: tokens.spacingVerticalL,
+    border: `${tokens.strokeWidthThick} dashed ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusLarge,
+    backgroundColor: tokens.colorNeutralBackground2,
+    margin: 0,
+    minWidth: 0,
+  },
+  // `float` moves the legend inside the box instead of onto its border.
+  legend: { float: "left", width: "100%", padding: 0, textAlign: "center" },
+  active: {
+    border: `${tokens.strokeWidthThick} dashed ${tokens.colorBrandStroke1}`,
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  list: { listStyle: "none", margin: 0, padding: 0, width: "100%" },
+  item: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
+  name: { flexGrow: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+});
+
+export interface FileDropZoneProps {
+  files: readonly File[];
+  extensions: readonly string[];
+  maxCount: number;
+  onChange: (files: File[]) => void;
+}
+
+/** Identity of a picked file; the same file picked twice is kept once. */
+export function fileKey(file: File): string {
+  return `${file.name}|${file.size}|${file.lastModified}`;
+}
+
+export function FileDropZone({ files, extensions, maxCount, onChange }: FileDropZoneProps) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const add = (incoming: FileList | null) => {
+    if (incoming === null || incoming.length === 0) return;
+    if (maxCount === 1) {
+      onChange([...incoming].slice(0, 1));
+      return;
+    }
+    const seen = new Set(files.map(fileKey));
+    onChange([...files, ...[...incoming].filter((file) => !seen.has(fileKey(file)))]);
+  };
+
+  const onDrop = (event: DragEvent) => {
+    event.preventDefault();
+    setDragging(false);
+    add(event.dataTransfer.files);
+  };
+
+  return (
+    <fieldset
+      className={mergeClasses(styles.zone, dragging && styles.active)}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={onDrop}
+    >
+      <legend className={styles.legend}>
+        <Text>{t("form.dropFiles")}</Text>
+      </legend>
+      <Text size={200}>{t("form.acceptedTypes", { types: extensions.join(", ") })}</Text>
+      <Button icon={<AttachRegular />} onClick={() => inputRef.current?.click()}>
+        {t("form.chooseFiles")}
+      </Button>
+      <input
+        ref={inputRef}
+        type="file"
+        hidden
+        multiple={maxCount > 1}
+        accept={extensions.join(",")}
+        aria-label={t("form.chooseFiles")}
+        onChange={(event) => {
+          add(event.target.files);
+          event.target.value = "";
+        }}
+      />
+      {files.length > 0 && (
+        <ul className={styles.list} aria-label={t("form.files")}>
+          {files.map((file) => (
+            <li key={fileKey(file)} className={styles.item}>
+              <DocumentRegular aria-hidden />
+              <Text className={styles.name}>{file.name}</Text>
+              <Button
+                appearance="subtle"
+                size="small"
+                icon={<DismissRegular />}
+                aria-label={t("form.removeFile", { name: file.name })}
+                onClick={() => onChange(files.filter((other) => other !== file))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}

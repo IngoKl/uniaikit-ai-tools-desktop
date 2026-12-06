@@ -1,0 +1,1257 @@
+openapi: 3.1.0
+info:
+  title: UniAiKit Desktop API
+  version: 1.0.0-draft.4
+  summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
+  description: |
+    Contract for the desktop client (spec/v1.md, "API Contract").
+
+    **Status:** draft. The canonical copy will live in the platform repository
+    at `rest_api/openapi/v1.yaml` and be served at `/api/v1/openapi.yaml`.
+    Until then this file is the working draft both sides review.
+
+    ## Conventions
+
+    - **Success envelope.** Every JSON success body carries `"success": true`
+      next to its fields, as `core.http_json.api_success_response` writes it.
+    - **Error envelope.** Every error body is
+      `{"success": false, "error": "<snake_case code>", "detail": "<German text>", ...extra}`
+      (`core.http_json.api_error_response`). `detail` is meant for the person.
+      Clients branch on `error`, never on `detail`.
+      - 401 carries `WWW-Authenticate`; the client refreshes once, then signs in again.
+      - 402 adds `balance` and `credits_exhausted` (`credit_refusal_response`).
+      - 429 sets the `Retry-After` header (seconds); the body carries no retry field.
+    - **Client identity.** The desktop sends
+      `X-UniAiKit-Client: desktop/<semver> (<os>; caps=<cap>,<cap>)` on every
+      request. It is **required** on requests authenticated with a desktop
+      OAuth token (and validated on `/client/config/` whenever present), and
+      optional for existing integrations that use `uniaikit_*` API keys. The
+      server answers `426` with `error: client_outdated` when the version is
+      below `min_client_version`.
+      A device token without the header gets `400 client_header_required`.
+    - **Access.** The desktop is off by default per platform
+      (`ClientConfig.features.desktop_enabled`). A token of an account that
+      may not use it gets `403 desktop_not_allowed`.
+    - **Tokens.** Access tokens look like `uakd_at_…`, refresh tokens like
+      `uakd_rt_…`. Clients rely on `expires_in`, never on a fixed lifetime.
+      **Refresh is single-flight:** a client never sends two refresh
+      requests at once. Refresh tokens are stored hashed, so there is no
+      grace period: a second refresh with the same token counts as reuse
+      and revokes the device.
+    - **Limits.** Desktop tokens have their own per-device rate limits,
+      separate from API keys: run starts per minute and per day, active runs
+      per person (`429 too_many_active_runs`), open event streams per device
+      and token requests per minute. Clients hard-code no numbers: they
+      honour `Retry-After`.
+    - **No CORS.** The server sends no CORS headers. The desktop makes every
+      HTTP call from its native core (Tauri's HTTP plugin), never with the
+      web view's own `fetch`.
+    - **Language.** `Accept-Language` (`de` or `en`) picks the language of
+      labels and `detail` texts. German is the default.
+    - **Open sets.** Clients ignore unknown JSON fields, unknown enum values
+      in fields marked *open*, and unknown SSE event types. The server may add
+      them without a version bump.
+    - **Ids** are opaque strings. Clients never parse them.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://{host}
+    variables:
+      host:
+        default: uniaikit.example.org
+        description: The one platform address the desktop app is configured with.
+
+security:
+  - deviceToken: []
+
+tags:
+  - name: auth
+    description: Browser sign-in with PKCE and per-device tokens.
+  - name: client
+    description: Client configuration and the signed-in person.
+  - name: tools
+    description: Tools the person may run on the desktop.
+  - name: runs
+    description: One run resource with one event stream for tool runs and chat turns.
+  - name: chats
+    description: Chatbots and stored conversations.
+  - name: meta
+    description: The contract itself.
+
+paths:
+  /oauth/authorize:
+    get:
+      tags: [auth]
+      operationId: oauthAuthorize
+      x-uniaikit-pending: true
+      summary: Start the browser sign-in (opened in the system browser, not called by the app).
+      description: |
+        Authorization code flow with PKCE (RFC 7636, `S256` only) and a
+        loopback redirect (RFC 8252 §7.3): `http://127.0.0.1:{any port}/callback`
+        (the client is registered without a port; `localhost` is not allowed).
+        The platform shows its normal login, then a consent page naming the
+        device, and redirects with `code` and `state`. The server grants
+        exactly one scope, `desktop`.
+      security: []
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, const: code } }
+        - {
+            name: client_id,
+            in: query,
+            required: true,
+            schema: { type: string, const: uniaikit-desktop },
+          }
+        - name: redirect_uri
+          in: query
+          required: true
+          schema: { type: string, format: uri, pattern: '^http://127\.0\.0\.1:\d{1,5}/callback$' }
+        - {
+            name: code_challenge,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 43, maxLength: 128 },
+          }
+        - {
+            name: code_challenge_method,
+            in: query,
+            required: true,
+            schema: { type: string, const: S256 },
+          }
+        - { name: state, in: query, required: true, schema: { type: string, minLength: 16 } }
+        - { name: scope, in: query, required: false, schema: { type: string, const: desktop } }
+        - name: device_name
+          in: query
+          required: true
+          description: Shown on the consent page and in the device list, e.g. the Windows computer name.
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "302":
+          description: Redirect to the login page, or back to `redirect_uri` with `code` and `state` (or `error`).
+
+  /oauth/token:
+    post:
+      tags: [auth]
+      operationId: oauthToken
+      x-uniaikit-pending: true
+      summary: Exchange an authorization code or rotate a refresh token.
+      description: |
+        Refresh tokens rotate on every use. Presenting a refresh token that
+        was already rotated revokes the whole device grant (reuse detection).
+        There is no grace period, so clients must refresh single-flight.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/AuthorizationCodeGrant"
+                - $ref: "#/components/schemas/RefreshTokenGrant"
+      responses:
+        "200":
+          description: New tokens.
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "400":
+          description: OAuth error (RFC 6749 §5.2). This endpoint uses the OAuth error shape, not the platform envelope.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthError" }
+        "401":
+          description: "`invalid_client` (RFC 6749 §5.2), in the OAuth error shape."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /oauth/revoke:
+    post:
+      tags: [auth]
+      operationId: oauthRevoke
+      x-uniaikit-pending: true
+      summary: Revoke this device's grant (sign-out). Always answers 200 (RFC 7009).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token, client_id]
+              properties:
+                token: { type: string }
+                token_type_hint: { type: string, enum: [refresh_token, access_token] }
+                client_id: { type: string, const: uniaikit-desktop }
+      responses:
+        "200": { description: "Revoked, or the token was already unknown." }
+
+  /api/v1/openapi.yaml:
+    get:
+      tags: [meta]
+      operationId: getContract
+      summary: This contract.
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/yaml:
+              schema: { type: string }
+
+  /api/v1/client/config/:
+    get:
+      tags: [client]
+      operationId: getClientConfig
+      x-uniaikit-pending: true
+      summary: Minimum client version, feature switches, upload limits, locale.
+      description: Callable without a token, so the app can refuse to start or show the sign-in screen with the right switches.
+      security: [{}, { deviceToken: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The configuration for this client.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClientConfig" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/me/:
+    get:
+      tags: [client]
+      operationId: getMe
+      x-uniaikit-pending: true
+      summary: The signed-in person, locale and credit balance.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/tools/:
+    get:
+      tags: [tools]
+      operationId: listTools
+      x-uniaikit-pending: true
+      summary: Tools the person may run on a surface.
+      description: |
+        Extends the existing tool list. With `surface=desktop` the server
+        applies the desktop `SurfacePolicy` (including own Workshop tools and
+        the per-utility admin switch) and adds `icon` and `fields`.
+
+        **This contract describes only `surface=desktop`.** Without `surface`
+        the server answers the legacy shape for API-key integrations, which
+        is not part of this contract.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: surface
+          in: query
+          required: false
+          description: The desktop always sends `desktop`.
+          schema: { type: string, enum: [desktop] }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of tools.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ToolPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/runs/:
+    post:
+      tags: [runs]
+      operationId: createRun
+      x-uniaikit-pending: true
+      summary: Start a tool run. Answers 202 with the run at once.
+      description: |
+        Goes through the platform's headless run door (`utilities/execution/`).
+        Files are sent raw; the server extracts text and checks them like
+        uploads on the web. Admission checks the wallet (402 when empty);
+        credits are charged per model call while the run works, and a failed
+        run is refunded. If the wallet empties between the 202 and the start,
+        the run ends with an `error` event with code `insufficient_credits`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/CreateRunForm" }
+            encoding:
+              fields: { contentType: application/json }
+      responses:
+        "202":
+          description: The run was accepted.
+          headers:
+            Location: { schema: { type: string }, description: URL of the run. }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      tags: [runs]
+      operationId: listRuns
+      x-uniaikit-pending: true
+      summary: The person's runs, newest first (the Verlauf view).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/RunKind" }
+        - name: tool_id
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of runs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/runs/{run_id}/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    get:
+      tags: [runs]
+      operationId: getRun
+      x-uniaikit-pending: true
+      summary: A run's current or final state, with its result.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/runs/{run_id}/events/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    get:
+      tags: [runs]
+      operationId: streamRunEvents
+      x-uniaikit-pending: true
+      summary: Server-Sent Events of one run.
+      description: |
+        The browser's wire format (`utilities/sse.py`) plus an SSE `id:` line on
+        every frame, so a dropped connection resumes with `Last-Event-ID`.
+        The stream replays everything after that id, then follows live.
+        A finished run replays its frames and closes after `done`.
+        A connection lasts at most about 120 s; the server then closes it and
+        the client resumes with `Last-Event-ID`. Clients open a stream only
+        while the run is active.
+
+        Every frame is `event: <type>` + `data: <JSON>`; the JSON schemas
+        are listed under `components.schemas.RunEvent*`. **Open set:**
+        clients ignore event types they do not know. Reserved for v2:
+        `tool_request`, `approval_request`.
+
+        Order: `status`* → (`notice` | `reasoning` | `delta` | `activity`)* →
+        (`result` | `error`) → `done`. `done` is always last.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames; see `RunEvent`.
+              x-event-schema: { $ref: "#/components/schemas/RunEvent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/runs/{run_id}/cancel/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: cancelRun
+      x-uniaikit-pending: true
+      summary: Stop a tool run. Idempotent; a finished run is returned unchanged.
+      description: |
+        Only `tool` runs can be cancelled in v1. A `chat_turn` that is
+        already running is stored and charged as on the web, so cancelling
+        one answers `409 run_not_cancellable`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: "The run after the cancel request; its stream ends with an `error` event (code `cancelled`) and `done`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The run cannot be cancelled (`error: run_not_cancellable`), e.g. a `chat_turn`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/runs/{run_id}/files/{file_id}/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+      - name: file_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runs]
+      operationId: downloadRunFile
+      x-uniaikit-pending: true
+      summary: Download one result file (e.g. a .docx or .pdf the server produced).
+      responses:
+        "200":
+          description: The file.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/chatbots/:
+    get:
+      tags: [chats]
+      operationId: listChatbots
+      x-uniaikit-pending: true
+      summary: Platform chatbots and the person's custom chatbots (the „Neuer Chat“ picker).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The chatbots.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatbotList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/conversations/:
+    get:
+      tags: [chats]
+      operationId: listConversations
+      x-uniaikit-pending: true
+      summary: The person's stored conversations, newest first.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in titles.
+          schema: { type: string, maxLength: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of conversations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+    post:
+      tags: [chats]
+      operationId: createConversation
+      x-uniaikit-pending: true
+      summary: Start a stored conversation with a chatbot.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateConversationRequest" }
+      responses:
+        "201":
+          description: The new, empty conversation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/conversations/{conversation_id}/:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    get:
+      tags: [chats]
+      operationId: getConversation
+      x-uniaikit-pending: true
+      summary: One conversation with its messages.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The conversation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationDetailEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/conversations/{conversation_id}/messages/:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    post:
+      tags: [chats]
+      operationId: sendMessage
+      x-uniaikit-pending: true
+      summary: Send a message; answers 202 with a `chat_turn` run streamed like a tool run.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SendMessageForm" }
+      responses:
+        "202":
+          description: The turn was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A turn is still running in this conversation (`error: turn_in_progress`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ChatStreamBusy" }
+
+components:
+  securitySchemes:
+    deviceToken:
+      type: http
+      scheme: bearer
+      description: Short-lived access token from `/oauth/token`, bound to one device grant.
+
+  parameters:
+    ClientHeader:
+      name: X-UniAiKit-Client
+      in: header
+      required: false
+      description: "`desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it."
+      schema: { type: string, pattern: '^desktop/\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? \(.*\)$' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run.
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, default: 50 }
+      description: Page size. The server clamps it to its configured maximum.
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema: { type: string }
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: "The request is invalid (`error: validation_error` and friends). `fields` names offending form fields."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+    Unauthorized:
+      description: The token is missing, expired or revoked.
+      headers:
+        WWW-Authenticate: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PaymentRequired:
+      description: Not enough credits.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CreditError" }
+    Forbidden:
+      description: The person may not use this tool, chatbot or the desktop app.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Unknown or not visible to this person.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PayloadTooLarge:
+      description: Upload above the limit in `ClientConfig.upload`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ClientOutdated:
+      description: "This client version is no longer supported (`error: client_outdated`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ClientOutdatedError" }
+    ChatStreamBusy:
+      description: "All chat-stream slots are taken (`error: chat_stream_busy`); retry after `Retry-After`."
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    # ---------------------------------------------------------------- envelopes
+    Success:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean, const: true }
+    Error:
+      type: object
+      required: [success, error, detail]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: string
+          description: Stable snake_case code (open set), e.g. `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `validation_error`, `client_outdated`, `turn_in_progress`, `server_error`.
+          pattern: "^[a-z][a-z0-9_]*$"
+        detail: { type: string, description: "Message for the person, in the request language." }
+      additionalProperties: true
+    ValidationError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            fields:
+              type: object
+              description: Field name → message.
+              additionalProperties: { type: string }
+    CreditError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [balance, credits_exhausted]
+          properties:
+            error: { type: string, description: "`insufficient_credits` or `credits_reserved`." }
+            balance: { $ref: "#/components/schemas/Decimal" }
+            credits_exhausted: { type: boolean }
+    ClientOutdatedError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [min_client_version]
+          properties:
+            min_client_version: { $ref: "#/components/schemas/SemVer" }
+            download_url: { type: [string, "null"], format: uri }
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Open set (oauthlib). Clients treat any code as „sign in again“.
+          examples:
+            - invalid_request
+            - invalid_client
+            - invalid_grant
+            - invalid_scope
+            - unauthorized_client
+            - unsupported_grant_type
+            - unsupported_response_type
+            - access_denied
+            - server_error
+        error_description: { type: string }
+
+    # ---------------------------------------------------------------- scalars
+    Decimal:
+      type: string
+      description: A decimal number as a string with a dot, e.g. `"42.00"`.
+      pattern: '^-?\d+(\.\d+)?$'
+    SemVer:
+      type: string
+      pattern: '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
+    Timestamp:
+      type: string
+      format: date-time
+    Locale:
+      type: string
+      enum: [de, en]
+
+    Page:
+      type: object
+      required: [total, count, limit, offset]
+      properties:
+        total: { type: integer, minimum: 0 }
+        count: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
+
+    # ---------------------------------------------------------------- auth
+    AuthorizationCodeGrant:
+      type: object
+      required: [grant_type, code, redirect_uri, client_id, code_verifier]
+      properties:
+        grant_type: { type: string, const: authorization_code }
+        code: { type: string }
+        redirect_uri: { type: string, format: uri }
+        client_id: { type: string, const: uniaikit-desktop }
+        code_verifier: { type: string, minLength: 43, maxLength: 128 }
+    RefreshTokenGrant:
+      type: object
+      required: [grant_type, refresh_token, client_id]
+      properties:
+        grant_type: { type: string, const: refresh_token }
+        refresh_token: { type: string }
+        client_id: { type: string, const: uniaikit-desktop }
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, refresh_token, device_id]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds; about 900. }
+        refresh_token: { type: string, description: Rotates on every use. }
+        device_id:
+          { type: string, description: The device grant; shown under „Einstellungen → Geräte“. }
+
+    # ---------------------------------------------------------------- client
+    ClientConfig:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required:
+            [
+              min_client_version,
+              latest_client_version,
+              features,
+              upload,
+              default_locale,
+              platform_name,
+            ]
+          properties:
+            platform_name: { type: string, description: Display name of this platform instance. }
+            min_client_version: { $ref: "#/components/schemas/SemVer" }
+            latest_client_version: { $ref: "#/components/schemas/SemVer" }
+            default_locale: { $ref: "#/components/schemas/Locale" }
+            features:
+              type: object
+              description: Feature switches (open set). A missing switch counts as off.
+              properties:
+                desktop_enabled:
+                  { type: boolean, description: Institution switch for the whole app. }
+                chats: { type: boolean }
+                watched_folders: { type: boolean }
+                quick_bar: { type: boolean }
+                credits:
+                  {
+                    type: boolean,
+                    description: Whether the credit system is on; hides balances when off.,
+                  }
+              additionalProperties: { type: boolean }
+            upload:
+              type: object
+              required: [max_file_bytes, max_files_per_run]
+              properties:
+                max_file_bytes: { type: integer }
+                max_files_per_run: { type: integer }
+            web_url: { type: string, format: uri, description: Base URL for „Im Browser öffnen“. }
+
+    Me:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [user]
+          properties:
+            user:
+              type: object
+              required: [id, display_name, locale, credits]
+              properties:
+                id: { type: string }
+                display_name: { type: string }
+                email: { type: [string, "null"] }
+                locale: { $ref: "#/components/schemas/Locale" }
+                credits:
+                  type: [object, "null"]
+                  description: Null when the credit system is off.
+                  required: [balance]
+                  properties:
+                    balance: { $ref: "#/components/schemas/Decimal" }
+            device:
+              description: The device grant of a desktop token; null for API-key requests.
+              oneOf:
+                - $ref: "#/components/schemas/Device"
+                - type: "null"
+    Device:
+      type: object
+      required: [id, name, created_at, last_used_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        last_used_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+
+    # ---------------------------------------------------------------- tools
+    ToolPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [tools, categories]
+          properties:
+            tools:
+              type: array
+              items: { $ref: "#/components/schemas/Tool" }
+            categories:
+              type: array
+              description: Filter chips, in display order.
+              items: { $ref: "#/components/schemas/Category" }
+    Icon:
+      type: object
+      description: "A tool's or category's CONFIG icon, from `process_icon`: an emoji, or an image (.png or .svg) served as a public /static/ file. Category icons are emoji."
+      required: [kind, value]
+      properties:
+        kind:
+          type: string
+          description: Open set; a client shows a generic icon for a kind it does not know.
+          examples: [emoji, image]
+        value:
+          type: string
+          description: The emoji itself, or for `image` an absolute URL of the PNG or SVG.
+    Category:
+      type: object
+      required: [id, label, icon]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        icon: { $ref: "#/components/schemas/Icon" }
+    Tool:
+      type: object
+      required: [id, name, description, category, tags, icon, accepts, fields]
+      properties:
+        id: { type: string, examples: [summary-v1] }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        tags: { type: array, items: { type: string } }
+        icon: { $ref: "#/components/schemas/Icon" }
+        accepts:
+          $ref: "#/components/schemas/ToolInput"
+        fields:
+          type: array
+          description: The form, in display order.
+          items: { $ref: "#/components/schemas/Field" }
+        owned: { type: boolean, description: True for the person's own Workshop tools. }
+        web_url: { type: [string, "null"], format: uri }
+    ToolInput:
+      type: object
+      required: [text, files]
+      properties:
+        text: { type: boolean, description: The tool takes typed or pasted text. }
+        files:
+          type: object
+          required: [extensions, max_count]
+          properties:
+            extensions:
+              type: array
+              description: Lower-case with dot, e.g. `.pdf`. Empty means no files.
+              items: { type: string, pattern: '^\.[a-z0-9]+$' }
+            max_count: { type: integer, minimum: 0 }
+            slots:
+              type: array
+              description: Named file slots of multi-file tools; the client sends each under `files[<slot>]`.
+              items:
+                type: object
+                required: [name, label, required, extensions]
+                properties:
+                  name: { type: string }
+                  label: { type: string }
+                  required: { type: boolean }
+                  extensions: { type: array, items: { type: string } }
+
+    Field:
+      type: object
+      description: One form field. `type` is an *open* set; a client shows an unknown type as a text field.
+      required: [name, type, label, required]
+      properties:
+        name: { type: string }
+        type:
+          type: string
+          description: Open set.
+          examples: [text, textarea, number, boolean, select, multiselect]
+        label: { type: string }
+        help_text: { type: [string, "null"] }
+        required: { type: boolean }
+        default: {}
+        placeholder: { type: [string, "null"] }
+        options:
+          type: [array, "null"]
+          description: For `select` and `multiselect`.
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: { type: string }
+              label: { type: string }
+        min: { type: [number, "null"] }
+        max: { type: [number, "null"] }
+        max_length: { type: [integer, "null"] }
+
+    # ---------------------------------------------------------------- runs
+    RunKind:
+      type: string
+      description: |
+        Open set. `tool`: a utility run from the run ledger. `chat_turn`: one
+        answer in a stored conversation. v2 adds `agent` (an `AgentRun`).
+      examples: [tool, chat_turn]
+    RunStatus:
+      type: string
+      description: Open set. v1 sends queued, running, succeeded, failed, cancelled; v2 adds waiting_approval. Clients show an unknown status as running.
+      examples: [queued, running, succeeded, failed, cancelled]
+    CreateRunForm:
+      type: object
+      required: [tool_id]
+      properties:
+        tool_id: { type: string }
+        text: { type: string, description: "Typed, pasted or selected text." }
+        fields:
+          type: object
+          description: Field name → value, JSON-encoded in the multipart part.
+          additionalProperties: true
+        files:
+          type: array
+          description: Raw files. For a tool with slots, use `files[<slot>]` parts instead.
+          items: { type: string, format: binary }
+        source:
+          type: string
+          description: Where the run started, for statistics (open set).
+          examples: [tool_page, quick_bar, watched_folder]
+    Run:
+      type: object
+      required: [id, kind, status, created_at, events_url]
+      properties:
+        id: { type: string }
+        kind: { $ref: "#/components/schemas/RunKind" }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        tool:
+          type: [object, "null"]
+          description: Set for `tool` runs.
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            icon: { $ref: "#/components/schemas/Icon" }
+        conversation_id: { type: [string, "null"], description: Set for `chat_turn` runs. }
+        input_filenames: { type: array, items: { type: string } }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        finished_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+        credits_charged: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
+        events_url: { type: string, description: Relative URL of the event stream. }
+        result: { oneOf: [{ $ref: "#/components/schemas/RunResult" }, { type: "null" }] }
+        error: { oneOf: [{ $ref: "#/components/schemas/RunError" }, { type: "null" }] }
+        rerun:
+          type: [object, "null"]
+          description: The settings of a `tool` run, for „Erneut ausführen“. Files are not kept.
+          properties:
+            fields: { type: object, additionalProperties: true }
+    RunEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [run]
+          properties:
+            run: { $ref: "#/components/schemas/Run" }
+    RunPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [runs]
+          properties:
+            runs:
+              type: array
+              description: "List items carry `result: null` to keep pages small; fetch the run for its result."
+              items: { $ref: "#/components/schemas/Run" }
+    RunResult:
+      type: object
+      required: [markdown, files]
+      properties:
+        markdown:
+          { type: string, description: Untrusted; render only through a sanitising renderer. }
+        suggested_filename:
+          type: string
+          description: Base name without extension, e.g. `Bericht – Zusammenfassung`.
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/ResultFile" }
+    ResultFile:
+      type: object
+      required: [id, filename, content_type, size, url]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        content_type: { type: string }
+        size:
+          type: [integer, "null"]
+          description: Bytes, or null while unknown (.docx and .pdf are rendered on first download).
+        url: { type: string, description: Relative URL; needs the bearer token. }
+    RunError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Open set, e.g. `no_response`, `cancelled`, `insufficient_credits`, `file_rejected`, `timeout`.
+        message: { type: string, description: German (or the request language) for the person. }
+
+    # ------------------------------------------------------- run events (SSE)
+    RunEvent:
+      description: The `data` JSON of one SSE frame, by `event` name.
+      oneOf:
+        - $ref: "#/components/schemas/RunEventStatus"
+        - $ref: "#/components/schemas/RunEventNotice"
+        - $ref: "#/components/schemas/RunEventReasoning"
+        - $ref: "#/components/schemas/RunEventDelta"
+        - $ref: "#/components/schemas/RunEventActivity"
+        - $ref: "#/components/schemas/RunEventResult"
+        - $ref: "#/components/schemas/RunEventError"
+        - $ref: "#/components/schemas/RunEventDone"
+      discriminator:
+        propertyName: type
+        mapping:
+          status: "#/components/schemas/RunEventStatus"
+          notice: "#/components/schemas/RunEventNotice"
+          reasoning: "#/components/schemas/RunEventReasoning"
+          delta: "#/components/schemas/RunEventDelta"
+          activity: "#/components/schemas/RunEventActivity"
+          result: "#/components/schemas/RunEventResult"
+          error: "#/components/schemas/RunEventError"
+          done: "#/components/schemas/RunEventDone"
+    RunEventStatus:
+      type: object
+      required: [type, status]
+      properties:
+        type: { type: string, const: status }
+        status:
+          type: string
+          description: Open set of non-final states (v1 queued, running; v2 adds waiting_approval).
+          examples: [queued, running]
+        phase:
+          type: [string, "null"]
+          description: Progress label (open set), as on the web, e.g. `extracting`, `preparing`, `thinking`.
+        filename: { type: [string, "null"] }
+    RunEventNotice:
+      type: object
+      required: [type, message]
+      properties:
+        type: { type: string, const: notice }
+        message: { type: string }
+    RunEventReasoning:
+      type: object
+      required: [type, text]
+      properties:
+        type: { type: string, const: reasoning }
+        text: { type: string, description: A chunk of model thinking; inert text. }
+    RunEventDelta:
+      type: object
+      required: [type, text]
+      properties:
+        type: { type: string, const: delta }
+        text: { type: string, description: "A chunk of the answer, appended in order." }
+    RunEventActivity:
+      type: object
+      description: A step of a chat turn that uses tools (from the run recorder), in the browser stream's flat shape. Display only.
+      required: [type, text]
+      properties:
+        type: { type: string, const: activity }
+        text: { type: string }
+    RunEventResult:
+      type: object
+      required: [type, result]
+      properties:
+        type: { type: string, const: result }
+        result: { $ref: "#/components/schemas/RunResult" }
+    RunEventError:
+      type: object
+      description: Flat, in the browser stream's shape (`utilities/sse.py`). A cancel sends `code` `cancelled`, then `done` with status `cancelled`.
+      required: [type, code, message]
+      properties:
+        type: { type: string, const: error }
+        code: { type: string, description: "Open set, as in `RunError.code`." }
+        message: { type: string, description: "For the person, in the request language." }
+    RunEventDone:
+      type: object
+      required: [type, status]
+      properties:
+        type: { type: string, const: done }
+        status: { type: string, enum: [succeeded, failed, cancelled] }
+        credits_charged: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
+        credit_balance: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
+        input_tokens: { type: [integer, "null"] }
+        output_tokens: { type: [integer, "null"] }
+
+    # ---------------------------------------------------------------- chats
+    Chatbot:
+      type: object
+      required: [id, name, description, kind, accepts_files]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        kind:
+          type: string
+          description: Open set. `platform` or `custom` (the person's own „Eigene Chatbots“).
+          examples: [platform, custom]
+        icon: { oneOf: [{ $ref: "#/components/schemas/Icon" }, { type: "null" }] }
+        accepts_files:
+          type: array
+          items: { type: string, pattern: '^\.[a-z0-9]+$' }
+    ChatbotList:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [chatbots]
+          properties:
+            chatbots:
+              type: array
+              items: { $ref: "#/components/schemas/Chatbot" }
+    CreateConversationRequest:
+      type: object
+      required: [chatbot_id]
+      properties:
+        chatbot_id: { type: string }
+        title: { type: string, maxLength: 200 }
+    Conversation:
+      type: object
+      required: [id, title, chatbot, created_at, updated_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        chatbot:
+          type: object
+          required: [id, name, kind]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            kind: { type: string }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        updated_at: { $ref: "#/components/schemas/Timestamp" }
+        web_url: { type: [string, "null"], format: uri }
+    ConversationEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [conversation]
+          properties:
+            conversation: { $ref: "#/components/schemas/Conversation" }
+    ConversationPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [conversations]
+          properties:
+            conversations:
+              type: array
+              items: { $ref: "#/components/schemas/Conversation" }
+    Message:
+      type: object
+      required: [id, role, markdown, created_at, attachments]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        markdown: { type: string, description: Assistant text is untrusted. }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [filename]
+            properties:
+              filename: { type: string }
+              size: { type: [integer, "null"] }
+        run_id:
+          {
+            type: [string, "null"],
+            description: "The `chat_turn` run that produced an assistant message, or that is still producing it.",
+          }
+    ConversationDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [conversation, messages]
+          properties:
+            conversation: { $ref: "#/components/schemas/Conversation" }
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/Message" }
+    SendMessageForm:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1 }
+        files:
+          type: array
+          items: { type: string, format: binary }

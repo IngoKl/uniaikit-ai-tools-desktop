@@ -1,0 +1,186 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { networkError } from "./errors";
+import type { FetchLike } from "./http";
+import { parseRunEvent, readRunEvents } from "./runEvents";
+import type { RunEvent } from "./types";
+
+const URL_ = "https://platform.test/api/v1/runs/r1/events";
+
+function frame(id: number, type: string, data: Record<string, unknown>): string {
+  return `id: ${id}\nevent: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+}
+
+function sseResponse(chunks: string[], status = 200): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  return new Response(body, { status, headers: { "Content-Type": "text/event-stream" } });
+}
+
+async function collect(iterable: AsyncIterable<RunEvent>): Promise<RunEvent[]> {
+  const events: RunEvent[] = [];
+  for await (const event of iterable) events.push(event);
+  return events;
+}
+
+const noDelay = () => 0;
+
+describe("parseRunEvent", () => {
+  it("parses a known event", () => {
+    expect(parseRunEvent("delta", '{"type":"delta","text":"Hallo"}')).toEqual({
+      type: "delta",
+      text: "Hallo",
+    });
+  });
+
+  it("skips unknown event types (open set)", () => {
+    expect(parseRunEvent("tool_request", '{"type":"tool_request","call_id":"c1"}')).toBeNull();
+  });
+
+  it("skips frames that are not JSON objects or miss required fields", () => {
+    expect(parseRunEvent("delta", "not json")).toBeNull();
+    expect(parseRunEvent("delta", "[1,2]")).toBeNull();
+    expect(parseRunEvent("delta", '{"type":"delta"}')).toBeNull();
+    expect(parseRunEvent("error", '{"type":"error","message":"x"}')).toBeNull();
+  });
+
+  it("falls back to the payload type when the frame has no event name", () => {
+    expect(parseRunEvent(undefined, '{"type":"notice","message":"Hinweis"}')).toEqual({
+      type: "notice",
+      message: "Hinweis",
+    });
+  });
+});
+
+describe("readRunEvents", () => {
+  it("yields events in order and stops after done", async () => {
+    const http: FetchLike = vi.fn(async () =>
+      sseResponse([
+        frame(1, "status", { status: "running", phase: "thinking" }),
+        frame(2, "delta", { text: "Hal" }),
+        frame(3, "delta", { text: "lo" }),
+        frame(4, "result", { result: { markdown: "Hallo", files: [] } }),
+        frame(5, "done", { status: "succeeded" }),
+        frame(6, "delta", { text: "after done" }),
+      ]),
+    );
+
+    const events = await collect(readRunEvents({ http, url: URL_ }));
+
+    expect(events.map((e) => e.type)).toEqual(["status", "delta", "delta", "result", "done"]);
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles frames split across chunks", async () => {
+    const whole =
+      frame(1, "delta", { text: "geteilt" }) + frame(2, "done", { status: "succeeded" });
+    const http: FetchLike = async () =>
+      sseResponse([whole.slice(0, 7), whole.slice(7, 30), whole.slice(30)]);
+
+    const events = await collect(readRunEvents({ http, url: URL_ }));
+
+    expect(events[0]).toEqual({ type: "delta", text: "geteilt" });
+  });
+
+  it("reconnects with Last-Event-ID after a dropped connection", async () => {
+    const requests: Request[] = [];
+    const responses = [
+      sseResponse([frame(1, "delta", { text: "A" }), frame(2, "delta", { text: "B" })]),
+      sseResponse([frame(3, "delta", { text: "C" }), frame(4, "done", { status: "succeeded" })]),
+    ];
+    const http: FetchLike = async (request) => {
+      requests.push(request);
+      const next = responses.shift();
+      if (next === undefined) throw new Error("unexpected request");
+      return next;
+    };
+
+    const events = await collect(readRunEvents({ http, url: URL_, backoffMs: noDelay }));
+
+    expect(
+      events.filter((e) => e.type === "delta").map((e) => (e.type === "delta" ? e.text : "")),
+    ).toEqual(["A", "B", "C"]);
+    expect(requests[0]?.headers.get("Last-Event-ID")).toBeNull();
+    expect(requests[1]?.headers.get("Last-Event-ID")).toBe("2");
+  });
+
+  it("resumes at once after the server's time limit closes a quiet stream", async () => {
+    let clock = 0;
+    const sleeps = vi.fn(() => 0);
+    const responses = [
+      () => {
+        clock += 120_000; // a long, silent connection, then a clean close
+        return sseResponse([]);
+      },
+      () => sseResponse([frame(1, "done", { status: "succeeded" })]),
+    ];
+    const http: FetchLike = async () => {
+      const next = responses.shift();
+      if (next === undefined) throw new Error("unexpected request");
+      return next();
+    };
+
+    const events = await collect(
+      readRunEvents({ http, url: URL_, backoffMs: sleeps, now: () => clock, maxReconnects: 0 }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual(["done"]);
+    expect(sleeps).not.toHaveBeenCalled();
+  });
+
+  it("gives up after maxReconnects attempts without progress", async () => {
+    // The reader always gets the wrapped fetch from createHttp, which turns
+    // failures into network ApiErrors.
+    const http: FetchLike = vi.fn(async () => {
+      throw networkError(new TypeError("offline"));
+    });
+
+    await expect(
+      collect(readRunEvents({ http, url: URL_, maxReconnects: 2, backoffMs: noDelay })),
+    ).rejects.toMatchObject({ code: "network_error" });
+    expect(http).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not retry client errors such as 404", async () => {
+    const http: FetchLike = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ success: false, error: "not_found", detail: "Nicht gefunden" }),
+          {
+            status: 404,
+          },
+        ),
+    );
+
+    await expect(
+      collect(readRunEvents({ http, url: URL_, backoffMs: noDelay })),
+    ).rejects.toMatchObject({
+      status: 404,
+      code: "not_found",
+    });
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when aborted", async () => {
+    const controller = new AbortController();
+    const http: FetchLike = async () => sseResponse([frame(1, "delta", { text: "A" })]);
+    const iterator = readRunEvents({
+      http,
+      url: URL_,
+      signal: controller.signal,
+      backoffMs: () => 10_000,
+    });
+
+    const first = await iterator.next();
+    expect(first.value).toEqual({ type: "delta", text: "A" });
+    const pending = iterator.next();
+    controller.abort(new DOMException("stop", "AbortError"));
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
+});

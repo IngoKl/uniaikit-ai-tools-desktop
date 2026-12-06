@@ -1,0 +1,101 @@
+//! One error type for every command the UI can call.
+//!
+//! It serialises as `{code, message}`. `code` is stable and the UI branches
+//! on it; `message` is English, for logs only. The UI words everything it
+//! shows to the person itself. One exception: `client_outdated` carries the
+//! platform's own `detail` (already in the person's language), or nothing.
+
+use serde::Serialize;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("the platform answered unexpectedly: {0}")]
+    InvalidResponse(String),
+    #[error("sign-in was cancelled or failed: {0}")]
+    SignInFailed(String),
+    #[error("sign-in timed out")]
+    SignInTimedOut,
+    #[error("credential store error: {0}")]
+    CredentialStore(String),
+    #[error("invalid argument: {0}")]
+    InvalidArgument(String),
+    #[error("not a valid platform address")]
+    InstanceInvalidUrl,
+    #[error("plain http is only allowed for this computer")]
+    InstanceInsecureUrl,
+    #[error("the address cannot be reached: {0}")]
+    InstanceUnreachable(String),
+    #[error("no UniAiKit instance answers at this address: {0}")]
+    InstanceNotUniAiKit(String),
+    #[error("this instance does not allow the desktop app")]
+    InstanceDesktopDisabled,
+    #[error("{0}")]
+    ClientOutdated(String),
+    #[error("this build is locked to one instance")]
+    InstanceLocked,
+    #[error("no instance has been chosen yet")]
+    NoInstance,
+    #[error("internal error: {0}")]
+    Internal(String),
+}
+
+impl AppError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Network(_) => "network_error",
+            Self::InvalidResponse(_) => "invalid_response",
+            Self::SignInFailed(_) => "sign_in_failed",
+            Self::SignInTimedOut => "sign_in_timed_out",
+            Self::CredentialStore(_) => "credential_store_error",
+            Self::InvalidArgument(_) => "invalid_argument",
+            Self::InstanceInvalidUrl => "instance_invalid_url",
+            Self::InstanceInsecureUrl => "instance_insecure_url",
+            Self::InstanceUnreachable(_) => "instance_unreachable",
+            Self::InstanceNotUniAiKit(_) => "instance_not_uniaikit",
+            Self::InstanceDesktopDisabled => "instance_desktop_disabled",
+            Self::ClientOutdated(_) => "client_outdated",
+            Self::InstanceLocked => "instance_locked",
+            Self::NoInstance => "no_instance",
+            Self::Internal(_) => "internal_error",
+        }
+    }
+}
+
+impl Serialize for AppError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("AppError", 2)?;
+        state.serialize_field("code", self.code())?;
+        state.serialize_field("message", &self.to_string())?;
+        state.end()
+    }
+}
+
+impl From<keyring::Error> for AppError {
+    fn from(error: keyring::Error) -> Self {
+        Self::CredentialStore(error.to_string())
+    }
+}
+
+impl From<tauri_plugin_http::reqwest::Error> for AppError {
+    fn from(error: tauri_plugin_http::reqwest::Error) -> Self {
+        // Never include the URL's query or the body: they can hold codes or tokens.
+        Self::Network(error.without_url().to_string())
+    }
+}
+
+pub type AppResult<T> = Result<T, AppError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serialises_code_and_message() {
+        let json = serde_json::to_value(AppError::SignInTimedOut).unwrap_or_default();
+        assert_eq!(json["code"], "sign_in_timed_out");
+        assert_eq!(json["message"], "sign-in timed out");
+    }
+}

@@ -1,0 +1,119 @@
+{
+  "app": {
+    "name": "UniAiKit",
+    "loading": "Loading …",
+    "credits": "{{balance}} credits"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "start": "Start",
+    "chats": "Chats",
+    "tools": "Tools",
+    "history": "History",
+    "folders": "Folders",
+    "settings": "Settings"
+  },
+  "auth": {
+    "welcomeTitle": "Welcome to UniAiKit",
+    "welcomeBody": "Sign in with your browser to use tools and chats on this computer.",
+    "dataFlow": "Files and text you process here are sent to {{platform}} and handled there just like on the web.",
+    "signIn": "Sign in with browser",
+    "signingIn": "Waiting for sign-in in the browser …",
+    "signOut": "Sign out"
+  },
+  "tools": {
+    "title": "Tools",
+    "search": "Search …",
+    "searchLabel": "Search tools",
+    "filterLabel": "Filter by category",
+    "all": "All",
+    "recent": "Recently used",
+    "empty": "No tools found.",
+    "accepts": "Accepts: {{types}}",
+    "acceptsText": "Text",
+    "back": "Back to tools",
+    "openInBrowser": "Open in browser",
+    "notFound": "This tool is not available on the desktop."
+  },
+  "form": {
+    "text": "Text",
+    "textPlaceholder": "Type or paste text …",
+    "files": "Files",
+    "dropFiles": "Drop files here or choose them",
+    "chooseFiles": "Choose files",
+    "removeFile": "Remove {{name}}",
+    "required": "Required",
+    "run": "Run",
+    "cancel": "Cancel",
+    "needInput": "Enter some text or choose a file.",
+    "tooManyFiles": "At most {{max}} file(s).",
+    "fileType": "{{file}}: this file type is not supported.",
+    "fileTooLarge": "{{file}} is larger than {{size}}.",
+    "acceptedTypes": "Allowed: {{types}}"
+  },
+  "result": {
+    "title": "Result",
+    "copy": "Copy",
+    "copied": "Copied",
+    "saveAsFile": "Save as file",
+    "queued": "Queued …",
+    "running": "Running …",
+    "phase": {
+      "extracting": "Reading text from {{filename}} …",
+      "preparing": "Preparing …",
+      "thinking": "The AI is thinking …"
+    },
+    "reasoning": "Reasoning",
+    "cancelled": "Cancelled.",
+    "credits": "{{credits}} credits used"
+  },
+  "errors": {
+    "title": "Something went wrong",
+    "network": "Can't reach UniAiKit. Check your internet connection.",
+    "unauthorized": "Your sign-in has expired. Please sign in again.",
+    "rateLimited": "Too many requests. Try again in {{seconds}} seconds.",
+    "rateLimitedShort": "Too many requests. Try again shortly.",
+    "clientOutdated": "This version of the app is no longer supported. Please update it.",
+    "generic": "Unexpected error. Please try again.",
+    "retry": "Try again"
+  },
+  "placeholder": {
+    "comingSoon": "This view arrives in a later milestone."
+  },
+  "settings": {
+    "account": "Account",
+    "device": "This device: {{name}}",
+    "about": "About",
+    "version": "Version {{version}} · {{platform}}"
+  },
+  "instance": {
+    "title": "Welcome to UniAiKit",
+    "intro": "UniAiKit runs at many institutions. Which one do you want to use?",
+    "address": "Address of your UniAiKit",
+    "addressHint": "The address where you use UniAiKit in the browser.",
+    "placeholder": "e.g. demo.uniaikit.de",
+    "suggestions": "Suggestions",
+    "check": "Check",
+    "checking": "Checking the address …",
+    "found": "Found: {{name}}",
+    "connect": "Connect",
+    "connecting": "Connecting …",
+    "switchNote": "You will be signed out of {{current}} and the app restarts.",
+    "current": "Instance",
+    "currentValue": "{{name}} · {{host}}",
+    "signInInstance": "Instance: {{host}}",
+    "change": "Switch instance",
+    "changeShort": "Switch",
+    "locked": "This version is tied to {{host}}.",
+    "cancel": "Cancel",
+    "errors": {
+      "invalidUrl": "That is not a valid address. Example: demo.uniaikit.de",
+      "insecureUrl": "The address must start with https://.",
+      "unreachable": "This address cannot be reached. Check it and your internet connection.",
+      "notUniaikit": "No UniAiKit that supports the desktop app answers at this address.",
+      "desktopDisabled": "{{name}} does not allow the desktop app yet. Contact the people who run this instance.",
+      "desktopDisabledGeneric": "This instance does not allow the desktop app yet.",
+      "locked": "This version is tied to one instance."
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "app": {
+    "name": "UniAiKit",
+    "loading": "Wird geladen …",
+    "credits": "{{balance}} Credits"
+  },
+  "nav": {
+    "label": "Hauptnavigation",
+    "start": "Start",
+    "chats": "Chats",
+    "tools": "Werkzeuge",
+    "history": "Verlauf",
+    "folders": "Ordner",
+    "settings": "Einstellungen"
+  },
+  "auth": {
+    "welcomeTitle": "Willkommen bei UniAiKit",
+    "welcomeBody": "Melde Dich im Browser an, um Werkzeuge und Chats auf diesem Computer zu nutzen.",
+    "dataFlow": "Dateien und Texte, die Du hier verarbeitest, werden an {{platform}} gesendet und dort wie im Web verarbeitet.",
+    "signIn": "Im Browser anmelden",
+    "signingIn": "Warte auf die Anmeldung im Browser …",
+    "signOut": "Abmelden"
+  },
+  "tools": {
+    "title": "Werkzeuge",
+    "search": "Suchen …",
+    "searchLabel": "Werkzeuge durchsuchen",
+    "filterLabel": "Nach Kategorie filtern",
+    "all": "Alle",
+    "recent": "Zuletzt verwendet",
+    "empty": "Keine Werkzeuge gefunden.",
+    "accepts": "Akzeptiert: {{types}}",
+    "acceptsText": "Text",
+    "back": "Zurück zu den Werkzeugen",
+    "openInBrowser": "Im Browser öffnen",
+    "notFound": "Dieses Werkzeug ist auf dem Desktop nicht verfügbar."
+  },
+  "form": {
+    "text": "Text",
+    "textPlaceholder": "Text eingeben oder einfügen …",
+    "files": "Dateien",
+    "dropFiles": "Dateien hierher ziehen oder auswählen",
+    "chooseFiles": "Dateien auswählen",
+    "removeFile": "{{name}} entfernen",
+    "required": "Pflichtfeld",
+    "run": "Ausführen",
+    "cancel": "Abbrechen",
+    "needInput": "Gib einen Text ein oder wähle eine Datei aus.",
+    "tooManyFiles": "Höchstens {{max}} Datei(en).",
+    "fileType": "{{file}}: Dieser Dateityp wird nicht unterstützt.",
+    "fileTooLarge": "{{file}} ist größer als {{size}}.",
+    "acceptedTypes": "Erlaubt: {{types}}"
+  },
+  "result": {
+    "title": "Ergebnis",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "saveAsFile": "Als Datei speichern",
+    "queued": "In der Warteschlange …",
+    "running": "Läuft …",
+    "phase": {
+      "extracting": "Text wird aus {{filename}} gelesen …",
+      "preparing": "Wird vorbereitet …",
+      "thinking": "Die KI denkt nach …"
+    },
+    "reasoning": "Gedankengang",
+    "cancelled": "Abgebrochen.",
+    "credits": "{{credits}} Credits verbraucht"
+  },
+  "errors": {
+    "title": "Etwas ist schiefgegangen",
+    "network": "Keine Verbindung zu UniAiKit. Prüfe Deine Internetverbindung.",
+    "unauthorized": "Deine Anmeldung ist abgelaufen. Bitte melde Dich erneut an.",
+    "rateLimited": "Zu viele Anfragen. Versuche es in {{seconds}} Sekunden erneut.",
+    "rateLimitedShort": "Zu viele Anfragen. Versuche es gleich erneut.",
+    "clientOutdated": "Diese Version der App wird nicht mehr unterstützt. Bitte aktualisiere sie.",
+    "generic": "Unerwarteter Fehler. Bitte versuche es erneut.",
+    "retry": "Erneut versuchen"
+  },
+  "placeholder": {
+    "comingSoon": "Diese Ansicht folgt in einem späteren Meilenstein."
+  },
+  "settings": {
+    "account": "Konto",
+    "device": "Dieses Gerät: {{name}}",
+    "about": "Über",
+    "version": "Version {{version}} · {{platform}}"
+  },
+  "instance": {
+    "title": "Willkommen bei UniAiKit",
+    "intro": "UniAiKit läuft bei verschiedenen Einrichtungen. Mit welcher möchtest Du arbeiten?",
+    "address": "Adresse Deiner UniAiKit",
+    "addressHint": "Die Adresse, unter der Du UniAiKit im Browser nutzt.",
+    "placeholder": "z. B. demo.uniaikit.de",
+    "suggestions": "Vorschläge",
+    "check": "Prüfen",
+    "checking": "Prüfe die Adresse …",
+    "found": "Gefunden: {{name}}",
+    "connect": "Verbinden",
+    "connecting": "Verbinde …",
+    "switchNote": "Du wirst bei {{current}} abgemeldet und die App startet neu.",
+    "current": "Instanz",
+    "currentValue": "{{name}} · {{host}}",
+    "signInInstance": "Instanz: {{host}}",
+    "change": "Instanz wechseln",
+    "changeShort": "Wechseln",
+    "locked": "Diese Version ist fest mit {{host}} verbunden.",
+    "cancel": "Abbrechen",
+    "errors": {
+      "invalidUrl": "Das ist keine gültige Adresse. Beispiel: demo.uniaikit.de",
+      "insecureUrl": "Die Adresse muss mit https:// beginnen.",
+      "unreachable": "Diese Adresse ist nicht erreichbar. Prüfe sie und Deine Internetverbindung.",
+      "notUniaikit": "Unter dieser Adresse antwortet keine UniAiKit, die die Desktop-App unterstützt.",
+      "desktopDisabled": "{{name}} erlaubt die Desktop-App noch nicht. Wende Dich an die Betreiber*innen dieser Instanz.",
+      "desktopDisabledGeneric": "Diese Instanz erlaubt die Desktop-App noch nicht.",
+      "locked": "Diese Version ist fest mit einer Instanz verbunden."
+    }
+  }
+}

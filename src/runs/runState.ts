@@ -1,0 +1,129 @@
+/**
+ * The state of one run as the UI shows it, built by folding run events.
+ *
+ * Pure and framework-free so it is easy to test; tool pages, the quick bar
+ * and chat turns all render from this one shape.
+ */
+import type { RunEvent, RunResult } from "@/api/types";
+
+export type RunPhase =
+  | "idle"
+  | "starting"
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export interface RunError {
+  code: string;
+  /** From the server, in the person's language; empty when the UI must word it. */
+  message: string;
+}
+
+export interface RunState {
+  phase: RunPhase;
+  runId: string | null;
+  /** Web progress label (`extracting`, `thinking`, …), open set. */
+  progress: { label: string; filename: string | null } | null;
+  /** The answer so far: deltas while streaming, the final Markdown after `result`. */
+  text: string;
+  reasoning: string;
+  notices: string[];
+  /** Steps of a chat turn that uses tools, in order. */
+  activity: string[];
+  result: RunResult | null;
+  error: RunError | null;
+  creditsCharged: string | null;
+  creditBalance: string | null;
+}
+
+export const initialRunState: RunState = {
+  phase: "idle",
+  runId: null,
+  progress: null,
+  text: "",
+  reasoning: "",
+  notices: [],
+  activity: [],
+  result: null,
+  error: null,
+  creditsCharged: null,
+  creditBalance: null,
+};
+
+export type RunAction =
+  | { type: "start" }
+  | { type: "accepted"; runId: string }
+  | { type: "event"; event: RunEvent }
+  /** The request or the stream failed outside the event protocol. */
+  | { type: "failed"; error: RunError }
+  | { type: "reset" };
+
+const NON_FINAL_PHASES: readonly RunPhase[] = ["queued", "running"];
+
+/**
+ * Maps a non-final server status (open set) to a phase. v2 adds statuses
+ * such as `waiting_approval`; until this client knows one, it shows it as running.
+ */
+export function phaseFromStatus(status: string): RunPhase {
+  return (NON_FINAL_PHASES as readonly string[]).includes(status)
+    ? (status as RunPhase)
+    : "running";
+}
+
+export function isRunActive(phase: RunPhase): boolean {
+  return phase === "starting" || phase === "queued" || phase === "running";
+}
+
+function applyEvent(state: RunState, event: RunEvent): RunState {
+  switch (event.type) {
+    case "status":
+      return {
+        ...state,
+        phase: phaseFromStatus(event.status),
+        progress: event.phase
+          ? { label: event.phase, filename: event.filename ?? null }
+          : state.progress,
+      };
+    case "notice":
+      return { ...state, notices: [...state.notices, event.message] };
+    case "reasoning":
+      return { ...state, reasoning: state.reasoning + event.text };
+    case "delta":
+      return { ...state, phase: "running", text: state.text + event.text };
+    case "activity":
+      return { ...state, activity: [...state.activity, event.text] };
+    case "result":
+      return { ...state, result: event.result, text: event.result.markdown };
+    case "error":
+      return { ...state, error: { code: event.code, message: event.message } };
+    case "done":
+      return {
+        ...state,
+        phase: event.status,
+        progress: null,
+        creditsCharged: event.credits_charged ?? null,
+        creditBalance: event.credit_balance ?? null,
+      };
+  }
+}
+
+export function runReducer(state: RunState, action: RunAction): RunState {
+  switch (action.type) {
+    case "start":
+      return { ...initialRunState, phase: "starting" };
+    case "accepted":
+      return {
+        ...state,
+        runId: action.runId,
+        phase: state.phase === "starting" ? "queued" : state.phase,
+      };
+    case "event":
+      return applyEvent(state, action.event);
+    case "failed":
+      return { ...state, phase: "failed", progress: null, error: action.error };
+    case "reset":
+      return initialRunState;
+  }
+}
