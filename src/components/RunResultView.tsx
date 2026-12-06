@@ -10,7 +10,6 @@ import {
   AccordionHeader,
   AccordionItem,
   AccordionPanel,
-  Button,
   Caption1,
   MessageBar,
   MessageBarBody,
@@ -19,12 +18,12 @@ import {
   Subtitle2,
   tokens,
 } from "@fluentui/react-components";
-import { CheckmarkRegular, CopyRegular } from "@fluentui/react-icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import type { RunResult } from "@/api/types";
 import { isRunActive, type RunState } from "@/runs/runState";
 import { MarkdownView } from "./MarkdownView";
-import { SaveButton, SaveStatusMessage, useSaveAction } from "./SaveResult";
+import { ResultActions } from "./ResultActions";
 
 const useStyles = makeStyles({
   root: {
@@ -40,10 +39,16 @@ const useStyles = makeStyles({
   },
   header: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   grow: { flexGrow: 1 },
-  footer: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
+  reasoning: { whiteSpace: "pre-wrap" },
+  activity: {
+    margin: 0,
+    paddingLeft: tokens.spacingHorizontalL,
+    color: tokens.colorNeutralForeground3,
+  },
 });
 
-function useProgressText(state: RunState): string | null {
+/** What a running run is doing, for the polite status line; `null` once it ended. */
+export function useProgressText(state: RunState): string | null {
   const { t } = useTranslation();
   if (!isRunActive(state.phase)) return null;
   const label = state.progress?.label;
@@ -69,7 +74,6 @@ export function RunResultView({
   const styles = useStyles();
   const { t } = useTranslation();
   const sectionRef = useRef<HTMLElement>(null);
-  const progress = useProgressText(state);
 
   // Bring a new run's result into view; the form above can be long.
   useEffect(() => {
@@ -89,23 +93,66 @@ export function RunResultView({
     >
       <div className={styles.header}>
         <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
-        <div role="status" aria-live="polite">
-          {progress !== null && <Spinner size="tiny" label={progress} labelPosition="after" />}
-        </div>
+        <ProgressStatus state={state} />
       </div>
+      <RunBody state={state} errorText={errorText} fileName={fileName} />
+    </section>
+  );
+}
 
+/** The polite status line: what a running run is doing; empty once it ended. */
+export function ProgressStatus({ state }: { state: RunState }) {
+  const progress = useProgressText(state);
+  return (
+    <div role="status" aria-live="polite">
+      {progress !== null && <Spinner size="tiny" label={progress} labelPosition="after" />}
+    </div>
+  );
+}
+
+/**
+ * Everything a run shows below its heading: notices, steps, reasoning, the
+ * text, how it ended, and Kopieren / Als Datei speichern once it succeeded.
+ * Shared by tool results and chat answers.
+ */
+export function RunBody({
+  state,
+  errorText,
+  fileName,
+  actionsSize = "medium",
+}: {
+  state: RunState;
+  errorText: string | null;
+  fileName: string | undefined;
+  actionsSize?: "small" | "medium";
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  return (
+    <>
       {state.notices.map((notice) => (
         <MessageBar key={notice} intent="warning">
           <MessageBarBody>{notice}</MessageBarBody>
         </MessageBar>
       ))}
 
+      {state.activity.length > 0 && (
+        <ul className={styles.activity}>
+          {state.activity.map((step, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: steps only ever append
+            <li key={index}>
+              <Caption1>{step}</Caption1>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {state.reasoning !== "" && (
         <Accordion collapsible>
           <AccordionItem value="reasoning">
             <AccordionHeader size="small">{t("result.reasoning")}</AccordionHeader>
             <AccordionPanel>
-              <Caption1 style={{ whiteSpace: "pre-wrap" }}>{state.reasoning}</Caption1>
+              <Caption1 className={styles.reasoning}>{state.reasoning}</Caption1>
             </AccordionPanel>
           </AccordionItem>
         </Accordion>
@@ -125,45 +172,19 @@ export function RunResultView({
       )}
 
       {state.phase === "succeeded" && (
-        // Keyed by run: „Kopiert“ and „Gespeichert als …“ belong to one result.
-        <ResultActions key={state.runId ?? ""} state={state} fileName={fileName} />
+        <ResultActions
+          key={state.runId ?? ""}
+          size={actionsSize}
+          result={resultOf(state)}
+          fileName={fileName}
+          credits={state.creditsCharged}
+        />
       )}
-    </section>
+    </>
   );
 }
 
-function ResultActions({ state, fileName }: { state: RunState; fileName: string | undefined }) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  // A run that ended without a `result` event still has its streamed text.
-  const result = state.result ?? { markdown: state.text, files: [] };
-  const saving = useSaveAction(result, fileName ?? t("save.defaultName"));
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(state.text);
-    setCopied(true);
-  };
-
-  return (
-    <>
-      <div className={styles.footer}>
-        <Button icon={copied ? <CheckmarkRegular /> : <CopyRegular />} onClick={() => void copy()}>
-          {copied ? t("result.copied") : t("result.copy")}
-        </Button>
-        <SaveButton saving={saving.status.kind === "saving"} onSave={() => void saving.save()} />
-        <span className={styles.grow} />
-        {state.creditsCharged !== null && (
-          <Caption1>{t("result.credits", { credits: state.creditsCharged })}</Caption1>
-        )}
-      </div>
-      <SaveStatusMessage status={saving.status} />
-    </>
-  );
+/** The run's result; a run that ended without a `result` event still has its streamed text. */
+export function resultOf(state: RunState): RunResult {
+  return state.result ?? { markdown: state.text, files: [] };
 }

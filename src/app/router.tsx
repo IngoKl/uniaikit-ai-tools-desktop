@@ -27,10 +27,22 @@ const startRoute = createRoute({
   path: "/",
   component: StartView,
 });
+const nonEmpty = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
 const chatsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/chats",
-  component: ChatsView,
+  // `c`: the open conversation; `bot`: the chatbot of a chat not stored yet.
+  validateSearch: (search: Record<string, unknown>): { c?: string; bot?: string } => {
+    const c = nonEmpty(search.c);
+    const bot = nonEmpty(search.bot);
+    return c !== undefined ? { c } : bot !== undefined ? { bot } : {};
+  },
+  component: function ChatsRoute() {
+    const { c, bot } = chatsRoute.useSearch();
+    return <ChatsView conversationId={c} chatbotId={bot} />;
+  },
 });
 const toolsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -41,8 +53,10 @@ const toolRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tools/$toolId",
   // `rerun`: the id of an earlier run whose settings fill the form („Erneut ausführen“).
-  validateSearch: (search: Record<string, unknown>): { rerun?: string } =>
-    typeof search.rerun === "string" && search.rerun !== "" ? { rerun: search.rerun } : {},
+  validateSearch: (search: Record<string, unknown>): { rerun?: string } => {
+    const rerun = nonEmpty(search.rerun);
+    return rerun !== undefined ? { rerun } : {};
+  },
   component: function ToolRoute() {
     const { toolId } = toolRoute.useParams();
     const { rerun } = toolRoute.useSearch();

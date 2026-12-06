@@ -1,0 +1,352 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Chatbot, Message } from "@/api/types";
+import { chatbots, clientConfig, sampleRun, storedConversations } from "@/mocks/fixtures";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { mockServer, renderApp } from "@/test/renderApp";
+import { attachmentProblems, groupChatbots, isBeingWritten, withoutTurn } from "./chats";
+
+beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
+afterEach(() => mockServer.resetHandlers());
+afterAll(() => mockServer.close());
+
+// The mock keeps conversations between the tests of this file; tests do not rely on order.
+
+const answers = () => screen.getAllByRole("article", { name: /^Antwort von / });
+const questions = () => screen.getAllByRole("article", { name: "Deine Nachricht" });
+
+describe("Chats", () => {
+  it("lists the person's conversations and opens one", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/chats" });
+
+    const list = await screen.findByRole("navigation", { name: "Deine Chats" });
+    await user.click(within(list).getByRole("link", { name: /Fragen zu Sitzung 4/ }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Fragen zu Sitzung 4" })).toBe(
+      screen.getByRole("heading", { level: 1 }),
+    );
+    expect(questions()[0]).toHaveTextContent("Worum ging es in Sitzung 4?");
+    expect(answers()[0]).toHaveTextContent("Feedback-Methoden");
+    expect(
+      within(answers()[0] as HTMLElement).getByRole("button", { name: "Kopieren" }),
+    ).toBeVisible();
+    expect(within(list).getByRole("link", { name: /Fragen zu Sitzung 4/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("starts a new chat with a chatbot and streams the answer", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/chats" });
+
+    await user.click(await screen.findByRole("link", { name: "Didaktik-Coach" }));
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
+    expect(screen.getByText("Stell eine Frage, um den Chat zu beginnen.")).toBeVisible();
+    // The Didaktik-Coach takes no files.
+    expect(screen.queryByRole("button", { name: "Datei anhängen" })).not.toBeInTheDocument();
+
+    await user.type(box, "Wie plane ich Woche 1?{Enter}");
+
+    expect(await screen.findByText("Think-Pair-Share")).toBeVisible();
+    expect(questions()).toHaveLength(1);
+    expect(await screen.findByText("1.00 Credits verbraucht")).toBeVisible();
+    expect(box).toHaveValue("");
+    // Stored with the first message, named after it, and now the open chat.
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ c: expect.any(String) }),
+    );
+    const list = screen.getByRole("navigation", { name: "Deine Chats" });
+    expect(
+      await within(list).findByRole("link", { name: /Wie plane ich Woche 1\?/ }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("continues a conversation; each turn shows once", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/chats?c=conv-3" });
+
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
+    expect(questions()).toHaveLength(1);
+    await user.type(box, "Und für die zweite Sitzung?{Enter}");
+    await screen.findByText("1.00 Credits verbraucht");
+
+    await user.type(box, "Danke!{Enter}");
+    await waitFor(() => expect(questions()).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByText("1.00 Credits verbraucht")).toHaveLength(1));
+    expect(answers()).toHaveLength(3);
+    expect(questions().map((question) => question.textContent)).toEqual([
+      "Wie starte ich ein Seminar mit 30 Studierenden?",
+      "Und für die zweite Sitzung?",
+      "Danke!",
+    ]);
+  });
+
+  it("keeps the draft and shows the reason when the server refuses a message", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/:id/messages/`, () =>
+        HttpResponse.json(
+          { success: false, error: "insufficient_credits", detail: "Dein Guthaben reicht nicht." },
+          { status: 402 },
+        ),
+      ),
+    );
+    await renderApp({ path: "/chats?c=conv-1" });
+
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
+    await user.type(box, "Noch eine Frage{Enter}");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dein Guthaben reicht nicht.");
+    expect(box).toHaveValue("Noch eine Frage");
+    expect(questions()).toHaveLength(1);
+  });
+
+  it("sends attachments the chatbot accepts and names the ones it does not", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    await renderApp({ path: "/chats?bot=custom-7" });
+
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
+    const input = screen.getByLabelText("Datei anhängen", { selector: "input" });
+    await user.upload(input, new File(["x"], "Notizen.exe"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Notizen.exe: Dieser Dateityp wird nicht unterstützt.",
+    );
+    await user.type(box, "Fasse zusammen");
+    // Disabled but still focusable, so keyboard focus is not lost.
+    expect(screen.getByRole("button", { name: "Senden" })).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(screen.getByRole("button", { name: "Notizen.exe entfernen" }));
+    await user.upload(input, new File(["%PDF"], "Sitzung 5.pdf"));
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+
+    const question = (await screen.findAllByRole("article", { name: "Deine Nachricht" }))[0];
+    expect(
+      within(question as HTMLElement).getByRole("list", { name: "Angehängte Dateien" }),
+    ).toHaveTextContent("Sitzung 5.pdf");
+    expect(await screen.findByText("Think-Pair-Share")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Anhänge" })).not.toBeInTheDocument();
+  });
+
+  it("searches the conversations by title", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/chats" });
+
+    const links = () =>
+      within(screen.getByRole("navigation", { name: "Deine Chats" })).getAllByRole("link");
+    await screen.findByRole("navigation", { name: "Deine Chats" });
+    await user.type(screen.getByRole("searchbox", { name: "Chats durchsuchen" }), "gliederung");
+
+    await waitFor(() => expect(links()).toHaveLength(1));
+    expect(links()[0]).toHaveTextContent("Gliederung Projektbericht");
+    await user.type(screen.getByRole("searchbox", { name: "Chats durchsuchen" }), "xyz");
+    expect(await screen.findByText("Keine Chats gefunden.")).toBeVisible();
+  });
+
+  it("retries a refused first message in the same new conversation", async () => {
+    const user = userEvent.setup();
+    let created = 0;
+    mockServer.use(
+      // Counts, then lets the mock create it.
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/`, () => {
+        created += 1;
+      }),
+      http.post(
+        `${MOCK_PLATFORM_URL}/api/v1/conversations/:id/messages/`,
+        () =>
+          HttpResponse.json(
+            { success: false, error: "rate_limited", detail: "Bitte warte kurz." },
+            { status: 429 },
+          ),
+        { once: true },
+      ),
+    );
+    await renderApp({ path: "/chats?bot=general" });
+
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Allgemeiner Assistent" });
+    await user.type(box, "Erste Frage{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bitte warte kurz.");
+    expect(box).toHaveValue("Erste Frage");
+
+    await user.type(box, "{Enter}");
+    expect(await screen.findByText("Think-Pair-Share")).toBeVisible();
+    expect(created).toBe(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the stored answer when the stream gives up but the turn finished", async () => {
+    const user = userEvent.setup();
+    const base = storedConversations().find((s) => s.conversation.id === "conv-2");
+    if (base === undefined) throw new Error("fixture conv-2 missing");
+    let sent = false;
+    const finished: Message[] = [
+      ...base.messages,
+      {
+        id: "q",
+        role: "user",
+        markdown: "Noch etwas?",
+        created_at: "2026-12-06T10:00:00Z",
+        attachments: [],
+      },
+      {
+        id: "a",
+        role: "assistant",
+        markdown: "Fertige Antwort aus dem Speicher.",
+        created_at: "2026-12-06T10:00:01Z",
+        attachments: [],
+        run_id: "chat-run-x",
+      },
+    ];
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/conversations/conv-2/`, () =>
+        HttpResponse.json({ success: true, ...base, messages: sent ? finished : base.messages }),
+      ),
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/conv-2/messages/`, () => {
+        sent = true;
+        return HttpResponse.json(
+          {
+            success: true,
+            run: {
+              ...sampleRun("chat-run-x", ""),
+              kind: "chat_turn",
+              conversation_id: "conv-2",
+            },
+          },
+          { status: 202 },
+        );
+      }),
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/chat-run-x/events/`, () =>
+        HttpResponse.json(
+          { success: false, error: "not_found", detail: "Der Lauf ist nicht mehr erreichbar." },
+          { status: 404 },
+        ),
+      ),
+    );
+    await renderApp({ path: "/chats?c=conv-2" });
+
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Allgemeiner Assistent" });
+    await user.type(box, "Noch etwas?{Enter}");
+
+    expect(await screen.findByText("Fertige Antwort aus dem Speicher.")).toBeVisible();
+    expect(screen.queryByText("Der Lauf ist nicht mehr erreichbar.")).not.toBeInTheDocument();
+    expect(questions().map((question) => question.textContent)).toEqual([
+      "Schlag mir eine Gliederung für den Bericht vor.Projektbericht.pdf",
+      "Noch etwas?",
+    ]);
+  });
+
+  it("follows an answer that is still being written and keeps the chat when a refresh fails", async () => {
+    const base = storedConversations().find((s) => s.conversation.id === "conv-1");
+    if (base === undefined) throw new Error("fixture conv-1 missing");
+    const writing: Message = {
+      id: "w",
+      role: "assistant",
+      markdown: "",
+      created_at: new Date().toISOString(),
+      attachments: [],
+      run_id: "chat-run-w",
+    };
+    let calls = 0;
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/conversations/conv-1/`, () => {
+        calls += 1;
+        if (calls === 2) {
+          return HttpResponse.json(
+            { success: false, error: "server_error", detail: "Kurz nicht erreichbar." },
+            { status: 503 },
+          );
+        }
+        const answer = calls === 1 ? writing : { ...writing, markdown: "Jetzt ist sie da." };
+        return HttpResponse.json({ success: true, ...base, messages: [...base.messages, answer] });
+      }),
+    );
+    await renderApp({ path: "/chats?c=conv-1" });
+
+    expect(await screen.findByText("Die Antwort wird noch geschrieben …")).toBeVisible();
+    // The failed poll leaves the conversation in place, with a notice.
+    expect(await screen.findByText("Kurz nicht erreichbar.", {}, { timeout: 5000 })).toBeVisible();
+    expect(questions()[0]).toHaveTextContent("Worum ging es in Sitzung 4?");
+    expect(await screen.findByText("Jetzt ist sie da.", {}, { timeout: 5000 })).toBeVisible();
+  }, 15_000);
+
+  it("says when a chat is gone", async () => {
+    await renderApp({ path: "/chats?c=missing" });
+    expect(await screen.findByText("Diesen Chat gibt es nicht mehr.")).toBeVisible();
+  });
+
+  it("is hidden when the platform switched chats off", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+        HttpResponse.json({
+          ...clientConfig,
+          features: { ...clientConfig.features, chats: false },
+        }),
+      ),
+    );
+    await renderApp({ path: "/chats" });
+
+    expect(
+      await screen.findByText("Chats sind bei UniAiKit (Mock) nicht eingeschaltet."),
+    ).toBeVisible();
+    expect(screen.queryByRole("tab", { name: "Chats" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Werkzeuge" })).toBeVisible();
+  });
+});
+
+describe("chat rules", () => {
+  const message = (id: string, role: "user" | "assistant", runId?: string): Message => ({
+    id,
+    role,
+    markdown: id,
+    created_at: "2026-12-06T10:00:00Z",
+    attachments: [],
+    ...(runId ? { run_id: runId } : {}),
+  });
+
+  it("leaves out the turn the view streams itself", () => {
+    const messages = [
+      message("q1", "user"),
+      message("a1", "assistant", "r1"),
+      message("q2", "user"),
+      message("a2", "assistant", "r2"),
+    ];
+    expect(withoutTurn(messages, "r2").map((m) => m.id)).toEqual(["q1", "a1"]);
+    expect(withoutTurn(messages, "r1").map((m) => m.id)).toEqual(["q2", "a2"]);
+    expect(withoutTurn(messages, null)).toHaveLength(4);
+    expect(withoutTurn(messages, "unknown")).toHaveLength(4);
+  });
+
+  it("counts an empty answer as being written only for a while", () => {
+    const now = Date.parse("2026-12-06T12:00:00Z");
+    const empty = { ...message("a", "assistant", "r"), markdown: "" };
+    expect(isBeingWritten({ ...empty, created_at: "2026-12-06T11:55:00Z" }, now)).toBe(true);
+    expect(isBeingWritten({ ...empty, created_at: "2026-12-06T11:00:00Z" }, now)).toBe(false);
+    expect(isBeingWritten({ ...empty, run_id: null }, now)).toBe(false);
+    expect(isBeingWritten({ ...message("a", "assistant", "r") }, now)).toBe(false);
+  });
+
+  it("checks attachments against the chatbot and the platform's limits", () => {
+    const file = (name: string, size = 1) => new File(["x".repeat(size)], name);
+    const rules = { extensions: [".pdf"], maxCount: 2, maxBytes: 4 };
+    expect(attachmentProblems([file("a.PDF")], rules)).toEqual([]);
+    expect(attachmentProblems([file("a.docx")], rules)).toEqual([
+      { kind: "file_type", file: "a.docx" },
+    ]);
+    expect(attachmentProblems([file("a.pdf", 5)], rules)).toEqual([
+      { kind: "file_too_large", file: "a.pdf", maxBytes: 4 },
+    ]);
+    expect(attachmentProblems([file("a.pdf"), file("b.pdf"), file("c.pdf")], rules)).toEqual([
+      { kind: "too_many_files", max: 2 },
+    ]);
+  });
+
+  it("puts unknown chatbot kinds with the platform's", () => {
+    const team: Chatbot = { ...(chatbots[0] as Chatbot), id: "x", kind: "team" };
+    const groups = groupChatbots([...chatbots, team]);
+    expect(groups.custom.map((bot) => bot.id)).toEqual(["custom-7"]);
+    expect(groups.platform.map((bot) => bot.id)).toEqual(["general", "didactics", "x"]);
+  });
+});

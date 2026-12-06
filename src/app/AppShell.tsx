@@ -31,7 +31,7 @@ import {
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { useMe, useSignOut } from "@/auth/session";
+import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
 import { fonts } from "./theme";
 
@@ -114,8 +114,11 @@ export function AppShell() {
   const { pathname } = useLocation();
   const me = useMe();
   const signOut = useSignOut();
+  const config = useClientConfig();
   const selected = currentKey(pathname);
   const balance = me.data?.user.credits?.balance;
+  // A switch the server turned off hides its view; a missing switch counts as off.
+  const nav = NAV.filter((item) => item.key !== "chats" || config.data?.features?.chats === true);
 
   const go = (value: unknown) => {
     const item = [...NAV, SETTINGS].find((candidate) => candidate.key === value);
@@ -158,7 +161,7 @@ export function AppShell() {
 
       <nav className={styles.rail} aria-label={t("nav.label")}>
         <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
-          {NAV.map(tab)}
+          {nav.map(tab)}
         </TabList>
         <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
           {tab(SETTINGS)}

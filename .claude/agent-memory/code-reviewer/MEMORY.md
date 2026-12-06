@@ -1,0 +1,1 @@
+- [Recurring mistakes](recurring_mistakes.md) — mock looser than contract, isError hiding data, shared-checkout strays

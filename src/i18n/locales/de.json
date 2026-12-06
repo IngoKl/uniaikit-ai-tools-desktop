@@ -2,7 +2,8 @@
   "app": {
     "name": "UniAiKit",
     "loading": "Wird geladen …",
-    "credits": "{{balance}} Credits"
+    "credits": "{{balance}} Credits",
+    "clearSearch": "Suche leeren"
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -20,6 +21,19 @@
     "signIn": "Im Browser anmelden",
     "signingIn": "Warte auf die Anmeldung im Browser …",
     "signOut": "Abmelden"
+  },
+  "start": {
+    "greeting": "Hallo {{name}}",
+    "lead": "Mach dort weiter, wo Du aufgehört hast.",
+    "mostUsed": "Häufig genutzt",
+    "mostUsedEmpty": "Die Werkzeuge, die Du oft nutzt, erscheinen hier.",
+    "allTools": "Alle Werkzeuge",
+    "recentResults": "Letzte Ergebnisse",
+    "recentResultsEmpty": "Noch keine Ergebnisse. Starte ein Werkzeug, um loszulegen.",
+    "allResults": "Ganzer Verlauf",
+    "recentChats": "Letzte Chats",
+    "recentChatsEmpty": "Noch keine Chats.",
+    "allChats": "Alle Chats"
   },
   "tools": {
     "title": "Werkzeuge",
@@ -112,6 +126,45 @@
     "rerun": "Erneut ausführen",
     "toolGone": "Dieses Werkzeug ist auf dem Desktop nicht mehr verfügbar.",
     "rerunNote": "Einstellungen aus dem Lauf vom {{date}} übernommen. Dateien werden nicht gespeichert; wähle sie bei Bedarf erneut aus."
+  },
+  "chats": {
+    "newChat": "Neuer Chat",
+    "search": "Suchen …",
+    "searchLabel": "Chats durchsuchen",
+    "listLabel": "Deine Chats",
+    "untitled": "Neuer Chat",
+    "empty": "Noch keine Chats. Starte einen mit „Neuer Chat“.",
+    "noMatches": "Keine Chats gefunden.",
+    "more": "Weitere laden",
+    "back": "Alle Chats",
+    "pickLead": "Wähle einen Chatbot. Deine Chats werden bei {{platform}} gespeichert, so findest Du sie auch im Web.",
+    "platformBots": "Chatbots",
+    "customBots": "Eigene Chatbots",
+    "noCustomBots": "Du hast noch keine eigenen Chatbots. Du kannst sie im Web anlegen.",
+    "noBots": "Gerade sind keine Chatbots verfügbar.",
+    "botGone": "Diesen Chatbot gibt es nicht mehr.",
+    "notFound": "Diesen Chat gibt es nicht mehr.",
+    "disabled": "Chats sind bei {{platform}} nicht eingeschaltet.",
+    "messagesLabel": "Nachrichten",
+    "yourMessage": "Deine Nachricht",
+    "answerFrom": "Antwort von {{name}}",
+    "attachmentsLabel": "Angehängte Dateien",
+    "startHint": "Stell eine Frage, um den Chat zu beginnen.",
+    "startHintFiles": "Stell eine Frage oder ziehe Dateien hierher, um den Chat zu beginnen.",
+    "stillWriting": "Die Antwort wird noch geschrieben …",
+    "noAnswer": "Auf diese Nachricht gibt es keine Antwort.",
+    "openInBrowser": "Im Browser öffnen",
+    "composer": {
+      "label": "Nachricht an {{name}}",
+      "placeholder": "Nachricht schreiben …",
+      "hint": "Eingabetaste sendet, Umschalt+Eingabetaste beginnt eine neue Zeile.",
+      "send": "Senden",
+      "attach": "Datei anhängen",
+      "attachments": "Anhänge",
+      "remove": "{{name}} entfernen",
+      "dropHere": "Zum Anhängen loslassen",
+      "allowed": "Erlaubt: {{types}}"
+    }
   },
   "errors": {
     "title": "Etwas ist schiefgegangen",

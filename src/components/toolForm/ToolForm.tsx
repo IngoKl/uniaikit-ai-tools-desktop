@@ -21,6 +21,7 @@ import { PlayRegular, StopRegular } from "@fluentui/react-icons";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Field, Tool } from "@/api/types";
+import { formatBytes } from "@/lib/format";
 import { visuallyHidden } from "../visuallyHidden";
 import { FileDropZone } from "./FileDropZone";
 import {
@@ -48,14 +49,6 @@ export interface ToolFormProps {
   onCancel?: () => void;
   running: boolean;
   maxFileBytes?: number | undefined;
-}
-
-function formatBytes(bytes: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    style: "unit",
-    unit: "megabyte",
-    maximumFractionDigits: 0,
-  }).format(bytes / (1024 * 1024));
 }
 
 export function ToolForm({

@@ -31,4 +31,13 @@ export const queryKeys = {
   runs: ["runs"] as const,
   runPage: (offset: number) => ["runs", "page", offset] as const,
   run: (id: string) => ["runs", "detail", id] as const,
+  /** The newest runs for Start (most used tools, recent results). */
+  recentRuns: ["runs", "recent"] as const,
+  chatbots: ["chatbots"] as const,
+  /** Every conversation query; invalidate this after a chat turn. */
+  conversations: ["conversations"] as const,
+  conversationList: (query: string) => ["conversations", "list", query] as const,
+  conversation: (id: string) => ["conversations", "detail", id] as const,
+  /** The newest conversations for Start. */
+  recentConversations: ["conversations", "recent"] as const,
 };

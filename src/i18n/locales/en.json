@@ -2,7 +2,8 @@
   "app": {
     "name": "UniAiKit",
     "loading": "Loading …",
-    "credits": "{{balance}} credits"
+    "credits": "{{balance}} credits",
+    "clearSearch": "Clear search"
   },
   "nav": {
     "label": "Main navigation",
@@ -20,6 +21,19 @@
     "signIn": "Sign in with browser",
     "signingIn": "Waiting for sign-in in the browser …",
     "signOut": "Sign out"
+  },
+  "start": {
+    "greeting": "Hello {{name}}",
+    "lead": "Pick up where you left off.",
+    "mostUsed": "Used often",
+    "mostUsedEmpty": "The tools you use often appear here.",
+    "allTools": "All tools",
+    "recentResults": "Recent results",
+    "recentResultsEmpty": "No results yet. Run a tool to get started.",
+    "allResults": "Full history",
+    "recentChats": "Recent chats",
+    "recentChatsEmpty": "No chats yet.",
+    "allChats": "All chats"
   },
   "tools": {
     "title": "Tools",
@@ -112,6 +126,45 @@
     "rerun": "Run again",
     "toolGone": "This tool is no longer available on the desktop.",
     "rerunNote": "Settings taken from the run of {{date}}. Files are not kept; choose them again if needed."
+  },
+  "chats": {
+    "newChat": "New chat",
+    "search": "Search …",
+    "searchLabel": "Search chats",
+    "listLabel": "Your chats",
+    "untitled": "New chat",
+    "empty": "No chats yet. Start one with “New chat”.",
+    "noMatches": "No chats found.",
+    "more": "Load more",
+    "back": "All chats",
+    "pickLead": "Choose a chatbot. Your chats are stored at {{platform}}, so you also find them on the web.",
+    "platformBots": "Chatbots",
+    "customBots": "Your own chatbots",
+    "noCustomBots": "You have no chatbots of your own yet. You can create them on the web.",
+    "noBots": "No chatbots are available right now.",
+    "botGone": "This chatbot no longer exists.",
+    "notFound": "This chat no longer exists.",
+    "disabled": "Chats are not switched on at {{platform}}.",
+    "messagesLabel": "Messages",
+    "yourMessage": "Your message",
+    "answerFrom": "Answer from {{name}}",
+    "attachmentsLabel": "Attached files",
+    "startHint": "Ask a question to start the chat.",
+    "startHintFiles": "Ask a question or drop files here to start the chat.",
+    "stillWriting": "The answer is still being written …",
+    "noAnswer": "There is no answer to this message.",
+    "openInBrowser": "Open in browser",
+    "composer": {
+      "label": "Message to {{name}}",
+      "placeholder": "Write a message …",
+      "hint": "Enter sends, Shift+Enter starts a new line.",
+      "send": "Send",
+      "attach": "Attach file",
+      "attachments": "Attachments",
+      "remove": "Remove {{name}}",
+      "dropHere": "Release to attach",
+      "allowed": "Allowed: {{types}}"
+    }
   },
   "errors": {
     "title": "Something went wrong",

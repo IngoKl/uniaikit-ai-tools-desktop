@@ -2,7 +2,16 @@
  * Sample platform data, typed against the contract so it cannot drift from
  * it unnoticed. Used by the mock server in dev (`npm run dev:mock`) and tests.
  */
-import type { Category, ClientConfig, Me, Run, Tool } from "@/api/types";
+import type {
+  Category,
+  Chatbot,
+  ClientConfig,
+  Conversation,
+  Me,
+  Message,
+  Run,
+  Tool,
+} from "@/api/types";
 
 export const clientConfig: ClientConfig = {
   success: true,
@@ -156,6 +165,138 @@ export function sampleRun(id: string, toolId: string): Run {
     error: null,
     rerun: null,
   };
+}
+
+export const chatbots: Chatbot[] = [
+  {
+    id: "general",
+    name: "Allgemeiner Assistent",
+    description: "Beantwortet Fragen und hilft beim Schreiben.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "💬" },
+    accepts_files: [".pdf", ".docx", ".txt", ".png", ".jpg"],
+  },
+  {
+    id: "didactics",
+    name: "Didaktik-Coach",
+    description: "Plant Lehrveranstaltungen und schlägt Methoden vor.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "🎓" },
+    accepts_files: [],
+  },
+  {
+    id: "custom-7",
+    name: "Mein Seminar-Bot",
+    description: "Kennt die Unterlagen meines Seminars.",
+    kind: "custom",
+    icon: null,
+    accepts_files: [".pdf"],
+  },
+];
+
+export const chatAnswer = [
+  "Gern! Hier sind drei Ideen:\n\n",
+  "1. **Think-Pair-Share** zum Einstieg\n",
+  "2. Ein kurzes Quiz zur Wiederholung\n",
+  "3. Gruppenarbeit mit Präsentation\n",
+];
+
+export interface StoredConversation {
+  conversation: Conversation;
+  messages: Message[];
+}
+
+function chatbotRef(id: string): Conversation["chatbot"] {
+  const bot = chatbots.find((candidate) => candidate.id === id);
+  return { id, name: bot?.name ?? id, kind: bot?.kind ?? "platform" };
+}
+
+export function newConversation(id: string, chatbotId: string, title: string): Conversation {
+  const now = new Date().toISOString();
+  return {
+    id,
+    title,
+    chatbot: chatbotRef(chatbotId),
+    created_at: now,
+    updated_at: now,
+    web_url: `https://platform.mock/chat/${id}/`,
+  };
+}
+
+/** Stored conversations the mock starts with, newest first. */
+export function storedConversations(): StoredConversation[] {
+  const at = (iso: string) => ({ created_at: iso, updated_at: iso });
+  return [
+    {
+      conversation: {
+        ...newConversation("conv-3", "didactics", "Methoden für die erste Sitzung"),
+        ...at("2026-12-05T16:40:00Z"),
+      },
+      messages: [
+        {
+          id: "m3-1",
+          role: "user",
+          markdown: "Wie starte ich ein Seminar mit 30 Studierenden?",
+          created_at: "2026-12-05T16:39:00Z",
+          attachments: [],
+        },
+        {
+          id: "m3-2",
+          role: "assistant",
+          markdown: chatAnswer.join(""),
+          created_at: "2026-12-05T16:40:00Z",
+          attachments: [],
+          run_id: "chat-run-3",
+        },
+      ],
+    },
+    {
+      conversation: {
+        ...newConversation("conv-2", "general", "Gliederung Projektbericht"),
+        ...at("2026-12-03T11:15:00Z"),
+      },
+      messages: [
+        {
+          id: "m2-1",
+          role: "user",
+          markdown: "Schlag mir eine Gliederung für den Bericht vor.",
+          created_at: "2026-12-03T11:14:00Z",
+          attachments: [{ filename: "Projektbericht.pdf", size: 482_133 }],
+        },
+        {
+          id: "m2-2",
+          role: "assistant",
+          markdown: "1. Ausgangslage\n2. Vorgehen\n3. Ergebnisse\n4. Ausblick\n",
+          created_at: "2026-12-03T11:15:00Z",
+          attachments: [],
+          run_id: "chat-run-2",
+        },
+      ],
+    },
+    {
+      conversation: {
+        ...newConversation("conv-1", "custom-7", "Fragen zu Sitzung 4"),
+        ...at("2026-11-28T09:02:00Z"),
+      },
+      messages: [
+        {
+          id: "m1-1",
+          role: "user",
+          markdown: "Worum ging es in Sitzung 4?",
+          created_at: "2026-11-28T09:01:00Z",
+          attachments: [],
+        },
+        {
+          id: "m1-2",
+          role: "assistant",
+          markdown: "Um **Feedback-Methoden** und ihre Wirkung.",
+          created_at: "2026-11-28T09:02:00Z",
+          attachments: [],
+          run_id: "chat-run-1",
+        },
+      ],
+    },
+  ];
 }
 
 /** Finished runs the mock starts with, newest first, so Verlauf is not empty in dev. */

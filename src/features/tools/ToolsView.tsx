@@ -128,6 +128,7 @@ export function ToolsView() {
             onChange={(_, data) => setQuery(data.value)}
             placeholder={t("tools.search")}
             aria-label={t("tools.searchLabel")}
+            dismiss={{ "aria-label": t("app.clearSearch") }}
           />
         }
       />

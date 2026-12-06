@@ -21,7 +21,9 @@ Fluent UI v9 controls, themed after the web app (decision 0005).
 - **Building blocks:** `PageHeader` (serif h1, lead, actions), `Surface`
   (raised card; `useSurfaceStyles` for elements that need their own tag),
   `ToolIconChip`, `ErrorState`, `MarkdownView` (the only way model text is
-  rendered), `visuallyHidden` for screen-reader-only text.
+  rendered), `ResultActions` (Kopieren, Als Datei speichern, credits; for
+  tool results and chat answers alike), `visuallyHidden` for
+  screen-reader-only text.
 - **Layout:** the view sits on the main card in `AppShell`; nested panels are
   inset (`colorNeutralBackground3`), not raised again.
 - **Griffel:** merge with `mergeClasses`; shorthands that Griffel types forbid

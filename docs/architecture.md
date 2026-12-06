@@ -1,7 +1,7 @@
 # Architecture
 
 Audience: contributors and maintainers
-Status: current for milestone 2 (in progress)
+Status: current for milestones 2 and 3 (in progress)
 Last verified: 2026-12-06
 
 UniAiKit Desktop is a thin client. The platform decides about content,
@@ -65,12 +65,32 @@ instance. Switching signs out and restarts the app. See decision 0006.
 | `api/`        | Generated types, `createHttp` (headers, 401 → single-flight refresh → retry), `ApiError`, `readRunEvents` (SSE with resume) |
 | `platform/`   | `PlatformBridge`: Tauri implementation and a browser implementation for dev and tests                                       |
 | `app/`        | Composition: services context, query client, router, shell, theme (web app look, decision 0005), bundled fonts              |
-| `runs/`       | `runReducer` folds events into `RunState`; `useToolRun` starts a run and follows it                                         |
+| `runs/`       | `runReducer` folds events into `RunState`; `useStreamedRun` follows any run (tool runs via `useToolRun`, chat turns)        |
 | `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, `PageHeader`, `Surface`, `ToolIcon`                 |
 | `features/`   | One folder per view: start, chats, tools, history, folders, settings                                                        |
 
 Server state lives in TanStack Query (keys in `app/queryClient.ts`); local
 UI state stays in components. Nothing is persisted in the web view.
+
+Chats keep their state in the address (`/chats?c=<conversation>`, or
+`?bot=<chatbot>` for a chat not stored yet). A new chat is created with its
+first message; the conversation pane keeps its React key through the change
+of address, so the answer keeps streaming. Leaving a chat aborts the stream,
+not the turn: on return, a stored answer that is still being written is
+polled until it is done. A chat turn cannot be stopped (contract:
+`cancelRun`), so the composer offers no Stop.
+
+Known gaps in the contract; the platform accepted both fixes for its chats
+milestone (2026-12-06):
+
+- `Message` has no status yet. Until it gains `status` (`writing | done |
+  failed | cancelled`, open set), an empty answer with a `run_id` counts as
+  being written for ten minutes (`WRITING_TIMEOUT_MS`), then as „keine
+  Antwort“.
+- A new chat is created before its first message. If that message is
+  refused (no credits, rate limit), an empty conversation stays; a retry
+  reuses it. The platform will hide conversations without messages from
+  the lists and sweep them after a grace period.
 
 ## Native core (`src-tauri/`)
 

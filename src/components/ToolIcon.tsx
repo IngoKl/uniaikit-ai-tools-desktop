@@ -23,10 +23,21 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorBrandBackground2,
     color: tokens.colorBrandForeground2,
   },
+  small: { width: "40px", height: "40px" },
 });
 
-/** A tool's or category's icon: an emoji, an image URL, or a generic fallback. */
-export function ToolIcon({ icon, size = 32 }: { icon: Icon | null | undefined; size?: number }) {
+type FallbackIcon = typeof WrenchRegular;
+
+/** A tool's, chatbot's or category's icon: an emoji, an image URL, or a generic fallback. */
+export function ToolIcon({
+  icon,
+  size = 32,
+  fallback: Fallback = WrenchRegular,
+}: {
+  icon: Icon | null | undefined;
+  size?: number;
+  fallback?: FallbackIcon;
+}) {
   const styles = useStyles();
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -53,21 +64,26 @@ export function ToolIcon({ icon, size = 32 }: { icon: Icon | null | undefined; s
       />
     );
   }
-  return <WrenchRegular fontSize={size} aria-hidden />;
+  return <Fallback fontSize={size} aria-hidden />;
 }
 
 /** The icon on a tinted disc, as the web app's tool tiles show it. */
 export function ToolIconChip({
   icon,
   className,
+  fallback,
+  small = false,
 }: {
   icon: Icon | null | undefined;
   className?: string;
+  fallback?: FallbackIcon;
+  /** 40 px instead of 56 px, for lists. */
+  small?: boolean;
 }) {
   const styles = useStyles();
   return (
-    <span className={mergeClasses(styles.chip, className)}>
-      <ToolIcon icon={icon} size={30} />
+    <span className={mergeClasses(styles.chip, small && styles.small, className)}>
+      <ToolIcon icon={icon} size={small ? 22 : 30} {...(fallback ? { fallback } : {})} />
     </span>
   );
 }

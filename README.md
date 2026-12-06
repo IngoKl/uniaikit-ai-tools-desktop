@@ -9,10 +9,12 @@ or money stays on the platform behind one versioned API.
 - Architecture: [docs/architecture.md](docs/architecture.md)
 - Decisions: [docs/decisions/](docs/decisions/)
 
-**Status:** milestone 2 in progress. Sign-in, the main window shell, the
-Werkzeuge view with server-driven forms and streaming results run against a
-mock platform. The platform side (milestone 1) is being built in
-`../uniaikit-ai-tools` (`rest_api/`).
+**Status:** milestones 2 and 3 in progress. Sign-in, instance choice, the
+main window shell, Werkzeuge (server-driven forms, streaming results),
+Verlauf, Als Datei speichern and Chats (stored conversations, platform and
+custom chatbots, streaming answers, attachments) run against a mock
+platform. The platform side is being built in `../uniaikit-ai-tools`
+(`rest_api/`); the chat endpoints there are still pending.
 
 ## Stack
 

@@ -41,10 +41,19 @@ export function useSaveAction(result: RunResult, fallbackName: string) {
   return { status, save };
 }
 
-export function SaveButton({ saving, onSave }: { saving: boolean; onSave: () => void }) {
+export function SaveButton({
+  saving,
+  onSave,
+  size = "medium",
+}: {
+  saving: boolean;
+  onSave: () => void;
+  size?: "small" | "medium";
+}) {
   const { t } = useTranslation();
   return (
     <Button
+      size={size}
       icon={saving ? <Spinner size="tiny" /> : <SaveRegular />}
       disabledFocusable={saving}
       onClick={onSave}
