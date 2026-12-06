@@ -16,6 +16,7 @@ import {
   historyRuns,
   me,
   newConversation,
+  resultFiles,
   sampleAnswer,
   sampleRun,
   storedConversations,
@@ -35,6 +36,8 @@ function sseFrames(
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
+      // The platform sends a comment while a stream is idle; readers skip it.
+      controller.enqueue(encoder.encode(": keepalive\n\n"));
       let id = 0;
       for (const [type, data] of frames) {
         id += 1;
@@ -162,9 +165,14 @@ export function createHandlers(options: MockOptions = {}) {
       const chat = run?.kind === "chat_turn";
       const parts = chat ? chatAnswer : sampleAnswer;
       const markdown = parts.join("");
+      const runId = String(params.runId);
       const result = chat
         ? { markdown, files: [] }
-        : { markdown, suggested_filename: "Zusammenfassung", files: [] };
+        : {
+            markdown,
+            suggested_filename: "Zusammenfassung",
+            files: resultFiles(runId, "Zusammenfassung", markdown),
+          };
       // The mock decides the outcome up front; Verlauf sees it once the stream is served.
       updateRun(String(params.runId), {
         status: "succeeded",
@@ -196,12 +204,14 @@ export function createHandlers(options: MockOptions = {}) {
 
     http.get(`${base}/api/v1/runs/:runId/files/:fileId/`, ({ request, params }) => {
       if (!isAuthorized(request)) return unauthorized();
-      const file = findRun(String(params.runId))?.result?.files.find(
-        (candidate) => candidate.id === params.fileId,
-      );
-      if (file === undefined) return notFound("Diese Datei gibt es nicht mehr.");
-      // Not a real .docx; enough for the mock to hand over bytes.
-      return new HttpResponse(new TextEncoder().encode(`mock ${file.filename}`), {
+      const result = findRun(String(params.runId))?.result;
+      const file = result?.files.find((candidate) => candidate.id === params.fileId);
+      if (result === undefined || result === null || file === undefined) {
+        return notFound("Diese Datei gibt es nicht.");
+      }
+      // The Markdown file is the result as written; Word and PDF are stand-in bytes.
+      const body = file.id === "md" ? result.markdown : `mock ${file.filename}`;
+      return new HttpResponse(new TextEncoder().encode(body), {
         headers: { "Content-Type": file.content_type },
       });
     }),

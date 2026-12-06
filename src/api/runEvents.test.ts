@@ -146,6 +146,31 @@ describe("readRunEvents", () => {
     expect(http).toHaveBeenCalledTimes(3);
   });
 
+  it("waits out a 429 for its Retry-After, then reads the stream", async () => {
+    const http: FetchLike = vi
+      .fn<FetchLike>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            error: "too_many_streams",
+            detail: "Auf diesem Gerät sind schon zu viele Läufe geöffnet.",
+          }),
+          { status: 429, headers: { "Retry-After": "7" } },
+        ),
+      )
+      .mockResolvedValueOnce(sseResponse([frame(1, "done", { status: "succeeded" })]));
+    const retryAfterMs = vi.fn(() => 0);
+
+    const events = await collect(
+      readRunEvents({ http, url: URL_, backoffMs: noDelay, retryAfterMs }),
+    );
+
+    expect(events).toEqual([{ type: "done", status: "succeeded" }]);
+    expect(retryAfterMs).toHaveBeenCalledWith(7);
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
   it("does not retry client errors such as 404", async () => {
     const http: FetchLike = vi.fn(
       async () =>

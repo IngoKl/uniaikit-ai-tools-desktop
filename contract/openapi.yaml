@@ -388,16 +388,25 @@ paths:
     get:
       tags: [runs]
       operationId: streamRunEvents
-      x-uniaikit-pending: true
       summary: Server-Sent Events of one run.
       description: |
         The browser's wire format (`utilities/sse.py`) plus an SSE `id:` line on
-        every frame, so a dropped connection resumes with `Last-Event-ID`.
+        every frame, so a dropped connection resumes with `Last-Event-ID`
+        (or `?after=`, for a client that cannot set the header).
         The stream replays everything after that id, then follows live.
-        A finished run replays its frames and closes after `done`.
-        A connection lasts at most about 120 s; the server then closes it and
-        the client resumes with `Last-Event-ID`. Clients open a stream only
-        while the run is active.
+        A finished run replays its frames and closes after `done`; once its
+        events are swept (a day after it ended) it answers its `result` or
+        `error` and `done` from the run, numbered after its last event.
+        A connection lasts at most about 120 s; the server then closes it
+        without `done` and the client resumes with `Last-Event-ID`. An idle
+        stream sends a `: keepalive` comment about every 15 s. Clients open
+        a stream only while the run is active; a device holds a few at once
+        (`429 too_many_streams` with `Retry-After` beyond that).
+
+        A streamed answer arrives as `delta` events of a few hundred
+        characters each. Every `delta` text appended in order is the answer
+        as written so far; the `result` carries it whole (as the tool
+        finished it) and replaces what the deltas showed.
 
         Every frame is `event: <type>` + `data: <JSON>`; the JSON schemas
         are listed under `components.schemas.RunEvent*`. **Open set:**
@@ -410,7 +419,12 @@ paths:
         - $ref: "#/components/parameters/ClientHeader"
         - name: Last-Event-ID
           in: header
+          description: The `id` of the last frame the client received.
           schema: { type: string }
+        - name: after
+          in: query
+          description: The same as `Last-Event-ID`; the header wins when both are sent.
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: The event stream.
@@ -423,6 +437,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/runs/{run_id}/cancel/:
     parameters:
@@ -439,7 +454,7 @@ paths:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
         "200":
-          description: "The run after the cancel request. A queued run ends at once; a running one ends `cancelled` when its tool returns, and is refunded. Its stream ends with an `error` event (code `cancelled`) and `done`."
+          description: "The run after the cancel request. A queued run ends at once; a running one ends `cancelled` and is refunded: a streamed answer stops at its next piece, any other run when its tool returns, its result discarded. Its stream ends with an `error` event (code `cancelled`) and `done`."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunEnvelope" }
@@ -457,22 +472,47 @@ paths:
       - name: file_id
         in: path
         required: true
+        description: "A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`)."
         schema: { type: string }
     get:
       tags: [runs]
       operationId: downloadRunFile
-      x-uniaikit-pending: true
       summary: Download one result file (e.g. a .docx or .pdf the server produced).
+      description: |
+        A succeeded run lists its files in `RunResult.files`. The Markdown
+        file is the result as written; `.docx` and `.pdf` are rendered on
+        download, with the platform's AI-provenance marks, and count toward
+        the person's export limit (`429 too_many_exports`). Another
+        person's run, a run without a result and an unknown `file_id`
+        answer `404 file_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
       responses:
         "200":
-          description: The file.
+          description: The file, with `Content-Type` per `ResultFile.content_type`.
           headers:
             Content-Disposition: { schema: { type: string } }
           content:
-            application/octet-stream:
+            text/markdown:
+              schema: { type: string }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/pdf:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: "The result is too large for this format (`error: document_too_large`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500":
+          description: "The file could not be rendered (`error: export_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/chatbots/:
     get:
@@ -1099,14 +1139,14 @@ components:
         size:
           type: [integer, "null"]
           description: Bytes, or null while unknown (.docx and .pdf are rendered on first download).
-        url: { type: string, description: Relative URL; needs the bearer token. }
+        url: { type: string, description: "Relative URL (`downloadRunFile`); needs the bearer token." }
     RunError:
       type: object
       required: [code, message]
       properties:
         code:
           type: string
-          description: Open set, e.g. `no_response`, `cancelled`, `insufficient_credits`, `file_rejected`, `timeout`.
+          description: Open set, e.g. `no_response`, `cancelled`, `insufficient_credits`, `file_rejected`, `timeout`, `response_too_large`.
         message: { type: string, description: German (or the request language) for the person. }
 
     # ------------------------------------------------------- run events (SSE)

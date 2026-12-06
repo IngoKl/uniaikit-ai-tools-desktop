@@ -37,6 +37,8 @@ paths:
 - Runs answer 202 with `events_url`; `readRunEvents` (`src/api/runEvents.ts`)
   reads SSE frames with ids, resumes with `Last-Event-ID`, treats a clean
   close after a long connection (the server's ~120 s limit) as normal, stops
-  after `done`. Unknown event types are ignored.
+  after `done`. Unknown event types and `: keepalive` comments are ignored.
+  A `429 too_many_streams` (a device holds only a few streams) is waited out
+  for its `Retry-After` and retried within the reconnect budget.
 - Only network errors and 5xx are retried by TanStack Query
   (`src/app/queryClient.ts`).

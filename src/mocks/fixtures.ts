@@ -9,6 +9,7 @@ import type {
   Conversation,
   Me,
   Message,
+  ResultFile,
   Run,
   Tool,
 } from "@/api/types";
@@ -302,6 +303,23 @@ export function storedConversations(): StoredConversation[] {
 }
 
 /** Finished runs the mock starts with, newest first, so Verlauf is not empty in dev. */
+const RESULT_FILE_TYPES: Record<string, string> = {
+  md: "text/markdown",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf: "application/pdf",
+};
+
+/** The files the platform lists for a succeeded run, as `rest_api/runs/service.py` builds them. */
+export function resultFiles(runId: string, name: string, markdown: string): ResultFile[] {
+  return Object.entries(RESULT_FILE_TYPES).map(([id, contentType]) => ({
+    id,
+    filename: `${name}.${id}`,
+    content_type: contentType,
+    size: id === "md" ? new TextEncoder().encode(markdown).length : null,
+    url: `/api/v1/runs/${runId}/files/${id}/`,
+  }));
+}
+
 export function historyRuns(): Run[] {
   const finished = (id: string, toolId: string, createdAt: string, rest: Partial<Run>): Run => ({
     ...sampleRun(id, toolId),
@@ -317,15 +335,7 @@ export function historyRuns(): Run[] {
       result: {
         markdown: sampleAnswer.join(""),
         suggested_filename: "Projektbericht – Zusammenfassung",
-        files: [
-          {
-            id: "f1",
-            filename: "Projektbericht – Zusammenfassung.docx",
-            content_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            size: null,
-            url: "/api/v1/runs/hist-3/files/f1/",
-          },
-        ],
+        files: resultFiles("hist-3", "Projektbericht – Zusammenfassung", sampleAnswer.join("")),
       },
       rerun: { fields: { length: "short", bullet_points: true } },
     }),

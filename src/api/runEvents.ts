@@ -8,6 +8,8 @@
  * - `done` is always last; the reader stops after it.
  * - The server closes a stream after about 120 s. A connection that lived
  *   that long and closed cleanly is resumed at once and is not a failure.
+ * - A device holds only a few streams at once. A `429` (`too_many_streams`)
+ *   is waited out for its `Retry-After` and counts as a failed attempt.
  */
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { ApiError, apiErrorFromResponse, CLIENT_ERROR_CODES } from "./errors";
@@ -25,6 +27,8 @@ export interface ReadRunEventsOptions {
   maxReconnects?: number;
   /** Delay before reconnect attempt `n` (1-based). */
   backoffMs?: (attempt: number) => number;
+  /** Delay for a `429` that names its `Retry-After` in seconds. */
+  retryAfterMs?: (seconds: number) => number;
   /** Clock for tests. */
   now?: () => number;
 }
@@ -94,12 +98,19 @@ function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
 }
 
 function isRetryable(error: unknown): boolean {
-  return error instanceof ApiError && (error.isNetwork || error.status >= 500);
+  return (
+    error instanceof ApiError && (error.isNetwork || error.status === 429 || error.status >= 500)
+  );
+}
+
+export function defaultRetryAfterMs(seconds: number): number {
+  return seconds * 1000;
 }
 
 export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenerator<RunEvent> {
   const maxReconnects = options.maxReconnects ?? DEFAULT_MAX_RECONNECTS;
   const backoffMs = options.backoffMs ?? defaultBackoffMs;
+  const retryAfterMs = options.retryAfterMs ?? defaultRetryAfterMs;
   let lastEventId = options.lastEventId;
   const now = options.now ?? Date.now;
   let failures = 0;
@@ -144,7 +155,9 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
       if (options.signal?.aborted) throw options.signal.reason;
       if (!isRetryable(error) || failures >= maxReconnects) throw error;
       failures += 1;
-      await sleep(backoffMs(failures), options.signal);
+      const retryAfter = error instanceof ApiError ? error.retryAfterSeconds : undefined;
+      const delay = retryAfter === undefined ? backoffMs(failures) : retryAfterMs(retryAfter);
+      await sleep(delay, options.signal);
     }
   }
 }

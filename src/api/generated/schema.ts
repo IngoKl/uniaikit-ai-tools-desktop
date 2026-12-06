@@ -217,12 +217,22 @@ export interface paths {
     /**
      * Server-Sent Events of one run.
      * @description The browser's wire format (`utilities/sse.py`) plus an SSE `id:` line on
-     *     every frame, so a dropped connection resumes with `Last-Event-ID`.
+     *     every frame, so a dropped connection resumes with `Last-Event-ID`
+     *     (or `?after=`, for a client that cannot set the header).
      *     The stream replays everything after that id, then follows live.
-     *     A finished run replays its frames and closes after `done`.
-     *     A connection lasts at most about 120 s; the server then closes it and
-     *     the client resumes with `Last-Event-ID`. Clients open a stream only
-     *     while the run is active.
+     *     A finished run replays its frames and closes after `done`; once its
+     *     events are swept (a day after it ended) it answers its `result` or
+     *     `error` and `done` from the run, numbered after its last event.
+     *     A connection lasts at most about 120 s; the server then closes it
+     *     without `done` and the client resumes with `Last-Event-ID`. An idle
+     *     stream sends a `: keepalive` comment about every 15 s. Clients open
+     *     a stream only while the run is active; a device holds a few at once
+     *     (`429 too_many_streams` with `Retry-After` beyond that).
+     *
+     *     A streamed answer arrives as `delta` events of a few hundred
+     *     characters each. Every `delta` text appended in order is the answer
+     *     as written so far; the `result` carries it whole (as the tool
+     *     finished it) and replaces what the deltas showed.
      *
      *     Every frame is `event: <type>` + `data: <JSON>`; the JSON schemas
      *     are listed under `components.schemas.RunEvent*`. **Open set:**
@@ -271,11 +281,20 @@ export interface paths {
       header?: never;
       path: {
         run_id: components["parameters"]["RunId"];
+        /** @description A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`). */
         file_id: string;
       };
       cookie?: never;
     };
-    /** Download one result file (e.g. a .docx or .pdf the server produced). */
+    /**
+     * Download one result file (e.g. a .docx or .pdf the server produced).
+     * @description A succeeded run lists its files in `RunResult.files`. The Markdown
+     *     file is the result as written; `.docx` and `.pdf` are rendered on
+     *     download, with the platform's AI-provenance marks, and count toward
+     *     the person's export limit (`429 too_many_exports`). Another
+     *     person's run, a run without a result and an unknown `file_id`
+     *     answer `404 file_not_found`.
+     */
     get: operations["downloadRunFile"];
     put?: never;
     post?: never;
@@ -669,11 +688,11 @@ export interface components {
       content_type: string;
       /** @description Bytes, or null while unknown (.docx and .pdf are rendered on first download). */
       size: number | null;
-      /** @description Relative URL; needs the bearer token. */
+      /** @description Relative URL (`downloadRunFile`); needs the bearer token. */
       url: string;
     };
     RunError: {
-      /** @description Open set, e.g. `no_response`, `cancelled`, `insufficient_credits`, `file_rejected`, `timeout`. */
+      /** @description Open set, e.g. `no_response`, `cancelled`, `insufficient_credits`, `file_rejected`, `timeout`, `response_too_large`. */
       code: string;
       /** @description German (or the request language) for the person. */
       message: string;
@@ -1290,10 +1309,14 @@ export interface operations {
   };
   streamRunEvents: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description The same as `Last-Event-ID`; the header wins when both are sent. */
+        after?: number;
+      };
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description The `id` of the last frame the client received. */
         "Last-Event-ID"?: string;
       };
       path: {
@@ -1315,6 +1338,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["NotFound"];
       426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
     };
   };
   cancelRun: {
@@ -1331,7 +1355,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The run after the cancel request. A queued run ends at once; a running one ends `cancelled` when its tool returns, and is refunded. Its stream ends with an `error` event (code `cancelled`) and `done`. */
+      /** @description The run after the cancel request. A queued run ends at once; a running one ends `cancelled` and is refunded: a streamed answer stops at its next piece, any other run when its tool returns, its result discarded. Its stream ends with an `error` event (code `cancelled`) and `done`. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -1356,27 +1380,53 @@ export interface operations {
   downloadRunFile: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
       path: {
         run_id: components["parameters"]["RunId"];
+        /** @description A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`). */
         file_id: string;
       };
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description The file. */
+      /** @description The file, with `Content-Type` per `ResultFile.content_type`. */
       200: {
         headers: {
           "Content-Disposition"?: string;
           [name: string]: unknown;
         };
         content: {
-          "application/octet-stream": string;
+          "text/markdown": string;
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+          "application/pdf": string;
         };
       };
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["NotFound"];
+      /** @description The result is too large for this format (`error: document_too_large`). */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+      /** @description The file could not be rendered (`error: export_failed`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
     };
   };
   listChatbots: {
