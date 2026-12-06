@@ -5,7 +5,7 @@
  * instance is kept there too; requests go to it, and in mock mode the mock
  * service worker answers for any address.
  */
-import type { BridgeError, InstanceCandidate, PlatformBridge } from "./bridge";
+import type { BridgeError, InstanceCandidate, PlatformBridge, SaveFormat } from "./bridge";
 import { parseInstanceAddress } from "./instanceAddress";
 
 export const MOCK_PLATFORM_URL = "https://platform.mock";
@@ -21,6 +21,32 @@ export interface BrowserBridgeOptions {
   fetch?: (request: Request) => Promise<Response>;
   /** Stands in for the app's restart after switching instance. */
   restart?: () => void;
+  /** Stands in for writing a file; defaults to a browser download. */
+  saveFile?: (fileName: string, bytes: Uint8Array) => void;
+  /** Stands in for the person's choice in the save dialog; `null` cancels. Defaults to the first format. */
+  chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
+}
+
+/** Saves through the browser's download, the closest a web page gets to a file. */
+function downloadFile(fileName: string, bytes: Uint8Array): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Roughly the native core's name rules (`files::sanitize_stem`), enough for dev. */
+function browserFileStem(name: string): string {
+  const reserved = '<>:"/\\|?*';
+  const cleaned = Array.from(name, (c) => (c < " " || reserved.includes(c) ? " " : c)).join("");
+  return (
+    cleaned
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/[. ]+$/, "") || "Ergebnis"
+  );
 }
 
 /** Pre-selects an instance, as if the person had chosen it before (tests, dev). */
@@ -36,6 +62,8 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const storage = options.storage ?? window.sessionStorage;
   const fetchImpl = options.fetch ?? ((request: Request) => window.fetch(request));
   const restart = options.restart ?? (() => window.location.reload());
+  const saveFile = options.saveFile ?? downloadFile;
+  const chooseSaveFormat = options.chooseSaveFormat ?? ((formats) => formats[0] ?? null);
   const locked = options.lockedUrl?.replace(/\/+$/, "");
   const currentInstance = () => locked ?? storage.getItem(INSTANCE_KEY);
   const signedIn = () => storage.getItem(SESSION_KEY) === "1";
@@ -101,6 +129,24 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
         storage.setItem(INSTANCE_KEY, candidate.url);
         restart();
       },
+    },
+    files: {
+      // No dialog in a browser: the suggested name in the first format.
+      chooseSaveTarget: async (suggestedName, formats) => {
+        if (formats.length === 0) throw bridgeError("invalid_argument", "no save format");
+        const format = chooseSaveFormat(formats);
+        if (format === null) return null;
+        return {
+          token: crypto.randomUUID(),
+          fileName: `${browserFileStem(suggestedName)}.${format.extension}`,
+          extension: format.extension,
+        };
+      },
+      write: async (target, bytes) => {
+        saveFile(target.fileName, bytes);
+        return { id: target.token, fileName: target.fileName };
+      },
+      reveal: async () => {},
     },
     openExternal: async (url) => {
       window.open(url, "_blank", "noopener,noreferrer");

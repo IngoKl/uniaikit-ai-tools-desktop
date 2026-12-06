@@ -1,0 +1,278 @@
+//! Saving results as new files („Als Datei speichern“).
+//!
+//! The web view never names a path. It asks the core to show the save
+//! dialog (`save_choose`, which calls [`Saves::remember`]), gets an opaque
+//! token for the place the person picked, and hands the bytes over with that
+//! token (`save_write`, [`Saves::write`]). So a
+//! compromised page can only write where the person just pointed, once.
+//!
+//! The app never overwrites (spec: „What Lives Where“): if the name exists,
+//! the file gets a number, `Bericht – Zusammenfassung (2).md`.
+
+use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{AppError, AppResult};
+
+/// A file type the person may save as, e.g. `{extension: "md", label: "Markdown"}`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveFormat {
+    pub extension: String,
+    pub label: String,
+}
+
+/// Where the person chose to save, as the web view sees it: no path.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveTarget {
+    pub token: String,
+    pub file_name: String,
+    pub extension: String,
+}
+
+/// A file that was written; `id` lets the UI show it in Explorer.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedFile {
+    pub id: String,
+    pub file_name: String,
+}
+
+/// Save targets waiting for their bytes, and files written this session.
+#[derive(Default)]
+pub struct Saves {
+    pending: Mutex<HashMap<String, PathBuf>>,
+    saved: Mutex<HashMap<String, PathBuf>>,
+}
+
+/// Targets the person chose but the UI never wrote to (a download failed)
+/// pile up; past this many they are all forgotten.
+const MAX_PENDING: usize = 16;
+/// Gives up numbering after this many existing names; something is wrong then.
+const MAX_NUMBER: u32 = 999;
+const MAX_STEM_CHARS: usize = 120;
+
+impl Saves {
+    /// Remembers a chosen path and returns what the web view may know of it.
+    pub fn remember(&self, path: PathBuf, extension: String) -> AppResult<SaveTarget> {
+        let file_name = file_name_of(&path);
+        let token = random_id();
+        let mut pending = lock(&self.pending)?;
+        if pending.len() >= MAX_PENDING {
+            pending.clear();
+        }
+        pending.insert(token.clone(), path);
+        Ok(SaveTarget { token, file_name, extension })
+    }
+
+    /// Writes the bytes to the target behind `token`; each token works once.
+    pub fn write(&self, token: &str, bytes: &[u8]) -> AppResult<SavedFile> {
+        let path = lock(&self.pending)?.remove(token).ok_or(AppError::SaveTargetUnknown)?;
+        let written = write_new(&path, bytes)
+            .map_err(|error| AppError::FileWriteFailed(error.to_string()))?;
+        let id = random_id();
+        let file_name = file_name_of(&written);
+        lock(&self.saved)?.insert(id.clone(), written);
+        Ok(SavedFile { id, file_name })
+    }
+
+    /// The path of a file written this session.
+    pub fn saved_path(&self, id: &str) -> AppResult<PathBuf> {
+        lock(&self.saved)?.get(id).cloned().ok_or(AppError::SaveTargetUnknown)
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> AppResult<std::sync::MutexGuard<'_, T>> {
+    mutex.lock().map_err(|_| AppError::Internal("save state poisoned".into()))
+}
+
+fn random_id() -> String {
+    let mut bytes = [0u8; 16];
+    rand::rng().fill_bytes(&mut bytes);
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Checks the formats the UI offers: 1 to 8 ASCII letters or digits each.
+pub fn validate_formats(formats: &[SaveFormat]) -> AppResult<()> {
+    if formats.is_empty() {
+        return Err(AppError::InvalidArgument("no save format".into()));
+    }
+    for format in formats {
+        let ext = &format.extension;
+        if ext.is_empty() || ext.len() > 8 || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(AppError::InvalidArgument(format!("bad extension {ext:?}")));
+        }
+    }
+    Ok(())
+}
+
+/// Turns a suggested name (from the server or a tool name) into a stem
+/// Windows accepts: no reserved characters, no trailing dots or spaces, no
+/// device names, not too long.
+pub fn sanitize_stem(name: &str, fallback: &str) -> String {
+    let replaced: String = name
+        .chars()
+        .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c })
+        .collect();
+    let collapsed = replaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut stem: String = collapsed.chars().take(MAX_STEM_CHARS).collect();
+    stem = stem.trim_end_matches(['.', ' ']).to_owned();
+    if stem.is_empty() {
+        return fallback.to_owned();
+    }
+    if is_device_name(&stem) {
+        stem.push('_');
+    }
+    stem
+}
+
+fn is_device_name(stem: &str) -> bool {
+    let upper = stem.split('.').next().unwrap_or("").to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.len() == 4
+            && upper.as_bytes()[3].is_ascii_digit())
+}
+
+/// The path the dialog returned, with an extension the person may save as.
+/// A name typed without one (or with another) gets the first format's.
+pub fn resolve_choice(path: PathBuf, formats: &[SaveFormat]) -> (PathBuf, String) {
+    let current = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+    if let Some(found) = current
+        .as_deref()
+        .and_then(|ext| formats.iter().find(|f| f.extension.eq_ignore_ascii_case(ext)))
+    {
+        return (path, found.extension.clone());
+    }
+    let extension = formats.first().map(|f| f.extension.clone()).unwrap_or_default();
+    let mut name = path.file_name().map(std::ffi::OsStr::to_os_string).unwrap_or_default();
+    name.push(format!(".{extension}"));
+    (path.with_file_name(name), extension)
+}
+
+/// `Bericht.md` → `Bericht (n).md`.
+fn numbered(path: &Path, n: u32) -> PathBuf {
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = match path.extension() {
+        Some(ext) => format!("{stem} ({n}).{}", ext.to_string_lossy()),
+        None => format!("{stem} ({n})"),
+    };
+    path.with_file_name(name)
+}
+
+/// Writes a new file and returns where it went. Never replaces a file: an
+/// existing name is skipped for the next free number. `create_new` makes the
+/// check and the creation one step, so two saves cannot race.
+pub fn write_new(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+    for n in 1..=MAX_NUMBER {
+        let candidate = if n == 1 { path.to_path_buf() } else { numbered(path, n) };
+        match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                file.sync_all()?;
+                return Ok(candidate);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free file name"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn formats(exts: &[&str]) -> Vec<SaveFormat> {
+        exts.iter()
+            .map(|e| SaveFormat { extension: (*e).to_owned(), label: e.to_uppercase() })
+            .collect()
+    }
+
+    /// A fresh folder under the system temp folder, removed on drop.
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!("uniaikit-test-{}", random_id()));
+            std::fs::create_dir_all(&dir).unwrap_or_default();
+            Self(dir)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn cleans_names_for_windows() {
+        assert_eq!(sanitize_stem("Bericht – Zusammenfassung", "x"), "Bericht – Zusammenfassung");
+        assert_eq!(sanitize_stem("a/b\\c:d*e?\"f<g>h|i", "x"), "a b c d e f g h i");
+        assert_eq!(sanitize_stem("  Notizen...  ", "x"), "Notizen");
+        assert_eq!(sanitize_stem("CON", "x"), "CON_");
+        assert_eq!(sanitize_stem("com1", "x"), "com1_");
+        assert_eq!(sanitize_stem("Computer", "x"), "Computer");
+        assert_eq!(sanitize_stem("???", "Ergebnis"), "Ergebnis");
+        assert_eq!(sanitize_stem(&"a".repeat(300), "x").chars().count(), MAX_STEM_CHARS);
+    }
+
+    #[test]
+    fn accepts_only_plain_extensions() {
+        assert!(validate_formats(&formats(&["md", "docx", "pdf"])).is_ok());
+        assert!(validate_formats(&[]).is_err());
+        assert!(validate_formats(&formats(&["exe/.."])).is_err());
+        assert!(validate_formats(&formats(&[""])).is_err());
+        assert!(validate_formats(&formats(&["md;rm"])).is_err());
+    }
+
+    #[test]
+    fn keeps_a_chosen_extension_or_adds_the_first() {
+        let offered = formats(&["md", "docx"]);
+        let (path, ext) = resolve_choice(PathBuf::from("C:/x/Bericht.DOCX"), &offered);
+        assert_eq!((path, ext.as_str()), (PathBuf::from("C:/x/Bericht.DOCX"), "docx"));
+        let (path, ext) = resolve_choice(PathBuf::from("C:/x/Bericht"), &offered);
+        assert_eq!((path, ext.as_str()), (PathBuf::from("C:/x/Bericht.md"), "md"));
+        let (path, _) = resolve_choice(PathBuf::from("C:/x/v1.2 Notizen"), &offered);
+        assert_eq!(path, PathBuf::from("C:/x/v1.2 Notizen.md"));
+    }
+
+    #[test]
+    fn never_overwrites_and_numbers_instead() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Bericht.md");
+        assert_eq!(write_new(&path, b"one").ok(), Some(path.clone()));
+        let second = write_new(&path, b"two").ok();
+        assert_eq!(second, Some(dir.0.join("Bericht (2).md")));
+        let third = write_new(&path, b"three").ok();
+        assert_eq!(third, Some(dir.0.join("Bericht (3).md")));
+        assert_eq!(std::fs::read(&path).unwrap_or_default(), b"one");
+    }
+
+    #[test]
+    fn a_token_writes_once() {
+        let dir = TempDir::new();
+        let store = Saves::default();
+        let target = store.remember(dir.0.join("Quiz.md"), "md".into());
+        let Ok(target) = target else { panic!("remember failed") };
+        assert_eq!(target.file_name, "Quiz.md");
+
+        let written = store.write(&target.token, b"# Quiz");
+        let Ok(written) = written else { panic!("write failed") };
+        assert_eq!(written.file_name, "Quiz.md");
+        assert_eq!(store.saved_path(&written.id).ok(), Some(dir.0.join("Quiz.md")));
+        assert!(matches!(store.write(&target.token, b"again"), Err(AppError::SaveTargetUnknown)));
+        assert!(matches!(store.write("made-up", b"x"), Err(AppError::SaveTargetUnknown)));
+    }
+}

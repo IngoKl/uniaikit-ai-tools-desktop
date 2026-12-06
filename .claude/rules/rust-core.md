@@ -27,6 +27,7 @@ before clippy on a fresh checkout.
 | `config.rs`   | Address rules (`parse_platform_url`), `endpoint()`, optional build lock `UNIAIKIT_PLATFORM_URL`                       |
 | `instance.rs` | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
 | `auth/`       | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
+| `files.rs`    | „Als Datei speichern“: save dialog → one-time token → write; never overwrites (`create_new`, numbered names)          |
 | `tray.rs`     | Tray menu; closing the main window hides it                                                                           |
 
 ## Rules
@@ -43,6 +44,11 @@ before clippy on a fresh checkout.
 - Refresh is single-flight (`refresh_gate`); the rotated refresh token is
   saved before the access token is handed out.
 - Never log tokens, codes or URLs with queries (`reqwest::Error::without_url`).
+- The web view never names a path. Files are written only to a place the
+  person just picked in a dialog the core showed (`save_choose` returns a
+  token, `save_write` consumes it once; the bytes come as a raw IPC body,
+  the token in the `x-save-token` header). Dialog and opener run from Rust,
+  so the web view gets no `dialog:*` or `opener:*` permission.
 - A new command: add it to `generate_handler!`, to `COMMANDS` in
   `src/platform/tauri.ts`, to the `PlatformBridge` interface and to the
   browser stand-in.

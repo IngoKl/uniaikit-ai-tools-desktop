@@ -67,6 +67,18 @@
     "cancelled": "Abgebrochen.",
     "credits": "{{credits}} Credits verbraucht"
   },
+  "save": {
+    "defaultName": "Ergebnis",
+    "formats": {
+      "md": "Markdown",
+      "docx": "Word-Dokument",
+      "pdf": "PDF-Dokument"
+    },
+    "saved": "Gespeichert als {{name}}",
+    "reveal": "Im Ordner zeigen",
+    "failed": "Die Datei konnte nicht gespeichert werden.",
+    "writeFailed": "Die Datei konnte nicht geschrieben werden. Prüfe, ob Du in diesem Ordner speichern darfst."
+  },
   "history": {
     "title": "Verlauf",
     "lead": "Deine Werkzeug-Läufe, die neuesten zuerst.",

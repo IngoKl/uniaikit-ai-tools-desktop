@@ -80,6 +80,7 @@ UI state stays in components. Nothing is persisted in the web view.
 | `auth/store.rs` | Refresh token in Windows Credential Manager (`keyring`), one entry per instance                              |
 | `commands.rs`   | The command surface the UI may call                                                                          |
 | `config.rs`     | Address rules, optional build-time lock (`UNIAIKIT_PLATFORM_URL`)                                            |
+| `files.rs`      | Saving results: the save dialog hands out a one-time token; writes never overwrite                           |
 | `instance.rs`   | The chosen instance: address check, `instance.json`, session state                                           |
 | `tray.rs`       | Tray icon; closing the window hides to tray                                                                  |
 
@@ -97,6 +98,9 @@ remote scripts and frames.
   links opened only for http(s)/mailto through the native core.
 - The app reads only files the person picks or drops; it never parses
   documents itself (the server extracts text).
+- The app writes only where the person just pointed in the save dialog: the
+  web view never names a path, it gets a one-time token from the core. An
+  existing file is never overwritten; the new one gets a number.
 
 ## Testing
 

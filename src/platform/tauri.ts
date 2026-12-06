@@ -11,7 +11,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import type { AppInfo, InstanceCandidate, PlatformBridge } from "./bridge";
+import type { AppInfo, InstanceCandidate, PlatformBridge, SavedFile, SaveTarget } from "./bridge";
 
 /** Command names exposed by the Rust core; keep in sync with `src-tauri/src/commands.rs`. */
 export const COMMANDS = {
@@ -24,7 +24,13 @@ export const COMMANDS = {
   signIn: "auth_sign_in",
   signOut: "auth_sign_out",
   openExternal: "open_external",
+  saveChoose: "save_choose",
+  saveWrite: "save_write",
+  saveReveal: "save_reveal",
 } as const;
+
+/** Carries the save token next to the raw bytes; see `SAVE_TOKEN_HEADER` in commands.rs. */
+const SAVE_TOKEN_HEADER = "x-save-token";
 
 export function createTauriBridge(): PlatformBridge {
   let info: Promise<AppInfo> | undefined;
@@ -45,6 +51,16 @@ export function createTauriBridge(): PlatformBridge {
     instance: {
       probe: (address) => invoke<InstanceCandidate>(COMMANDS.instanceProbe, { url: address }),
       select: (address) => invoke<void>(COMMANDS.instanceSelect, { url: address }),
+    },
+    files: {
+      chooseSaveTarget: (suggestedName, formats) =>
+        invoke<SaveTarget | null>(COMMANDS.saveChoose, { suggestedName, formats }),
+      // Raw bytes, not JSON: results can be megabytes of .docx or .pdf.
+      write: (target, bytes) =>
+        invoke<SavedFile>(COMMANDS.saveWrite, bytes, {
+          headers: { [SAVE_TOKEN_HEADER]: target.token },
+        }),
+      reveal: (file) => invoke<void>(COMMANDS.saveReveal, { id: file.id }),
     },
     openExternal: (url) => invoke<void>(COMMANDS.openExternal, { url }),
   };

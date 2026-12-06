@@ -37,6 +37,10 @@ pub enum AppError {
     InstanceLocked,
     #[error("no instance has been chosen yet")]
     NoInstance,
+    #[error("the save target is unknown or was already used")]
+    SaveTargetUnknown,
+    #[error("the file could not be written: {0}")]
+    FileWriteFailed(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -58,6 +62,8 @@ impl AppError {
             Self::ClientOutdated(_) => "client_outdated",
             Self::InstanceLocked => "instance_locked",
             Self::NoInstance => "no_instance",
+            Self::SaveTargetUnknown => "save_target_unknown",
+            Self::FileWriteFailed(_) => "file_write_failed",
             Self::Internal(_) => "internal_error",
         }
     }

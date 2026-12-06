@@ -123,7 +123,11 @@ function RunDetail({ run }: { run: Run }) {
           <MessageBarBody>{t("history.stillRunning")}</MessageBarBody>
         </MessageBar>
       ) : (
-        <RunResultView state={state} errorText={runErrorMessage(t, state.error)} />
+        <RunResultView
+          state={state}
+          errorText={runErrorMessage(t, state.error)}
+          fileName={run.tool?.name}
+        />
       )}
     </>
   );

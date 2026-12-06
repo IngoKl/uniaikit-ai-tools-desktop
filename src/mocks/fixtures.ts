@@ -174,7 +174,15 @@ export function historyRuns(): Run[] {
       result: {
         markdown: sampleAnswer.join(""),
         suggested_filename: "Projektbericht – Zusammenfassung",
-        files: [],
+        files: [
+          {
+            id: "f1",
+            filename: "Projektbericht – Zusammenfassung.docx",
+            content_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            size: null,
+            url: "/api/v1/runs/hist-3/files/f1/",
+          },
+        ],
       },
       rerun: { fields: { length: "short", bullet_points: true } },
     }),

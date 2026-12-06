@@ -141,7 +141,11 @@ function ToolRunner({
         onCancel={() => void run.cancel()}
       />
 
-      <RunResultView state={run.state} errorText={runErrorMessage(t, run.state.error)} />
+      <RunResultView
+        state={run.state}
+        errorText={runErrorMessage(t, run.state.error)}
+        fileName={tool.name}
+      />
     </div>
   );
 }

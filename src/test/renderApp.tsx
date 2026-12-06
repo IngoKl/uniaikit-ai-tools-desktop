@@ -13,6 +13,7 @@ import { createAppRouter } from "@/app/router";
 import { createServices } from "@/app/services";
 import { createI18n } from "@/i18n";
 import { createHandlers } from "@/mocks/handlers";
+import type { SaveFormat } from "@/platform/bridge";
 import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
 
 export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
@@ -20,17 +21,23 @@ export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
 export interface RenderAppOptions {
   path?: string;
   signedIn?: boolean;
+  /** The person's pick in the save dialog; `null` cancels. Defaults to the first format. */
+  chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
 }
 
-function testBridge() {
+function testBridge(chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"]) {
   const storage = window.sessionStorage;
   const restart = vi.fn();
+  /** Files the app wrote, instead of downloads. */
+  const saveFile = vi.fn<(fileName: string, bytes: Uint8Array) => void>();
   const bridge = createBrowserBridge({
     storage,
     fetch: (request) => globalThis.fetch(request),
     restart,
+    saveFile,
+    ...(chooseSaveFormat && { chooseSaveFormat }),
   });
-  return { bridge, storage, restart };
+  return { bridge, storage, restart, saveFile };
 }
 
 /** First start: no instance chosen yet. */
@@ -41,10 +48,14 @@ export async function renderInstanceSetup() {
   return { ...result, bridge, storage, restart };
 }
 
-export async function renderApp({ path = "/", signedIn = true }: RenderAppOptions = {}) {
+export async function renderApp({
+  path = "/",
+  signedIn = true,
+  chooseSaveFormat,
+}: RenderAppOptions = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
-  const { bridge, storage, restart } = testBridge();
+  const { bridge, storage, restart, saveFile } = testBridge(chooseSaveFormat);
   if (signedIn) await bridge.auth.signIn();
 
   const services = await createServices(bridge, await createI18n("de"));
@@ -53,5 +64,5 @@ export async function renderApp({ path = "/", signedIn = true }: RenderAppOption
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
 
   const result = render(<App services={services} queryClient={queryClient} router={router} />);
-  return { ...result, router, services, storage, restart };
+  return { ...result, router, services, storage, restart, saveFile };
 }

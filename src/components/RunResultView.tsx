@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isRunActive, type RunState } from "@/runs/runState";
 import { MarkdownView } from "./MarkdownView";
+import { SaveButton, SaveStatusMessage, useSaveAction } from "./SaveResult";
 
 const useStyles = makeStyles({
   root: {
@@ -55,10 +56,18 @@ function useProgressText(state: RunState): string | null {
     : t("result.running");
 }
 
-export function RunResultView({ state, errorText }: { state: RunState; errorText: string | null }) {
+export function RunResultView({
+  state,
+  errorText,
+  fileName,
+}: {
+  state: RunState;
+  errorText: string | null;
+  /** Name for „Als Datei speichern“ when the server suggests none (the tool's name). */
+  fileName?: string | undefined;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const progress = useProgressText(state);
 
@@ -69,21 +78,11 @@ export function RunResultView({ state, errorText }: { state: RunState; errorText
     }
   }, [state.phase]);
 
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
   if (state.phase === "idle") return null;
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(state.text);
-    setCopied(true);
-  };
 
   return (
     <section
+      ref={sectionRef}
       className={styles.root}
       aria-label={t("result.title")}
       aria-busy={isRunActive(state.phase)}
@@ -126,19 +125,45 @@ export function RunResultView({ state, errorText }: { state: RunState; errorText
       )}
 
       {state.phase === "succeeded" && (
-        <div className={styles.footer}>
-          <Button
-            icon={copied ? <CheckmarkRegular /> : <CopyRegular />}
-            onClick={() => void copy()}
-          >
-            {copied ? t("result.copied") : t("result.copy")}
-          </Button>
-          <span className={styles.grow} />
-          {state.creditsCharged !== null && (
-            <Caption1>{t("result.credits", { credits: state.creditsCharged })}</Caption1>
-          )}
-        </div>
+        // Keyed by run: „Kopiert“ and „Gespeichert als …“ belong to one result.
+        <ResultActions key={state.runId ?? ""} state={state} fileName={fileName} />
       )}
     </section>
+  );
+}
+
+function ResultActions({ state, fileName }: { state: RunState; fileName: string | undefined }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  // A run that ended without a `result` event still has its streamed text.
+  const result = state.result ?? { markdown: state.text, files: [] };
+  const saving = useSaveAction(result, fileName ?? t("save.defaultName"));
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(state.text);
+    setCopied(true);
+  };
+
+  return (
+    <>
+      <div className={styles.footer}>
+        <Button icon={copied ? <CheckmarkRegular /> : <CopyRegular />} onClick={() => void copy()}>
+          {copied ? t("result.copied") : t("result.copy")}
+        </Button>
+        <SaveButton saving={saving.status.kind === "saving"} onSave={() => void saving.save()} />
+        <span className={styles.grow} />
+        {state.creditsCharged !== null && (
+          <Caption1>{t("result.credits", { credits: state.creditsCharged })}</Caption1>
+        )}
+      </div>
+      <SaveStatusMessage status={saving.status} />
+    </>
   );
 }

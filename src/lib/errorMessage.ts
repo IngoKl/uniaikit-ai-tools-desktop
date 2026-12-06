@@ -61,3 +61,13 @@ export function instanceErrorMessage(t: TFunction, error: unknown, platformName?
       return t("errors.generic");
   }
 }
+
+/**
+ * The sentence for a failed „Als Datei speichern“: the download from the
+ * platform (an API error) or writing the file (native core codes).
+ */
+export function saveErrorMessage(t: TFunction, error: unknown): string {
+  if (isApiError(error)) return errorMessage(t, error);
+  if (isBridgeError(error) && error.code === "file_write_failed") return t("save.writeFailed");
+  return t("save.failed");
+}

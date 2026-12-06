@@ -70,6 +70,43 @@ export interface AuthBridge extends TokenSource {
   signOut(): Promise<void>;
 }
 
+/** A file type offered in the save dialog, e.g. `{extension: "md", label: "Markdown"}`. */
+export interface SaveFormat {
+  extension: string;
+  label: string;
+}
+
+/** The place the person chose to save at. The path stays in the native core. */
+export interface SaveTarget {
+  token: string;
+  fileName: string;
+  /** The chosen format's extension, without a dot. */
+  extension: string;
+}
+
+/** A file that was written; the name can differ from the target's (a number added). */
+export interface SavedFile {
+  id: string;
+  fileName: string;
+}
+
+/**
+ * Saving results as new files. The native core shows the dialog and writes;
+ * the UI never names a path. Existing files are never replaced: the name
+ * gets a number instead.
+ */
+export interface FilesBridge {
+  /** Shows the save dialog; `null` when the person cancels. */
+  chooseSaveTarget(
+    suggestedName: string,
+    formats: readonly SaveFormat[],
+  ): Promise<SaveTarget | null>;
+  /** Writes the bytes to the chosen place. A target works once. */
+  write(target: SaveTarget, bytes: Uint8Array): Promise<SavedFile>;
+  /** Shows a saved file in Explorer. */
+  reveal(file: SavedFile): Promise<void>;
+}
+
 export interface PlatformBridge {
   readonly kind: "tauri" | "browser";
   appInfo(): Promise<AppInfo>;
@@ -77,6 +114,7 @@ export interface PlatformBridge {
   readonly fetch: FetchLike;
   readonly auth: AuthBridge;
   readonly instance: InstanceBridge;
+  readonly files: FilesBridge;
   /** Opens a URL in the default browser. */
   openExternal(url: string): Promise<void>;
 }

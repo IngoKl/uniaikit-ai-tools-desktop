@@ -67,6 +67,18 @@
     "cancelled": "Cancelled.",
     "credits": "{{credits}} credits used"
   },
+  "save": {
+    "defaultName": "Result",
+    "formats": {
+      "md": "Markdown",
+      "docx": "Word document",
+      "pdf": "PDF document"
+    },
+    "saved": "Saved as {{name}}",
+    "reveal": "Show in folder",
+    "failed": "The file could not be saved.",
+    "writeFailed": "The file could not be written. Check that you may save in this folder."
+  },
   "history": {
     "title": "History",
     "lead": "Your tool runs, newest first.",

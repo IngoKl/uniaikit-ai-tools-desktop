@@ -171,6 +171,18 @@ export function createHandlers(options: MockOptions = {}) {
       });
     }),
 
+    http.get(`${base}/api/v1/runs/:runId/files/:fileId/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const file = findRun(String(params.runId))?.result?.files.find(
+        (candidate) => candidate.id === params.fileId,
+      );
+      if (file === undefined) return notFound("Diese Datei gibt es nicht mehr.");
+      // Not a real .docx; enough for the mock to hand over bytes.
+      return new HttpResponse(new TextEncoder().encode(`mock ${file.filename}`), {
+        headers: { "Content-Type": file.content_type },
+      });
+    }),
+
     http.post(`${base}/api/v1/runs/:runId/cancel/`, ({ params }) => {
       const id = String(params.runId);
       updateRun(id, { status: "cancelled", result: null, credits_charged: null });

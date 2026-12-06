@@ -5,14 +5,21 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 use crate::auth::device_name;
 use crate::config;
 use crate::error::{AppError, AppResult};
+use crate::files::{self, SaveFormat, SaveTarget, SavedFile, Saves};
 use crate::instance::{self, Candidate, Session};
+use crate::tray;
+
+/// Header that carries the save token next to the raw bytes of `save_write`.
+const SAVE_TOKEN_HEADER: &str = "x-save-token";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +130,58 @@ pub fn open_external(app: AppHandle, url: String) -> AppResult<()> {
     app.opener()
         .open_url(parsed.as_str(), None::<&str>)
         .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Shows the save dialog. Returns `None` when the person cancels, else a
+/// token for the chosen place; the path itself stays in the core.
+#[tauri::command]
+pub async fn save_choose(
+    app: AppHandle,
+    saves: State<'_, Saves>,
+    suggested_name: String,
+    formats: Vec<SaveFormat>,
+) -> AppResult<Option<SaveTarget>> {
+    files::validate_formats(&formats)?;
+    let first = formats.first().map(|f| f.extension.as_str()).unwrap_or_default();
+    let stem = files::sanitize_stem(&suggested_name, "Ergebnis");
+    let mut dialog = app.dialog().file().set_file_name(format!("{stem}.{first}"));
+    for format in &formats {
+        dialog = dialog.add_filter(&format.label, &[format.extension.as_str()]);
+    }
+    if let Some(window) = app.get_webview_window(tray::MAIN_WINDOW) {
+        dialog = dialog.set_parent(&window);
+    }
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    dialog.save_file(move |chosen| {
+        let _ = sender.send(chosen);
+    });
+    let chosen = receiver.await.map_err(|_| AppError::Internal("save dialog vanished".into()))?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let path = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
+    let (path, extension) = files::resolve_choice(path, &formats);
+    saves.remember(path, extension).map(Some)
+}
+
+/// Writes the raw request body to a place chosen with `save_choose`. Never
+/// overwrites: an existing name gets a number.
+#[tauri::command]
+pub async fn save_write(saves: State<'_, Saves>, request: Request<'_>) -> AppResult<SavedFile> {
+    let token = request
+        .headers()
+        .get(SAVE_TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| AppError::InvalidArgument("missing save token".into()))?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::InvalidArgument("expected raw bytes".into()));
+    };
+    saves.write(token, bytes)
+}
+
+/// Shows a file saved this session in Explorer.
+#[tauri::command]
+pub fn save_reveal(app: AppHandle, saves: State<'_, Saves>, id: String) -> AppResult<()> {
+    let path = saves.saved_path(&id)?;
+    app.opener().reveal_item_in_dir(path).map_err(|e| AppError::Internal(e.to_string()))
 }
 
 pub fn is_safe_external(url: &Url) -> bool {

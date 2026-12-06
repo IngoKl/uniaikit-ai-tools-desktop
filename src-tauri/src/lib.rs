@@ -1,8 +1,8 @@
 //! UniAiKit Desktop: the thin native core.
 //!
 //! It does only what must happen on the PC (spec: „What Lives Where“):
-//! sign-in and token storage, the window and tray, and (later milestones)
-//! hotkeys, files and the folder watcher. Everything the person sees is the
+//! sign-in and token storage, the window and tray, saving result files, and
+//! (later milestones) hotkeys and the folder watcher. Everything the person sees is the
 //! TypeScript UI in `src/`; everything that decides about content,
 //! permissions or money is on the platform.
 
@@ -10,6 +10,7 @@ mod auth;
 mod commands;
 mod config;
 mod error;
+mod files;
 mod instance;
 mod tray;
 
@@ -40,6 +41,7 @@ pub fn run() {
         // Must be registered first: a second start only focuses the first.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -59,6 +61,7 @@ pub fn run() {
                 None => None,
             };
             app.manage(instance::Session::new(file, chosen, auth));
+            app.manage(files::Saves::default());
             tray::create(app.handle())?;
             Ok(())
         })
@@ -83,6 +86,9 @@ pub fn run() {
             commands::auth_sign_in,
             commands::auth_sign_out,
             commands::open_external,
+            commands::save_choose,
+            commands::save_write,
+            commands::save_reveal,
         ])
         .run(tauri::generate_context!())
         .expect("UniAiKit Desktop failed to start");
