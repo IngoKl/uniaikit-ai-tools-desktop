@@ -88,17 +88,13 @@ not the turn: on return, a stored answer that is still being written is
 polled until it is done. A chat turn cannot be stopped (contract:
 `cancelRun`), so the composer offers no Stop.
 
-Known gaps in the contract; the platform accepted both fixes for its chats
-milestone (2026-12-06):
-
-- `Message` has no status yet. Until it gains `status` (`writing | done |
-  failed | cancelled`, open set), an empty answer with a `run_id` counts as
-  being written for ten minutes (`WRITING_TIMEOUT_MS`), then as „keine
-  Antwort“.
-- A new chat is created before its first message. If that message is
-  refused (no credits, rate limit), an empty conversation stays; a retry
-  reuses it. The platform will hide conversations without messages from
-  the lists and sweep them after a grace period.
+An assistant message carries `status` (open set: `writing`, `done`,
+`failed`, `cancelled`). `writing` shows „Die Antwort wird noch
+geschrieben …“ and keeps the conversation polled; an empty answer in any
+other status shows „keine Antwort“. A new chat is created before its first
+message; if that message is refused (no credits, rate limit), the platform
+leaves the empty conversation out of the lists and deletes it after a grace
+period, and a retry in the open view reuses it.
 
 ## Native core (`src-tauri/`)
 

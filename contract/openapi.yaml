@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 1.0.0-draft.5
+  version: 1.0.0-draft.6
   summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
   description: |
     Contract for the desktop client (spec/v1.md, "API Contract").
@@ -518,8 +518,13 @@ paths:
     get:
       tags: [chats]
       operationId: listChatbots
-      x-uniaikit-pending: true
       summary: Platform chatbots and the person's custom chatbots (the „Neuer Chat“ picker).
+      description: |
+        The platform's chatbots the person may use on the desktop come first,
+        then their custom chatbots (own, shared with them, listed in
+        „Empfohlen“) with ids of the form `custom:<uuid>`. Every chat
+        operation answers `403 chats_disabled` while
+        `ClientConfig.features.chats` is off.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
@@ -529,14 +534,19 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ChatbotList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
 
   /api/v1/conversations/:
     get:
       tags: [chats]
       operationId: listConversations
-      x-uniaikit-pending: true
       summary: The person's stored conversations, newest first.
+      description: |
+        The person's own and shared conversations with the chatbots of
+        `listChatbots`. A conversation without any message is left out
+        (unless its first turn is still answering) and deleted after a grace
+        period.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - name: q
@@ -552,12 +562,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ConversationPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
     post:
       tags: [chats]
       operationId: createConversation
-      x-uniaikit-pending: true
       summary: Start a stored conversation with a chatbot.
+      description: |
+        `chatbot_id` is an id from `listChatbots` (`404 chatbot_not_found`
+        otherwise). A custom chatbot's conversation opens with its greeting
+        as the first assistant message; any other starts empty.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -576,6 +590,17 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/conversations/{conversation_id}/:
     parameters:
@@ -583,8 +608,11 @@ paths:
     get:
       tags: [chats]
       operationId: getConversation
-      x-uniaikit-pending: true
       summary: One conversation with its messages.
+      description: |
+        A turn that has not stored its exchange yet is shown from its run:
+        the question while it runs, then an assistant message with empty
+        `markdown`, its `run_id` and the run's `status`.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
@@ -594,6 +622,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ConversationDetailEnvelope" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/conversations/{conversation_id}/messages/:
@@ -602,8 +631,17 @@ paths:
     post:
       tags: [chats]
       operationId: sendMessage
-      x-uniaikit-pending: true
       summary: Send a message; answers 202 with a `chat_turn` run streamed like a tool run.
+      description: |
+        The turn is admitted like a turn on the web (402 on an empty wallet,
+        403 or 404 when the chatbot may not be used) and runs on the web
+        chat's pool: its stream carries `delta`, `reasoning` and `activity`,
+        then `result` (the answer as `markdown`, no files) or `error`, then
+        `done`. The exchange is stored in the conversation and charged like
+        a turn on the web; a turn cannot be cancelled. Files are allowed
+        only for a chatbot whose `accepts_files` is not empty: each one is
+        checked like an upload on the web (`400 file_rejected`) and its text
+        is kept in the person's folder „Desktop-Anhänge“.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -621,9 +659,10 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: "A turn is still running in this conversation (`error: turn_in_progress`)."
+          description: "A turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is (`error: idempotency_in_progress`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1301,7 +1340,7 @@ components:
               items: { $ref: "#/components/schemas/Conversation" }
     Message:
       type: object
-      required: [id, role, markdown, created_at, attachments]
+      required: [id, role, markdown, created_at, attachments, status]
       properties:
         id: { type: string }
         role: { type: string, enum: [user, assistant] }
@@ -1318,8 +1357,12 @@ components:
         run_id:
           {
             type: [string, "null"],
-            description: "The `chat_turn` run that produced an assistant message, or that is still producing it.",
+            description: "The `chat_turn` run that produced an assistant message, or that is still producing it; `null` for another person's run.",
           }
+        status:
+          type: string
+          description: "Open set. `writing` while the producing `chat_turn` runs, then `done`, `failed` or `cancelled`; `done` for a message no desktop turn produced."
+          examples: [writing, done, failed, cancelled]
     ConversationDetailEnvelope:
       allOf:
         - $ref: "#/components/schemas/Success"

@@ -311,7 +311,14 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Platform chatbots and the person's custom chatbots (the „Neuer Chat“ picker). */
+    /**
+     * Platform chatbots and the person's custom chatbots (the „Neuer Chat“ picker).
+     * @description The platform's chatbots the person may use on the desktop come first,
+     *     then their custom chatbots (own, shared with them, listed in
+     *     „Empfohlen“) with ids of the form `custom:<uuid>`. Every chat
+     *     operation answers `403 chats_disabled` while
+     *     `ClientConfig.features.chats` is off.
+     */
     get: operations["listChatbots"];
     put?: never;
     post?: never;
@@ -328,10 +335,21 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The person's stored conversations, newest first. */
+    /**
+     * The person's stored conversations, newest first.
+     * @description The person's own and shared conversations with the chatbots of
+     *     `listChatbots`. A conversation without any message is left out
+     *     (unless its first turn is still answering) and deleted after a grace
+     *     period.
+     */
     get: operations["listConversations"];
     put?: never;
-    /** Start a stored conversation with a chatbot. */
+    /**
+     * Start a stored conversation with a chatbot.
+     * @description `chatbot_id` is an id from `listChatbots` (`404 chatbot_not_found`
+     *     otherwise). A custom chatbot's conversation opens with its greeting
+     *     as the first assistant message; any other starts empty.
+     */
     post: operations["createConversation"];
     delete?: never;
     options?: never;
@@ -348,7 +366,12 @@ export interface paths {
       };
       cookie?: never;
     };
-    /** One conversation with its messages. */
+    /**
+     * One conversation with its messages.
+     * @description A turn that has not stored its exchange yet is shown from its run:
+     *     the question while it runs, then an assistant message with empty
+     *     `markdown`, its `run_id` and the run's `status`.
+     */
     get: operations["getConversation"];
     put?: never;
     post?: never;
@@ -369,7 +392,18 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Send a message; answers 202 with a `chat_turn` run streamed like a tool run. */
+    /**
+     * Send a message; answers 202 with a `chat_turn` run streamed like a tool run.
+     * @description The turn is admitted like a turn on the web (402 on an empty wallet,
+     *     403 or 404 when the chatbot may not be used) and runs on the web
+     *     chat's pool: its stream carries `delta`, `reasoning` and `activity`,
+     *     then `result` (the answer as `markdown`, no files) or `error`, then
+     *     `done`. The exchange is stored in the conversation and charged like
+     *     a turn on the web; a turn cannot be cancelled. Files are allowed
+     *     only for a chatbot whose `accepts_files` is not empty: each one is
+     *     checked like an upload on the web (`400 file_rejected`) and its text
+     *     is kept in the person's folder „Desktop-Anhänge“.
+     */
     post: operations["sendMessage"];
     delete?: never;
     options?: never;
@@ -842,8 +876,16 @@ export interface components {
         filename: string;
         size?: number | null;
       }[];
-      /** @description The `chat_turn` run that produced an assistant message, or that is still producing it. */
+      /** @description The `chat_turn` run that produced an assistant message, or that is still producing it; `null` for another person's run. */
       run_id?: string | null;
+      /**
+       * @description Open set. `writing` while the producing `chat_turn` runs, then `done`, `failed` or `cancelled`; `done` for a message no desktop turn produced.
+       * @example writing
+       * @example done
+       * @example failed
+       * @example cancelled
+       */
+      status: string;
     };
     ConversationDetailEnvelope: components["schemas"]["Success"] & {
       conversation: components["schemas"]["Conversation"];
@@ -1451,6 +1493,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       426: components["responses"]["ClientOutdated"];
     };
   };
@@ -1482,6 +1525,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       426: components["responses"]["ClientOutdated"];
     };
   };
@@ -1516,6 +1560,25 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      /** @description A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
     };
   };
   getConversation: {
@@ -1542,6 +1605,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
     };
   };
@@ -1577,8 +1641,9 @@ export interface operations {
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
-      /** @description A turn is still running in this conversation (`error: turn_in_progress`). */
+      /** @description A turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is (`error: idempotency_in_progress`). */
       409: {
         headers: {
           [name: string]: unknown;

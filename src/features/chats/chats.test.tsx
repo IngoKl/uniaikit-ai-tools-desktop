@@ -190,6 +190,7 @@ describe("Chats", () => {
         markdown: "Noch etwas?",
         created_at: "2026-12-06T10:00:00Z",
         attachments: [],
+        status: "done",
       },
       {
         id: "a",
@@ -198,6 +199,7 @@ describe("Chats", () => {
         created_at: "2026-12-06T10:00:01Z",
         attachments: [],
         run_id: "chat-run-x",
+        status: "done",
       },
     ];
     mockServer.use(
@@ -248,6 +250,7 @@ describe("Chats", () => {
       created_at: new Date().toISOString(),
       attachments: [],
       run_id: "chat-run-w",
+      status: "writing",
     };
     let calls = 0;
     mockServer.use(
@@ -259,7 +262,8 @@ describe("Chats", () => {
             { status: 503 },
           );
         }
-        const answer = calls === 1 ? writing : { ...writing, markdown: "Jetzt ist sie da." };
+        const answer =
+          calls === 1 ? writing : { ...writing, markdown: "Jetzt ist sie da.", status: "done" };
         return HttpResponse.json({ success: true, ...base, messages: [...base.messages, answer] });
       }),
     );
@@ -303,6 +307,7 @@ describe("chat rules", () => {
     markdown: id,
     created_at: "2026-12-06T10:00:00Z",
     attachments: [],
+    status: "done",
     ...(runId ? { run_id: runId } : {}),
   });
 
@@ -319,13 +324,13 @@ describe("chat rules", () => {
     expect(withoutTurn(messages, "unknown")).toHaveLength(4);
   });
 
-  it("counts an empty answer as being written only for a while", () => {
-    const now = Date.parse("2026-12-06T12:00:00Z");
+  it("counts an answer as being written while its status says so", () => {
     const empty = { ...message("a", "assistant", "r"), markdown: "" };
-    expect(isBeingWritten({ ...empty, created_at: "2026-12-06T11:55:00Z" }, now)).toBe(true);
-    expect(isBeingWritten({ ...empty, created_at: "2026-12-06T11:00:00Z" }, now)).toBe(false);
-    expect(isBeingWritten({ ...empty, run_id: null }, now)).toBe(false);
-    expect(isBeingWritten({ ...message("a", "assistant", "r") }, now)).toBe(false);
+    expect(isBeingWritten({ ...empty, status: "writing" })).toBe(true);
+    expect(isBeingWritten({ ...empty, status: "failed" })).toBe(false);
+    expect(isBeingWritten({ ...empty, status: "cancelled" })).toBe(false);
+    expect(isBeingWritten(message("a", "assistant", "r"))).toBe(false);
+    expect(isBeingWritten({ ...message("q", "user"), status: "writing" })).toBe(false);
   });
 
   it("checks attachments against the chatbot and the platform's limits", () => {

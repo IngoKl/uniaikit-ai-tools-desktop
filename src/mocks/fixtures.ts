@@ -242,6 +242,7 @@ export function storedConversations(): StoredConversation[] {
           markdown: "Wie starte ich ein Seminar mit 30 Studierenden?",
           created_at: "2026-12-05T16:39:00Z",
           attachments: [],
+          status: "done",
         },
         {
           id: "m3-2",
@@ -249,6 +250,7 @@ export function storedConversations(): StoredConversation[] {
           markdown: chatAnswer.join(""),
           created_at: "2026-12-05T16:40:00Z",
           attachments: [],
+          status: "done",
           run_id: "chat-run-3",
         },
       ],
@@ -265,6 +267,7 @@ export function storedConversations(): StoredConversation[] {
           markdown: "Schlag mir eine Gliederung für den Bericht vor.",
           created_at: "2026-12-03T11:14:00Z",
           attachments: [{ filename: "Projektbericht.pdf", size: 482_133 }],
+          status: "done",
         },
         {
           id: "m2-2",
@@ -272,6 +275,7 @@ export function storedConversations(): StoredConversation[] {
           markdown: "1. Ausgangslage\n2. Vorgehen\n3. Ergebnisse\n4. Ausblick\n",
           created_at: "2026-12-03T11:15:00Z",
           attachments: [],
+          status: "done",
           run_id: "chat-run-2",
         },
       ],
@@ -288,6 +292,7 @@ export function storedConversations(): StoredConversation[] {
           markdown: "Worum ging es in Sitzung 4?",
           created_at: "2026-11-28T09:01:00Z",
           attachments: [],
+          status: "done",
         },
         {
           id: "m1-2",
@@ -295,6 +300,7 @@ export function storedConversations(): StoredConversation[] {
           markdown: "Um **Feedback-Methoden** und ihre Wirkung.",
           created_at: "2026-11-28T09:02:00Z",
           attachments: [],
+          status: "done",
           run_id: "chat-run-1",
         },
       ],

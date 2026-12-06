@@ -184,7 +184,10 @@ export function createHandlers(options: MockOptions = {}) {
         const answer = findConversation(run?.conversation_id ?? "")?.messages.find(
           (message) => message.run_id === run?.id,
         );
-        if (answer !== undefined) answer.markdown = markdown;
+        if (answer !== undefined) {
+          answer.markdown = markdown;
+          answer.status = "done";
+        }
       }
       type Frame = [string, Record<string, unknown>];
       const phases = chat ? ["thinking"] : ["preparing", "thinking"];
@@ -304,6 +307,7 @@ export function createHandlers(options: MockOptions = {}) {
           markdown: text,
           created_at: now,
           attachments: files.map((file) => ({ filename: file.name, size: file.size })),
+          status: "done",
         };
         const answer: Message = {
           id: `msg-${nextMessageId++}`,
@@ -312,6 +316,7 @@ export function createHandlers(options: MockOptions = {}) {
           created_at: now,
           attachments: [],
           run_id: run.id,
+          status: "writing",
         };
         stored.messages.push(question, answer);
         stored.conversation = {

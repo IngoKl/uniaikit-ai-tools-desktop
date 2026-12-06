@@ -15,8 +15,7 @@ Verlauf, Als Datei speichern and Chats (stored conversations, platform and
 custom chatbots, streaming answers, attachments) run against a mock
 platform. The platform side is being built in `../uniaikit-ai-tools`
 (`rest_api/`): sign-in, client config, `/me`, the tool list, runs, the run
-event stream and result file downloads are live there; the chat endpoints
-are still pending.
+event stream, result file downloads and chats are live there.
 
 ## Stack
 

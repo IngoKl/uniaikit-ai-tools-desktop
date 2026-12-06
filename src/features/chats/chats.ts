@@ -66,20 +66,9 @@ export function useConversationList(query: string) {
   });
 }
 
-/**
- * After this long, an answer without text no longer counts as being written:
- * its turn failed or was stopped. (`Message` has no status of its own yet.)
- */
-export const WRITING_TIMEOUT_MS = 10 * 60_000;
-
-/** An assistant message whose turn has probably not finished: it has a run, no text, and is recent. */
-export function isBeingWritten(message: Message, now: number = Date.now()): boolean {
-  return (
-    message.role === "assistant" &&
-    message.markdown === "" &&
-    Boolean(message.run_id) &&
-    now - Date.parse(message.created_at) < WRITING_TIMEOUT_MS
-  );
+/** An assistant message whose `chat_turn` is still running (status `writing`). */
+export function isBeingWritten(message: Message): boolean {
+  return message.role === "assistant" && message.status === "writing";
 }
 
 /**
