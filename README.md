@@ -14,7 +14,9 @@ main window shell, Werkzeuge (server-driven forms, streaming results),
 Verlauf, Als Datei speichern and Chats (stored conversations, platform and
 custom chatbots, streaming answers, attachments) run against a mock
 platform. The platform side is being built in `../uniaikit-ai-tools`
-(`rest_api/`); the chat endpoints there are still pending.
+(`rest_api/`): sign-in, client config, `/me`, the tool list and runs are
+live there; the run event stream, file downloads and the chat endpoints
+are still pending.
 
 ## Stack
 

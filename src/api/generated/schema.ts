@@ -148,7 +148,8 @@ export interface paths {
      *
      *     **This contract describes only `surface=desktop`.** Without `surface`
      *     the server answers the legacy shape for API-key integrations, which
-     *     is not part of this contract.
+     *     is not part of this contract; a request with a device token always
+     *     gets the desktop shape. Only tools the desktop can run are listed.
      */
     get: operations["listTools"];
     put?: never;
@@ -1236,7 +1237,25 @@ export interface operations {
       402: components["responses"]["PaymentRequired"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      /** @description A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`); retry it shortly. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };
@@ -1312,7 +1331,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The run after the cancel request; its stream ends with an `error` event (code `cancelled`) and `done`. */
+      /** @description The run after the cancel request. A queued run ends at once; a running one ends `cancelled` when its tool returns, and is refunded. Its stream ends with an `error` event (code `cancelled`) and `done`. */
       200: {
         headers: {
           [name: string]: unknown;

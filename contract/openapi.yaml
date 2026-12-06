@@ -262,7 +262,6 @@ paths:
     get:
       tags: [tools]
       operationId: listTools
-      x-uniaikit-pending: true
       summary: Tools the person may run on a surface.
       description: |
         Extends the existing tool list. With `surface=desktop` the server
@@ -271,7 +270,8 @@ paths:
 
         **This contract describes only `surface=desktop`.** Without `surface`
         the server answers the legacy shape for API-key integrations, which
-        is not part of this contract.
+        is not part of this contract; a request with a device token always
+        gets the desktop shape. Only tools the desktop can run are listed.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - name: surface
@@ -295,7 +295,6 @@ paths:
     post:
       tags: [runs]
       operationId: createRun
-      x-uniaikit-pending: true
       summary: Start a tool run. Answers 202 with the run at once.
       description: |
         Goes through the platform's headless run door (`utilities/execution/`).
@@ -327,13 +326,22 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`); retry it shortly."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
     get:
       tags: [runs]
       operationId: listRuns
-      x-uniaikit-pending: true
       summary: The person's runs, newest first (the Verlauf view).
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
@@ -361,7 +369,6 @@ paths:
     get:
       tags: [runs]
       operationId: getRun
-      x-uniaikit-pending: true
       summary: A run's current or final state, with its result.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
@@ -423,7 +430,6 @@ paths:
     post:
       tags: [runs]
       operationId: cancelRun
-      x-uniaikit-pending: true
       summary: Stop a tool run. Idempotent; a finished run is returned unchanged.
       description: |
         Only `tool` runs can be cancelled in v1. A `chat_turn` that is
@@ -433,7 +439,7 @@ paths:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
         "200":
-          description: "The run after the cancel request; its stream ends with an `error` event (code `cancelled`) and `done`."
+          description: "The run after the cancel request. A queued run ends at once; a running one ends `cancelled` when its tool returns, and is refunded. Its stream ends with an `error` event (code `cancelled`) and `done`."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunEnvelope" }
