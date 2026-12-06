@@ -28,6 +28,8 @@ export const clientConfig: ClientConfig = {
   },
   upload: { max_file_bytes: 25 * 1024 * 1024, max_files_per_run: 5 },
   web_url: "https://platform.mock",
+  // The stock azure, as a platform that has not picked a colour sends it.
+  theme: { primary: null },
 };
 
 export const me: Me = {

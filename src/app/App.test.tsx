@@ -27,6 +27,17 @@ describe("UniAiKit Desktop", () => {
     expect(screen.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
   });
 
+  it("signs out from the account menu and can sign in again", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /Ingo/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
+    await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+
+    expect(await screen.findByText("120.00 Credits")).toBeVisible();
+  });
+
   it("lists the desktop tools and filters them", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/tools" });

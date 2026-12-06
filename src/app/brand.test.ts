@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { brandRamp, contrast, DEFAULT_PRIMARY, normalizeHex, textOn, withContrast } from "./brand";
+import { clientConfig } from "@/mocks/fixtures";
+import {
+  brandRamp,
+  contrast,
+  DEFAULT_PRIMARY,
+  normalizeHex,
+  primaryFromConfig,
+  textOn,
+  withContrast,
+} from "./brand";
 import { createThemes } from "./theme";
 
 // Pico variants the platform ships, plus colours an operator might pick.
@@ -19,6 +28,15 @@ describe("normalizeHex", () => {
     for (const bad of [null, undefined, "", "0172AD", "#0172A", "#0172ADFF", "red", "#GGGGGG"]) {
       expect(normalizeHex(bad)).toBeNull();
     }
+  });
+});
+
+describe("primaryFromConfig", () => {
+  it("takes the platform's colour, and null for the stock azure or a bad value", () => {
+    expect(primaryFromConfig({ ...clientConfig, theme: { primary: "#00b478" } })).toBe("#00B478");
+    expect(primaryFromConfig({ ...clientConfig, theme: { primary: null } })).toBeNull();
+    expect(primaryFromConfig({ ...clientConfig, theme: { primary: "teal" } })).toBeNull();
+    expect(primaryFromConfig(undefined)).toBeNull();
   });
 });
 

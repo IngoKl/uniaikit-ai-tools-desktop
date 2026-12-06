@@ -20,7 +20,14 @@
     "dataFlow": "Files and text you process here are sent to {{platform}} and handled there just like on the web.",
     "signIn": "Sign in with browser",
     "signingIn": "Waiting for sign-in in the browser …",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "refused": {
+      "title": "No access with the desktop app",
+      "outdatedTitle": "Please update the app",
+      "versions": "Version {{required}} or later is needed; {{current}} is installed.",
+      "download": "Download the new version",
+      "otherAccount": "Sign in with another account"
+    }
   },
   "start": {
     "greeting": "Hello {{name}}",
@@ -174,7 +181,9 @@
     "rateLimitedShort": "Too many requests. Try again shortly.",
     "clientOutdated": "This version of the app is no longer supported. Please update it.",
     "generic": "Unexpected error. Please try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "desktopNotAllowed": "Your account may not use the desktop app. Contact the people who run your UniAiKit.",
+    "accountDeactivated": "Your account is deactivated. Contact the people who run your UniAiKit."
   },
   "placeholder": {
     "comingSoon": "This view arrives in a later milestone."

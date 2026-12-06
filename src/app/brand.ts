@@ -125,13 +125,10 @@ export function brandRamp(primary: string): BrandVariants {
 }
 
 /**
- * The deployment's primary from the client config.
- *
- * `ClientConfig.theme.primary` is agreed with the platform team and arrives
- * in their contract with the `/client/config/` route (`npm run
- * contract:sync`). Until then the generated type has no `theme`, so the
- * default applies; after the sync this returns `config?.theme?.primary ?? null`.
+ * The deployment's primary from the client config (`theme.primary`), or null
+ * for the default: the platform sends null while it keeps the stock azure,
+ * and anything that is not `#RRGGBB` is ignored rather than trusted.
  */
-export function primaryFromConfig(_config: ClientConfig | undefined): string | null {
-  return null;
+export function primaryFromConfig(config: ClientConfig | undefined): string | null {
+  return normalizeHex(config?.theme?.primary);
 }

@@ -20,6 +20,8 @@ export function errorMessage(t: TFunction, error: unknown): string {
       : t("errors.rateLimited", { seconds: error.retryAfterSeconds });
   }
   if (error.isClientOutdated) return t("errors.clientOutdated");
+  if (error.code === "desktop_not_allowed") return t("errors.desktopNotAllowed");
+  if (error.code === "account_deactivated") return t("errors.accountDeactivated");
   return t("errors.generic");
 }
 

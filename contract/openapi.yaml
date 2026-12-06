@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 1.0.0-draft.4
+  version: 1.0.0-draft.5
   summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
   description: |
     Contract for the desktop client (spec/v1.md, "API Contract").
@@ -203,9 +203,17 @@ paths:
     get:
       tags: [client]
       operationId: getClientConfig
-      x-uniaikit-pending: true
-      summary: Minimum client version, feature switches, upload limits, locale.
-      description: Callable without a token, so the app can refuse to start or show the sign-in screen with the right switches.
+      summary: Minimum client version, feature switches, upload limits, locale, theme.
+      description: |
+        Callable without a token, so the app can refuse to start or show the
+        sign-in screen with the right switches. The app vets a platform
+        address with it: the server answers it without a login, behind the
+        platform's login wall, and without any redirect, with or without the
+        trailing slash and over plain HTTP. A device token is optional; when
+        it names a live device, `features.desktop_enabled` says whether that
+        account may use the app. A token that does not authenticate is
+        ignored, never answered with 401. `X-UniAiKit-Client` is checked
+        only when it is sent.
       security: [{}, { deviceToken: [] }]
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
@@ -215,14 +223,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ClientConfig" }
+        "400":
+          description: "`X-UniAiKit-Client` was sent but is malformed (`error: client_header_required`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
 
   /api/v1/me/:
     get:
       tags: [client]
       operationId: getMe
-      x-uniaikit-pending: true
       summary: The signed-in person, locale and credit balance.
+      description: Also answers a `uniaikit_*` API key, with `device` null.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
@@ -231,7 +244,17 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "400":
+          description: "A device token without a valid `X-UniAiKit-Client` (`error: client_header_required`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`account_deactivated`, or `desktop_not_allowed` when the account may not use the desktop app."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
@@ -789,13 +812,15 @@ components:
               platform_name,
             ]
           properties:
-            platform_name: { type: string, description: Display name of this platform instance. }
+            platform_name:
+              { type: string, minLength: 1, description: Display name of this platform instance. }
             min_client_version: { $ref: "#/components/schemas/SemVer" }
             latest_client_version: { $ref: "#/components/schemas/SemVer" }
             default_locale: { $ref: "#/components/schemas/Locale" }
             features:
               type: object
               description: Feature switches (open set). A missing switch counts as off.
+              required: [desktop_enabled]
               properties:
                 desktop_enabled:
                   { type: boolean, description: Institution switch for the whole app. }
@@ -812,9 +837,24 @@ components:
               type: object
               required: [max_file_bytes, max_files_per_run]
               properties:
-                max_file_bytes: { type: integer }
+                max_file_bytes:
+                  { type: integer, description: The largest single file the upload limits admit. }
                 max_files_per_run: { type: integer }
-            web_url: { type: string, format: uri, description: Base URL for „Im Browser öffnen“. }
+            web_url:
+              {
+                type: string,
+                format: uri,
+                description: "Base URL for „Im Browser öffnen“, with the platform's path prefix.",
+              }
+            theme:
+              type: object
+              description: The platform's colours, for the app to follow.
+              required: [primary]
+              properties:
+                primary:
+                  type: [string, "null"]
+                  pattern: "^#[0-9A-Fa-f]{6}$"
+                  description: The light theme's primary colour; null while the platform keeps the stock azure.
 
     Me:
       allOf:

@@ -47,7 +47,15 @@ Key rules from the contract:
 - **Open sets** everywhere the server may grow: event types, field types,
   run statuses, icon kinds, error codes.
 - **Client identity.** Every request sends `X-UniAiKit-Client`; the server
-  can refuse outdated clients with `426`.
+  can refuse outdated clients with `426` (with `min_client_version` and an
+  optional `download_url`).
+- **Access.** The desktop app is off per instance until an operator turns it
+  on (`ClientConfig.features.desktop_enabled`); `/me` answers `403
+  desktop_not_allowed` or `account_deactivated` for accounts that may not use
+  it. A refused `/me` (403, 426) shows its own screen instead of the app,
+  offering a retry, a new version or another account (`auth/AccessRefusedView`).
+- **Theme.** `ClientConfig.theme.primary` is the instance's colour, or null
+  for the stock azure (`primaryFromConfig`).
 
 ## Instances
 

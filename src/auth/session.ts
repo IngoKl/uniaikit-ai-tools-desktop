@@ -46,9 +46,14 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => bridge.auth.signOut(),
     onSuccess: () => {
-      // Drop everything that belonged to the person, then re-check the session.
-      queryClient.clear();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.session });
+      // The gate observes the session query, so it must stay in the cache
+      // (a cleared cache leaves the gate on a detached query that nothing
+      // refreshes). Mark it signed out, then drop everything else.
+      queryClient.setQueryData(queryKeys.session, false);
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== queryKeys.session[0],
+      });
+      queryClient.getMutationCache().clear();
     },
   });
 }

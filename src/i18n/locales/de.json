@@ -20,7 +20,14 @@
     "dataFlow": "Dateien und Texte, die Du hier verarbeitest, werden an {{platform}} gesendet und dort wie im Web verarbeitet.",
     "signIn": "Im Browser anmelden",
     "signingIn": "Warte auf die Anmeldung im Browser …",
-    "signOut": "Abmelden"
+    "signOut": "Abmelden",
+    "refused": {
+      "title": "Kein Zugang mit der Desktop-App",
+      "outdatedTitle": "Bitte aktualisiere die App",
+      "versions": "Nötig ist mindestens Version {{required}}, installiert ist {{current}}.",
+      "download": "Neue Version herunterladen",
+      "otherAccount": "Mit anderem Konto anmelden"
+    }
   },
   "start": {
     "greeting": "Hallo {{name}}",
@@ -174,7 +181,9 @@
     "rateLimitedShort": "Zu viele Anfragen. Versuche es gleich erneut.",
     "clientOutdated": "Diese Version der App wird nicht mehr unterstützt. Bitte aktualisiere sie.",
     "generic": "Unerwarteter Fehler. Bitte versuche es erneut.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "desktopNotAllowed": "Dein Konto darf die Desktop-App nicht nutzen. Wende Dich an die Betreiber*innen Deiner UniAiKit.",
+    "accountDeactivated": "Dein Konto ist deaktiviert. Wende Dich an die Betreiber*innen Deiner UniAiKit."
   },
   "placeholder": {
     "comingSoon": "Diese Ansicht folgt in einem späteren Meilenstein."

@@ -93,8 +93,16 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Minimum client version, feature switches, upload limits, locale.
-     * @description Callable without a token, so the app can refuse to start or show the sign-in screen with the right switches.
+     * Minimum client version, feature switches, upload limits, locale, theme.
+     * @description Callable without a token, so the app can refuse to start or show the
+     *     sign-in screen with the right switches. The app vets a platform
+     *     address with it: the server answers it without a login, behind the
+     *     platform's login wall, and without any redirect, with or without the
+     *     trailing slash and over plain HTTP. A device token is optional; when
+     *     it names a live device, `features.desktop_enabled` says whether that
+     *     account may use the app. A token that does not authenticate is
+     *     ignored, never answered with 401. `X-UniAiKit-Client` is checked
+     *     only when it is sent.
      */
     get: operations["getClientConfig"];
     put?: never;
@@ -112,7 +120,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The signed-in person, locale and credit balance. */
+    /**
+     * The signed-in person, locale and credit balance.
+     * @description Also answers a `uniaikit_*` API key, with `device` null.
+     */
     get: operations["getMe"];
     put?: never;
     post?: never;
@@ -447,7 +458,7 @@ export interface components {
       /** @description Feature switches (open set). A missing switch counts as off. */
       features: {
         /** @description Institution switch for the whole app. */
-        desktop_enabled?: boolean;
+        desktop_enabled: boolean;
         chats?: boolean;
         watched_folders?: boolean;
         quick_bar?: boolean;
@@ -457,14 +468,20 @@ export interface components {
         [key: string]: boolean;
       };
       upload: {
+        /** @description The largest single file the upload limits admit. */
         max_file_bytes: number;
         max_files_per_run: number;
       };
       /**
        * Format: uri
-       * @description Base URL for „Im Browser öffnen“.
+       * @description Base URL for „Im Browser öffnen“, with the platform's path prefix.
        */
       web_url?: string;
+      /** @description The platform's colours, for the app to follow. */
+      theme?: {
+        /** @description The light theme's primary colour; null while the platform keeps the stock azure. */
+        primary: string | null;
+      };
     };
     Me: components["schemas"]["Success"] & {
       user: {
@@ -1065,6 +1082,15 @@ export interface operations {
           "application/json": components["schemas"]["ClientConfig"];
         };
       };
+      /** @description `X-UniAiKit-Client` was sent but is malformed (`error: client_header_required`). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
     };
   };
@@ -1089,7 +1115,25 @@ export interface operations {
           "application/json": components["schemas"]["Me"];
         };
       };
+      /** @description A device token without a valid `X-UniAiKit-Client` (`error: client_header_required`). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       401: components["responses"]["Unauthorized"];
+      /** @description `account_deactivated`, or `desktop_not_allowed` when the account may not use the desktop app. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };

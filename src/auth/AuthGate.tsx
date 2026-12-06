@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { isApiError } from "@/api/errors";
 import { ErrorState } from "@/components/ErrorState";
 import { isLocale } from "@/i18n";
+import { AccessRefusedView, isAccessRefused } from "./AccessRefusedView";
 import { SignInView } from "./SignInView";
 import { useHasSession, useMe } from "./session";
 
@@ -26,6 +27,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (me.isPending) return <Spinner label={t("app.loading")} />;
   if (me.isError) {
     if (isApiError(me.error) && me.error.isUnauthorized) return <SignInView expired />;
+    if (isApiError(me.error) && isAccessRefused(me.error)) {
+      return <AccessRefusedView error={me.error} onRetry={() => void me.refetch()} />;
+    }
     return <ErrorState error={me.error} onRetry={() => void me.refetch()} />;
   }
   return <>{children}</>;
