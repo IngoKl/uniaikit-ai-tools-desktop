@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@/api/types";
+import { historyRuns } from "@/mocks/fixtures";
 import {
   initialRunState,
   isRunActive,
+  phaseOfStatus,
   type RunAction,
   type RunState,
   runReducer,
+  runStateFromRun,
 } from "./runState";
 
 function fold(actions: RunAction[], from: RunState = initialRunState): RunState {
@@ -96,5 +99,34 @@ describe("runReducer", () => {
       ...initialRunState,
       phase: "starting",
     });
+  });
+});
+
+describe("runStateFromRun", () => {
+  const [succeeded, failed, cancelled] = historyRuns();
+
+  it("shows a finished run's Markdown, credits and phase", () => {
+    if (succeeded === undefined) throw new Error("fixture");
+    const state = runStateFromRun(succeeded);
+    expect(state.phase).toBe("succeeded");
+    expect(state.text).toContain("Zusammenfassung");
+    expect(state.creditsCharged).toBe("1.50");
+    expect(state.runId).toBe("hist-3");
+  });
+
+  it("keeps the error of a failed or cancelled run", () => {
+    if (failed === undefined || cancelled === undefined) throw new Error("fixture");
+    expect(runStateFromRun(failed)).toMatchObject({
+      phase: "failed",
+      text: "",
+      error: { code: "no_response" },
+    });
+    expect(runStateFromRun(cancelled).phase).toBe("cancelled");
+  });
+
+  it("shows an unknown status as running (open set)", () => {
+    expect(phaseOfStatus("waiting_approval")).toBe("running");
+    expect(phaseOfStatus("queued")).toBe("queued");
+    expect(phaseOfStatus("succeeded")).toBe("succeeded");
   });
 });

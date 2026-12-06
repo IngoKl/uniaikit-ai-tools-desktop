@@ -157,3 +157,41 @@ export function sampleRun(id: string, toolId: string): Run {
     rerun: null,
   };
 }
+
+/** Finished runs the mock starts with, newest first, so Verlauf is not empty in dev. */
+export function historyRuns(): Run[] {
+  const finished = (id: string, toolId: string, createdAt: string, rest: Partial<Run>): Run => ({
+    ...sampleRun(id, toolId),
+    created_at: createdAt,
+    finished_at: createdAt,
+    ...rest,
+  });
+  return [
+    finished("hist-3", "summary-v1", "2026-12-05T14:12:00Z", {
+      status: "succeeded",
+      input_filenames: ["Projektbericht.pdf"],
+      credits_charged: "1.50",
+      result: {
+        markdown: sampleAnswer.join(""),
+        suggested_filename: "Projektbericht – Zusammenfassung",
+        files: [],
+      },
+      rerun: { fields: { length: "short", bullet_points: true } },
+    }),
+    finished("hist-2", "proofread-v1", "2026-12-04T10:30:00Z", {
+      status: "failed",
+      credits_charged: null,
+      error: {
+        code: "no_response",
+        message: "Die KI hat nicht geantwortet. Bitte versuche es erneut.",
+      },
+      rerun: { fields: {} },
+    }),
+    finished("hist-1", "quiz-v1", "2026-12-02T08:05:00Z", {
+      status: "cancelled",
+      input_filenames: ["Kapitel 3.docx"],
+      error: { code: "cancelled", message: "" },
+      rerun: { fields: { count: 5, audience: "Klasse 8" } },
+    }),
+  ];
+}

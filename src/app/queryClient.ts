@@ -27,6 +27,8 @@ export const queryKeys = {
   clientConfig: ["client-config"] as const,
   me: ["me"] as const,
   tools: ["tools", "desktop"] as const,
+  /** Every run query; invalidate this after a run ends. */
   runs: ["runs"] as const,
-  run: (id: string) => ["runs", id] as const,
+  runPage: (offset: number) => ["runs", "page", offset] as const,
+  run: (id: string) => ["runs", "detail", id] as const,
 };

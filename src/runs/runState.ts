@@ -4,7 +4,7 @@
  * Pure and framework-free so it is easy to test; tool pages, the quick bar
  * and chat turns all render from this one shape.
  */
-import type { RunEvent, RunResult } from "@/api/types";
+import type { Run, RunEvent, RunResult } from "@/api/types";
 
 export type RunPhase =
   | "idle"
@@ -74,6 +74,31 @@ export function phaseFromStatus(status: string): RunPhase {
 
 export function isRunActive(phase: RunPhase): boolean {
   return phase === "starting" || phase === "queued" || phase === "running";
+}
+
+const FINAL_PHASES: readonly RunPhase[] = ["succeeded", "failed", "cancelled"];
+
+/** Maps any server status (open set) to a phase; unknown ones show as running. */
+export function phaseOfStatus(status: string): RunPhase {
+  return (FINAL_PHASES as readonly string[]).includes(status)
+    ? (status as RunPhase)
+    : phaseFromStatus(status);
+}
+
+/**
+ * The state of a run fetched from the server (Verlauf), so it renders with
+ * the same result component as a run that was streamed.
+ */
+export function runStateFromRun(run: Run): RunState {
+  return {
+    ...initialRunState,
+    phase: phaseOfStatus(run.status),
+    runId: run.id,
+    text: run.result?.markdown ?? "",
+    result: run.result ?? null,
+    error: run.error ?? null,
+    creditsCharged: run.credits_charged ?? null,
+  };
 }
 
 function applyEvent(state: RunState, event: RunEvent): RunState {

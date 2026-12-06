@@ -67,6 +67,40 @@
     "cancelled": "Abgebrochen.",
     "credits": "{{credits}} Credits verbraucht"
   },
+  "history": {
+    "title": "Verlauf",
+    "lead": "Deine Werkzeug-Läufe, die neuesten zuerst.",
+    "tableLabel": "Deine Läufe",
+    "columns": {
+      "tool": "Werkzeug",
+      "input": "Eingabe",
+      "status": "Status",
+      "credits": "Credits",
+      "started": "Gestartet"
+    },
+    "textInput": "Text",
+    "none": "–",
+    "unknownTool": "Unbekanntes Werkzeug",
+    "empty": "Noch keine Läufe. Wenn Du ein Werkzeug ausführst, erscheint es hier.",
+    "pagination": "Seiten des Verlaufs",
+    "range": "{{from}}–{{to}} von {{total}}",
+    "newer": "Neuere",
+    "older": "Ältere",
+    "status": {
+      "queued": "Wartet",
+      "running": "Läuft",
+      "succeeded": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
+    },
+    "back": "Zurück zum Verlauf",
+    "notFound": "Diesen Lauf gibt es nicht mehr.",
+    "inputLabel": "Eingabe: {{input}}",
+    "stillRunning": "Dieser Lauf ist noch nicht fertig. Die Ansicht aktualisiert sich von selbst.",
+    "rerun": "Erneut ausführen",
+    "toolGone": "Dieses Werkzeug ist auf dem Desktop nicht mehr verfügbar.",
+    "rerunNote": "Einstellungen aus dem Lauf vom {{date}} übernommen. Dateien werden nicht gespeichert; wähle sie bei Bedarf erneut aus."
+  },
   "errors": {
     "title": "Etwas ist schiefgegangen",
     "network": "Keine Verbindung zu UniAiKit. Prüfe Deine Internetverbindung.",

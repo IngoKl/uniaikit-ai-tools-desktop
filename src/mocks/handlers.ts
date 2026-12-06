@@ -6,8 +6,17 @@
  * `done`.
  */
 import { delay, HttpResponse, http } from "msw";
+import type { Run } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
-import { categories, clientConfig, me, sampleAnswer, sampleRun, tools } from "./fixtures";
+import {
+  categories,
+  clientConfig,
+  historyRuns,
+  me,
+  sampleAnswer,
+  sampleRun,
+  tools,
+} from "./fixtures";
 
 export interface MockOptions {
   baseUrl?: string;
@@ -48,10 +57,27 @@ function isAuthorized(request: Request): boolean {
   return request.headers.get("Authorization")?.startsWith("Bearer ") ?? false;
 }
 
+function notFound(detail: string) {
+  return HttpResponse.json({ success: false, error: "not_found", detail }, { status: 404 });
+}
+
+function pageParam(url: URL, name: string, fallback: number): number {
+  const value = Number.parseInt(url.searchParams.get(name) ?? "", 10);
+  return Number.isNaN(value) || value < 0 ? fallback : value;
+}
+
 export function createHandlers(options: MockOptions = {}) {
   const base = options.baseUrl ?? MOCK_PLATFORM_URL;
   const frameDelayMs = options.frameDelayMs ?? 120;
   let nextRunId = 1;
+  // The person's runs, as the server keeps them; newest first.
+  const runs: Run[] = historyRuns();
+  const findRun = (id: string) => runs.find((run) => run.id === id);
+  const updateRun = (id: string, change: Partial<Run>) => {
+    const index = runs.findIndex((run) => run.id === id);
+    const current = runs[index];
+    if (current !== undefined) runs[index] = { ...current, ...change };
+  };
 
   return [
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),
@@ -78,21 +104,58 @@ export function createHandlers(options: MockOptions = {}) {
       const form = await request.formData();
       const toolId = form.get("tool_id");
       if (typeof toolId !== "string" || !tools.some((t) => t.id === toolId)) {
-        return HttpResponse.json(
-          { success: false, error: "not_found", detail: "Dieses Werkzeug gibt es nicht." },
-          { status: 404 },
-        );
+        return notFound("Dieses Werkzeug gibt es nicht.");
       }
-      const run = sampleRun(`run-${nextRunId++}`, toolId);
+      const fields = form.get("fields");
+      const files = form.getAll("files").filter((part): part is File => part instanceof File);
+      const run: Run = {
+        ...sampleRun(`run-${nextRunId++}`, toolId),
+        input_filenames: files.map((file) => file.name),
+        rerun: { fields: fields instanceof Blob ? JSON.parse(await fields.text()) : {} },
+      };
+      runs.unshift(run);
       return HttpResponse.json(
         { success: true, run },
         { status: 202, headers: { Location: `/api/v1/runs/${run.id}/` } },
       );
     }),
 
-    http.get(`${base}/api/v1/runs/:runId/events/`, ({ request }) => {
+    http.get(`${base}/api/v1/runs/`, ({ request }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const url = new URL(request.url);
+      const kind = url.searchParams.get("kind");
+      const limit = Math.min(pageParam(url, "limit", 20) || 20, 100);
+      const offset = pageParam(url, "offset", 0);
+      const matching = runs.filter((run) => kind === null || run.kind === kind);
+      const page = matching.slice(offset, offset + limit).map((run) => ({ ...run, result: null }));
+      return HttpResponse.json({
+        success: true,
+        total: matching.length,
+        count: page.length,
+        limit,
+        offset,
+        runs: page,
+      });
+    }),
+
+    http.get(`${base}/api/v1/runs/:runId/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const run = findRun(String(params.runId));
+      return run
+        ? HttpResponse.json({ success: true, run })
+        : notFound("Diesen Lauf gibt es nicht.");
+    }),
+
+    http.get(`${base}/api/v1/runs/:runId/events/`, ({ request, params }) => {
       if (!isAuthorized(request)) return unauthorized();
       const markdown = sampleAnswer.join("");
+      // The mock decides the outcome up front; Verlauf sees it once the stream is served.
+      updateRun(String(params.runId), {
+        status: "succeeded",
+        finished_at: new Date().toISOString(),
+        credits_charged: "1.00",
+        result: { markdown, suggested_filename: "Zusammenfassung", files: [] },
+      });
       const frames: [string, Record<string, unknown>][] = [
         ["status", { status: "running", phase: "preparing", filename: null }],
         ["status", { status: "running", phase: "thinking", filename: null }],
@@ -108,11 +171,13 @@ export function createHandlers(options: MockOptions = {}) {
       });
     }),
 
-    http.post(`${base}/api/v1/runs/:runId/cancel/`, ({ params }) =>
-      HttpResponse.json({
+    http.post(`${base}/api/v1/runs/:runId/cancel/`, ({ params }) => {
+      const id = String(params.runId);
+      updateRun(id, { status: "cancelled", result: null, credits_charged: null });
+      return HttpResponse.json({
         success: true,
-        run: { ...sampleRun(String(params.runId), "summary-v1"), status: "cancelled" },
-      }),
-    ),
+        run: findRun(id) ?? { ...sampleRun(id, "summary-v1"), status: "cancelled" },
+      });
+    }),
   ];
 }

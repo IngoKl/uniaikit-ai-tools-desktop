@@ -67,6 +67,40 @@
     "cancelled": "Cancelled.",
     "credits": "{{credits}} credits used"
   },
+  "history": {
+    "title": "History",
+    "lead": "Your tool runs, newest first.",
+    "tableLabel": "Your runs",
+    "columns": {
+      "tool": "Tool",
+      "input": "Input",
+      "status": "Status",
+      "credits": "Credits",
+      "started": "Started"
+    },
+    "textInput": "Text",
+    "none": "–",
+    "unknownTool": "Unknown tool",
+    "empty": "No runs yet. When you run a tool, it shows up here.",
+    "pagination": "History pages",
+    "range": "{{from}}–{{to}} of {{total}}",
+    "newer": "Newer",
+    "older": "Older",
+    "status": {
+      "queued": "Waiting",
+      "running": "Running",
+      "succeeded": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "back": "Back to history",
+    "notFound": "This run no longer exists.",
+    "inputLabel": "Input: {{input}}",
+    "stillRunning": "This run has not finished yet. The view updates by itself.",
+    "rerun": "Run again",
+    "toolGone": "This tool is no longer available on the desktop.",
+    "rerunNote": "Settings taken from the run of {{date}}. Files are not kept; choose them again if needed."
+  },
   "errors": {
     "title": "Something went wrong",
     "network": "Can't reach UniAiKit. Check your internet connection.",
