@@ -84,7 +84,6 @@ paths:
     get:
       tags: [auth]
       operationId: oauthAuthorize
-      x-uniaikit-pending: true
       summary: Start the browser sign-in (opened in the system browser, not called by the app).
       description: |
         Authorization code flow with PKCE (RFC 7636, `S256` only) and a
@@ -133,7 +132,6 @@ paths:
     post:
       tags: [auth]
       operationId: oauthToken
-      x-uniaikit-pending: true
       summary: Exchange an authorization code or rotate a refresh token.
       description: |
         Refresh tokens rotate on every use. Presenting a refresh token that
@@ -172,7 +170,6 @@ paths:
     post:
       tags: [auth]
       operationId: oauthRevoke
-      x-uniaikit-pending: true
       summary: Revoke this device's grant (sign-out). Always answers 200 (RFC 7009).
       security: []
       requestBody:
