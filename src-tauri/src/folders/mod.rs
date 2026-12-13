@@ -1,0 +1,252 @@
+//! Local folders for the KI-Chat (contract 1.1.0, capability `local_folders`).
+//!
+//! The person grants folders on this PC; the platform's KI-Chat mounts each
+//! as one of its folders and sends `tool_request` events naming a grant id
+//! and a relative path. The core runs the tool (`tools.rs`) after checking
+//! the path against the grant (`resolve.rs`), and posts the answer to the
+//! platform itself (`upload.rs`; `execute.rs` ties the steps together), so
+//! a read file's bytes never pass through the web view. The web view knows grants only by id and label; the path
+//! stays here (`grants.rs`).
+//!
+//! Everything is kept per instance under the app's local data folder:
+//! `<instance key>/grants.json` and `<instance key>/versions/` (the old
+//! content of every replaced file, swept after 30 days).
+
+mod execute;
+pub mod grants;
+pub mod resolve;
+pub mod tools;
+pub mod upload;
+
+pub use execute::execute;
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use url::Url;
+
+use crate::error::{AppError, AppResult};
+use crate::{config, http};
+
+/// A grant as the web view sees it (TS `LocalFolderGrant`).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalFolderGrant {
+    pub grant: String,
+    pub label: String,
+    pub writable: bool,
+}
+
+/// One `tool_request` event, as the web view hands it on (TS `LocalToolRequest`).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalToolRequest {
+    pub run_id: String,
+    pub call_id: String,
+    pub tool: String,
+    pub grant: String,
+    #[serde(default)]
+    pub args: serde_json::Map<String, serde_json::Value>,
+}
+
+/// What became of a request (TS `LocalToolOutcome`).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalToolOutcome {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// The contract's `error_code` of a refused or failed call
+/// (`ToolResultForm.error_code`). The platform treats it as an open set;
+/// the core sends only these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolCode {
+    /// The path leads out of the granted folder.
+    OutsideGrant,
+    /// The grant was removed, or its folder moved.
+    GrantMissing,
+    /// The person granted the folder read-only.
+    ReadOnly,
+    NotFound,
+    /// The target name is taken; nothing is replaced.
+    FileExists,
+    /// The file is not the version the call expected.
+    FileChanged,
+    TooLarge,
+    /// `delete_files` could not reach the Recycle Bin; nothing was deleted.
+    TrashUnavailable,
+    UnknownTool,
+    BadArguments,
+    IoError,
+}
+
+impl ToolCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OutsideGrant => "outside_grant",
+            Self::GrantMissing => "grant_missing",
+            Self::ReadOnly => "read_only",
+            Self::NotFound => "not_found",
+            Self::FileExists => "file_exists",
+            Self::FileChanged => "file_changed",
+            Self::TooLarge => "too_large",
+            Self::TrashUnavailable => "trash_unavailable",
+            Self::UnknownTool => "unknown_tool",
+            Self::BadArguments => "bad_arguments",
+            Self::IoError => "io_error",
+        }
+    }
+}
+
+impl Serialize for ToolCode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+/// A refused or failed tool call. `message` goes to the platform (for its
+/// logs and the model) and never holds a path or file content.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{}: {message}", code.as_str())]
+pub struct ToolError {
+    pub code: ToolCode,
+    pub message: String,
+}
+
+impl ToolError {
+    pub fn new(code: ToolCode, message: impl Into<String>) -> Self {
+        Self { code, message: message.into() }
+    }
+    pub fn outside_grant(message: &str) -> Self {
+        Self::new(ToolCode::OutsideGrant, message)
+    }
+    pub fn bad_arguments(message: &str) -> Self {
+        Self::new(ToolCode::BadArguments, message)
+    }
+    pub fn read_only() -> Self {
+        Self::new(ToolCode::ReadOnly, "the person granted this folder read-only")
+    }
+    pub fn name_taken() -> Self {
+        Self::new(ToolCode::FileExists, "the target name is taken")
+    }
+    pub fn too_large(message: &str) -> Self {
+        Self::new(ToolCode::TooLarge, message)
+    }
+    /// An I/O failure; the message carries the kind only, never a path.
+    pub fn io(error: &std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::new(ToolCode::NotFound, "no such file or folder"),
+            std::io::ErrorKind::AlreadyExists => Self::name_taken(),
+            std::io::ErrorKind::PermissionDenied => Self::new(ToolCode::IoError, "access denied"),
+            kind => Self::new(ToolCode::IoError, format!("{kind:?}")),
+        }
+    }
+}
+
+/// How long a replaced file's old content is kept.
+pub const KEEP_VERSIONS: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 3600);
+
+/// The local folders of the current instance.
+pub struct InstanceFolders {
+    pub base: Url,
+    pub dir: PathBuf,
+    pub grants: grants::Grants,
+    pub deny: grants::DenyList,
+    pub http: tauri_plugin_http::reqwest::Client,
+}
+
+impl InstanceFolders {
+    pub fn versions_dir(&self) -> PathBuf {
+        self.dir.join("versions")
+    }
+}
+
+/// Managed state; `None` inside before an instance is chosen.
+pub struct Folders(Option<InstanceFolders>);
+
+impl Folders {
+    /// `data_dir` is the app's local data folder; `app_dirs` are the app's
+    /// own folders, never grantable.
+    pub fn new(base: Option<&Url>, data_dir: &Path, app_dirs: &[PathBuf]) -> Self {
+        Self(base.and_then(|base| {
+            let dir = data_dir.join(instance_key(base));
+            let versions = dir.join("versions");
+            std::thread::spawn(move || tools::sweep_versions(&versions, KEEP_VERSIONS));
+            let http = match http::client(base, upload::REQUEST_TIMEOUT) {
+                Ok(http) => http,
+                Err(error) => {
+                    log::error!("no HTTP client for local folders: {}", error.without_url());
+                    return None;
+                }
+            };
+            Some(InstanceFolders {
+                base: base.clone(),
+                grants: grants::Grants::new(&dir),
+                deny: grants::DenyList::from_env(app_dirs),
+                http,
+                dir,
+            })
+        }))
+    }
+
+    pub fn get(&self) -> AppResult<&InstanceFolders> {
+        self.0.as_ref().ok_or(AppError::NoInstance)
+    }
+}
+
+/// The folder name for an instance: a hash of its base URL, so nothing
+/// kept for one instance is ever read for another.
+pub fn instance_key(url: &Url) -> String {
+    let digest = Sha256::digest(config::base_string(url).as_bytes());
+    digest.iter().take(8).fold(String::with_capacity(16), |mut key, b| {
+        use std::fmt::Write as _;
+        let _ = write!(key, "{b:02x}");
+        key
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    /// A fresh folder under the system temp folder, removed on drop.
+    pub struct TempDir(pub PathBuf);
+    impl TempDir {
+        pub fn new() -> Self {
+            let id: u64 = rand::random();
+            let dir = std::env::temp_dir().join(format!("uniaikit-folders-{id:016x}"));
+            std::fs::create_dir_all(&dir).unwrap_or_default();
+            Self(dir)
+        }
+        pub fn canonical(&self) -> PathBuf {
+            std::fs::canonicalize(&self.0).unwrap_or_else(|_| self.0.clone())
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn instance_keys_differ_per_instance() {
+        let a = Url::parse("https://a.example.org/").ok().map(|u| instance_key(&u));
+        let b = Url::parse("https://b.example.org/").ok().map(|u| instance_key(&u));
+        assert_ne!(a, b);
+        assert_eq!(a.map(|k| k.len()), Some(16));
+    }
+
+    #[test]
+    fn outcome_serialises_like_the_ts_type() {
+        let outcome = LocalToolOutcome { ok: false, code: Some("read_only".into()), path: None };
+        let json = serde_json::to_value(outcome).unwrap_or_default();
+        assert_eq!(json, serde_json::json!({"ok": false, "code": "read_only"}));
+    }
+}

@@ -1,0 +1,17 @@
+# Context for build/windows-cross.Dockerfile: the sources only. The image
+# installs its own node_modules (Linux binaries) and builds in a cache mount.
+.git
+node_modules
+dist
+coverage
+src-tauri/target
+src-tauri/gen/schemas
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+.claude/settings.local.json
+.claude/worktrees
+.claude/agent-memory-local

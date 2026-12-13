@@ -1,4 +1,7 @@
-/** The left column of Chats: „Neuer Chat“, search and the person's conversations. */
+/**
+ * The left column of Chats and of the KI-Chat: „Neuer Chat“, search and the
+ * person's conversations of that view (`scope`).
+ */
 import {
   Body1,
   Button,
@@ -16,7 +19,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/ErrorState";
 import { formatShortDate } from "@/lib/dates";
-import { useConversationList } from "./chats";
+import { type ConversationScope, useConversationList } from "./chats";
 
 /** Typing pauses this long before the list is searched. */
 const SEARCH_DELAY_MS = 300;
@@ -86,16 +89,20 @@ function useDebounced<T>(value: T, delayMs: number): T {
 export function ConversationList({
   selectedId,
   className,
+  scope = "chats",
 }: {
   selectedId: string | null;
   className?: string;
+  scope?: ConversationScope;
 }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const search = useDebounced(query, SEARCH_DELAY_MS);
-  const list = useConversationList(search);
+  const list = useConversationList(search, scope);
+  const kiChat = scope === "ki-chat";
+  const path = kiChat ? "/ki-chat" : "/chats";
   // Pages are offsets into a list that re-sorts with every message, so one
   // conversation can show up on two pages; keep its first (newest) place.
   const seen = new Set<string>();
@@ -112,9 +119,9 @@ export function ConversationList({
       <Button
         appearance="primary"
         icon={<ComposeRegular />}
-        onClick={() => void navigate({ to: "/chats" })}
+        onClick={() => void navigate({ to: path })}
       >
-        {t("chats.newChat")}
+        {kiChat ? t("kiChat.newChat") : t("chats.newChat")}
       </Button>
       <SearchBox
         value={query}
@@ -130,17 +137,21 @@ export function ConversationList({
           <ErrorState error={list.error} onRetry={() => void list.refetch()} />
         ) : conversations.length === 0 ? (
           <Body1 className={styles.note}>
-            {search.trim() === "" ? t("chats.empty") : t("chats.noMatches")}
+            {search.trim() !== ""
+              ? t("chats.noMatches")
+              : kiChat
+                ? t("kiChat.empty")
+                : t("chats.empty")}
           </Body1>
         ) : (
-          <nav aria-label={t("chats.listLabel")}>
+          <nav aria-label={kiChat ? t("kiChat.listLabel") : t("chats.listLabel")}>
             <ul className={styles.list}>
               {conversations.map((conversation) => {
                 const selected = conversation.id === selectedId;
                 return (
                   <li key={conversation.id}>
                     <Link
-                      to="/chats"
+                      to={path}
                       search={{ c: conversation.id }}
                       className={mergeClasses(styles.item, selected && styles.selected)}
                       aria-current={selected ? "page" : undefined}

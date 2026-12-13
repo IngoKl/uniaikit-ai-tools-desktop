@@ -39,7 +39,40 @@ describe("parseRunEvent", () => {
   });
 
   it("skips unknown event types (open set)", () => {
-    expect(parseRunEvent("tool_request", '{"type":"tool_request","call_id":"c1"}')).toBeNull();
+    expect(parseRunEvent("plan", '{"type":"plan","steps":[]}')).toBeNull();
+  });
+
+  it("reads a tool request and an approval request (contract 1.1.0)", () => {
+    const request = parseRunEvent(
+      "tool_request",
+      JSON.stringify({
+        call_id: "c1",
+        tool: "list_files",
+        grant: "g1",
+        args: {},
+        timeout_seconds: 30,
+      }),
+    );
+    expect(request).toMatchObject({ type: "tool_request", call_id: "c1", grant: "g1" });
+    // Without its arguments the request cannot be run: skipped.
+    expect(
+      parseRunEvent("tool_request", '{"call_id":"c1","tool":"list_files","grant":"g1"}'),
+    ).toBeNull();
+
+    const approval = parseRunEvent(
+      "approval_request",
+      JSON.stringify({
+        proposal: {
+          id: "p1",
+          summary: "Der Chat möchte „Übersicht.md“ speichern.",
+          tool: "write_file",
+          effect: "write",
+          params: { path: "Übersicht.md", content: "# Übersicht" },
+        },
+      }),
+    );
+    expect(approval).toMatchObject({ type: "approval_request", proposal: { id: "p1" } });
+    expect(parseRunEvent("approval_request", '{"proposal":{"id":"p1"}}')).toBeNull();
   });
 
   it("skips frames that are not JSON objects or miss required fields", () => {

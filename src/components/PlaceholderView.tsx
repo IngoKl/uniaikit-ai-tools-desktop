@@ -6,7 +6,7 @@ const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
 });
 
-/** Stands in for a view that a later milestone builds (spec/v1.md, „Phasing“). */
+/** Stands in for a view that a later milestone builds. */
 export function PlaceholderView({ title }: { title: string }) {
   const styles = useStyles();
   const { t } = useTranslation();

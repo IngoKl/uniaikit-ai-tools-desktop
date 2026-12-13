@@ -18,6 +18,30 @@ const answers = () => screen.getAllByRole("article", { name: /^Antwort von / });
 const questions = () => screen.getAllByRole("article", { name: "Deine Nachricht" });
 
 describe("Chats", () => {
+  it("lists KI-Chat conversations under KI-Chat only, and moves one opened under Chats", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/chats" });
+
+    const chats = await screen.findByRole("navigation", { name: "Deine Chats" });
+    expect(within(chats).getByRole("link", { name: /Fragen zu Sitzung 4/ })).toBeVisible();
+    expect(
+      within(chats).queryByRole("link", { name: /Literaturliste ordnen/ }),
+    ).not.toBeInTheDocument();
+    // The picker offers the specialised chatbots; the KI-Chat has its own entry.
+    expect(screen.queryByRole("link", { name: /^KI-Chat/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "KI-Chat" }));
+    const kiChats = await screen.findByRole("navigation", { name: "Deine KI-Chats" });
+    expect(within(kiChats).getAllByRole("link")).toHaveLength(1);
+    expect(within(kiChats).getByRole("link", { name: /Literaturliste ordnen/ })).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "Nachricht an KI-Chat" })).toBeVisible();
+
+    // An old address of a KI-Chat conversation under Chats opens it in the KI-Chat view.
+    await router.navigate({ to: "/chats", search: { c: "conv-ki-1" } });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/ki-chat"));
+    expect(router.state.location.search).toMatchObject({ c: "conv-ki-1" });
+  });
+
   it("lists the person's conversations and opens one", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/chats" });
@@ -352,6 +376,7 @@ describe("chat rules", () => {
     const team: Chatbot = { ...(chatbots[0] as Chatbot), id: "x", kind: "team" };
     const groups = groupChatbots([...chatbots, team]);
     expect(groups.custom.map((bot) => bot.id)).toEqual(["custom-7"]);
+    // The KI-Chat has its own view and is not offered under Chats.
     expect(groups.platform.map((bot) => bot.id)).toEqual(["general", "didactics", "x"]);
   });
 });

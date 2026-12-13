@@ -37,6 +37,10 @@ export type RunEventActivity = Schemas["RunEventActivity"];
 export type RunEventResult = Schemas["RunEventResult"];
 export type RunEventError = Schemas["RunEventError"];
 export type RunEventDone = Schemas["RunEventDone"];
+export type RunEventToolRequest = Schemas["RunEventToolRequest"];
+export type RunEventApprovalRequest = Schemas["RunEventApprovalRequest"];
+export type ProposalCard = Schemas["ProposalCard"];
+export type LocalFolder = Schemas["LocalFolder"];
 
 /** Every run event this client understands. Unknown types are dropped by the reader. */
 export type RunEvent =
@@ -47,7 +51,9 @@ export type RunEvent =
   | RunEventActivity
   | RunEventResult
   | RunEventError
-  | RunEventDone;
+  | RunEventDone
+  | RunEventToolRequest
+  | RunEventApprovalRequest;
 
 export type RunEventType = RunEvent["type"];
 

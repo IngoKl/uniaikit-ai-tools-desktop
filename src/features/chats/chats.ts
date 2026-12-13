@@ -9,13 +9,16 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { unwrap } from "@/api/client";
-import type { Chatbot, Message } from "@/api/types";
+import type { Chatbot, Message, Run, RunEventToolRequest } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fileExtension } from "@/components/toolForm/model";
+import type { LocalFolderGrant } from "@/platform/bridge";
 import { useStreamedRun } from "@/runs/useStreamedRun";
+import { activityLine, asLocalFolders, type FolderMode, KI_CHAT_ID } from "./localFolders";
 
 export const CONVERSATION_PAGE_SIZE = 30;
 
@@ -31,29 +34,42 @@ export function useChatbots() {
   });
 }
 
-/** Platform chatbots and the person's own; an unknown kind counts as a platform chatbot. */
+/**
+ * Platform chatbots and the person's own; an unknown kind counts as a
+ * platform chatbot. The KI-Chat has its own view and is left out.
+ */
 export function groupChatbots(chatbots: readonly Chatbot[]): {
   platform: Chatbot[];
   custom: Chatbot[];
 } {
   return {
-    platform: chatbots.filter((bot) => bot.kind !== "custom"),
+    platform: chatbots.filter((bot) => bot.kind !== "custom" && bot.id !== KI_CHAT_ID),
     custom: chatbots.filter((bot) => bot.kind === "custom"),
   };
 }
 
+/** Which conversations a list shows: the KI-Chat's, or every other chatbot's. */
+export type ConversationScope = "ki-chat" | "chats";
+
 /** The person's conversations, newest first, page by page; `query` searches titles. */
-export function useConversationList(query: string) {
+export function useConversationList(query: string, scope: ConversationScope) {
   const { api } = useServices();
   const q = query.trim();
+  const filter =
+    scope === "ki-chat" ? { chatbot_id: KI_CHAT_ID } : { exclude_chatbot_id: KI_CHAT_ID };
   return useInfiniteQuery({
-    queryKey: queryKeys.conversationList(q),
+    queryKey: queryKeys.conversationList(scope, q),
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/api/v1/conversations/", {
           params: {
-            query: { limit: CONVERSATION_PAGE_SIZE, offset: pageParam, ...(q ? { q } : {}) },
+            query: {
+              limit: CONVERSATION_PAGE_SIZE,
+              offset: pageParam,
+              ...filter,
+              ...(q ? { q } : {}),
+            },
           },
         }),
       ),
@@ -64,6 +80,16 @@ export function useConversationList(query: string) {
     // The previous results stay while a search loads.
     placeholderData: keepPreviousData,
   });
+}
+
+/** Whether the person may use the KI-Chat (it is among their chatbots). */
+export function useKiChatAvailable(): boolean {
+  return useChatbots().data?.some((bot) => bot.id === KI_CHAT_ID) ?? false;
+}
+
+/** Where a conversation opens: the KI-Chat's own view, or Chats. */
+export function chatPathFor(chatbotId: string): "/ki-chat" | "/chats" {
+  return chatbotId === KI_CHAT_ID ? "/ki-chat" : "/chats";
 }
 
 /** An assistant message whose `chat_turn` is still running (status `writing`). */
@@ -103,11 +129,25 @@ export function withoutTurn(messages: readonly Message[], runId: string | null):
   return [...messages.slice(0, first), ...messages.slice(index + 1)];
 }
 
+/** Local folders a turn may use and whether it asks before acting (contract 1.1.0). */
+export interface FolderChoice {
+  folders: readonly LocalFolderGrant[];
+  mode: FolderMode;
+}
+
 /** Builds the multipart body of a chat message (contract: `SendMessageForm`). */
-export function buildMessageForm(text: string, files: readonly File[]): FormData {
+export function buildMessageForm(
+  text: string,
+  files: readonly File[],
+  choice?: FolderChoice,
+): FormData {
   const form = new FormData();
   form.set("text", text);
   for (const file of files) form.append("files", file, file.name);
+  if (choice !== undefined && choice.folders.length > 0) {
+    form.set("local_folders", JSON.stringify(asLocalFolders(choice.folders)));
+    form.set("folder_mode", choice.mode);
+  }
   return form;
 }
 
@@ -145,6 +185,15 @@ export interface ChatTurnInput {
   chatbotId: string;
   text: string;
   files: readonly File[];
+  /** Folders on this PC for the KI-Chat; none for any other chatbot. */
+  folderChoice?: FolderChoice;
+}
+
+export interface ApprovalInput {
+  /** The run whose turn asked. */
+  runId: string;
+  proposalId: string;
+  folderChoice: FolderChoice;
 }
 
 /**
@@ -158,12 +207,35 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
     () => void queryClient.invalidateQueries({ queryKey: queryKeys.conversations }),
     [queryClient],
   );
+  const { bridge } = useServices();
+  const { t } = useTranslation();
+  // The folders of the turn being followed, for the activity log's names.
+  const labelsRef = useRef(new Map<string, string>());
+  const remember = useCallback((choice: FolderChoice | undefined) => {
+    labelsRef.current = new Map(
+      (choice?.folders ?? []).map((folder) => [folder.grant, folder.label]),
+    );
+  }, []);
+  const onToolRequest = useCallback(
+    async (request: RunEventToolRequest, runId: string, note: (text: string) => void) => {
+      const outcome = await bridge.folders.execute({
+        runId,
+        callId: request.call_id,
+        tool: request.tool,
+        grant: request.grant,
+        args: request.args,
+      });
+      note(activityLine(t, request, outcome, labelsRef.current.get(request.grant) ?? ""));
+    },
+    [bridge, t],
+  );
   // No `cancel`: a chat turn cannot be stopped in v1 (contract: `cancelRun`).
-  const { start, state } = useStreamedRun({ onSettled: refresh });
+  const { start, state } = useStreamedRun({ onSettled: refresh, onToolRequest });
 
   const send = useCallback(
     (input: ChatTurnInput) =>
       start(async (signal) => {
+        remember(input.folderChoice);
         let conversationId = input.conversationId;
         if (conversationId === null) {
           const { conversation } = await unwrap(
@@ -186,7 +258,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
               header: { "Idempotency-Key": crypto.randomUUID() },
             },
             body: { text: input.text },
-            bodySerializer: () => buildMessageForm(input.text, input.files),
+            bodySerializer: () => buildMessageForm(input.text, input.files, input.folderChoice),
             signal,
           }),
         );
@@ -194,8 +266,52 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
         refresh();
         return run;
       }),
-    [api, start, refresh, onCreated],
+    [api, start, refresh, onCreated, remember],
   );
 
-  return { state, send };
+  /** Confirms an approval card: the turn that runs the held call, followed like a sent message. */
+  const confirm = useCallback(
+    (input: ApprovalInput) =>
+      start(async (signal) => {
+        remember(input.folderChoice);
+        const data = await unwrap(
+          api.POST("/api/v1/runs/{run_id}/approvals/", {
+            params: {
+              path: { run_id: input.runId },
+              header: { "Idempotency-Key": crypto.randomUUID() },
+            },
+            body: {
+              proposal_id: input.proposalId,
+              decision: "confirm",
+              local_folders: asLocalFolders(input.folderChoice.folders),
+              folder_mode: input.folderChoice.mode,
+            },
+            signal,
+          }),
+        );
+        refresh();
+        if (!("run" in data)) throw new Error("approval answered without a run");
+        return data.run as Run;
+      }),
+    [api, start, refresh, remember],
+  );
+
+  /** Dismisses an approval card; nothing runs. */
+  const dismiss = useCallback(
+    async (runId: string, proposalId: string) => {
+      await unwrap(
+        api.POST("/api/v1/runs/{run_id}/approvals/", {
+          params: {
+            path: { run_id: runId },
+            header: { "Idempotency-Key": crypto.randomUUID() },
+          },
+          body: { proposal_id: proposalId, decision: "dismiss" },
+        }),
+      );
+      refresh();
+    },
+    [api, refresh],
+  );
+
+  return { state, send, confirm, dismiss };
 }

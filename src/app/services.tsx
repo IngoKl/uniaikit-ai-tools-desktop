@@ -26,8 +26,11 @@ export interface Services {
   i18n: i18n;
 }
 
-/** Capabilities this build announces in `X-UniAiKit-Client`. v2 adds `local_tools`. */
-const CAPABILITIES: readonly string[] = [];
+/**
+ * Capabilities this build announces in `X-UniAiKit-Client`. `local_folders`:
+ * it runs the folder tools of a `tool_request` (contract 1.1.0).
+ */
+const CAPABILITIES: readonly string[] = ["local_folders"];
 
 export async function createServices(
   bridge: PlatformBridge,

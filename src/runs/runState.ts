@@ -4,7 +4,7 @@
  * Pure and framework-free so it is easy to test; tool pages, the quick bar
  * and chat turns all render from this one shape.
  */
-import type { Run, RunEvent, RunResult } from "@/api/types";
+import type { ProposalCard, Run, RunEvent, RunResult } from "@/api/types";
 
 export type RunPhase =
   | "idle"
@@ -30,8 +30,10 @@ export interface RunState {
   text: string;
   reasoning: string;
   notices: string[];
-  /** Steps of a chat turn that uses tools, in order. */
+  /** Steps of a chat turn that uses tools, in order, with the local folder calls this app ran. */
   activity: string[];
+  /** The change the turn asks the person to decide (`approval_request`, contract 1.1.0). */
+  pendingApproval: ProposalCard | null;
   result: RunResult | null;
   error: RunError | null;
   creditsCharged: string | null;
@@ -46,6 +48,7 @@ export const initialRunState: RunState = {
   reasoning: "",
   notices: [],
   activity: [],
+  pendingApproval: null,
   result: null,
   error: null,
   creditsCharged: null,
@@ -56,6 +59,8 @@ export type RunAction =
   | { type: "start" }
   | { type: "accepted"; runId: string }
   | { type: "event"; event: RunEvent }
+  /** A step this app took itself, e.g. a local folder call it ran. */
+  | { type: "localActivity"; text: string }
   /** The request or the stream failed outside the event protocol. */
   | { type: "failed"; error: RunError }
   | { type: "reset" };
@@ -123,6 +128,11 @@ function applyEvent(state: RunState, event: RunEvent): RunState {
       return { ...state, result: event.result, text: event.result.markdown };
     case "error":
       return { ...state, error: { code: event.code, message: event.message } };
+    case "tool_request":
+      // The app runs it; the outcome arrives as a `localActivity` line.
+      return state;
+    case "approval_request":
+      return { ...state, pendingApproval: event.proposal };
     case "done":
       return {
         ...state,
@@ -146,6 +156,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       };
     case "event":
       return applyEvent(state, action.event);
+    case "localActivity":
+      return { ...state, activity: [...state.activity, action.text] };
     case "failed":
       return { ...state, phase: "failed", progress: null, error: action.error };
     case "reset":

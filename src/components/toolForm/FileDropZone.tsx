@@ -3,7 +3,7 @@
  *
  * The Tauri window has `dragDropEnabled: false`, so dropped files arrive as
  * normal HTML `File` objects here. The app reads only files the person picks
- * or drops (spec: Security and Privacy).
+ * or drops (docs/architecture.md, „Security notes“).
  */
 import { Button, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { AttachRegular, DismissRegular, DocumentRegular } from "@fluentui/react-icons";

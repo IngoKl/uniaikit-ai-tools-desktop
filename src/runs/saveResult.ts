@@ -4,7 +4,7 @@
  * Markdown is always offered and written from the result text. The server
  * may also offer rendered files (`RunResult.files`, e.g. .docx and .pdf);
  * those are downloaded with the person's token and written unchanged. The
- * app never converts formats itself (spec: „What Lives Where“).
+ * app never converts formats itself (docs/architecture.md, „What lives where“).
  */
 import type { TFunction } from "i18next";
 import { useCallback } from "react";

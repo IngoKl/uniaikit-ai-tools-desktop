@@ -57,6 +57,14 @@ const GUARDS: Record<RunEventType, Guard> = {
   result: (d) => isObject(d.result) && isString(d.result.markdown) && Array.isArray(d.result.files),
   error: (d) => isString(d.code) && isString(d.message),
   done: (d) => isString(d.status),
+  tool_request: (d) =>
+    isString(d.call_id) && isString(d.tool) && isString(d.grant) && isObject(d.args),
+  approval_request: (d) =>
+    isObject(d.proposal) &&
+    isString(d.proposal.id) &&
+    isString(d.proposal.summary) &&
+    isString(d.proposal.tool) &&
+    isObject(d.proposal.params),
 };
 
 function isKnownType(type: string): type is RunEventType {

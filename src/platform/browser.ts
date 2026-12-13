@@ -6,6 +6,8 @@
  * service worker answers for any address.
  */
 import type { BridgeError, InstanceCandidate, PlatformBridge, SaveFormat } from "./bridge";
+import { canPickFolders, createBrowserFolders } from "./browserFolders";
+import { createFakeFolders, type FakeFolder } from "./fakeFolders";
 import { parseInstanceAddress } from "./instanceAddress";
 
 export const MOCK_PLATFORM_URL = "https://platform.mock";
@@ -25,6 +27,14 @@ export interface BrowserBridgeOptions {
   saveFile?: (fileName: string, bytes: Uint8Array) => void;
   /** Stands in for the person's choice in the save dialog; `null` cancels. Defaults to the first format. */
   chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
+  /** Stands in for the folder dialog of „Ordner hinzufügen“; `null` cancels. Defaults to a sample folder. */
+  chooseFolder?: (writable: boolean) => FakeFolder | null;
+  /**
+   * Real folders through the browser's folder dialog (File System Access
+   * API) instead of in-memory ones. Defaults to on outside tests where the
+   * browser has the API; `chooseFolder` turns it off.
+   */
+  realFolders?: boolean;
 }
 
 /** Saves through the browser's download, the closest a web page gets to a file. */
@@ -58,6 +68,11 @@ function bridgeError(code: string, message = ""): BridgeError {
   return { code, message };
 }
 
+const folderHeaders = {
+  Authorization: `Bearer ${MOCK_TOKEN}`,
+  "X-UniAiKit-Client": "desktop/0.0.0 (browser; caps=local_folders)",
+};
+
 export function createBrowserBridge(options: BrowserBridgeOptions = {}): PlatformBridge {
   const storage = options.storage ?? window.sessionStorage;
   const fetchImpl = options.fetch ?? ((request: Request) => window.fetch(request));
@@ -67,6 +82,21 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const locked = options.lockedUrl?.replace(/\/+$/, "");
   const currentInstance = () => locked ?? storage.getItem(INSTANCE_KEY);
   const signedIn = () => storage.getItem(SESSION_KEY) === "1";
+  const useRealFolders =
+    options.realFolders ??
+    (options.chooseFolder === undefined && import.meta.env.MODE !== "test" && canPickFolders());
+  // How a folder tool's answer reaches the platform, and a `content_url` is fetched.
+  const folderTransport = {
+    platformUrl: currentInstance,
+    post: async (url: string, body: FormData) => {
+      await fetchImpl(new Request(url, { method: "POST", body, headers: folderHeaders }));
+    },
+    download: async (url: string) => {
+      const response = await fetchImpl(new Request(url, { headers: folderHeaders }));
+      if (!response.ok) throw bridgeError("io_error", `status ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
+    },
+  };
 
   const probe = async (address: string): Promise<InstanceCandidate> => {
     const parsed = parseInstanceAddress(address);
@@ -148,6 +178,13 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
       },
       reveal: async () => {},
     },
+    // The core posts a tool's answer itself; the stand-in does the same with the mock token.
+    folders: useRealFolders
+      ? createBrowserFolders(folderTransport)
+      : createFakeFolders({
+          ...folderTransport,
+          ...(options.chooseFolder && { chooseFolder: options.chooseFolder }),
+        }),
     openExternal: async (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

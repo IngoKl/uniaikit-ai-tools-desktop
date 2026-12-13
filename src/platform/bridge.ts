@@ -107,6 +107,72 @@ export interface FilesBridge {
   reveal(file: SavedFile): Promise<void>;
 }
 
+/**
+ * A folder on this PC the person granted to the KI-Chat. The path stays in
+ * the native core; the UI and the platform know only `grant` and `label`.
+ * Grants are kept per instance.
+ */
+export interface LocalFolderGrant {
+  /** Opaque id, `^[A-Za-z0-9_-]{1,64}$` (contract `LocalFolder.grant`). */
+  grant: string;
+  /** The folder's display name (its last path segment). */
+  label: string;
+  /** The person chose „Lesen und ändern“. */
+  writable: boolean;
+}
+
+/** One `tool_request` event of a running chat turn, as the UI hands it on. */
+export interface LocalToolRequest {
+  runId: string;
+  callId: string;
+  tool: string;
+  grant: string;
+  args: Record<string, unknown>;
+}
+
+/**
+ * What became of a `LocalToolRequest`. The result itself (and a read file's
+ * bytes) went to the platform from the core; the UI gets only this.
+ */
+export interface LocalToolOutcome {
+  ok: boolean;
+  /** The error code sent with `outcome: error` (contract `ToolResultForm.error_code`). */
+  code?: string;
+  /** The file or folder the call touched, relative to the grant, for the activity log. */
+  path?: string;
+}
+
+/**
+ * Local folders for the KI-Chat (contract 1.1.0, `local_folders`). The core
+ * checks every call against the grant: relative paths only, never outside
+ * the folder, no writes to a read-only grant.
+ */
+export interface FoldersBridge {
+  /**
+   * `false` when `add` cannot open a real folder dialog (the browser stand-in
+   * in a browser without the File System Access API); absent means it can.
+   */
+  readonly pickerAvailable?: boolean;
+  /** Shows the native folder dialog and keeps the grant; `null` when cancelled. */
+  add(writable: boolean): Promise<LocalFolderGrant | null>;
+  /** The grants kept for this instance. */
+  list(): Promise<LocalFolderGrant[]>;
+  /** Forgets a grant; later calls naming it are refused (`grant_missing`). */
+  remove(grant: string): Promise<void>;
+  /**
+   * Runs the requested folder tool and posts the answer to
+   * `POST /api/v1/runs/{runId}/tool-results/` itself. Never rejects for a
+   * refused call: that is `{ok: false, code}`, already answered.
+   */
+  execute(request: LocalToolRequest): Promise<LocalToolOutcome>;
+  /**
+   * The current text of a file in a grant (UTF-8, capped), for the diff on
+   * an approval card; `null` when it does not exist or is not text. Stays
+   * on the PC.
+   */
+  readText(grant: string, path: string): Promise<string | null>;
+}
+
 export interface PlatformBridge {
   readonly kind: "tauri" | "browser";
   appInfo(): Promise<AppInfo>;
@@ -115,6 +181,7 @@ export interface PlatformBridge {
   readonly auth: AuthBridge;
   readonly instance: InstanceBridge;
   readonly files: FilesBridge;
+  readonly folders: FoldersBridge;
   /** Opens a URL in the default browser. */
   openExternal(url: string): Promise<void>;
 }

@@ -15,7 +15,7 @@ the code wins; report the discrepancy.
 **What this is:** the Windows app for UniAiKit (Tauri 2, Rust core in
 `src-tauri/`, React 19 + TypeScript UI in `src/`, Fluent UI v9). A thin
 client: the platform (`../uniaikit-ai-tools`, Django, a separate repo) decides
-about content, permissions and money. Product spec: [spec/v1.md](spec/v1.md).
+about content, permissions and money ([docs/architecture.md](docs/architecture.md#what-lives-where)).
 
 ## Gates
 
@@ -47,11 +47,11 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
   `npm run contract:sync` (committed HEAD only). Never edit it here and never
   hand-edit `src/api/generated/`. A change is proposed to the platform team
   as a diff against their file; once it is committed there, sync and fix
-  what the compiler finds. The contract is frozen at v1 (`1.0.0`): every
-  operation has a server route, and within v1 it only grows where an open
-  set allows.
+  what the compiler finds. The contract is v1 (`1.1.0`): every operation
+  has a server route, and within v1 it only grows additively (new paths,
+  optional fields, open-set members), so older clients keep working.
 - **No business rules in the client.** Content, permissions and money are
-  decided on the server (spec: „What Lives Where“). The UI renders what the
+  decided on the server (architecture: „What lives where“). The UI renders what the
   server sends: tools, forms (`Tool.fields`), labels, limits, switches.
 - **Open sets.** Unknown SSE event types, field types, run statuses, icon
   kinds and error codes never break the UI; there is always a fallback.

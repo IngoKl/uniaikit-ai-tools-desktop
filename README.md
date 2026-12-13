@@ -4,19 +4,19 @@ The Windows app for UniAiKit: platform tools and chats on local files, with a
 main window, a quick bar and watched folders. Everything that needs rules, AI
 or money stays on the platform behind one versioned API.
 
-- Product spec: [spec/v1.md](spec/v1.md) (v2 agent: [spec/v2.md](spec/v2.md))
 - API contract: [contract/openapi.yaml](contract/openapi.yaml), synced from the platform repo
 - Architecture: [docs/architecture.md](docs/architecture.md)
 - Decisions: [docs/decisions/](docs/decisions/)
 
-**Status:** milestones 2 and 3 in progress. Sign-in, instance choice, the
-main window shell, Werkzeuge (server-driven forms, streaming results),
-Verlauf, Als Datei speichern and Chats (stored conversations, platform and
-custom chatbots, streaming answers, attachments) run against a mock
-platform. The platform side is being built in `../uniaikit-ai-tools`
-(`rest_api/`): sign-in, client config, `/me`, the tool list, runs, the run
-event stream, result file downloads and chats are live there, and the
-contract is frozen at v1 (`1.0.0`).
+**Status:** sign-in, instance choice, the main window, Werkzeuge
+(server-driven forms, streaming results), Verlauf, Als Datei speichern,
+Chats (platform and custom chatbots, streaming answers, attachments) and the
+KI-Chat with local folders (the KI-Chat runs on the platform and asks the app
+to list, read, search, write, move and copy files in folders the person
+granted; changes are confirmed on an approval card, or run unasked in
+„Automatisch“) are built, against the platform's `rest_api/` and a mock.
+Open: quick bar, watched folders, toasts, updater, code signing. The
+contract is v1, at `1.1.0`.
 
 ## Stack
 
@@ -35,7 +35,8 @@ contract is frozen at v1 (`1.0.0`).
 - **Node.js 24 LTS** (see `.nvmrc`). Node 23 is end-of-life and its bundled
   npm 11 crashes on this dependency tree; see
   [decision 0004](docs/decisions/0004-toolchain.md).
-- **Rust** stable (MSVC toolchain) with `clippy` and `rustfmt`.
+- **Rust** via rustup; `rust-toolchain.toml` pins the version, `clippy`,
+  `rustfmt` and the Windows target, and rustup installs them on first use.
 - **Visual Studio Build Tools** (C++ workload) and **WebView2** (preinstalled on Windows 11).
 
 ## Getting started
@@ -51,24 +52,24 @@ platform answers every call (see `src/mocks/`).
 
 ## Scripts
 
-| Command                                        | What it does                                                                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `npm run check`                                | **The gate before every commit:** contract lint + freshness, Biome, typecheck, tests, rustfmt, clippy, cargo test |
-| `npm run test` / `test:watch`                  | Vitest                                                                                                            |
-| `npm run lint` / `lint:fix`                    | Biome                                                                                                             |
-| `npm run typecheck`                            | `tsc -b`                                                                                                          |
-| `npm run contract:lint`                        | Redocly lint of `contract/openapi.yaml`                                                                           |
-| `npm run contract:sync`                        | Copy the contract as committed in the platform repo (`../uniaikit-ai-tools`) and regenerate the client            |
-| `npm run contract:gen`                         | Regenerate `src/api/generated/schema.ts` from the contract                                                        |
-| `npm run contract:check`                       | Fail if the generated client is out of date                                                                       |
-| `npm run rust:fmt` / `rust:lint` / `rust:test` | Rust checks                                                                                                       |
-| `npm run app:build`                            | Installer (NSIS); set `UNIAIKIT_PLATFORM_URL` first. Code signing is not set up yet                               |
+| Command                                        | What it does                                                                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                                | **The gate before every commit:** contract lint + freshness, Biome, typecheck, tests, rustfmt, clippy, cargo test                |
+| `npm run test` / `test:watch`                  | Vitest                                                                                                                           |
+| `npm run lint` / `lint:fix`                    | Biome                                                                                                                            |
+| `npm run typecheck`                            | `tsc -b`                                                                                                                         |
+| `npm run contract:lint`                        | Redocly lint of `contract/openapi.yaml`                                                                                          |
+| `npm run contract:sync`                        | Copy the contract as committed in the platform repo (`../uniaikit-ai-tools`) and regenerate the client                           |
+| `npm run contract:gen`                         | Regenerate `src/api/generated/schema.ts` from the contract                                                                       |
+| `npm run contract:check`                       | Fail if the generated client is out of date                                                                                      |
+| `npm run rust:fmt` / `rust:lint` / `rust:test` | Rust checks                                                                                                                      |
+| `npm run app:build`                            | Installer (NSIS) for this machine; set `UNIAIKIT_PLATFORM_URL` first. Code signing is not set up yet                             |
+| `npm run app:build:windows`                    | The Windows installer from Windows or Linux, or in Docker (`-- --docker`); see [Building the installer](#building-the-installer) |
 
 ## Project layout
 
 ```text
 contract/openapi.yaml   API contract, synced from the platform repo (rest_api/openapi/v1.yaml)
-spec/                   Product specs (v1, v2, ideas)
 docs/                   Architecture and decision records
 src/                    The UI (TypeScript)
   api/                  Generated client, HTTP layer, error model, SSE reader
@@ -82,6 +83,41 @@ src/                    The UI (TypeScript)
   runs/                 Run state machine and the tool-run hook
 src-tauri/              The Rust core: sign-in, tokens, tray, window
 ```
+
+## Building the installer
+
+One command builds the Windows installer (NSIS) on Windows and on Linux. It
+checks the prerequisites first and says how to install what is missing.
+Arguments after `--` go to `tauri build`:
+
+```bash
+npm run app:build:windows                 # release build
+npm run app:build:windows -- --debug      # debug build: faster to make, larger
+npm run app:build:windows -- --check      # only check the prerequisites
+npm run app:build:windows -- --docker     # build inside Docker (any host)
+```
+
+| Host                 | How                                                        | Needs                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows              | Native build with MSVC; Tauri fetches NSIS itself          | The [prerequisites](#prerequisites)                                                                                                                                                                   |
+| Linux                | Cross build for `x86_64-pc-windows-msvc` with `cargo-xwin` | Node 24, rustup, `cargo install --locked cargo-xwin`, `sudo apt install nsis lld llvm clang pkg-config libayatana-appindicator3-dev` (Debian 13 / Ubuntu 24.04 or newer; Debian 12's NSIS is too old) |
+| Any, with `--docker` | The Linux cross build in `build/windows-cross.Dockerfile`  | Docker with BuildKit (the default); nothing else                                                                                                                                                      |
+
+The installer lands in
+`src-tauri/target/x86_64-pc-windows-msvc/{release,debug}/bundle/nsis/`, or in
+`src-tauri/target/windows-cross/` for a Docker build; the command prints its
+path. The first Linux build downloads the MSVC CRT and Windows SDK (xwin);
+Docker keeps them, the cargo registry and the Rust build in cache mounts, so
+later builds are quick. `UNIAIKIT_PLATFORM_URL` locks any of these builds to
+one instance (see [Configuration](#configuration)).
+
+Notes:
+
+- The cross build makes only the NSIS installer (MSI needs WiX on
+  Windows), which is the only target this app ships. Tauri calls cross
+  builds less tested than native ones, so prefer a Windows build for releases.
+- Installers are not code-signed yet, so SmartScreen warns on first start.
+  Signing a cross-built installer needs an external signing tool.
 
 ## Configuration
 

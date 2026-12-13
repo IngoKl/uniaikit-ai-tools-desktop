@@ -1,6 +1,6 @@
 /**
  * Starts a run and follows its event stream: the shape every long piece of
- * work has (spec: „Everything long is a run“), tool runs and chat turns alike.
+ * work has (everything long is a run), tool runs and chat turns alike.
  *
  * The caller's `begin` makes the request that answers 202 with the run; the
  * hook then reads `events_url` until `done`. Leaving the view aborts the
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { unwrap } from "@/api/client";
 import { isApiError } from "@/api/errors";
 import { readRunEvents } from "@/api/runEvents";
-import type { Run } from "@/api/types";
+import type { Run, RunEventToolRequest } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { initialRunState, type RunError, runReducer } from "./runState";
@@ -28,6 +28,16 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
 export interface StreamedRunOptions {
   /** Called once the run has ended (or failed after it was accepted); not when aborted. */
   onSettled?: (runId: string | null) => void;
+  /**
+   * Runs a `tool_request` of the run (contract 1.1.0, local folders). Called
+   * without waiting, so the stream keeps reading while the call runs; `note`
+   * adds a line to the run's activity.
+   */
+  onToolRequest?: (
+    request: RunEventToolRequest,
+    runId: string,
+    note: (text: string) => void,
+  ) => Promise<void>;
 }
 
 export function useStreamedRun(options: StreamedRunOptions = {}) {
@@ -38,6 +48,8 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
   const runIdRef = useRef<string | null>(null);
   const onSettledRef = useRef(options.onSettled);
   onSettledRef.current = options.onSettled;
+  const onToolRequestRef = useRef(options.onToolRequest);
+  onToolRequestRef.current = options.onToolRequest;
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -55,8 +67,13 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
         dispatch({ type: "accepted", runId: run.id });
 
         const url = new URL(run.events_url, `${appInfo.platformUrl}/`).toString();
+        const note = (text: string) => dispatch({ type: "localActivity", text });
         for await (const event of readRunEvents({ http, url, signal: controller.signal })) {
           dispatch({ type: "event", event });
+          if (event.type === "tool_request") {
+            // Leaving the view does not stop a call already running: the turn waits for it.
+            void onToolRequestRef.current?.(event, run.id, note).catch(() => {});
+          }
         }
       } catch (error) {
         if (isAbort(error, controller.signal)) return;

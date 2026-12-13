@@ -6,7 +6,8 @@ paths:
 # The native core (`src-tauri/`)
 
 Does only what must happen on the PC: sign-in and tokens, the chosen
-instance, window and tray, (later) hotkeys, files and the folder watcher.
+instance, window and tray, saving files, local folders for the KI-Chat,
+(later) hotkeys and the folder watcher.
 
 ```bash
 npm run rust:fmt     # cargo fmt --check
@@ -19,23 +20,40 @@ before clippy on a fresh checkout.
 
 ## Shape
 
-| Module        | Holds                                                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `lib.rs`      | Plugins, setup (instance → HTTP capability → `AuthManager`), close-to-tray, command list                              |
-| `commands.rs` | Every command the web view may call; names mirror `src/platform/tauri.ts` `COMMANDS`                                  |
-| `error.rs`    | `AppError` → `{code, message}`; `code` is stable and the UI branches on it                                            |
-| `config.rs`   | Address rules (`parse_platform_url`), `endpoint()`, optional build lock `UNIAIKIT_PLATFORM_URL`                       |
-| `instance.rs` | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
-| `auth/`       | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
-| `files.rs`    | „Als Datei speichern“: save dialog → one-time token → write; never overwrites (`create_new`, numbered names)          |
-| `tray.rs`     | Tray menu; closing the main window hides it                                                                           |
+| Module              | Holds                                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `lib.rs`            | Plugins, setup (instance → HTTP capability → `AuthManager` → `Folders`), close-to-tray, command list                  |
+| `commands.rs`       | Every command the web view may call, kept thin (check → call the module → `AppResult`); names mirror `COMMANDS`       |
+| `error.rs`          | `AppError` → `{code, message}`; `code` is stable and the UI branches on it                                            |
+| `http.rs`           | The core's own HTTP: `client()` (timeout, no redirects, https-only), `CLIENT_HEADER` + `CAPABILITIES`, `Authorized`   |
+| `config.rs`         | Address rules (`parse_platform_url`), `endpoint()`, optional build lock `UNIAIKIT_PLATFORM_URL`                       |
+| `instance.rs`       | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
+| `auth/`             | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
+| `files.rs`          | „Als Datei speichern“: save dialog → one-time token → write; never overwrites (`create_new`, numbered names)          |
+| `tray.rs`           | Tray menu; closing the main window hides it                                                                           |
+| `folders/`          | Local folders (contract 1.1.0): `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state                  |
+| `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders                                               |
+| `folders/resolve.rs`| Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names)           |
+| `folders/tools/`    | The tools: `read.rs` (list, read, search, text for diffs), `write.rs` (`write_file`), `ops.rs` (move, copy, make, delete) |
+| `folders/execute.rs`| One `tool_request`: grant → optional download → tool on a blocking thread → answer posted                             |
+| `folders/upload.rs` | `postToolResult` (hand-built multipart) and `downloadToolContent` (same-instance URLs only, size-capped)              |
 
 ## Rules
 
 - No `unwrap()`/`expect()` outside `run()`'s final start; return `AppResult`.
+- No `println!`/`dbg!`/`todo!` (denied by lints); log with `log::`.
+- A command that touches the disk, the credential store or the network is
+  `async` (a synchronous command runs on the main thread). Blocking file
+  work inside one goes through `spawn_blocking`, as `folders::execute` does.
+- Tool failures are `ToolError { code: ToolCode, .. }`; a new code is a new
+  `ToolCode` variant (and wording in `src/lib/errorMessage.ts`), never a
+  string literal. Messages never hold a path or file content.
 - A new error variant gets a snake_case `code` in `AppError::code` and a
   wording in `src/lib/errorMessage.ts`. Messages are English and for logs,
   except `client_outdated`, which carries the platform's `detail`.
+- The core's own requests use `http::client()` and send `http::CLIENT_HEADER`;
+  token requests go through `http::Authorized` (one refresh after a 401).
+  `http::CAPABILITIES` must match `CAPABILITIES` in `src/app/services.tsx`.
 - Build URLs under the instance with `config::endpoint(base, "path")`, never
   `Url::join("/path")` (it drops a base path like `/kit`).
 - HTTP to the platform from the web view is allowed by a capability added at
@@ -49,6 +67,17 @@ before clippy on a fresh checkout.
   token, `save_write` consumes it once; the bytes come as a raw IPC body,
   the token in the `x-save-token` header). Dialog and opener run from Rust,
   so the web view gets no `dialog:*` or `opener:*` permission.
+- Local folders: the web view names a folder only by grant id (`folder_add`
+  shows the dialog); every tool path is relative and checked in
+  `folders/resolve.rs` against the canonical grant root on each call.
+  Compare places on disk through `resolve::real_anchor` (canonical, stored
+  case), never raw paths: Windows names are case-insensitive.
+  `delete_files` only ever recycles (`trash` >= 5.4.2, which leaves an item
+  in place where there is no bin); never add a path that removes outright.
+  Resolve only the parent of an item to delete, so a link is trashed itself.
+  The core posts tool results itself, so a read file's bytes never enter
+  the web view, and a `content_url` must stay on the instance's origin and
+  base path before the token goes with it.
 - A new command: add it to `generate_handler!`, to `COMMANDS` in
   `src/platform/tauri.ts`, to the `PlatformBridge` interface and to the
   browser stand-in.

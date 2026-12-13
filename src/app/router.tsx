@@ -1,5 +1,5 @@
 /**
- * The main window's views (spec: „The Main Window“). Hash history because
+ * The main window's views. Hash history because
  * the app is served from a custom protocol without a server to rewrite URLs.
  */
 import {
@@ -42,6 +42,19 @@ const chatsRoute = createRoute({
   component: function ChatsRoute() {
     const { c, bot } = chatsRoute.useSearch();
     return <ChatsView conversationId={c} chatbotId={bot} />;
+  },
+});
+const kiChatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/ki-chat",
+  // `c`: the open KI-Chat conversation; none for a new one.
+  validateSearch: (search: Record<string, unknown>): { c?: string } => {
+    const c = nonEmpty(search.c);
+    return c !== undefined ? { c } : {};
+  },
+  component: function KiChatRoute() {
+    const { c } = kiChatRoute.useSearch();
+    return <ChatsView scope="ki-chat" conversationId={c} />;
   },
 });
 const toolsRoute = createRoute({
@@ -89,6 +102,7 @@ const settingsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   startRoute,
+  kiChatRoute,
   chatsRoute,
   toolsRoute,
   toolRoute,

@@ -73,3 +73,11 @@ export function saveErrorMessage(t: TFunction, error: unknown): string {
   if (isBridgeError(error) && error.code === "file_write_failed") return t("save.writeFailed");
   return t("save.failed");
 }
+
+/** The sentence for a folder that could not be granted (native core codes). */
+export function folderGrantErrorMessage(t: TFunction, error: unknown): string {
+  if (isBridgeError(error) && error.code === "folder_not_allowed") {
+    return t("chats.folders.notAllowed");
+  }
+  return t("chats.folders.addFailed");
+}

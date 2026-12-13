@@ -41,6 +41,8 @@ pub enum AppError {
     SaveTargetUnknown,
     #[error("the file could not be written: {0}")]
     FileWriteFailed(String),
+    #[error("this folder cannot be granted")]
+    FolderNotAllowed,
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -64,6 +66,7 @@ impl AppError {
             Self::NoInstance => "no_instance",
             Self::SaveTargetUnknown => "save_target_unknown",
             Self::FileWriteFailed(_) => "file_write_failed",
+            Self::FolderNotAllowed => "folder_not_allowed",
             Self::Internal(_) => "internal_error",
         }
     }

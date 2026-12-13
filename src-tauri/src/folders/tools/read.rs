@@ -1,0 +1,181 @@
+//! Tools that only read: `list_files`, `read_file`, `search_files`, and the
+//! text of a file for the diff on an approval card ([`read_text`]).
+
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use super::{existing, optional_string_arg, string_arg, version_of, walk, ToolOutput};
+use crate::folders::resolve::relative;
+use crate::folders::ToolError;
+
+/// Most entries a listing returns.
+const MAX_LIST_ENTRIES: usize = 2000;
+/// Largest file `read_file` sends.
+const MAX_READ_BYTES: u64 = 20 * 1024 * 1024;
+/// Most entries a search looks at.
+const MAX_SEARCH_VISITS: usize = 20_000;
+const MAX_SEARCH_MATCHES: usize = 50;
+const MAX_SEARCH_FILE_BYTES: u64 = 1024 * 1024;
+const MAX_EXCERPT_CHARS: usize = 200;
+const MAX_QUERY_CHARS: usize = 500;
+/// Largest text [`read_text`] hands the UI for a diff.
+const MAX_TEXT_BYTES: u64 = 200 * 1024;
+
+/// Extensions whose content `search_files` reads as text.
+const TEXT_EXTENSIONS: &[&str] = &[
+    "txt", "md", "markdown", "csv", "tsv", "json", "xml", "html", "htm", "yaml", "yml", "ini",
+    "log", "tex", "py", "js", "ts", "rs", "java", "c", "h", "cpp", "css", "sql", "toml",
+];
+
+pub(super) fn list_files(args: &Map<String, Value>, root: &Path) -> Result<ToolOutput, ToolError> {
+    let directory = optional_string_arg(args, "directory")?.unwrap_or("");
+    let (start, meta) = existing(root, directory)?;
+    if !meta.is_dir() {
+        return Err(ToolError::bad_arguments("not a folder"));
+    }
+    let mut entries = Vec::new();
+    let truncated = walk(&start, MAX_LIST_ENTRIES, |path, meta| {
+        let rel = relative(root, path);
+        entries.push(if meta.is_dir() {
+            json!({"path": rel, "dir": true})
+        } else {
+            json!({"path": rel, "dir": false, "size": meta.len(), "version": version_of(meta)})
+        });
+        ControlFlow::Continue(())
+    });
+    Ok(ToolOutput {
+        result: json!({"entries": entries, "truncated": truncated}),
+        file: None,
+        path: Some(relative(root, &start)),
+    })
+}
+
+pub(super) fn read_file(args: &Map<String, Value>, root: &Path) -> Result<ToolOutput, ToolError> {
+    let (path, meta) = existing(root, string_arg(args, "path")?)?;
+    if !meta.is_file() {
+        return Err(ToolError::bad_arguments("not a file"));
+    }
+    if meta.len() > MAX_READ_BYTES {
+        return Err(ToolError::too_large("the file is larger than the client sends"));
+    }
+    let bytes = fs::read(&path).map_err(|e| ToolError::io(&e))?;
+    let rel = relative(root, &path);
+    let name = path.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into());
+    Ok(ToolOutput {
+        result: json!({"path": rel, "size": meta.len(), "version": version_of(&meta)}),
+        file: Some((name, bytes)),
+        path: Some(rel),
+    })
+}
+
+pub(super) fn search_files(
+    args: &Map<String, Value>,
+    root: &Path,
+) -> Result<ToolOutput, ToolError> {
+    let query = string_arg(args, "query")?.trim();
+    if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS {
+        return Err(ToolError::bad_arguments("`query` must be 1 to 500 characters"));
+    }
+    let needle = query.to_lowercase();
+    let mut matches = Vec::new();
+    let mut truncated = walk(root, MAX_SEARCH_VISITS, |path, meta| {
+        let rel = relative(root, path);
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if name.contains(&needle) {
+            matches.push(json!({"path": rel}));
+        } else if meta.is_file() && meta.len() <= MAX_SEARCH_FILE_BYTES && is_text(path) {
+            if let Some(excerpt) = excerpt(path, &needle) {
+                matches.push(json!({"path": rel, "excerpt": excerpt}));
+            }
+        }
+        // One match past the cap tells that there are more.
+        if matches.len() > MAX_SEARCH_MATCHES {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    if matches.len() > MAX_SEARCH_MATCHES {
+        matches.truncate(MAX_SEARCH_MATCHES);
+        truncated = true;
+    }
+    Ok(ToolOutput::result(json!({"matches": matches, "truncated": truncated})))
+}
+
+fn is_text(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| TEXT_EXTENSIONS.contains(&e.as_str()))
+}
+
+/// The first line containing `needle`, cut to `MAX_EXCERPT_CHARS`.
+fn excerpt(path: &Path, needle: &str) -> Option<String> {
+    let bytes = fs::read(path).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let line = text.lines().find(|line| line.to_lowercase().contains(needle))?;
+    Some(line.trim().chars().take(MAX_EXCERPT_CHARS).collect())
+}
+
+/// The text of a file in `root`, for the diff on an approval card; `None`
+/// when it does not exist, is too large or is not UTF-8. Stays on the PC.
+pub fn read_text(root: &Path, raw: &str) -> Option<String> {
+    let (path, meta) = existing(root, raw).ok()?;
+    if !meta.is_file() || meta.len() > MAX_TEXT_BYTES {
+        return None;
+    }
+    String::from_utf8(fs::read(path).ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::read_text;
+    use crate::folders::tools::fixture::{call, code_of, fixture};
+
+    #[test]
+    fn lists_reads_and_searches() {
+        let f = fixture(false);
+        let listed = call(&f, "list_files", json!({})).map(|o| o.result).unwrap_or_default();
+        let paths: Vec<_> =
+            listed["entries"].as_array().into_iter().flatten().map(|e| e["path"].clone()).collect();
+        assert_eq!(paths, vec![json!("Scans"), json!("notiz.md"), json!("Scans/a.txt")]);
+        assert_eq!(listed["truncated"], json!(false));
+
+        let read = call(&f, "read_file", json!({"path": "Scans/a.txt"}));
+        let Ok(read) = read else { panic!("read failed") };
+        assert_eq!(read.file.as_ref().map(|(n, _)| n.as_str()), Some("a.txt"));
+        assert_eq!(read.result["path"], json!("Scans/a.txt"));
+
+        let found = call(&f, "search_files", json!({"query": "stadtwerke"}))
+            .map(|o| o.result)
+            .unwrap_or_default();
+        assert_eq!(found["matches"][0]["path"], json!("Scans/a.txt"));
+        assert_eq!(found["matches"][0]["excerpt"], json!("Rechnung Stadtwerke"));
+        let by_name = call(&f, "search_files", json!({"query": "NOTIZ"})).map(|o| o.result);
+        assert_eq!(by_name.map(|r| r["matches"][0]["path"].clone()).ok(), Some(json!("notiz.md")));
+    }
+
+    #[test]
+    fn refuses_what_it_must() {
+        let f = fixture(false);
+        assert_eq!(code_of(call(&f, "read_file", json!({"path": "../x"}))), Some("outside_grant"));
+        assert_eq!(code_of(call(&f, "read_file", json!({"path": "fehlt.txt"}))), Some("not_found"));
+        assert_eq!(code_of(call(&f, "read_file", json!({}))), Some("bad_arguments"));
+        assert_eq!(
+            code_of(call(&f, "list_files", json!({"directory": "notiz.md"}))),
+            Some("bad_arguments")
+        );
+    }
+
+    #[test]
+    fn reads_text_for_a_diff() {
+        let f = fixture(false);
+        assert_eq!(read_text(&f.grant.root, "notiz.md").as_deref(), Some("# Notiz"));
+        assert_eq!(read_text(&f.grant.root, "fehlt.md"), None);
+        assert_eq!(read_text(&f.grant.root, "../notiz.md"), None);
+    }
+}

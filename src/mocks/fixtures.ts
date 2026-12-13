@@ -26,6 +26,7 @@ export const clientConfig: ClientConfig = {
     watched_folders: true,
     quick_bar: true,
     credits: true,
+    local_folders: true,
   },
   upload: { max_file_bytes: 25 * 1024 * 1024, max_files_per_run: 5 },
   web_url: "https://platform.mock",
@@ -188,6 +189,15 @@ export const chatbots: Chatbot[] = [
     accepts_files: [],
   },
   {
+    // The KI-Chat: the chatbot that works on folders on this PC (contract 1.1.0).
+    id: "generalchat-v1",
+    name: "KI-Chat",
+    description: "Antwortet, recherchiert und arbeitet mit Deinen Ordnern.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "✨" },
+    accepts_files: [],
+  },
+  {
     id: "custom-7",
     name: "Mein Seminar-Bot",
     description: "Kennt die Unterlagen meines Seminars.",
@@ -302,6 +312,32 @@ export function storedConversations(): StoredConversation[] {
           attachments: [],
           status: "done",
           run_id: "chat-run-1",
+        },
+      ],
+    },
+    {
+      // A KI-Chat conversation: it opens in the KI-Chat view, not in Chats.
+      conversation: {
+        ...newConversation("conv-ki-1", "generalchat-v1", "Literaturliste ordnen"),
+        ...at("2026-11-20T14:30:00Z"),
+      },
+      messages: [
+        {
+          id: "mk-1",
+          role: "user",
+          markdown: "Wie ordne ich meine Literaturliste am besten?",
+          created_at: "2026-11-20T14:29:00Z",
+          attachments: [],
+          status: "done",
+        },
+        {
+          id: "mk-2",
+          role: "assistant",
+          markdown: "Nach Themen, und innerhalb der Themen nach Jahr.",
+          created_at: "2026-11-20T14:30:00Z",
+          attachments: [],
+          status: "done",
+          run_id: "chat-run-ki-1",
         },
       ],
     },

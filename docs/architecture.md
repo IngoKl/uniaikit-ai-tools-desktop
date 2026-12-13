@@ -1,12 +1,12 @@
 # Architecture
 
 Audience: contributors and maintainers
-Status: current for milestones 2 and 3 (in progress)
-Last verified: 2026-12-06
+Status: current
+Last verified: 2026-12-13
 
 UniAiKit Desktop is a thin client. The platform decides about content,
 permissions and money; the app renders what the platform sends and does only
-what must happen on the PC (spec: „What Lives Where“).
+what must happen on the PC ([What lives where](#what-lives-where)).
 
 ```text
 ┌────────────────────────── Windows PC ──────────────────────────┐
@@ -24,6 +24,25 @@ what must happen on the PC (spec: „What Lives Where“).
                                  │ HTTPS, contract/openapi.yaml
                       UniAiKit platform (Django, rest_api/)
 ```
+
+## What lives where
+
+Rule: **anything that decides about content, permissions or money belongs
+on the server.** The app only does what must happen on the PC.
+
+| On the PC (app)                                                                    | On the platform (server)                                                      |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Sign-in flow; refresh token in Windows Credential Manager                          | Accounts, roles, which tools and chatbots a person sees                       |
+| Main window, tray, toasts, hotkeys                                                 | Tool list, categories and forms as a schema with German and English labels    |
+| Reading the files the person picks; writing result files as new files              | Text extraction, conversion to .docx and .pdf, file safety checks             |
+| Local folders: grants, path checks, running the folder tools the platform asks for | The KI-Chat's loop, which tools it may call, what it must ask for (approvals) |
+| Rendering Markdown results (sanitised)                                             | Runs, streaming, credits, rate limits, history, chats, custom chatbots        |
+| Updating itself                                                                    | Feature switches, minimum client version                                      |
+
+The app sends raw files and never parses a PDF or a .docx itself. It never
+overwrites a file it did not mean to: a saved result whose name exists gets
+a number (`Bericht – Zusammenfassung (2).md`), and a folder tool's write only
+replaces the version the KI-Chat drafted on.
 
 ## The contract
 
@@ -103,9 +122,11 @@ period, and a retry in the open view reuses it.
 | --------------- | ------------------------------------------------------------------------------------------------------------ |
 | `auth/`         | Browser sign-in (PKCE S256, loopback redirect on `127.0.0.1`), token exchange, refresh with rotation, revoke |
 | `auth/store.rs` | Refresh token in Windows Credential Manager (`keyring`), one entry per instance                              |
-| `commands.rs`   | The command surface the UI may call                                                                          |
+| `commands.rs`   | The command surface the UI may call; thin, delegates to the modules below                                    |
 | `config.rs`     | Address rules, optional build-time lock (`UNIAIKIT_PLATFORM_URL`)                                            |
 | `files.rs`      | Saving results: the save dialog hands out a one-time token; writes never overwrite                           |
+| `folders/`      | Local folders for the KI-Chat: grants, path checks, the folder tools, answering the platform                 |
+| `http.rs`       | The core's own HTTP: one client recipe (no redirects), the client header, authorised requests with one retry |
 | `instance.rs`   | The chosen instance: address check, `instance.json`, session state                                           |
 | `tray.rs`       | Tray icon; closing the window hides to tray                                                                  |
 

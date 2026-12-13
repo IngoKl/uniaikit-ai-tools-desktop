@@ -15,7 +15,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { AttachRegular, DismissRegular, DocumentRegular, SendRegular } from "@fluentui/react-icons";
-import { type FormEvent, type KeyboardEvent, useId, useRef } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKey } from "@/components/toolForm/FileDropZone";
 import { formatBytes } from "@/lib/format";
@@ -78,6 +78,8 @@ export interface ComposerProps {
   busy: boolean;
   dragging: boolean;
   onSend: () => void;
+  /** A change moves the focus into the message box (e.g. after „Ändern“ on an approval card). */
+  focusKey?: number;
 }
 
 /** Adds picked or dropped files, keeping each file once. */
@@ -96,11 +98,16 @@ export function Composer({
   busy,
   dragging,
   onSend,
+  focusKey = 0,
 }: ComposerProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusKey > 0) textRef.current?.focus();
+  }, [focusKey]);
   const problems = rules === null ? [] : attachmentProblems(files, rules);
   const canSend = !busy && text.trim() !== "" && problems.length === 0;
 
@@ -161,6 +168,7 @@ export function Composer({
         </ul>
       )}
       <Textarea
+        textarea={{ ref: textRef }}
         className={styles.textarea}
         value={text}
         onChange={(_, data) => onTextChange(data.value)}

@@ -1,5 +1,5 @@
-//! Sign-in and tokens (spec: „Sign-in: browser login, one revocable token
-//! per device“; contract: „Tokens“).
+//! Sign-in and tokens: browser login, one revocable token per device
+//! (contract: „Tokens“).
 //!
 //! - The refresh token stays here, in Windows Credential Manager.
 //! - The web view asks for the access token through a command and keeps it

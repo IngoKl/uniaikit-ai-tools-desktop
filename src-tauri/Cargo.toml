@@ -3,7 +3,7 @@ name = "uniaikit-desktop"
 version = "0.1.0"
 description = "UniAiKit Desktop: the Windows app for UniAiKit tools and chats."
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.87"
 publish = false
 
 [lib]
@@ -24,13 +24,23 @@ tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }
+# The loopback sign-in listener (`net`, `io-util`, `time`) and the gates (`sync`).
+tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
 url = "2"
 sha2 = "0.10"
 base64 = "0.22"
 rand = "0.9"
-keyring = { version = "3.6", features = ["windows-native"] }
 log = "0.4"
+# Without a platform feature `keyring` keeps credentials in memory only:
+# enough for `cargo check`/`test` on another host, never for the app.
+keyring = "3.6"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+# `delete_files` sends files to the Recycle Bin. 5.4.2 is the floor: earlier
+# versions delete outright where there is no bin (network shares). Other
+# hosts answer `trash_unavailable`; the app ships for Windows only.
+trash = { version = "5.4.2", default-features = false, features = ["coinit_apartmentthreaded"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
@@ -44,6 +54,9 @@ strip = true
 
 [lints.rust]
 unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -52,3 +65,10 @@ missing_errors_doc = "allow"
 must_use_candidate = "allow"
 unwrap_used = "deny"
 expect_used = "warn"
+# Output goes through `log`; a stray print or debug macro is a mistake.
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+todo = "deny"
+unimplemented = "deny"
+large_futures = "warn"

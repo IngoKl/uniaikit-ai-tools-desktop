@@ -1,8 +1,9 @@
 //! UniAiKit Desktop: the thin native core.
 //!
-//! It does only what must happen on the PC (spec: „What Lives Where“):
-//! sign-in and token storage, the window and tray, saving result files, and
-//! (later milestones) hotkeys and the folder watcher. Everything the person sees is the
+//! It does only what must happen on the PC (docs/architecture.md, „What lives where“):
+//! sign-in and token storage, the window and tray, saving result files,
+//! local folders for the KI-Chat, and (later milestones) hotkeys and the
+//! folder watcher. Everything the person sees is the
 //! TypeScript UI in `src/`; everything that decides about content,
 //! permissions or money is on the platform.
 
@@ -11,6 +12,8 @@ mod commands;
 mod config;
 mod error;
 mod files;
+mod folders;
+mod http;
 mod instance;
 mod tray;
 
@@ -60,14 +63,24 @@ pub fn run() {
                 }
                 None => None,
             };
+            let path = app.path();
+            let own_dirs: Vec<_> =
+                [path.app_local_data_dir(), path.app_data_dir(), path.app_config_dir()]
+                    .into_iter()
+                    .filter_map(Result::ok)
+                    .collect();
+            app.manage(folders::Folders::new(
+                chosen.as_ref().map(|instance| &instance.url),
+                &path.app_local_data_dir()?,
+                &own_dirs,
+            ));
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
             tray::create(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps the app in the tray (spec: „Closing the
-            // window keeps the app in the tray“). A setting to turn this off
+            // Closing the window keeps the app in the tray. A setting to turn this off
             // follows with the settings view.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == tray::MAIN_WINDOW {
@@ -89,6 +102,11 @@ pub fn run() {
             commands::save_choose,
             commands::save_write,
             commands::save_reveal,
+            commands::folder_add,
+            commands::folder_list,
+            commands::folder_remove,
+            commands::folder_execute,
+            commands::folder_read_text,
         ])
         .run(tauri::generate_context!())
         .expect("UniAiKit Desktop failed to start");

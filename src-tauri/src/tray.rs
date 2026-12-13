@@ -1,4 +1,4 @@
-//! The tray icon (spec: „Quick Bar and Tray“). Milestone 2 keeps it small:
+//! The tray icon. Milestone 2 keeps it small:
 //! open the window and quit. Credits and running jobs follow in milestone 4.
 
 use tauri::menu::{Menu, MenuItem};

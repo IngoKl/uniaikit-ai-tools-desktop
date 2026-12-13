@@ -1,0 +1,241 @@
+//! The folders the person granted, kept per instance in `grants.json`.
+//!
+//! A grant holds the folder's canonical path; the web view and the platform
+//! only ever see its id and label. Some folders are never grantable: a
+//! drive root, the profile folder or anything above it, and anything under
+//! Windows, the program folders, `ProgramData` or `AppData` (which also holds
+//! this app's own data).
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+
+use super::LocalFolderGrant;
+use crate::error::{AppError, AppResult};
+
+const GRANTS_FILE: &str = "grants.json";
+/// More grants than anyone uses; keeps the file and the dialog list small.
+const MAX_GRANTS: usize = 64;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredGrant {
+    grant: String,
+    label: String,
+    writable: bool,
+    path: PathBuf,
+}
+
+impl StoredGrant {
+    fn public(&self) -> LocalFolderGrant {
+        LocalFolderGrant {
+            grant: self.grant.clone(),
+            label: self.label.clone(),
+            writable: self.writable,
+        }
+    }
+}
+
+/// A grant as the tools use it: the canonical root and whether it may change.
+#[derive(Clone, Debug)]
+pub struct GrantRoot {
+    pub root: PathBuf,
+    pub writable: bool,
+}
+
+/// The places never granted, read from the environment.
+pub struct DenyList {
+    /// Never granted, nor anything above them.
+    pub exact_or_above: Vec<PathBuf>,
+    /// Never granted, nor anything under them.
+    pub at_or_below: Vec<PathBuf>,
+}
+
+impl DenyList {
+    pub fn from_env(app_dirs: &[PathBuf]) -> Self {
+        let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let canonical = |path: PathBuf| std::fs::canonicalize(&path).unwrap_or(path);
+        let profile = env("USERPROFILE");
+        let mut at_or_below: Vec<PathBuf> = [
+            "SystemRoot",
+            "windir",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramW6432",
+            "ProgramData",
+            "APPDATA",
+            "LOCALAPPDATA",
+        ]
+        .iter()
+        .filter_map(|name| env(name))
+        .chain(profile.iter().map(|p| p.join("AppData")))
+        .chain(app_dirs.iter().cloned())
+        .map(canonical)
+        .collect();
+        at_or_below.dedup();
+        Self { exact_or_above: profile.into_iter().map(canonical).collect(), at_or_below }
+    }
+
+    /// Whether `path` (canonical) may be granted.
+    pub fn allows(&self, path: &Path) -> bool {
+        let is_root = path.parent().is_none() || path.components().count() <= 2;
+        !is_root
+            && !self.exact_or_above.iter().any(|denied| denied.starts_with(path))
+            && !self.at_or_below.iter().any(|denied| path.starts_with(denied))
+    }
+}
+
+pub struct Grants {
+    file: PathBuf,
+    lock: Mutex<()>,
+}
+
+impl Grants {
+    pub fn new(instance_dir: &Path) -> Self {
+        Self { file: instance_dir.join(GRANTS_FILE), lock: Mutex::new(()) }
+    }
+
+    /// One reader or writer of `grants.json` at a time. A panic while the
+    /// lock was held leaves nothing half-done in memory (the file is the
+    /// state), so a poisoned lock is simply taken over.
+    fn locked(&self) -> MutexGuard<'_, ()> {
+        self.lock.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn load(&self) -> Vec<StoredGrant> {
+        std::fs::read(&self.file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    /// Writes through a temporary file, so a crash never leaves half a file
+    /// (which would read as "no grants").
+    fn save(&self, grants: &[StoredGrant]) -> AppResult<()> {
+        let failed = |e: std::io::Error| AppError::FileWriteFailed(e.to_string());
+        if let Some(dir) = self.file.parent() {
+            std::fs::create_dir_all(dir).map_err(failed)?;
+        }
+        let json =
+            serde_json::to_vec_pretty(grants).map_err(|e| AppError::Internal(e.to_string()))?;
+        let temporary = self.file.with_extension("json.tmp");
+        std::fs::write(&temporary, json).map_err(failed)?;
+        std::fs::rename(&temporary, &self.file).map_err(failed)
+    }
+
+    pub fn list(&self) -> Vec<LocalFolderGrant> {
+        let _guard = self.locked();
+        self.load().iter().map(StoredGrant::public).collect()
+    }
+
+    /// Keeps a grant for `path`; the same folder again keeps its id and
+    /// takes the new `writable`.
+    pub fn add(&self, path: &Path, writable: bool, deny: &DenyList) -> AppResult<LocalFolderGrant> {
+        let canonical = std::fs::canonicalize(path).map_err(|_| AppError::FolderNotAllowed)?;
+        if !canonical.is_dir() || !deny.allows(&canonical) {
+            return Err(AppError::FolderNotAllowed);
+        }
+        let _guard = self.locked();
+        let mut grants = self.load();
+        if let Some(existing) = grants.iter_mut().find(|g| g.path == canonical) {
+            existing.writable = writable;
+            let public = existing.public();
+            self.save(&grants)?;
+            return Ok(public);
+        }
+        if grants.len() >= MAX_GRANTS {
+            return Err(AppError::InvalidArgument("too many folders".into()));
+        }
+        let label = canonical
+            .file_name()
+            .map_or_else(|| "Ordner".to_owned(), |name| name.to_string_lossy().into_owned());
+        let stored = StoredGrant { grant: new_id(), label, writable, path: canonical };
+        let public = stored.public();
+        grants.push(stored);
+        self.save(&grants)?;
+        Ok(public)
+    }
+
+    pub fn remove(&self, grant: &str) -> AppResult<()> {
+        let _guard = self.locked();
+        let mut grants = self.load();
+        let before = grants.len();
+        grants.retain(|g| g.grant != grant);
+        if grants.len() == before {
+            return Ok(());
+        }
+        self.save(&grants)
+    }
+
+    /// The canonical root of `grant`, re-checked: a folder that moved,
+    /// vanished or became a link elsewhere is no longer the grant.
+    pub fn root(&self, grant: &str) -> Option<GrantRoot> {
+        let _guard = self.locked();
+        let stored = self.load().into_iter().find(|g| g.grant == grant)?;
+        let canonical = std::fs::canonicalize(&stored.path).ok()?;
+        (canonical == stored.path && canonical.is_dir())
+            .then_some(GrantRoot { root: canonical, writable: stored.writable })
+    }
+}
+
+/// 16 random bytes, URL-safe base64: 22 characters of `[A-Za-z0-9_-]`.
+fn new_id() -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(rand::random::<[u8; 16]>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::folders::tests::TempDir;
+
+    fn no_denials() -> DenyList {
+        DenyList { exact_or_above: vec![], at_or_below: vec![] }
+    }
+
+    #[test]
+    fn keeps_grants_by_id_and_label() {
+        let data = TempDir::new();
+        let folder = TempDir::new();
+        let grants = Grants::new(&data.0);
+        let added = grants.add(&folder.0, false, &no_denials());
+        let Ok(added) = added else { panic!("add failed") };
+        assert_eq!(added.grant.len(), 22);
+        assert!(added.grant.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+        assert!(added.label.starts_with("uniaikit-folders-"));
+        assert_eq!(grants.list(), vec![added.clone()]);
+
+        let again = grants.add(&folder.0, true, &no_denials()).ok();
+        assert_eq!(again.as_ref().map(|g| (&g.grant, g.writable)), Some((&added.grant, true)));
+        assert_eq!(grants.root(&added.grant).map(|r| r.writable), Some(true));
+
+        assert!(grants.remove(&added.grant).is_ok());
+        assert!(grants.root(&added.grant).is_none());
+        assert!(grants.list().is_empty());
+    }
+
+    #[test]
+    fn refuses_denied_places() {
+        let parent = TempDir::new();
+        let profile = parent.canonical().join("profile");
+        let appdata = profile.join("AppData");
+        let docs = profile.join("Dokumente");
+        for dir in [&appdata.join("Local").join("x"), &docs] {
+            std::fs::create_dir_all(dir).unwrap_or_default();
+        }
+        let deny =
+            DenyList { exact_or_above: vec![profile.clone()], at_or_below: vec![appdata.clone()] };
+        assert!(deny.allows(&docs));
+        assert!(!deny.allows(&profile));
+        assert!(!deny.allows(&parent.canonical()));
+        assert!(!deny.allows(&appdata));
+        assert!(!deny.allows(&appdata.join("Local").join("x")));
+        let root = parent.canonical().ancestors().last().map(Path::to_path_buf);
+        assert!(root.is_some_and(|r| !no_denials().allows(&r)));
+
+        let data = TempDir::new();
+        let grants = Grants::new(&data.0);
+        assert!(matches!(grants.add(&appdata, true, &deny), Err(AppError::FolderNotAllowed)));
+        assert!(grants.add(&docs, true, &deny).is_ok());
+    }
+}

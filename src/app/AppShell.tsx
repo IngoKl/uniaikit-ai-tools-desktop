@@ -26,6 +26,7 @@ import {
   HomeRegular,
   SettingsRegular,
   SignOutRegular,
+  SparkleRegular,
   WrenchRegular,
 } from "@fluentui/react-icons";
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
@@ -33,6 +34,7 @@ import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
+import { useKiChatAvailable } from "@/features/chats/chats";
 import { fonts } from "./theme";
 
 const NARROW = "@media (max-width: 900px)";
@@ -89,10 +91,11 @@ const useStyles = makeStyles({
   },
 });
 
-type NavKey = "start" | "chats" | "tools" | "history" | "folders" | "settings";
+type NavKey = "start" | "kiChat" | "chats" | "tools" | "history" | "folders" | "settings";
 
 const NAV: { key: NavKey; to: string; icon: ReactElement }[] = [
   { key: "start", to: "/", icon: <HomeRegular /> },
+  { key: "kiChat", to: "/ki-chat", icon: <SparkleRegular /> },
   { key: "chats", to: "/chats", icon: <ChatMultipleRegular /> },
   { key: "tools", to: "/tools", icon: <WrenchRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
@@ -118,7 +121,12 @@ export function AppShell() {
   const selected = currentKey(pathname);
   const balance = me.data?.user.credits?.balance;
   // A switch the server turned off hides its view; a missing switch counts as off.
-  const nav = NAV.filter((item) => item.key !== "chats" || config.data?.features?.chats === true);
+  const chatsOn = config.data?.features?.chats === true;
+  // The KI-Chat shows only to people who may use it (it is among their chatbots).
+  const kiChat = useKiChatAvailable();
+  const nav = NAV.filter(
+    (item) => (item.key !== "chats" || chatsOn) && (item.key !== "kiChat" || (chatsOn && kiChat)),
+  );
 
   const go = (value: unknown) => {
     const item = [...NAV, SETTINGS].find((candidate) => candidate.key === value);

@@ -236,11 +236,18 @@ export interface paths {
      *
      *     Every frame is `event: <type>` + `data: <JSON>`; the JSON schemas
      *     are listed under `components.schemas.RunEvent*`. **Open set:**
-     *     clients ignore event types they do not know. Reserved for v2:
-     *     `tool_request`, `approval_request`.
+     *     clients ignore event types they do not know. Reserved: `plan`.
      *
-     *     Order: `status`* → (`notice` | `reasoning` | `delta` | `activity`)* →
-     *     (`result` | `error`) → `done`. `done` is always last.
+     *     A `chat_turn` with local folders (1.1.0) also sends `tool_request`
+     *     (run one folder tool on the PC and answer with `postToolResult`
+     *     within `timeout_seconds`; the turn waits for it) and, before its
+     *     `result`, at most one `approval_request` (a change the person
+     *     decides with `decideApproval`). Both are sent only to a client that
+     *     declared `local_folders`.
+     *
+     *     Order: `status`* → (`notice` | `reasoning` | `delta` | `activity` |
+     *     `tool_request`)* → `approval_request`? → (`result` | `error`) →
+     *     `done`. `done` is always last.
      */
     get: operations["streamRunEvents"];
     put?: never;
@@ -269,6 +276,88 @@ export interface paths {
      *     one answers `409 run_not_cancellable`.
      */
     post: operations["cancelRun"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/{run_id}/tool-results/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: components["parameters"]["RunId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Answer one `tool_request` of a running `chat_turn` (1.1.0).
+     * @description Only the run's own person and device answer, once per `call_id`,
+     *     while the call waits; a second answer to the same call is `409`.
+     *     `read_file` sends the raw file as `file`; the server extracts its
+     *     text as it does for an upload, and that text reaches the model as
+     *     untrusted material. Every other tool sends only `result`. A call the
+     *     client refuses (outside the grant, a removed grant, a read-only
+     *     folder, an unknown tool) is answered with `outcome: error` and a
+     *     code, never run.
+     */
+    post: operations["postToolResult"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/{run_id}/tool-calls/{call_id}/content/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: components["parameters"]["RunId"];
+        call_id: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * The bytes a `write_file` call writes (1.1.0).
+     * @description For a `write_file` request that names `content_url`: the file the
+     *     server rendered (a `.docx` or `.pdf` from the model's Markdown), for
+     *     the run's own person and device, while the call waits.
+     */
+    get: operations["downloadToolContent"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/{run_id}/approvals/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: components["parameters"]["RunId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Decide the `approval_request` a `chat_turn` ended with (1.1.0).
+     * @description `confirm` starts the turn that runs the held call, as the web's
+     *     „Bestätigen“ does: a new `chat_turn` in the same conversation,
+     *     answered `202` and streamed like any turn. It names the same
+     *     `local_folders` and `folder_mode` as the turn that asked, so the
+     *     folder is mounted again. A held call runs only as it was proposed;
+     *     to change it, the person dismisses it and writes what to do instead.
+     *     `dismiss` answers `200` and runs nothing.
+     */
+    post: operations["decideApproval"];
     delete?: never;
     options?: never;
     head?: never;
@@ -403,6 +492,17 @@ export interface paths {
      *     only for a chatbot whose `accepts_files` is not empty: each one is
      *     checked like an upload on the web (`400 file_rejected`) and its text
      *     is kept in the person's folder „Desktop-Anhänge“.
+     *
+     *     **Local folders (1.1.0).** A client that declared `local_folders`
+     *     may name folders the person granted on the PC (`local_folders`).
+     *     The KI-Chat then mounts each as one of its folders: its turn sends
+     *     `tool_request` events and waits for `postToolResult`. Every write is
+     *     proposed (`approval_request`) unless `folder_mode` is `auto`: then
+     *     every call the turn would propose runs unasked (writes, metered
+     *     tools, deletes). Refusals stay refusals, and a local folder not
+     *     marked `writable` is never written. Local folders need the switch `features.local_folders` and
+     *     the KI-Chat's „Ordner“ Fähigkeit; otherwise the turn is refused with
+     *     `409 local_folders_unavailable`.
      */
     post: operations["sendMessage"];
     delete?: never;
@@ -516,6 +616,8 @@ export interface components {
         chats?: boolean;
         watched_folders?: boolean;
         quick_bar?: boolean;
+        /** @description Whether the KI-Chat may work on folders on the PC (1.1.0). */
+        local_folders?: boolean;
         /** @description Whether the credit system is on; hides balances when off. */
         credits?: boolean;
       } & {
@@ -648,7 +750,7 @@ export interface components {
      */
     RunKind: string;
     /**
-     * @description Open set. v1 sends queued, running, succeeded, failed, cancelled; v2 adds waiting_approval. Clients show an unknown status as running.
+     * @description Open set. v1 sends queued, running, succeeded, failed, cancelled. Clients show an unknown status as running. A turn that asks for approval ends `succeeded`; its `approval_request` and `Message.proposal` carry the card.
      * @example queued
      * @example running
      * @example succeeded
@@ -740,7 +842,9 @@ export interface components {
       | components["schemas"]["RunEventActivity"]
       | components["schemas"]["RunEventResult"]
       | components["schemas"]["RunEventError"]
-      | components["schemas"]["RunEventDone"];
+      | components["schemas"]["RunEventDone"]
+      | components["schemas"]["RunEventToolRequest"]
+      | components["schemas"]["RunEventApprovalRequest"];
     RunEventStatus: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -825,6 +929,154 @@ export interface components {
       input_tokens?: number | null;
       output_tokens?: number | null;
     };
+    /**
+     * @description Run one folder tool on the PC (1.1.0). `tool` is an open set; a client
+     *     answers a tool it does not run with `outcome: error`, code
+     *     `unknown_tool`. Arguments by tool (paths are relative to the
+     *     granted folder, `/`-separated):
+     *
+     *     - `list_files` `{directory?}` → `result: {entries: [{path, dir, size?, version?}], truncated}`.
+     *       Lists every file, whatever its type.
+     *     - `read_file` `{path}` → the raw file as `file`, `result: {path, size, version}`.
+     *       Any type: the server extracts the text of the types it reads
+     *       (text, PDF, Word, PowerPoint, Excel, e-books, …) and tells the
+     *       model when it cannot read one.
+     *     - `search_files` `{query}` → `result: {matches: [{path, excerpt?}], truncated}`
+     *     - `write_file` → `result: {path, version, created}`. Either
+     *       `{path, content, expected_version?}`: write `content` as UTF-8
+     *       text; or `{path, content_url, content_type, size, expected_version?}`:
+     *       download the bytes from `content_url` (`downloadToolContent`,
+     *       bearer token) and write them. The server renders a `.docx` or
+     *       `.pdf` that way from the model's Markdown. `expected_version`
+     *       absent: no check; `null`: the file must not exist
+     *       (`file_exists`); a string: the file must still have that version
+     *       (`file_changed`). A new file never replaces another.
+     *     - `move_files` `{moves: [{from, to}]}` and `copy_files`
+     *       `{copies: [{from, to}]}` → `result: {done: [{from, to}], failed: [{from, code}]}`.
+     *       Files and folders of any type; `to` is the full new path (a
+     *       rename is a move in the same folder). A taken `to` fails with
+     *       `file_exists`, never replaces. Missing parent folders are made.
+     *     - `make_folders` `{paths: [string]}` → `result: {done: [string], failed: [{path, code}]}`
+     *     - `delete_files` `{paths: [string]}` → `result: {done: [string], failed: [{path, code}]}`.
+     *       Files and folders (with their contents) go to the Recycle Bin,
+     *       never deleted outright; a client that cannot reach the Recycle
+     *       Bin fails each item with `trash_unavailable`. The grant's own
+     *       folder cannot be deleted (`outside_grant`).
+     *
+     *     `version` is an opaque string the client derives from the file
+     *     (modified time and size).
+     */
+    RunEventToolRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "tool_request";
+      call_id: string;
+      /**
+       * @example list_files
+       * @example read_file
+       * @example search_files
+       * @example write_file
+       * @example move_files
+       * @example copy_files
+       * @example make_folders
+       * @example delete_files
+       */
+      tool: string;
+      /** @description The `LocalFolder.grant` the call works in. */
+      grant: string;
+      args: {
+        [key: string]: unknown;
+      };
+      /** @description How long the turn waits for `postToolResult`. */
+      timeout_seconds: number;
+    };
+    /** @description The change the turn proposes; the turn's `result` follows (1.1.0). */
+    RunEventApprovalRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "approval_request";
+      proposal: components["schemas"]["ProposalCard"];
+    };
+    /**
+     * @description A held call for the person to decide. Every text in it, and every
+     *     value of `params`, is untrusted: render it as plain text.
+     */
+    ProposalCard: {
+      id: string;
+      /** @description One sentence for the person, e.g. „Der Chat möchte „Übersicht.md“ speichern.“ */
+      summary: string;
+      /** @description The confirming button's label; the client's own when null. */
+      action?: string | null;
+      /** @description The held tool (open set), e.g. `write_file`. */
+      tool: string;
+      /**
+       * @description Open set: `write`, `destructive`.
+       * @example write
+       * @example destructive
+       */
+      effect: string;
+      /** @description The `LocalFolder.grant` the call works in; null for a call that is not on a local folder. */
+      grant?: string | null;
+      /** @description The call's arguments as proposed (for `write_file`: `path`, `content` (Markdown for a `.docx` or `.pdf`), `expected_version`; for `move_files`: `moves`; for `delete_files`: `paths`). */
+      params: {
+        [key: string]: unknown;
+      };
+      /** @description An estimate of what running it costs, or null. */
+      credits?: components["schemas"]["Decimal"] | null;
+      /**
+       * @description Open set: `pending`, then `applied`, `dismissed`, `failed`, `stale`.
+       * @example pending
+       * @example applied
+       * @example dismissed
+       */
+      status?: string;
+    };
+    /** @description A folder the person granted on the PC. The server never learns its path. */
+    LocalFolder: {
+      grant: string;
+      /** @description The folder's display name. */
+      label: string;
+      /** @description The person chose „Lesen und ändern“. */
+      writable: boolean;
+    };
+    ToolResultForm: {
+      call_id: string;
+      /** @enum {string} */
+      outcome: "ok" | "error";
+      /** @description JSON-encoded in the multipart part; per tool, see `RunEventToolRequest`. */
+      result?: {
+        [key: string]: unknown;
+      };
+      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`. */
+      error_code?: string;
+      /** @description For logs and the model; not shown as is. */
+      error_message?: string;
+      /**
+       * Format: binary
+       * @description `read_file` only: the raw file.
+       */
+      file?: string;
+    };
+    ApprovalDecision: {
+      proposal_id: string;
+      /** @enum {string} */
+      decision: "confirm" | "dismiss";
+      local_folders?: components["schemas"]["LocalFolder"][];
+      /**
+       * @description Open set: `ask` (default) or `auto`.
+       * @example ask
+       * @example auto
+       */
+      folder_mode?: string;
+    };
+    ApprovalDismissed: components["schemas"]["Success"] & {
+      /** @example dismissed */
+      status: string;
+    };
     Chatbot: {
       id: string;
       name: string;
@@ -886,6 +1138,8 @@ export interface components {
        * @example cancelled
        */
       status: string;
+      /** @description The held call an assistant message ended with (1.1.0), with its current `status`; null otherwise. */
+      proposal?: components["schemas"]["ProposalCard"] | null;
     };
     ConversationDetailEnvelope: components["schemas"]["Success"] & {
       conversation: components["schemas"]["Conversation"];
@@ -894,6 +1148,14 @@ export interface components {
     SendMessageForm: {
       text: string;
       files?: string[];
+      /** @description Folders on the PC the turn may use (1.1.0), JSON-encoded in the multipart part. Needs the `local_folders` capability. */
+      local_folders?: components["schemas"]["LocalFolder"][];
+      /**
+       * @description Open set (1.1.0): `ask` (default) proposes every write; `auto` runs every call the turn would propose unasked. Refusals stay refusals; a folder not `writable` is never written.
+       * @example ask
+       * @example auto
+       */
+      folder_mode?: string;
     };
   };
   responses: {
@@ -1419,6 +1681,141 @@ export interface operations {
       };
     };
   };
+  postToolResult: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        run_id: components["parameters"]["RunId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["ToolResultForm"];
+      };
+    };
+    responses: {
+      /** @description The answer was taken. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Success"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      404: components["responses"]["NotFound"];
+      /** @description The call is not waiting (`error: call_not_pending`): answered, timed out, or its turn ended. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
+    };
+  };
+  downloadToolContent: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        run_id: components["parameters"]["RunId"];
+        call_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/octet-stream": string;
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      404: components["responses"]["NotFound"];
+      /** @description The call is not waiting (`error: call_not_pending`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  decideApproval: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        run_id: components["parameters"]["RunId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApprovalDecision"];
+      };
+    };
+    responses: {
+      /** @description Dismissed (`decision: dismiss`). */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApprovalDismissed"];
+        };
+      };
+      /** @description Confirmed: the turn that runs the held call (`decision: confirm`). */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The proposal is decided or expired (`error: proposal_not_pending`), or a turn is still running in this conversation (`error: turn_in_progress`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ChatStreamBusy"];
+    };
+  };
   downloadRunFile: {
     parameters: {
       query?: never;
@@ -1502,6 +1899,10 @@ export interface operations {
       query?: {
         /** @description Search in titles. */
         q?: string;
+        /** @description Only conversations with this chatbot (1.1.0), e.g. the KI-Chat's own view. */
+        chatbot_id?: string;
+        /** @description Leave out conversations with this chatbot (1.1.0), e.g. the KI-Chat in the list of the other chatbots. */
+        exclude_chatbot_id?: string;
         /** @description Page size. The server clamps it to its configured maximum. */
         limit?: components["parameters"]["Limit"];
         offset?: components["parameters"]["Offset"];
@@ -1643,7 +2044,7 @@ export interface operations {
       402: components["responses"]["PaymentRequired"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
-      /** @description A turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is (`error: idempotency_in_progress`). */
+      /** @description A turn is still running in this conversation (`error: turn_in_progress`), a request with this `Idempotency-Key` is (`error: idempotency_in_progress`), or local folders cannot be used here (`error: local_folders_unavailable`). */
       409: {
         headers: {
           [name: string]: unknown;

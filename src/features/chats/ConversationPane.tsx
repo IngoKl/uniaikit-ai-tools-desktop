@@ -14,17 +14,22 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowLeftRegular, BotRegular, OpenRegular } from "@fluentui/react-icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isApiError } from "@/api/errors";
+import type { ProposalCard } from "@/api/types";
+import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fonts } from "@/app/theme";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { ToolIconChip } from "@/components/ToolIcon";
-import { errorMessage, runErrorMessage } from "@/lib/errorMessage";
+import { errorMessage, folderGrantErrorMessage, runErrorMessage } from "@/lib/errorMessage";
+import type { LocalFolderGrant } from "@/platform/bridge";
 import { isRunActive } from "@/runs/runState";
+import { ApprovalCard } from "./ApprovalCard";
 import { addFiles, Composer } from "./Composer";
 import {
   type AttachmentRules,
@@ -34,6 +39,8 @@ import {
   useConversation,
   withoutTurn,
 } from "./chats";
+import { FolderBar } from "./FolderBar";
+import { type FolderMode, KI_CHAT_ID } from "./localFolders";
 import {
   LiveAnswerView,
   QuestionView,
@@ -120,6 +127,15 @@ export function ConversationPane({
   const [dragging, setDragging] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToEnd = useRef(true);
+  // Local folders (contract 1.1.0): the ones this chat uses, kept only while the pane lives.
+  const queryClient = useQueryClient();
+  const [activeFolders, setActiveFolders] = useState<LocalFolderGrant[]>([]);
+  const [folderMode, setFolderMode] = useState<FolderMode>("ask");
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
+  const [deciding, setDeciding] = useState(false);
+  const [decideFailed, setDecideFailed] = useState<string | null>(null);
+  const [focusKey, setFocusKey] = useState(0);
 
   // The server took the message: the composer is free for the next one.
   useEffect(() => {
@@ -148,6 +164,16 @@ export function ConversationPane({
     !isBeingWritten(storedAnswer);
   const showLive = sent !== null && turn.state.phase !== "idle" && !refused && !settledElsewhere;
   const messages = withoutTurn(stored?.messages ?? [], showLive ? turn.state.runId : null);
+
+  const offersFolders = config.data?.features.local_folders === true && botId === KI_CHAT_ID;
+  const grants = useQuery({
+    queryKey: queryKeys.localFolders,
+    queryFn: () => bridge.folders.list(),
+    enabled: offersFolders,
+  });
+  const folderChoice = offersFolders ? { folders: activeFolders, mode: folderMode } : undefined;
+  const labelOf = (grant: string | null | undefined) =>
+    grant ? activeFolders.find((folder) => folder.grant === grant)?.label : undefined;
 
   const maxFiles = config.data?.upload.max_files_per_run ?? 0;
   const rules: AttachmentRules | null =
@@ -197,8 +223,76 @@ export function ConversationPane({
     if (botId === null) return;
     stickToEnd.current = true;
     setSent({ text, attachments: files.map((file) => ({ filename: file.name })) });
-    void turn.send({ conversationId, chatbotId: botId, text, files });
+    void turn.send({
+      conversationId,
+      chatbotId: botId,
+      text,
+      files,
+      ...(folderChoice && { folderChoice }),
+    });
   };
+
+  const addFolder = async (writable: boolean) => {
+    setFolderError(null);
+    try {
+      const grant = await bridge.folders.add(writable);
+      if (grant === null) return;
+      setActiveFolders((current) => [
+        ...current.filter((folder) => folder.grant !== grant.grant),
+        grant,
+      ]);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.localFolders });
+    } catch (error) {
+      setFolderError(folderGrantErrorMessage(t, error));
+    }
+  };
+
+  const markDecided = (id: string) => setDecided((current) => new Set(current).add(id));
+
+  const confirm = (runId: string, proposal: ProposalCard) => {
+    markDecided(proposal.id);
+    stickToEnd.current = true;
+    setSent({
+      text: t("chats.folders.approval.confirmed", { summary: proposal.summary }),
+      attachments: [],
+    });
+    void turn.confirm({
+      runId,
+      proposalId: proposal.id,
+      folderChoice: folderChoice ?? { folders: [], mode: "ask" },
+    });
+  };
+
+  const dismiss = async (runId: string, proposal: ProposalCard, change: boolean) => {
+    setDeciding(true);
+    setDecideFailed(null);
+    try {
+      await turn.dismiss(runId, proposal.id);
+      markDecided(proposal.id);
+      if (change) {
+        setText((current) => current || t("chats.folders.approval.changeHint"));
+        setFocusKey((key) => key + 1);
+      }
+    } catch {
+      setDecideFailed(proposal.id);
+    } finally {
+      setDeciding(false);
+    }
+  };
+
+  const approvalCard = (proposal: ProposalCard, runId: string | null | undefined) =>
+    decided.has(proposal.id) ? null : (
+      <ApprovalCard
+        proposal={proposal}
+        folderLabel={labelOf(proposal.grant)}
+        decidable={runId != null && !streaming}
+        busy={deciding || streaming}
+        error={decideFailed === proposal.id}
+        onConfirm={() => runId != null && confirm(runId, proposal)}
+        onChange={() => runId != null && void dismiss(runId, proposal, true)}
+        onDismiss={() => runId != null && void dismiss(runId, proposal, false)}
+      />
+    );
 
   const acceptsDrop = rules !== null && !streaming;
   const dropProps = acceptsDrop
@@ -230,7 +324,7 @@ export function ConversationPane({
           appearance="subtle"
           icon={<ArrowLeftRegular />}
           aria-label={t("chats.back")}
-          onClick={() => void navigate({ to: "/chats" })}
+          onClick={() => void navigate({ to: botId === KI_CHAT_ID ? "/ki-chat" : "/chats" })}
         />
         <ToolIconChip icon={bot?.icon} fallback={BotRegular} small />
         <h1 className={styles.title}>{title}</h1>
@@ -264,6 +358,8 @@ export function ConversationPane({
             {messages.map((message) => (
               <li key={message.id} className={styles.item}>
                 <StoredMessageView message={message} botName={botName} fileName={fileName} />
+                {message.proposal?.status === "pending" &&
+                  approvalCard(message.proposal, message.run_id)}
               </li>
             ))}
             {showLive && (
@@ -273,6 +369,9 @@ export function ConversationPane({
                 </li>
                 <li className={styles.item}>
                   <LiveAnswerView state={turn.state} botName={botName} fileName={fileName} />
+                  {turn.state.pendingApproval !== null &&
+                    !streaming &&
+                    approvalCard(turn.state.pendingApproval, turn.state.runId)}
                 </li>
               </>
             )}
@@ -291,7 +390,29 @@ export function ConversationPane({
         </MessageBar>
       )}
 
+      {offersFolders && (
+        <FolderBar
+          grants={grants.data ?? []}
+          active={activeFolders}
+          mode={folderMode}
+          busy={streaming}
+          onAdd={(writable) => void addFolder(writable)}
+          onUse={(grant) => setActiveFolders((current) => [...current, grant])}
+          onRemove={(grant) =>
+            setActiveFolders((current) => current.filter((folder) => folder.grant !== grant))
+          }
+          onModeChange={setFolderMode}
+          sampleOnly={bridge.kind === "browser" && bridge.folders.pickerAvailable === false}
+        />
+      )}
+      {folderError !== null && (
+        <MessageBar intent="error" role="alert">
+          <MessageBarBody>{folderError}</MessageBarBody>
+        </MessageBar>
+      )}
+
       <Composer
+        focusKey={focusKey}
         botName={botName}
         text={text}
         files={files}

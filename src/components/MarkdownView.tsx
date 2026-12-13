@@ -1,7 +1,7 @@
 /**
  * Renders untrusted Markdown from a model.
  *
- * Safety rules (spec: „Untrusted output“):
+ * Safety rules (AGENTS.md: „Untrusted output“):
  * - Raw HTML in the Markdown is never rendered (react-markdown's default),
  *   and the tree is sanitised again with rehype-sanitize.
  * - Links open in the system browser, only for http(s) and mailto.

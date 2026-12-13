@@ -12,6 +12,7 @@ use url::Url;
 
 use crate::config::{self, OAUTH_CLIENT_ID, OAUTH_SCOPE};
 use crate::error::{AppError, AppResult};
+use crate::http::{self, CLIENT_HEADER};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -72,10 +73,7 @@ pub struct OAuthClient {
 
 impl OAuthClient {
     pub fn new(platform: Url, client_header: String) -> AppResult<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .https_only(platform.scheme() == "https")
-            .build()?;
+        let http = http::client(&platform, REQUEST_TIMEOUT)?;
         Ok(Self { http, platform, client_header })
     }
 
@@ -115,7 +113,7 @@ impl OAuthClient {
         let result = self
             .http
             .post(url)
-            .header("X-UniAiKit-Client", &self.client_header)
+            .header(CLIENT_HEADER, &self.client_header)
             .form(&[
                 ("token", refresh_token),
                 ("token_type_hint", "refresh_token"),
@@ -132,7 +130,7 @@ impl OAuthClient {
         let response = self
             .http
             .post(self.endpoint("/oauth/token")?)
-            .header("X-UniAiKit-Client", &self.client_header)
+            .header(CLIENT_HEADER, &self.client_header)
             .form(form)
             .send()
             .await

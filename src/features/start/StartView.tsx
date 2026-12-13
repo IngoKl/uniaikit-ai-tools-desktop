@@ -1,6 +1,6 @@
 /**
  * Start: the tools used most, the latest results and the latest chats; one
- * click continues any of them (spec: „The Main Window“).
+ * click continues any of them.
  */
 import {
   Body1,
@@ -22,6 +22,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { formatShortDate } from "@/lib/dates";
+import { chatPathFor } from "../chats/chats";
 import { RunStatusBadge } from "../history/RunStatusBadge";
 import { useToolCatalog } from "../tools/catalog";
 import {
@@ -262,7 +263,11 @@ function RecentChats() {
         <ul className={styles.rows}>
           {recent.map((conversation) => (
             <li key={conversation.id}>
-              <Link to="/chats" search={{ c: conversation.id }} className={styles.card}>
+              <Link
+                to={chatPathFor(conversation.chatbot.id)}
+                search={{ c: conversation.id }}
+                className={styles.card}
+              >
                 <ToolIconChip icon={null} fallback={BotRegular} small />
                 <span className={styles.text}>
                   <Text weight="semibold" className={styles.ellipsis}>

@@ -36,8 +36,12 @@ export const queryKeys = {
   chatbots: ["chatbots"] as const,
   /** Every conversation query; invalidate this after a chat turn. */
   conversations: ["conversations"] as const,
-  conversationList: (query: string) => ["conversations", "list", query] as const,
+  /** `scope`: `ki-chat` (only the KI-Chat's) or `chats` (all others). */
+  conversationList: (scope: string, query: string) =>
+    ["conversations", "list", scope, query] as const,
   conversation: (id: string) => ["conversations", "detail", id] as const,
   /** The newest conversations for Start. */
   recentConversations: ["conversations", "recent"] as const,
+  /** Folders on this PC granted to the KI-Chat (kept by the native core, per instance). */
+  localFolders: ["local-folders"] as const,
 };

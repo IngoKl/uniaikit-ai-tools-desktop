@@ -22,6 +22,7 @@ use url::Url;
 use crate::auth::AuthManager;
 use crate::config::{self, UrlProblem};
 use crate::error::{AppError, AppResult};
+use crate::http::{self, CLIENT_HEADER};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 /// A client configuration is a few hundred bytes; anything far larger is not one.
@@ -124,16 +125,12 @@ pub struct Candidate {
 pub async fn probe(url: &Url, client_header: &str) -> AppResult<Candidate> {
     let endpoint =
         config::endpoint(url, "api/v1/client/config/").ok_or(AppError::InstanceInvalidUrl)?;
-    let http = reqwest::Client::builder()
-        .timeout(PROBE_TIMEOUT)
-        .https_only(url.scheme() == "https")
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?;
+    let http = http::client(url, PROBE_TIMEOUT)?;
     let unreachable =
         |e: reqwest::Error| AppError::InstanceUnreachable(e.without_url().to_string());
     let response = http
         .get(endpoint)
-        .header("X-UniAiKit-Client", client_header)
+        .header(CLIENT_HEADER, client_header)
         .header("Accept", "application/json")
         .send()
         .await

@@ -6,7 +6,7 @@
 //! token (`save_write`, [`Saves::write`]). So a
 //! compromised page can only write where the person just pointed, once.
 //!
-//! The app never overwrites (spec: „What Lives Where“): if the name exists,
+//! The app never overwrites (docs/architecture.md, „What lives where“): if the name exists,
 //! the file gets a number, `Bericht – Zusammenfassung (2).md`.
 
 use std::collections::HashMap;

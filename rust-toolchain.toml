@@ -1,0 +1,9 @@
+# The Rust toolchain every build uses: local, CI and the Linux cross build
+# (build/windows-cross.Dockerfile). rustup installs it, and the Windows
+# target, on first use. Raise it deliberately; `rust-version` in
+# src-tauri/Cargo.toml is the oldest supported compiler, not this one.
+[toolchain]
+channel = "1.94.0"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"

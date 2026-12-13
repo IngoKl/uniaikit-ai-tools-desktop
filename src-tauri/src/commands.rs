@@ -1,20 +1,28 @@
-//! Commands the web view may call. Keep the names in sync with
-//! `src/platform/tauri.ts` (`COMMANDS`).
+//! Commands the web view may call: a thin layer that checks arguments,
+//! calls the module that does the work and returns `AppResult`. Keep the
+//! names in sync with `src/platform/tauri.ts` (`COMMANDS`).
+//!
+//! Commands that touch the disk, the credential store or the network are
+//! `async`: Tauri runs a synchronous command on the main thread, which
+//! would freeze the window while it waits.
 
 // Tauri hands commands owned arguments (`AppHandle`, `State`, `String`).
 #![allow(clippy::needless_pass_by_value)]
 
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tauri_plugin_opener::OpenerExt;
+use tokio::sync::oneshot;
 use url::Url;
 
 use crate::auth::device_name;
 use crate::config;
 use crate::error::{AppError, AppResult};
 use crate::files::{self, SaveFormat, SaveTarget, SavedFile, Saves};
+use crate::folders::{self, Folders, LocalFolderGrant, LocalToolOutcome, LocalToolRequest};
+use crate::http::{self, Authorized};
 use crate::instance::{self, Candidate, Session};
 use crate::tray;
 
@@ -32,21 +40,33 @@ pub struct AppInfo {
     instance_locked: bool,
 }
 
-/// The OS part of `X-UniAiKit-Client`.
-pub fn os_description() -> String {
-    std::env::consts::OS.to_owned()
+/// `X-UniAiKit-Client` for requests the core makes itself.
+pub fn client_header<R: Runtime>(app: &AppHandle<R>) -> String {
+    http::client_header(&app.package_info().version)
 }
 
-/// `X-UniAiKit-Client` for requests the core makes itself.
-pub fn client_header(app: &AppHandle) -> String {
-    format!("desktop/{} ({}; caps=)", app.package_info().version, os_description())
+/// A file dialog in front of the main window.
+fn file_dialog(app: &AppHandle) -> FileDialogBuilder<tauri::Wry> {
+    let dialog = app.dialog().file();
+    match app.get_webview_window(tray::MAIN_WINDOW) {
+        Some(window) => dialog.set_parent(&window),
+        None => dialog,
+    }
+}
+
+/// Shows a dialog without blocking: `show` gets the sender its callback
+/// answers through, and this waits for the answer.
+async fn dialog_answer<T: Send + 'static>(show: impl FnOnce(oneshot::Sender<T>)) -> AppResult<T> {
+    let (sender, receiver) = oneshot::channel();
+    show(sender);
+    receiver.await.map_err(|_| AppError::Internal("the dialog vanished".into()))
 }
 
 #[tauri::command]
 pub fn app_info(app: AppHandle, session: State<'_, Session>) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
-        os: os_description(),
+        os: http::os_description(),
         platform_url: session.instance.as_ref().map(|i| config::base_string(&i.url)),
         instance_locked: session.is_locked(),
     }
@@ -98,7 +118,7 @@ pub async fn auth_refresh(session: State<'_, Session>) -> AppResult<Option<Strin
 }
 
 #[tauri::command]
-pub fn auth_has_session(session: State<'_, Session>) -> AppResult<bool> {
+pub async fn auth_has_session(session: State<'_, Session>) -> AppResult<bool> {
     session.auth()?.has_session()
 }
 
@@ -144,18 +164,16 @@ pub async fn save_choose(
     files::validate_formats(&formats)?;
     let first = formats.first().map(|f| f.extension.as_str()).unwrap_or_default();
     let stem = files::sanitize_stem(&suggested_name, "Ergebnis");
-    let mut dialog = app.dialog().file().set_file_name(format!("{stem}.{first}"));
+    let mut dialog = file_dialog(&app).set_file_name(format!("{stem}.{first}"));
     for format in &formats {
         dialog = dialog.add_filter(&format.label, &[format.extension.as_str()]);
     }
-    if let Some(window) = app.get_webview_window(tray::MAIN_WINDOW) {
-        dialog = dialog.set_parent(&window);
-    }
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    dialog.save_file(move |chosen| {
-        let _ = sender.send(chosen);
-    });
-    let chosen = receiver.await.map_err(|_| AppError::Internal("save dialog vanished".into()))?;
+    let chosen = dialog_answer(|sender| {
+        dialog.save_file(move |chosen| {
+            let _ = sender.send(chosen);
+        });
+    })
+    .await?;
     let Some(chosen) = chosen else { return Ok(None) };
     let path = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
     let (path, extension) = files::resolve_choice(path, &formats);
@@ -182,6 +200,66 @@ pub async fn save_write(saves: State<'_, Saves>, request: Request<'_>) -> AppRes
 pub fn save_reveal(app: AppHandle, saves: State<'_, Saves>, id: String) -> AppResult<()> {
     let path = saves.saved_path(&id)?;
     app.opener().reveal_item_in_dir(path).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Shows the folder dialog and keeps the chosen folder as a grant; `None`
+/// when the person cancels.
+#[tauri::command]
+pub async fn folder_add(
+    app: AppHandle,
+    folders: State<'_, Folders>,
+    writable: bool,
+) -> AppResult<Option<LocalFolderGrant>> {
+    let folders = folders.get()?;
+    let dialog = file_dialog(&app);
+    let chosen = dialog_answer(|sender| {
+        dialog.pick_folder(move |chosen| {
+            let _ = sender.send(chosen);
+        });
+    })
+    .await?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let path = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
+    folders.grants.add(&path, writable, &folders.deny).map(Some)
+}
+
+#[tauri::command]
+pub async fn folder_list(folders: State<'_, Folders>) -> AppResult<Vec<LocalFolderGrant>> {
+    Ok(folders.get()?.grants.list())
+}
+
+#[tauri::command]
+pub async fn folder_remove(folders: State<'_, Folders>, grant: String) -> AppResult<()> {
+    folders.get()?.grants.remove(&grant)
+}
+
+/// Runs one `tool_request` on its grant and posts the answer to the
+/// platform. A refused call is answered with its code, never run.
+#[tauri::command]
+pub async fn folder_execute(
+    app: AppHandle,
+    session: State<'_, Session>,
+    folders: State<'_, Folders>,
+    request: LocalToolRequest,
+) -> AppResult<LocalToolOutcome> {
+    let folders = folders.get()?;
+    let header = client_header(&app);
+    let client = Authorized { http: &folders.http, auth: session.auth()?, client_header: &header };
+    folders::execute(folders, &client, request).await
+}
+
+/// The text of a file in a grant, for the diff on an approval card; stays
+/// on the PC. `None` when it is missing, binary or too large.
+#[tauri::command]
+pub async fn folder_read_text(
+    folders: State<'_, Folders>,
+    grant: String,
+    path: String,
+) -> AppResult<Option<String>> {
+    let Some(grant) = folders.get()?.grants.root(&grant) else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || folders::tools::read_text(&grant.root, &path))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))
 }
 
 pub fn is_safe_external(url: &Url) -> bool {

@@ -11,7 +11,15 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import type { AppInfo, InstanceCandidate, PlatformBridge, SavedFile, SaveTarget } from "./bridge";
+import type {
+  AppInfo,
+  InstanceCandidate,
+  LocalFolderGrant,
+  LocalToolOutcome,
+  PlatformBridge,
+  SavedFile,
+  SaveTarget,
+} from "./bridge";
 
 /** Command names exposed by the Rust core; keep in sync with `src-tauri/src/commands.rs`. */
 export const COMMANDS = {
@@ -27,6 +35,11 @@ export const COMMANDS = {
   saveChoose: "save_choose",
   saveWrite: "save_write",
   saveReveal: "save_reveal",
+  folderAdd: "folder_add",
+  folderList: "folder_list",
+  folderRemove: "folder_remove",
+  folderExecute: "folder_execute",
+  folderReadText: "folder_read_text",
 } as const;
 
 /** Carries the save token next to the raw bytes; see `SAVE_TOKEN_HEADER` in commands.rs. */
@@ -61,6 +74,15 @@ export function createTauriBridge(): PlatformBridge {
           headers: { [SAVE_TOKEN_HEADER]: target.token },
         }),
       reveal: (file) => invoke<void>(COMMANDS.saveReveal, { id: file.id }),
+    },
+    // The core runs the tool and posts the answer itself: a read file's
+    // bytes never pass through the web view.
+    folders: {
+      add: (writable) => invoke<LocalFolderGrant | null>(COMMANDS.folderAdd, { writable }),
+      list: () => invoke<LocalFolderGrant[]>(COMMANDS.folderList),
+      remove: (grant) => invoke<void>(COMMANDS.folderRemove, { grant }),
+      execute: (request) => invoke<LocalToolOutcome>(COMMANDS.folderExecute, { request }),
+      readText: (grant, path) => invoke<string | null>(COMMANDS.folderReadText, { grant, path }),
     },
     openExternal: (url) => invoke<void>(COMMANDS.openExternal, { url }),
   };

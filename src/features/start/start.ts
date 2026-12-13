@@ -1,6 +1,6 @@
 /**
- * Data for Start (spec: „Recent chats, recent results, and the tools used
- * most“). Everything comes from the person's runs and conversations on the
+ * Data for Start: recent chats, recent results, and the tools used most.
+ * Everything comes from the person's runs and conversations on the
  * platform; the app keeps no usage statistics of its own.
  */
 import { useQuery } from "@tanstack/react-query";
