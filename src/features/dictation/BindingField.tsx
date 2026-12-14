@@ -67,7 +67,16 @@ export function bindingLabel(t: TFunction, binding: DictationBinding): string {
 }
 
 export interface BindingFieldProps {
-  binding: DictationBinding;
+  /** `null`: no button yet (the optional „Diktieren + glätten“). */
+  binding: DictationBinding | null;
+  /** Makes the field's element ids unique when there are two. */
+  idPrefix?: string;
+  /** The capture button's visible text; default „Taste festlegen“. */
+  captureLabel?: string;
+  /** Offer „Copilot-Taste verwenden“ (the dictation button only). */
+  offerCopilot?: boolean;
+  /** Offer „Taste entfernen“ (the optional button only). */
+  onRemove?: () => void;
   disabled?: boolean;
   /** The capture field opened or closed (the core rests the current button). */
   onCapturing: (active: boolean) => void;
@@ -77,15 +86,20 @@ export interface BindingFieldProps {
   error?: string | undefined;
 }
 
-const captureId = "dictation-binding-button";
-
 export function BindingField({
   binding,
+  idPrefix = "dictation-binding",
+  captureLabel,
+  offerCopilot = true,
+  onRemove,
   disabled,
   onCapturing,
   onChange,
   error,
 }: BindingFieldProps) {
+  const captureId = `${idPrefix}-button`;
+  const valueId = `${idPrefix}-value`;
+  const hintId = `${idPrefix}-capture`;
   const styles = useStyles();
   const { t } = useTranslation();
   const [capturing, setCapturing] = useState(false);
@@ -106,7 +120,7 @@ export function BindingField({
   };
   useEffect(() => {
     if (capturing) document.getElementById(captureId)?.focus();
-  }, [capturing]);
+  }, [capturing, captureId]);
 
   const finish = (check: BindingCheck) => {
     if (check.ok) stop(check.binding);
@@ -164,17 +178,14 @@ export function BindingField({
   return (
     <div>
       <div className={styles.row}>
-        <span
-          className={mergeClasses(styles.keycap, capturing && styles.capturing)}
-          id="dictation-binding-value"
-        >
+        <span className={mergeClasses(styles.keycap, capturing && styles.capturing)} id={valueId}>
           <KeyboardRegular aria-hidden />
-          {bindingLabel(t, binding)}
+          {binding === null ? t("dictation.cleanupButtonNone") : bindingLabel(t, binding)}
         </span>
         <Button
           id={captureId}
           disabled={disabled === true}
-          aria-describedby="dictation-binding-value dictation-binding-capture"
+          aria-describedby={`${valueId} ${hintId}`}
           aria-pressed={capturing}
           onClick={() => (capturing ? stop() : start())}
           onKeyDown={onKeyDown}
@@ -185,17 +196,24 @@ export function BindingField({
           }}
           onBlur={() => capturing && stop()}
         >
-          {capturing ? t("dictation.captureStop") : t("dictation.capture")}
+          {capturing ? t("dictation.captureStop") : (captureLabel ?? t("dictation.capture"))}
         </Button>
-        <Button
-          appearance="subtle"
-          disabled={disabled || capturing}
-          onClick={() => onChange({ kind: "shortcut", value: COPILOT_SHORTCUT })}
-        >
-          {t("dictation.useCopilot")}
-        </Button>
+        {offerCopilot && (
+          <Button
+            appearance="subtle"
+            disabled={disabled || capturing}
+            onClick={() => onChange({ kind: "shortcut", value: COPILOT_SHORTCUT })}
+          >
+            {t("dictation.useCopilot")}
+          </Button>
+        )}
+        {onRemove !== undefined && binding !== null && (
+          <Button appearance="subtle" disabled={disabled || capturing} onClick={onRemove}>
+            {t("dictation.cleanupButtonRemove")}
+          </Button>
+        )}
       </div>
-      <Caption1 id="dictation-binding-capture" className={styles.muted} role="status">
+      <Caption1 id={hintId} className={styles.muted} role="status">
         {capturing ? t("dictation.capturing") : ""}
       </Caption1>
       {shown !== undefined && <Text role="alert">{shown}</Text>}

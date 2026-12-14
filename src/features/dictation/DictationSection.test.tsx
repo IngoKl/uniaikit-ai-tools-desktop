@@ -181,3 +181,124 @@ describe("Einstellungen › Diktieren", () => {
     expect(await screen.findByText("Eingefügt.")).toBeInTheDocument();
   });
 });
+
+const PLATFORM: DictationConfig = {
+  ...CONFIG,
+  server: { available: true, tool_id: "transcription-v1" },
+  cleanup: { available: true, tool_id: "dictation-cleanup-v1" },
+};
+
+describe("Einstellungen › Diktieren: Erkennung durch UniAiKit und Glätten", () => {
+  it("offers server recognition and says plainly that the recording leaves the PC", async () => {
+    const user = userEvent.setup();
+    await renderSection({}, PLATFORM);
+    const server = screen.getByRole("radio", { name: /Durch UniAiKit/ });
+    expect(server).toBeEnabled();
+    expect(screen.queryByText(/verlässt Deine Aufnahme/)).not.toBeInTheDocument();
+
+    await user.click(server);
+    expect(
+      await screen.findByText(
+        "Bei jedem Diktat verlässt Deine Aufnahme diesen Computer: Sie wird an UniAiKit gesendet und dort erkannt. Das kostet Credits.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /^Automatisch/ }));
+    expect(await screen.findByText(/verlässt Deine Aufnahme den Computer/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Beim ersten Diktat misst die App einmal, ob dieser Computer schnell genug ist.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("tells what Automatisch does after the speed check", async () => {
+    const user = userEvent.setup();
+    await renderSection({ benchmark: { realTimeFactor: 0.9, loadSeconds: 8 } }, PLATFORM);
+    await user.click(screen.getByRole("radio", { name: /^Automatisch/ }));
+    expect(
+      await screen.findByText(
+        "Gemessen: Dieser Computer ist zu langsam. Es wird durch UniAiKit erkannt.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps Automatisch on this PC when the platform does not recognise", async () => {
+    const user = userEvent.setup();
+    await renderSection();
+    await user.click(screen.getByRole("radio", { name: /^Automatisch/ }));
+    expect(
+      await screen.findByText(
+        "Die Erkennung durch UniAiKit ist nicht verfügbar; Automatisch erkennt deshalb immer auf diesem Computer.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/verlässt Deine Aufnahme/)).not.toBeInTheDocument();
+  });
+
+  it("turns the cleanup on, off by default", async () => {
+    const user = userEvent.setup();
+    await renderSection({}, PLATFORM);
+    const cleanup = screen.getByRole("switch", { name: "Text von UniAiKit glätten lassen" });
+    expect(cleanup).toBeEnabled();
+    expect(cleanup).not.toBeChecked();
+    await user.click(cleanup);
+    await waitFor(() => expect(cleanup).toBeChecked());
+  });
+
+  it("sets and removes a second button „Diktieren + glätten“", async () => {
+    const user = userEvent.setup();
+    await renderSection({}, PLATFORM);
+    expect(screen.getByText("Taste für „Diktieren + glätten“")).toBeInTheDocument();
+    expect(screen.getByText("Keine Taste")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Taste entfernen" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Glätten-Taste festlegen" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Abbrechen" }), {
+      code: "KeyG",
+      key: "g",
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(await screen.findByText(/Strg \+ Alt \+ G/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Taste entfernen" }));
+    expect(await screen.findByText("Keine Taste")).toBeInTheDocument();
+  });
+
+  it("refuses the dictation button as the second button", async () => {
+    const user = userEvent.setup();
+    await renderSection({}, PLATFORM);
+    await user.click(screen.getByRole("button", { name: "Glätten-Taste festlegen" }));
+    const field = screen.getByRole("button", { name: "Abbrechen" });
+    fireEvent.keyDown(field, { code: "ControlRight", key: "Control", ctrlKey: true });
+    fireEvent.keyUp(field, { code: "ControlRight", key: "Control" });
+    expect((await screen.findAllByText(/Diese Taste geht nicht/)).length).toBeGreaterThan(0);
+    expect(screen.getByText("Keine Taste")).toBeInTheDocument();
+  });
+
+  it("refuses a download when the disk is too full", async () => {
+    const user = userEvent.setup();
+    await renderSection({ freeBytes: 700_000_000 });
+    const list = screen.getByRole("list", { name: "Sprachmodelle" });
+    await user.click(within(list).getByRole("button", { name: /Herunterladen/ }));
+    expect(
+      await within(list).findByText(/nicht genug Platz für dieses Modell frei/),
+    ).toBeInTheDocument();
+  });
+
+  it("announces recognition by UniAiKit and the cleanup", async () => {
+    const { dictation } = await renderSection({}, PLATFORM);
+    act(() => dictation.simulate({ phase: "recognizing", route: "server" }));
+    expect(
+      await screen.findByText("Wird von UniAiKit erkannt … Deine Aufnahme wird dafür gesendet."),
+    ).toBeInTheDocument();
+    act(() => dictation.simulate({ phase: "cleaning" }));
+    expect(await screen.findByText("Wird von UniAiKit geglättet …")).toBeInTheDocument();
+    act(() =>
+      dictation.simulate({ phase: "idle", outcome: "error", code: "insufficient_credits" }),
+    );
+    expect(
+      await screen.findByText("Dein Guthaben reicht für die Erkennung durch UniAiKit nicht aus."),
+    ).toBeInTheDocument();
+  });
+});

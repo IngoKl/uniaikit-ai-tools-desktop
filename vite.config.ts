@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => ({
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         // The dictation overlay pill: its own small page and window.
         overlay: fileURLToPath(new URL("./overlay.html", import.meta.url)),
+        // The Lernbegleitung's optional mini timer window.
+        miniTimer: fileURLToPath(new URL("./mini-timer.html", import.meta.url)),
       },
     },
   },

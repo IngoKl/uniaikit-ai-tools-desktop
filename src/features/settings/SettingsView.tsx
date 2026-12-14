@@ -17,7 +17,9 @@ import { useServices } from "@/app/services";
 import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
+import { InboxNotificationSettings } from "@/features/inbox/InboxNotificationSettings";
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
+import { NibSettingsLink } from "@/features/nib/NibSettingsLink";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
@@ -86,6 +88,9 @@ export function SettingsView() {
         {notifications.mutation.isError && (
           <Text role="alert">{localStoreErrorMessage(t, notifications.mutation.error)}</Text>
         )}
+        {config.data?.features.inbox === true && (
+          <InboxNotificationSettings notificationsOn={notifications.query.data ?? true} />
+        )}
       </Surface>
       <Surface compact aria-labelledby="settings-dictation">
         <Subtitle2 id="settings-dictation">{t("dictation.title")}</Subtitle2>
@@ -101,6 +106,7 @@ export function SettingsView() {
           {t("dictation.settingsLink")}
         </Button>
       </Surface>
+      <NibSettingsLink />
       <Surface compact aria-labelledby="settings-instance">
         <Subtitle2 id="settings-instance">{t("instance.current")}</Subtitle2>
         <Body1>{t("instance.currentValue", { name: platformName, host })}</Body1>

@@ -1,6 +1,6 @@
 # 0008 · Dictation with a local speech engine
 
-Status: Accepted (2026-12-14)
+Status: Accepted (2026-12-14). Free-space check and platform runs: superseded by [0009](0009-dictation-through-the-platform.md).
 
 ## Context
 

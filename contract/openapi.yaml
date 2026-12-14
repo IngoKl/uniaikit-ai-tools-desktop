@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 1.1.0
+  version: 1.2.0
   summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
   description: |
     Contract for the desktop client, UniAiKit Desktop (the separate
@@ -20,6 +20,23 @@ info:
     `approval_request` events, `Message.proposal`, `postToolResult` and
     `decideApproval`. A 1.0.0 client never declares the capability and
     never sees any of it.
+
+    **1.2.0** (additive) brings more of the platform to the desktop, each
+    part behind its own `ClientConfig.features` switch (`inbox`, `nib`,
+    `learning_assistant`, `apps`, `dictation`, `dictation_server`,
+    `dictation_cleanup`):
+    - the inbox („Nachrichten“) with a summary for polling (tag `inbox`);
+    - assistant turns as runs (`startAssistantTurn`, run kind
+      `assistant_turn`, `RunResult.assistant`) and card decisions
+      (`decideProposal`);
+    - Nib's profile, settings and memories, and the Lernbegleitung's state,
+      overview, history, Lerneinheiten, settings and check-ins
+      (tag `assistants`);
+    - the person's App Builder apps (`listApps`);
+    - the dictation configuration with its model catalog
+      (`getDictationConfig`).
+
+    A 1.1.0 client never reads the new switches, so it sees none of this.
 
     ## Conventions
 
@@ -92,6 +109,14 @@ tags:
     description: One run resource with one event stream for tool runs and chat turns.
   - name: chats
     description: Chatbots and stored conversations.
+  - name: apps
+    description: The person's apps of the App Builder, opened in the system browser.
+  - name: dictation
+    description: Push-to-talk dictation, recognised on the PC; the models it downloads and the platform's fallbacks.
+  - name: inbox
+    description: The person's inbox („Nachrichten“) and the poller behind the app's notifications.
+  - name: assistants
+    description: The Lernbegleitung and Nib in the app.
   - name: meta
     description: The contract itself.
 
@@ -829,6 +854,719 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/ChatStreamBusy" }
 
+  /api/v1/apps/:
+    get:
+      tags: [apps]
+      operationId: listApps
+      summary: The person's apps of the App Builder, as „Meine Apps“ on the web lists them.
+      description: |
+        The person's own apps (drafts included) while they may use the App
+        Builder, newest change first, then the apps shared with them,
+        directly or through a team, while published, by their latest
+        publication. A suspended app is left out. The app opens in the
+        system browser at `web_url`; nothing of it runs in the client.
+        Answers `403 apps_disabled` while `ClientConfig.features.apps` is
+        off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in names and descriptions; every word must occur.
+          schema: { type: string, maxLength: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of apps.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/dictation/config/:
+    get:
+      tags: [dictation]
+      operationId: getDictationConfig
+      summary: The speech models the app may download, the server fallbacks and the recording cap.
+      description: |
+        Speech is recognised on the PC with a model from `models`, downloaded
+        on first use and verified against its `sha256` before it is used.
+        The platform's speech recognition stands in only while
+        `server.available` (an ordinary `createRun` of `server.tool_id` with
+        the recording as a WAV file; the audio leaves the PC). The text may
+        be tidied only while `cleanup.available` (a `createRun` of
+        `cleanup.tool_id` with the transcript as `text`; only text leaves the
+        PC). Both runs cost credits like any run. Answers
+        `403 dictation_disabled` while `ClientConfig.features.dictation` is
+        off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The dictation settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DictationConfig" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/inbox/summary/:
+    get:
+      tags: [inbox]
+      operationId: getInboxSummary
+      summary: Unread count, the newest message and what is new since the last poll.
+      description: |
+        The app's background poller calls this route and nothing else, every
+        `poll_seconds`. `unread_count` is the cached count behind the web's
+        badge. `latest` is the newest message, read or not (`null` for an
+        empty inbox); a client keeps its `id` as the last one seen. `new`
+        lists the **unread** messages newer than `since`, newest first and
+        capped (a client shows one summary notification when many arrive);
+        without `since` it is empty, so a fresh client does not announce the
+        history. Every operation of this tag answers `403 inbox_disabled`
+        while `ClientConfig.features.inbox` is off for the person.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: since
+          in: query
+          description: "The `id` of the newest message the client has seen (`latest.id` of an earlier answer)."
+          schema: { type: string }
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/inbox/:
+    get:
+      tags: [inbox]
+      operationId: listInbox
+      summary: The person's inbox messages, newest first.
+      description: |
+        Only the person's own messages; a message scheduled for later is
+        listed once it is delivered. `kinds` lists every kind in the web's
+        filter order with the person's count of it, for the filter chips.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: kind
+          in: query
+          description: "Only messages of this kind (an `InboxMessage.kind`); an unknown kind is `400 validation_error`."
+          schema: { type: string }
+        - name: unread
+          in: query
+          description: "`true` lists only unread messages."
+          schema: { type: boolean, default: false }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of messages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/inbox/mark-all-read/:
+    post:
+      tags: [inbox]
+      operationId: markAllInboxRead
+      summary: Mark every unread message read („Alle gelesen“).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: How many messages changed; the unread count is then 0.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxMarkAllRead" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/inbox/{message_id}/:
+    parameters:
+      - $ref: "#/components/parameters/InboxMessageId"
+    get:
+      tags: [inbox]
+      operationId: getInboxMessage
+      summary: One message. Changes nothing.
+      description: |
+        Unlike opening a message on the web, this does **not** mark it read;
+        the app sends `updateInboxMessage` when the person opens it. Another
+        person's message, or an unknown id, is `404 inbox_message_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The message.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxMessageEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+    patch:
+      tags: [inbox]
+      operationId: updateInboxMessage
+      summary: Mark a message read or unread.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateInboxMessageRequest" }
+      responses:
+        "200":
+          description: The message as it now stands, and the unread count.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxMessageEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+    delete:
+      tags: [inbox]
+      operationId: deleteInboxMessage
+      summary: Delete a message.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: Deleted; the unread count after it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/assistants/learning_assistant/:
+    get:
+      tags: [assistants]
+      operationId: getLearningAssistant
+      summary: The Lernbegleitung's state for the app (set up or not, name, switches).
+      description: |
+        Answers while `ClientConfig.features.learning_assistant` is on
+        (otherwise `403 learning_assistant_disabled`), also before the
+        learner set the Lernbegleitung up: then `set_up` is false and the
+        app sends the person to `setup_url` in the browser (consent and
+        setup stay on the web). Every other Lernbegleitung operation answers
+        `403 learning_assistant_not_set_up` until `set_up` is true.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningAssistantState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/assistants/learning_assistant/overview/:
+    get:
+      tags: [assistants]
+      operationId: getLearningOverview
+      summary: The side panel — „Jetzt dran“, check-ins, Lerneinheiten, projects, „Demnächst“.
+      description: |
+        What the web chat page's side panel shows for the conversation
+        `thread`. `upcoming` reads the study calendars from the cache;
+        `refresh_calendar=true` fetches calendars that are not cached (the
+        app asks so when the person opens the panel, never on a poll).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/LearningThread"
+        - name: refresh_calendar
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningOverview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "The project of `thread` is closed or unknown (`error: thread_closed`); the app goes on in the general conversation."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/learning_assistant/history/:
+    get:
+      tags: [assistants]
+      operationId: listLearningHistory
+      summary: One page of a conversation's stored transcript, newest first.
+      description: |
+        The transcript is kept on the server. Pass `next_before` as `before`
+        for the page before; a `before` that is not a message of this
+        conversation answers `404 not_found`. Turns go through
+        `POST /api/v1/assistants/{key}/turns/` with `thread`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/LearningThread"
+        - name: before
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningMessagePage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`thread_closed` (see `getLearningOverview`) or an unknown `before` (`not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/learning_assistant/sessions/:
+    get:
+      tags: [assistants]
+      operationId: listStudySessions
+      summary: The logged Lerneinheiten, newest first, with this week's and the last 30 days' totals.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The Lerneinheiten.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudySessions" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [assistants]
+      operationId: logStudySession
+      summary: Keep a finished Lerneinheit (the timer's wrap-up card).
+      description: |
+        No model call. Kept in the learner's folder (`lerneinheiten/`) and,
+        with `journal`, in the learning journal too; in `project` while that
+        project is open. `400 invalid` for minutes out of bounds or a note
+        too long, `429` past the daily cap, `409 folder_refused` when the
+        folder cannot be opened, `403 learning_assistant_disabled` while the
+        assistant is off for the person (sustainability mode).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LogStudySessionRequest" }
+      responses:
+        "201":
+          description: The kept Lerneinheit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudySessionEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/assistants/learning_assistant/settings/:
+    patch:
+      tags: [assistants]
+      operationId: updateLearningSettings
+      summary: Change the learner's switches and check-in rhythm; answers the state.
+      description: |
+        Every field is optional; an unknown field or a wrong value answers
+        `400 validation_error` and changes nothing. Switching off the last
+        kind of check-in clears a due check-in.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LearningSettingsUpdate" }
+      responses:
+        "200":
+          description: The state after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningAssistantState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/assistants/learning_assistant/checkins/:
+    post:
+      tags: [assistants]
+      operationId: startCheckin
+      summary: Open a check-in or a Lerneinheit; answers 202 with an assistant run.
+      description: |
+        Without `kind` the due opener (a check-in, or a welcome back) runs,
+        `409 nothing_due` when none is. With `kind` the learner starts one:
+        `learning` or `wellbeing` (`409 checkins_off` while the platform's
+        check-ins are off), or `session`, a Lerneinheit of `minutes` (or the
+        planned one on now). Started ones are capped per day (`429`). The
+        greeting streams like an assistant turn; its `result.assistant`
+        carries `page_moves` (a `session` asks to start the timer). A
+        `client_turn_id` the transcript already answered is replayed, not
+        charged.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckinRequest" }
+      responses:
+        "202":
+          description: The opener was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400":
+          description: "The body is invalid (`validation_error`, `fields` names the field), or `client_turn_id` is missing or malformed (`invalid_turn_id`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "The project of `thread` is closed or unknown (`thread_closed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The per-person turn lock cannot be taken; retry later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "The counter of started check-ins cannot be read (`unavailable`), the transcript cannot be read (`transcript_unavailable`), or all chat-stream slots are taken (`chat_stream_busy`, with `Retry-After`); retry later."
+          headers:
+            Retry-After:
+              description: Seconds until the client may retry; sent with `chat_stream_busy`.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/nib/:
+    get:
+      tags: [assistants]
+      operationId: getNibProfile
+      summary: Nib's profile for the Nib view and its settings pane.
+      description: |
+        The person's switches, tone and memory consent, and what the site
+        offers. Answers `403 nib_disabled` while the operator does not offer
+        Nib in the app (`ClientConfig.features.nib` off for the site) or has
+        switched Nib off; a person who switched Nib off themselves still gets
+        the profile (`enabled: false`), so the app can offer to switch it on
+        again. `active` is the person's whole gate, the same as
+        `ClientConfig.features.nib`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibProfileEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/assistants/nib/settings/:
+    patch:
+      tags: [assistants]
+      operationId: updateNibSettings
+      summary: Change some of the person's Nib settings; answers the profile.
+      description: |
+        Every field is optional; an unknown field or a wrong value answers
+        `400 validation_error` and changes nothing. Switching
+        `memory_enabled` on is the person's consent to the notice in
+        `NibProfile.memory_consent` and stamps `consented_at`; switching it
+        off clears the stamp and keeps existing memories. Every field but
+        `nib_enabled` needs Nib switched on for the person (in the same
+        request or before): otherwise `409 nib_switched_off`. Gated like
+        `getNibProfile`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NibSettingsUpdate" }
+      responses:
+        "200":
+          description: The profile after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibProfileEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "Nib is switched off for the person (`error: nib_switched_off`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+
+  /api/v1/assistants/nib/memories/:
+    get:
+      tags: [assistants]
+      operationId: listNibMemories
+      summary: The person's active Nib memories, newest first, as the settings page lists them.
+      description: |
+        Viewing, confirming and deleting one's own memories stays available
+        while Nib or memory is switched off; only `403 nib_disabled` for the
+        site's desktop switch refuses it. Archived memories are not listed.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/assistants/nib/memories/delete-all/:
+    post:
+      tags: [assistants]
+      operationId: deleteAllNibMemories
+      summary: Delete every memory of the person, archive included.
+      description: Nib, its character and the settings stay. Answers the (empty) list and how many were deleted.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories were deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoriesDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/assistants/nib/memories/{memory_id}/confirm/:
+    parameters:
+      - $ref: "#/components/parameters/NibMemoryId"
+    post:
+      tags: [assistants]
+      operationId: confirmNibMemory
+      summary: The memory is still current; its lifetime starts again.
+      description: |
+        An archived memory returns to the active ones (`409 memory_conflict`
+        when an active memory holds its place). The id of a memory may
+        change with it: the answer is the list after the change. An id that
+        names none of the person's memories answers `404 memory_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "An active memory holds the archived memory's place (`error: memory_conflict`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/nib/memories/{memory_id}/delete/:
+    parameters:
+      - $ref: "#/components/parameters/NibMemoryId"
+    post:
+      tags: [assistants]
+      operationId: deleteNibMemory
+      summary: Delete one memory.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories after the deletion.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/assistants/{assistant_key}/turns/:
+    parameters:
+      - name: assistant_key
+        in: path
+        required: true
+        description: "The assistant (open set): `nib` or `learning_assistant`. Any other key answers `404 assistant_not_found`."
+        schema: { type: string, examples: [nib, learning_assistant] }
+    post:
+      tags: [assistants]
+      operationId: startAssistantTurn
+      summary: One turn of Nib or the Lernbegleitung; answers 202 with an `assistant_turn` run.
+      description: |
+        The web's turn (the shared assistant pipeline), as a run. Refused
+        before a run exists, in the error envelope: the feature
+        (`403 nib_disabled`, `403 learning_assistant_disabled`), a learner
+        whose Lernbegleitung is not set up (`403 learning_assistant_not_set_up`;
+        the setup stays on the web), the body (`400`), another turn of this
+        person and assistant (`409 turn_in_progress`), the assistant's turn
+        limit (`429` with `Retry-After`) and the wallet (`402`).
+
+        The run's stream sends `status` (`phase` `thinking`, then
+        `reading` for each look-up round, with an `activity` naming it),
+        then `result` (the answer as `markdown`, everything else in
+        `result.assistant`) or `error`, then `done`. No `delta`: the answer
+        arrives whole. A cancel stops the turn at its next step; a
+        Lernbegleitung turn that already asked the model still runs to its
+        end and is stored, so resending its `client_turn_id` answers it from
+        the transcript. Either way the run ends `cancelled`.
+
+        **Nib** keeps its transcript on the client: each turn sends the
+        history in `conversation`, every assistant message with the
+        `signature` its `result.assistant` carried. An answer without a
+        valid signature is screened like the person's own text.
+        **The Lernbegleitung** keeps its transcript on the server: each
+        turn names `client_turn_id`, and a `client_turn_id` already
+        answered is replayed from the transcript without a charge.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantTurnRequest" }
+      responses:
+        "202":
+          description: The turn was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "Unknown assistant (`assistant_not_found`), or the project of `thread` is closed or unknown (`thread_closed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The per-person turn lock cannot be taken; retry later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "All chat-stream slots are taken (`chat_stream_busy`, with `Retry-After`), or the Lernbegleitung's transcript cannot be read (`transcript_unavailable`); retry later."
+          headers:
+            Retry-After:
+              description: Seconds until the client may retry; sent with `chat_stream_busy`.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/proposals/{proposal_id}/:
+    parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        description: "`AssistantProposal.id` from a turn's `result.assistant.proposals`."
+        schema: { type: string }
+    post:
+      tags: [assistants]
+      operationId: decideProposal
+      summary: Approve, reject or undo an assistant's proposal card.
+      description: |
+        The web's decision on a card (a feedback draft, a message to
+        oneself, an automation, a learning-plan save), for the person's own
+        proposals of Nib and the Lernbegleitung only; any other id answers
+        `404 proposal_not_found`. `approve` applies it with the card's
+        (possibly edited) `params`, or the kept `rows` of a batch; `reject`
+        dismisses it; `undo` takes back an applied write (an
+        `AssistantActivity` with `undo_until`) while that time allows. A card already decided answers
+        `409 proposal_not_pending` with its `status`. A `chat_turn`'s held
+        call is decided with `decideApproval` instead.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProposalDecision" }
+      responses:
+        "200":
+          description: The decision was applied.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalDecided" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "410":
+          description: "The time to undo is over (`undo_expired`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The action failed on the server; the card stays open."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
 components:
   securitySchemes:
     deviceToken:
@@ -837,6 +1575,12 @@ components:
       description: Short-lived access token from `/oauth/token`, bound to one device grant.
 
   parameters:
+    NibMemoryId:
+      name: memory_id
+      in: path
+      required: true
+      description: A memory's opaque `NibMemory.id`.
+      schema: { type: string }
     ClientHeader:
       name: X-UniAiKit-Client
       in: header
@@ -863,11 +1607,23 @@ components:
       in: path
       required: true
       schema: { type: string }
+    InboxMessageId:
+      name: message_id
+      in: path
+      required: true
+      schema: { type: string }
     ConversationId:
       name: conversation_id
       in: path
       required: true
       schema: { type: string }
+
+    LearningThread:
+      name: thread
+      in: query
+      required: false
+      description: "The Lernbegleitung's conversation: empty for the general one, else an open project's `slug` (`LearningAssistantState.threads`)."
+      schema: { type: string, maxLength: 120 }
 
   responses:
     BadRequest:
@@ -1013,6 +1769,122 @@ components:
         limit: { type: integer, minimum: 1 }
         offset: { type: integer, minimum: 0 }
 
+    # ---------------------------------------------------------------- inbox
+    InboxTarget:
+      type: object
+      description: |
+        Where the message's link leads, as a place the app opens itself;
+        mapped on the server from `link_url`. `type` is an open set: `tool`
+        (`id` a `Tool.id`), `conversation` (`id` a `Conversation.id`), `nib`,
+        `learning_assistant`, `app` (`id` an App-Builder app), `inbox` (`id`
+        an `InboxMessage.id`, or `null` for the list); `run` is reserved.
+        A client that cannot open the target (an unknown type, a tool it is
+        not offered) opens `link_url` instead.
+      required: [type, id]
+      properties:
+        type: { type: string, examples: [tool, conversation, nib, learning_assistant, app, inbox] }
+        id: { type: [string, "null"] }
+    InboxSender:
+      type: object
+      required: [type, name, assistant_key]
+      properties:
+        type:
+          type: string
+          description: "Open set: `person`, `assistant`, `system`."
+        name:
+          type: string
+          description: "The person's name, the assistant's name as the person knows it (the Lernbegleitung by the name they gave it), or „System“."
+        assistant_key: { type: [string, "null"], description: "The assistant that wrote it, with `type: assistant`." }
+    InboxMessage:
+      type: object
+      required: [id, kind, subject, body, sender, link_url, target, web_url, is_read, created_at]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          description: "Open set: `task`, `assistant`, `personal`, `announcement`, `system`."
+        subject: { type: string }
+        body: { type: string, description: "Markdown, untrusted." }
+        sender: { $ref: "#/components/schemas/InboxSender" }
+        link_url: { type: [string, "null"], format: uri, description: "Where the message points, absolute; `null` without a link." }
+        target:
+          oneOf:
+            - $ref: "#/components/schemas/InboxTarget"
+            - type: "null"
+        web_url: { type: string, format: uri, description: The message on the web (opening it there marks it read). }
+        is_read: { type: boolean }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+    InboxSummary:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [unread_count, latest, new, poll_seconds]
+          properties:
+            unread_count: { type: integer, minimum: 0 }
+            latest:
+              oneOf:
+                - type: object
+                  required: [id, subject, created_at]
+                  properties:
+                    id: { type: string }
+                    subject: { type: string }
+                    created_at: { $ref: "#/components/schemas/Timestamp" }
+                - type: "null"
+            new:
+              type: array
+              description: Unread messages newer than `since`, newest first, capped.
+              items: { $ref: "#/components/schemas/InboxMessage" }
+            poll_seconds: { type: integer, minimum: 1, description: Seconds the client waits between two polls. }
+    InboxKind:
+      type: object
+      required: [id, label, count]
+      properties:
+        id: { type: string }
+        label: { type: string, description: In the request language. }
+        count: { type: integer, minimum: 0 }
+    InboxPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [messages, unread_count, kinds]
+          properties:
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/InboxMessage" }
+            unread_count: { type: integer, minimum: 0 }
+            kinds:
+              type: array
+              items: { $ref: "#/components/schemas/InboxKind" }
+    InboxMessageEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [message, unread_count]
+          properties:
+            message: { $ref: "#/components/schemas/InboxMessage" }
+            unread_count: { type: integer, minimum: 0 }
+    UpdateInboxMessageRequest:
+      type: object
+      required: [is_read]
+      properties:
+        is_read: { type: boolean }
+    InboxDeleted:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [unread_count]
+          properties:
+            unread_count: { type: integer, minimum: 0 }
+    InboxMarkAllRead:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [updated, unread_count]
+          properties:
+            updated: { type: integer, minimum: 0 }
+            unread_count: { type: integer, minimum: 0 }
+
     # ---------------------------------------------------------------- auth
     AuthorizationCodeGrant:
       type: object
@@ -1080,6 +1952,41 @@ components:
                   {
                     type: boolean,
                     description: Whether the credit system is on; hides balances when off.,
+                  }
+                inbox:
+                  {
+                    type: boolean,
+                    description: "Whether the app shows the person's inbox (1.2.0).",
+                  }
+                nib:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers Nib; with a token, also on for the person (1.2.0).",
+                  }
+                learning_assistant:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the Lernbegleitung; not whether the person has set it up (1.2.0).",
+                  }
+                apps:
+                  {
+                    type: boolean,
+                    description: "Whether the app lists App Builder apps; with a token, whether the person may (1.2.0).",
+                  }
+                dictation:
+                  {
+                    type: boolean,
+                    description: "Whether the app may dictate with speech recognition on the PC (1.2.0).",
+                  }
+                dictation_server:
+                  {
+                    type: boolean,
+                    description: "Whether dictation may use the platform's speech recognition; audio leaves the PC and costs credits (1.2.0).",
+                  }
+                dictation_cleanup:
+                  {
+                    type: boolean,
+                    description: "Whether a dictation may be cleaned up by the platform's model (1.2.0).",
                   }
               additionalProperties: { type: boolean }
             upload:
@@ -1250,8 +2157,10 @@ components:
       type: string
       description: |
         Open set. `tool`: a utility run from the run ledger. `chat_turn`: one
-        answer in a stored conversation. v2 adds `agent` (an `AgentRun`).
-      examples: [tool, chat_turn]
+        answer in a stored conversation. `assistant_turn`: one turn of Nib or
+        the Lernbegleitung (`startAssistantTurn`, `startCheckin`). v2 adds
+        `agent` (an `AgentRun`).
+      examples: [tool, chat_turn, assistant_turn]
     RunStatus:
       type: string
       description: Open set. v1 sends queued, running, succeeded, failed, cancelled. Clients show an unknown status as running. A turn that asks for approval ends `succeeded`; its `approval_request` and `Message.proposal` carry the card.
@@ -1290,6 +2199,9 @@ components:
             name: { type: string }
             icon: { $ref: "#/components/schemas/Icon" }
         conversation_id: { type: [string, "null"], description: Set for `chat_turn` runs. }
+        assistant_key:
+          type: [string, "null"]
+          description: "Set for `assistant_turn` runs: the assistant (open set), e.g. `nib`."
         input_filenames: { type: array, items: { type: string } }
         created_at: { $ref: "#/components/schemas/Timestamp" }
         finished_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
@@ -1332,6 +2244,9 @@ components:
         files:
           type: array
           items: { $ref: "#/components/schemas/ResultFile" }
+        assistant:
+          description: "Set for an `assistant_turn`: everything its answer carries besides `markdown`."
+          $ref: "#/components/schemas/AssistantResult"
     ResultFile:
       type: object
       required: [id, filename, content_type, size, url]
@@ -1578,6 +2493,163 @@ components:
           properties:
             status: { type: string, examples: [dismissed] }
 
+    # ---------------------------------------------------------------- assistants
+    AssistantTurnRequest:
+      type: object
+      description: |
+        The web's turn body. Fields an assistant does not read are ignored.
+      properties:
+        kind:
+          type: string
+          description: "Open set: `message` (default) or `welcome`, the assistant's greeting, which reads no `message` and no history."
+          examples: [message, welcome]
+        message:
+          type: string
+          description: "The person's message; required for `message`. Its maximum length is the assistant's."
+        conversation:
+          type: array
+          description: "Nib: the history the client keeps, oldest first. Each assistant message carries the `signature` of the `result.assistant` it came from; the server keeps only its own window of it."
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string }
+              signature: { type: string }
+        client_turn_id:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{1,64}$"
+          description: "Lernbegleitung (required): the client's id for the turn; resending it answers from the transcript (`400 invalid_turn_id` when missing)."
+        thread:
+          type: string
+          description: "Lernbegleitung: the project conversation (a project's slug), empty for the general one."
+        timer:
+          type: object
+          description: "Lernbegleitung: the running Lerneinheit's timer, which the answer may refer to; an invalid one is ignored."
+          required: [total_minutes, remaining_seconds, state]
+          properties:
+            label: { type: string }
+            total_minutes: { type: integer }
+            remaining_seconds: { type: integer }
+            state: { type: string, description: "Open set: `running`, `paused`, `done`.", examples: [running, paused, done] }
+    AssistantResult:
+      type: object
+      description: |
+        The answer of an `assistant_turn` with the field names of the web's
+        turn (open set: clients ignore what they do not know). Every text in
+        it is untrusted: render Markdown only through a sanitising renderer
+        and the rest as plain text.
+      required: [response]
+      properties:
+        response: { type: string, description: "The answer (Markdown), as in `RunResult.markdown`." }
+        message_id:
+          type: [string, "null"]
+          description: "Lernbegleitung: the stored answer's id in the transcript; null for Nib."
+        signature:
+          type: string
+          description: "Nib: send it back with this answer in the next turn's `conversation`."
+        proposals:
+          type: array
+          description: Cards the person decides with `decideProposal`.
+          items: { $ref: "#/components/schemas/AssistantProposal" }
+        activities:
+          type: array
+          description: Actions the answer applied at once, each undoable while `undo_until` allows.
+          items: { $ref: "#/components/schemas/AssistantActivity" }
+        suggestions:
+          type: array
+          description: "Suggested tools (open set of fields, e.g. `id`, `name`, `url`). Open them in the app where it offers them."
+          items: { type: object, additionalProperties: true }
+        quick_replies:
+          type: array
+          description: Short answers the person can send with one click.
+          items: { type: string }
+        notices:
+          type: array
+          description: "What the turn could not do (a flagged input it still answered, an action it could not show); shown under the answer. The run sends them here, not as `notice` events."
+          items: { type: string }
+        page_moves:
+          type: object
+          additionalProperties: true
+          description: "Lernbegleitung: what the answer asks of the chat (open set), e.g. `timer` (start or stop the Lerneinheit's timer), `thread_switch` (move to another conversation), `checkin_start` (offer a check-in), `pulse` (a check-in's opening question). The same objects also stand at the top level."
+        unlocked_achievements:
+          type: array
+          description: Achievements the turn unlocked, for a toast.
+          items: { type: object, additionalProperties: true }
+        pending_level_ups:
+          type: array
+          description: Levels reached since the last answer, for a toast.
+          items: { type: object, additionalProperties: true }
+        support:
+          type: [object, "null"]
+          additionalProperties: true
+          description: "Lernbegleitung: help offered with the answer (e.g. a counselling contact), or null."
+        metadata:
+          type: object
+          additionalProperties: true
+          description: "`input_tokens`, `output_tokens`, `rounds` (look-up rounds plus one)."
+      additionalProperties: true
+    AssistantProposal:
+      type: object
+      description: "A held action of the answer. `fields` describe the editable form; send the edited values as `params`."
+      required: [id, action, summary, status]
+      properties:
+        id: { type: string }
+        action: { type: string, description: "The action (open set), e.g. `inbox.send_to_self`." }
+        title: { type: string }
+        summary: { type: string }
+        destructive: { type: boolean }
+        slow: { type: boolean, description: "Applying it takes a while; show progress." }
+        status: { type: string, description: "Open set: `pending`, `applied`, `dismissed`, `undone`, `failed`.", examples: [pending, applied, dismissed] }
+        fields: { type: array, items: { type: object, additionalProperties: true } }
+        params: { type: object, additionalProperties: true }
+        rows:
+          type: [array, "null"]
+          description: "A batch's rows (`key`, `label`); approve sends the kept keys as `rows`."
+          items: { type: object, additionalProperties: true }
+        before: { type: [object, "null"], additionalProperties: true }
+      additionalProperties: true
+    AssistantActivity:
+      type: object
+      required: [id, action, state, summary]
+      properties:
+        id: { type: string, description: "The proposal's id; `decideProposal` with `undo` takes it back." }
+        action: { type: string }
+        state: { type: string, description: "Open set: `applied`, `undone`.", examples: [applied, undone] }
+        summary: { type: string }
+        link: { type: [string, "null"], description: "A web address the action produced, or null." }
+        undo_until: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+      additionalProperties: true
+    ProposalDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          description: "Open set: `approve`, `reject`, `undo` (`400 invalid_decision` for any other)."
+          examples: [approve, reject, undo]
+        params:
+          type: object
+          additionalProperties: true
+          description: "`approve`: the card's values as the person left them."
+        rows:
+          type: array
+          items: { type: string }
+          description: "`approve` of a batch: the keys of the rows the person kept."
+    ProposalDecided:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              description: "Open set: `applied`, `dismissed`, `undone`."
+              examples: [applied, dismissed, undone]
+            message: { type: [string, "null"], description: "What applying it did, for the person." }
+            link: { type: [string, "null"] }
+            activity: { oneOf: [{ $ref: "#/components/schemas/AssistantActivity" }, { type: "null" }] }
+
     # ---------------------------------------------------------------- chats
     Chatbot:
       type: object
@@ -1670,6 +2742,97 @@ components:
         proposal:
           oneOf: [{ $ref: "#/components/schemas/ProposalCard" }, { type: "null" }]
           description: "The held call an assistant message ended with (1.1.0), with its current `status`; null otherwise."
+    App:
+      type: object
+      required: [id, name, description, owner_name, shared, published, updated_at, web_url]
+      properties:
+        id: { type: string }
+        name: { type: string, description: Written by the owner; untrusted. }
+        description:
+          type: string
+          description: "The `description` in the `app.json` of the version the person opens (the draft for the owner, the published version for a recipient); empty when there is none. Model-written; untrusted."
+        owner_name: { type: string }
+        shared: { type: boolean, description: "Shared with the person, not their own." }
+        published: { type: boolean, description: "A version is published; always true for a shared app." }
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+          description: "An own app's last change; a shared app's latest publication."
+        web_url:
+          type: string
+          format: uri
+          description: "Where the web opens the app: where it runs once published, the editor for an own draft."
+    AppPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [apps]
+          properties:
+            apps:
+              type: array
+              items: { $ref: "#/components/schemas/App" }
+    DictationConfig:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [local, server, cleanup, max_seconds, models]
+          properties:
+            local:
+              type: boolean
+              description: "Local recognition is allowed; true whenever the route answers."
+            server:
+              $ref: "#/components/schemas/DictationFallback"
+              description: "The platform's speech recognition (`transcription-v1`)."
+            cleanup:
+              $ref: "#/components/schemas/DictationFallback"
+              description: "The text cleanup (`dictation-cleanup-v1`)."
+            max_seconds:
+              type: integer
+              minimum: 1
+              description: The longest recording in one go; the client warns shortly before and stops there.
+            models:
+              type: array
+              description: "The models the operator offers, in their order, possibly empty. A client skips a model whose `engine` or `packaging` it does not know."
+              items: { $ref: "#/components/schemas/DictationModel" }
+    DictationFallback:
+      type: object
+      required: [available, tool_id]
+      properties:
+        available:
+          type: boolean
+          description: "The person may start runs of `tool_id` for dictation now."
+        tool_id: { type: string }
+    DictationModel:
+      type: object
+      required: [id, engine, packaging, label, languages, url, sha256, bytes, license, recommended]
+      properties:
+        id: { type: string, description: Stable; the client keys its local copy by it. }
+        engine:
+          type: string
+          description: "Open set: `whisper_cpp` (a GGML file for whisper.cpp), `sherpa_onnx` (a sherpa-onnx model folder)."
+          examples: [whisper_cpp, sherpa_onnx]
+        packaging:
+          type: string
+          description: "Open set: `file` (the download is the model file itself), `tar_bz2` (a bzip2 tar archive the client unpacks into a folder of its own after verifying it; the archive holds one top-level folder with the engine's files)."
+          examples: [file, tar_bz2]
+        label: { type: string }
+        languages:
+          type: array
+          description: "BCP 47 codes the model recognises; `mul` stands for a broadly multilingual model."
+          items: { type: string }
+        url:
+          type: string
+          format: uri
+          description: "An https URL ending in the file's name. An operator may point every model at a mirror; the checksum stays the same."
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the whole download, lower-case hex; the client verifies it before use.
+        bytes: { type: integer, minimum: 1, description: Size of the whole download. }
+        license: { type: string, description: SPDX identifier of the model's licence. }
+        recommended:
+          type: boolean
+          description: "The operator's default; at most one model is recommended."
     ConversationDetailEnvelope:
       allOf:
         - $ref: "#/components/schemas/Success"
@@ -1697,3 +2860,366 @@ components:
           type: string
           description: "Open set (1.1.0): `ask` (default) proposes every write; `auto` runs every call the turn would propose unasked. Refusals stay refusals; a folder not `writable` is never written."
           examples: [ask, auto]
+
+    # ---------------------------------------------------------------- learning assistant
+    LearningAssistantState:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [set_up, active, name, role, paused, checkin_due, checkin_rhythm, checkin_rhythms, switches, site, timer_minute_choices, session_minutes, threads, setup_url, web_url]
+          properties:
+            set_up: { type: boolean, description: "The learner agreed to the current privacy notice and finished the setup (on the web)." }
+            active: { type: boolean, description: "The assistant answers now; false while sustainability mode is on for the person." }
+            name: { type: string, description: "The learner's own name for their Lernbegleitung (the nav label)." }
+            role:
+              type: string
+              description: "Open set: `freund`, `trainer`, `mentor`, `tutor`; empty before the setup."
+              examples: [freund, trainer, mentor, tutor]
+            role_label: { type: string }
+            paused: { type: boolean }
+            checkin_due: { type: boolean, description: "A scheduled check-in is due (and the platform's check-ins are on)." }
+            checkin_rhythm: { type: string, description: "One of `checkin_rhythms`; empty before the setup." }
+            checkin_rhythms:
+              type: array
+              description: "Open set of rhythms `updateLearningSettings` takes, e.g. `weekly`, `biweekly`, `monthly`."
+              items: { type: string }
+            switches:
+              type: object
+              description: The learner's own switches (open set).
+              properties:
+                learning_checkins_enabled: { type: boolean }
+                wellbeing_checkins_enabled: { type: boolean }
+                session_reminders_enabled: { type: boolean }
+                deadline_reminders_enabled: { type: boolean }
+                platform_dates_enabled: { type: boolean }
+              additionalProperties: { type: boolean }
+            site:
+              type: object
+              description: "The platform's switches the app respects (open set): no check-in button while `checkins` is off, no voice while `voice` is."
+              properties:
+                checkins: { type: boolean }
+                reminders: { type: boolean }
+                calendar: { type: boolean }
+                voice: { type: boolean }
+                tool_runs: { type: boolean }
+              additionalProperties: { type: boolean }
+            timer_minute_choices:
+              type: array
+              items: { type: integer, minimum: 1 }
+            session_minutes:
+              type: object
+              required: [min, max]
+              properties:
+                min: { type: integer }
+                max: { type: integer }
+            threads:
+              type: array
+              description: The open projects, each a conversation beside the general one.
+              items: { $ref: "#/components/schemas/LearningThread" }
+            setup_url: { type: string, format: uri }
+            web_url: { type: string, format: uri }
+    LearningThread:
+      type: object
+      required: [slug, title, paused]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        paused: { type: boolean }
+    PlannedStudySession:
+      type: object
+      description: A Lerneinheit of a saved learning plan.
+      required: [label, project, starts_at, ends_at, minutes, today]
+      properties:
+        label: { type: string }
+        project: { type: string, description: "The project's slug." }
+        starts_at: { $ref: "#/components/schemas/Timestamp" }
+        ends_at: { $ref: "#/components/schemas/Timestamp" }
+        minutes: { type: integer, minimum: 1 }
+        today: { type: boolean }
+    LearningProject:
+      type: object
+      required: [slug, title, status, deadline, deadline_label, deadline_soon, next_step, milestones]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        status: { type: string, description: "Open set, e.g. `active`, `paused`." }
+        deadline: { type: [string, "null"], format: date }
+        deadline_label: { type: string, description: "„Frist morgen“ in the request language; empty without a deadline." }
+        deadline_soon: { type: boolean }
+        next_step: { type: string }
+        milestones:
+          type: object
+          required: [total, done]
+          properties:
+            total: { type: integer, minimum: 0 }
+            done: { type: integer, minimum: 0 }
+    LearningOverview:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [thread, now, checkins, current_session, next_session, default_minutes, projects, thread_project, onboarding_open, upcoming]
+          properties:
+            thread: { type: string }
+            now:
+              description: "„Jetzt dran“, the one thing first, or null."
+              oneOf:
+                - type: "null"
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind:
+                      type: string
+                      description: "Open set: `checkin` (due while a project chat is shown), `session_now`, `session_today` (with `session`), `deadline` (with `project`), `onboarding` (with `url`)."
+                      examples: [checkin, session_now, session_today, deadline, onboarding]
+                    session: { $ref: "#/components/schemas/PlannedStudySession" }
+                    project: { $ref: "#/components/schemas/LearningProject" }
+                    url: { type: string, format: uri }
+            checkins:
+              type: object
+              required: [due, dormant, kinds, next_kind, next_date, can_start]
+              properties:
+                due: { type: boolean, description: "The due opener is ready to start (`startCheckin` without `kind`)." }
+                dormant: { type: boolean, description: "The opener is a welcome back." }
+                kinds:
+                  type: array
+                  description: "The kinds the learner keeps on (open set: `learning`, `wellbeing`)."
+                  items: { type: string }
+                next_kind: { type: [string, "null"] }
+                next_date: { type: [string, "null"], format: date }
+                can_start: { type: boolean, description: "The platform's check-ins are on, so the learner may start one." }
+            current_session:
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/PlannedStudySession"
+            next_session:
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/PlannedStudySession"
+            default_minutes: { type: integer, minimum: 1 }
+            projects:
+              type: array
+              items: { $ref: "#/components/schemas/LearningProject" }
+            thread_project:
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/LearningProject"
+            onboarding_open: { type: boolean }
+            upcoming:
+              description: "„Demnächst“: null while the calendar access is off or the learner reads no calendar."
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/LearningUpcoming"
+    LearningUpcoming:
+      type: object
+      required: [calendars, events, more, failed, throttled]
+      properties:
+        calendars: { type: integer, minimum: 0 }
+        events:
+          type: array
+          items:
+            type: object
+            required: [date, day, time, title]
+            properties:
+              date: { type: string, format: date }
+              day: { type: string }
+              time: { type: string }
+              title: { type: string }
+              location: { type: string }
+              calendar: { type: string }
+              exam: { type: boolean }
+        more: { type: boolean }
+        failed:
+          type: array
+          items: { type: string }
+        throttled: { type: boolean }
+    LearningMessage:
+      type: object
+      required: [id, role, kind, content, thread, created_at, rating, page_moves, proposals, activities]
+      properties:
+        id: { type: string }
+        role: { type: string, description: "Open set: `user`, `assistant`." }
+        kind: { type: string, description: "Open set, e.g. `message`, `checkin`." }
+        content: { type: string, description: Markdown. }
+        thread: { type: string }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        rating: { type: [string, "null"], description: "`up`, `down` or null." }
+        page_moves:
+          type: object
+          description: "What the answer asked of the chat page (open set of keys: `thread_switch`, `checkin_start`, `timer`, `pulse`)."
+          additionalProperties: true
+        proposals:
+          type: array
+          description: The answer's proposal cards as the web shows them (open objects).
+          items: { type: object, additionalProperties: true }
+        activities:
+          type: array
+          items: { type: object, additionalProperties: true }
+    LearningMessagePage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [thread, messages, has_more, next_before]
+          properties:
+            thread: { type: string }
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/LearningMessage" }
+            has_more: { type: boolean }
+            next_before: { type: [string, "null"] }
+    StudySession:
+      type: object
+      description: A logged Lerneinheit.
+      required: [date, started_at, ended_at, minutes, label, project, points]
+      properties:
+        date: { type: string, format: date }
+        started_at: { $ref: "#/components/schemas/Timestamp" }
+        ended_at: { $ref: "#/components/schemas/Timestamp" }
+        minutes: { type: integer, minimum: 1 }
+        label: { type: string }
+        project: { type: string, description: "The project's title; empty without one." }
+        points:
+          type: array
+          items: { type: string }
+    StudyTotals:
+      type: object
+      required: [count, minutes]
+      properties:
+        count: { type: integer, minimum: 0 }
+        minutes: { type: integer, minimum: 0 }
+    StudySessions:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [sessions, totals]
+          properties:
+            sessions:
+              type: array
+              items: { $ref: "#/components/schemas/StudySession" }
+            totals:
+              type: object
+              required: [week, recent]
+              properties:
+                week: { $ref: "#/components/schemas/StudyTotals" }
+                recent: { $ref: "#/components/schemas/StudyTotals" }
+    StudySessionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [session]
+          properties:
+            session: { $ref: "#/components/schemas/StudySession" }
+    LogStudySessionRequest:
+      type: object
+      required: [minutes]
+      properties:
+        minutes: { type: integer, minimum: 1 }
+        label: { type: string }
+        note: { type: string, description: "The key points, one per line." }
+        started_at: { $ref: "#/components/schemas/Timestamp" }
+        journal: { type: boolean, default: false }
+        project: { type: string, description: "An open project's slug." }
+    LearningSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        paused: { type: boolean }
+        checkin_rhythm: { type: string, description: "One of `LearningAssistantState.checkin_rhythms`." }
+        learning_checkins_enabled: { type: boolean }
+        wellbeing_checkins_enabled: { type: boolean }
+        session_reminders_enabled: { type: boolean }
+        deadline_reminders_enabled: { type: boolean }
+        platform_dates_enabled: { type: boolean }
+    CheckinRequest:
+      type: object
+      required: [client_turn_id]
+      properties:
+        kind:
+          type: string
+          description: "Open set: `learning`, `wellbeing`, `session`; without it the due opener."
+          examples: [learning, wellbeing, session]
+        minutes: { type: integer, description: "A Lerneinheit's length (`session`), within `session_minutes`." }
+        thread: { type: string, description: "An open project's slug; a project chat takes no due opener, only a started one." }
+        client_turn_id: { type: string, minLength: 1, maxLength: 64 }
+    NibProfileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [nib]
+          properties:
+            nib: { $ref: "#/components/schemas/NibProfile" }
+    NibProfile:
+      type: object
+      required: [display_name, enabled, active, site_memory_available, memory_enabled, memory_active, memory_consent, site_auto_archive_available, memory_auto_archive_enabled, project_memory_expiry_days, tone, has_custom_ghost, equipped_outfit, web_url, chat_url]
+      properties:
+        display_name: { type: string, description: "The assistant's name, `Nib`." }
+        enabled: { type: boolean, description: The person's own switch „Nib insgesamt“. }
+        active: { type: boolean, description: "Nib is on for the person: the site's switches and their own (as `ClientConfig.features.nib`)." }
+        site_memory_available: { type: boolean, description: The operator allows memories. }
+        memory_enabled: { type: boolean, description: The person's switch „Erinnerungen“ (their consent). }
+        memory_active: { type: boolean, description: Memories are learnt and used now (every switch on). }
+        memory_consent: { $ref: "#/components/schemas/NibMemoryConsent" }
+        site_auto_archive_available: { type: boolean, description: The operator allows archiving expired memories. }
+        memory_auto_archive_enabled: { type: boolean, description: The person's switch „Automatisches Archivieren“. }
+        project_memory_expiry_days: { type: integer, minimum: 0, description: Days after which a project memory expires. }
+        tone: { $ref: "#/components/schemas/NibTone" }
+        has_custom_ghost: { type: boolean, description: "The person changed Nib's character (`ghost.md`); it is edited on the web." }
+        equipped_outfit: { type: [string, "null"], description: "Slug of the chosen skin, `null` for the standard Nib. Chosen on the web." }
+        web_url: { type: string, format: uri, description: Nib's settings page on the web. }
+        chat_url: { type: string, format: uri, description: Nib's chat on the web. }
+    NibMemoryConsent:
+      type: object
+      required: [text, help, consented_at]
+      properties:
+        text: { type: string, description: "The notice the person agrees to by switching memory on, in the request language." }
+        help: { type: string, description: The note beneath it. }
+        consented_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }], description: "When the person switched memory on; `null` while off." }
+    NibTone:
+      type: object
+      required: [playful, verbosity, minimum, maximum, default]
+      properties:
+        playful: { type: integer, description: "„Spielerisch“, from `minimum` (sachlich) to `maximum` (sehr verspielt)." }
+        verbosity: { type: integer, description: "„Ausführlichkeit“, from `minimum` (sehr knapp) to `maximum` (sehr ausführlich)." }
+        minimum: { type: integer }
+        maximum: { type: integer }
+        default: { type: integer, description: The level at which Nib's tone is unchanged. }
+    NibSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        nib_enabled: { type: boolean }
+        memory_enabled: { type: boolean }
+        memory_auto_archive_enabled: { type: boolean }
+        tone_playful: { type: integer, description: "Within `NibTone.minimum`–`maximum`." }
+        tone_verbosity: { type: integer, description: "Within `NibTone.minimum`–`maximum`." }
+    NibMemory:
+      type: object
+      required: [id, title, type, icon, excerpt, created_at, last_confirmed_at, expires_at, confidence, confirmable]
+      properties:
+        id: { type: string, description: Opaque; may change when the memory is confirmed. }
+        title: { type: string }
+        type: { type: string, description: "Open set, e.g. `fact`, `preference`, `project`, `reference`." }
+        icon: { type: string, description: An emoji for the type. }
+        excerpt: { type: string, description: The start of the memory's text. }
+        created_at: { type: [string, "null"], description: "As stored (usually ISO 8601); the person may edit it, so it is shown, not parsed." }
+        last_confirmed_at: { type: [string, "null"] }
+        expires_at: { type: [string, "null"], description: "When the memory expires; `null` when it does not." }
+        confidence: { type: [string, "null"] }
+        confirmable: { type: boolean, description: "The memory expires, so „Bestätigen“ applies (as on the web)." }
+    NibMemoryList:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [memories, total, memory_full]
+          properties:
+            memories:
+              type: array
+              items: { $ref: "#/components/schemas/NibMemory" }
+            total: { type: integer, minimum: 0 }
+            memory_full: { type: boolean, description: Nib learns nothing new until memories (archived ones too) are deleted. }
+    NibMemoriesDeleted:
+      allOf:
+        - $ref: "#/components/schemas/NibMemoryList"
+        - type: object
+          required: [deleted]
+          properties:
+            deleted: { type: integer, minimum: 0 }

@@ -339,15 +339,30 @@ pub async fn store_set(app: AppHandle, key: String, value: serde_json::Value) ->
         return Err(AppError::InvalidArgument("this key is not for the web view".into()));
     }
     let store = poller::ensure_account(&app).await?;
-    tauri::async_runtime::spawn_blocking(move || store.set_value(&key, &value))
-        .await
-        .map_err(|e| AppError::Internal(e.to_string()))?
+    tauri::async_runtime::spawn_blocking(move || {
+        store.set_value(&key, &value)?;
+        // The mini timer follows its setting at once (`mini_timer.rs`).
+        if key == crate::mini_timer::SETTING_KEY {
+            crate::mini_timer::refresh(&app);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
 }
 
 /// The last unread count the poller saw; `None` while unknown or the inbox is off.
 #[tauri::command]
 pub fn inbox_unread_count(poller: State<'_, Poller>) -> Option<u32> {
     poller.unread()
+}
+
+/// The unread count the platform just answered the UI (after opening,
+/// deleting, „Alle gelesen“), so tray and badge follow at once instead of
+/// at the next poll. Ignored while no poller runs (signed out).
+#[tauri::command]
+pub fn inbox_set_unread(app: AppHandle, count: u32) {
+    poller::report_unread(&app, count);
 }
 
 // ------------------------------------------------------------ dictation

@@ -1,4 +1,5 @@
-//! Watching the bound button.
+//! Watching the bound buttons (the dictation button and, optionally,
+//! „Diktieren + glätten“).
 //!
 //! Combos, F13–F24 and the Copilot key go through the global-shortcut
 //! plugin (`RegisterHotKey`): Windows reports press and release and keeps
@@ -31,60 +32,83 @@ enum Active {
     Poller(Arc<AtomicBool>),
 }
 
-/// The one active binding.
+/// The active bindings: the dictation button and, optionally,
+/// „Diktieren + glätten“.
 #[derive(Default)]
 pub struct Hotkeys {
-    active: Mutex<Option<Active>>,
+    active: Mutex<Vec<Active>>,
 }
 
 impl Hotkeys {
-    /// Watches `binding` instead of whatever was watched before.
+    /// Watches `bindings` instead of whatever was watched before. When one
+    /// cannot be watched, none is.
     pub fn activate<R: Runtime>(
         &self,
         app: &AppHandle<R>,
-        binding: &Binding,
-        on: OnTrigger,
+        bindings: Vec<(Binding, OnTrigger)>,
     ) -> Result<(), DictationCode> {
         self.deactivate(app);
-        let active = match binding {
-            Binding::Shortcut(combo) => {
-                let shortcut =
-                    Shortcut::from_str(combo).map_err(|_| DictationCode::BindingInvalid)?;
-                app.global_shortcut()
-                    .on_shortcut(shortcut, move |_, _, event| {
-                        on(match event.state() {
-                            ShortcutState::Pressed => Trigger::Pressed,
-                            ShortcutState::Released => Trigger::Released,
-                        });
-                    })
-                    .map_err(|error| {
-                        // RegisterHotKey fails when another app holds the combo.
-                        log::info!("the dictation shortcut cannot be registered: {error}");
-                        DictationCode::ShortcutTaken
-                    })?;
-                Active::Shortcut(shortcut)
+        let mut started = Vec::new();
+        for (binding, on) in bindings {
+            match watch(app, &binding, on) {
+                Ok(active) => started.push(active),
+                Err(code) => {
+                    for active in started {
+                        stop(app, active);
+                    }
+                    return Err(code);
+                }
             }
-            Binding::LoneKey(key) => Active::Poller(spawn_poller(Watched::Key(*key), on)?),
-            Binding::MouseButton(button) => {
-                Active::Poller(spawn_poller(Watched::Mouse(*button), on)?)
-            }
-        };
-        *self.active.lock().unwrap_or_else(PoisonError::into_inner) = Some(active);
+        }
+        *self.active.lock().unwrap_or_else(PoisonError::into_inner) = started;
         Ok(())
     }
 
     /// Stops watching (dictation off, capture field open, sign-out).
     pub fn deactivate<R: Runtime>(&self, app: &AppHandle<R>) {
-        let previous = self.active.lock().unwrap_or_else(PoisonError::into_inner).take();
-        match previous {
-            Some(Active::Shortcut(shortcut)) => {
-                if let Err(error) = app.global_shortcut().unregister(shortcut) {
-                    log::warn!("cannot unregister the dictation shortcut: {error}");
-                }
-            }
-            Some(Active::Poller(stop)) => stop.store(true, Ordering::Relaxed),
-            None => {}
+        let previous =
+            std::mem::take(&mut *self.active.lock().unwrap_or_else(PoisonError::into_inner));
+        for active in previous {
+            stop(app, active);
         }
+    }
+}
+
+fn watch<R: Runtime>(
+    app: &AppHandle<R>,
+    binding: &Binding,
+    on: OnTrigger,
+) -> Result<Active, DictationCode> {
+    Ok(match binding {
+        Binding::Shortcut(combo) => {
+            let shortcut = Shortcut::from_str(combo).map_err(|_| DictationCode::BindingInvalid)?;
+            app.global_shortcut()
+                .on_shortcut(shortcut, move |_, _, event| {
+                    on(match event.state() {
+                        ShortcutState::Pressed => Trigger::Pressed,
+                        ShortcutState::Released => Trigger::Released,
+                    });
+                })
+                .map_err(|error| {
+                    // RegisterHotKey fails when another app holds the combo.
+                    log::info!("the dictation shortcut cannot be registered: {error}");
+                    DictationCode::ShortcutTaken
+                })?;
+            Active::Shortcut(shortcut)
+        }
+        Binding::LoneKey(key) => Active::Poller(spawn_poller(Watched::Key(*key), on)?),
+        Binding::MouseButton(button) => Active::Poller(spawn_poller(Watched::Mouse(*button), on)?),
+    })
+}
+
+fn stop<R: Runtime>(app: &AppHandle<R>, active: Active) {
+    match active {
+        Active::Shortcut(shortcut) => {
+            if let Err(error) = app.global_shortcut().unregister(shortcut) {
+                log::warn!("cannot unregister the dictation shortcut: {error}");
+            }
+        }
+        Active::Poller(stop) => stop.store(true, Ordering::Relaxed),
     }
 }
 

@@ -12,6 +12,12 @@ type Schemas = components["schemas"];
 export type ApiPaths = paths;
 
 export type ClientConfig = Schemas["ClientConfig"];
+/** `ClientConfig.features`: an open set of switches; a missing one counts as off. */
+export type ClientFeatures = ClientConfig["features"];
+/** The switches the contract names (without the open set's index signature). */
+export type FeatureSwitch = keyof {
+  [K in keyof ClientFeatures as string extends K ? never : K]: ClientFeatures[K];
+};
 export type Me = Schemas["Me"];
 export type Device = Schemas["Device"];
 
@@ -61,4 +67,37 @@ export type Chatbot = Schemas["Chatbot"];
 export type Conversation = Schemas["Conversation"];
 export type Message = Schemas["Message"];
 
+// Assistants (contract 1.2.0, tag `assistants`): turns, cards, Nib.
+export type AssistantTurnRequest = Schemas["AssistantTurnRequest"];
+export type AssistantResult = Schemas["AssistantResult"];
+export type AssistantProposal = Schemas["AssistantProposal"];
+export type AssistantActivity = Schemas["AssistantActivity"];
+export type ProposalDecision = Schemas["ProposalDecision"];
+export type ProposalDecided = Schemas["ProposalDecided"];
+export type NibProfile = Schemas["NibProfile"];
+export type NibSettingsUpdate = Schemas["NibSettingsUpdate"];
+export type NibMemory = Schemas["NibMemory"];
+export type NibMemoryList = Schemas["NibMemoryList"];
+export type NibMemoriesDeleted = Schemas["NibMemoriesDeleted"];
+// The Lernbegleitung (contract 1.2.0, tag `assistants`).
+export type LearningAssistantState = Schemas["LearningAssistantState"];
+export type LearningThread = Schemas["LearningThread"];
+export type LearningOverview = Schemas["LearningOverview"];
+export type LearningProject = Schemas["LearningProject"];
+export type LearningUpcoming = Schemas["LearningUpcoming"];
+export type PlannedStudySession = Schemas["PlannedStudySession"];
+export type LearningMessage = Schemas["LearningMessage"];
+export type LearningMessagePage = Schemas["LearningMessagePage"];
+export type StudySession = Schemas["StudySession"];
+export type StudySessions = Schemas["StudySessions"];
+export type LogStudySessionRequest = Schemas["LogStudySessionRequest"];
+export type LearningSettingsUpdate = Schemas["LearningSettingsUpdate"];
+export type CheckinRequest = Schemas["CheckinRequest"];
+
 export type ErrorBody = Schemas["Error"];
+
+export type InboxMessage = Schemas["InboxMessage"];
+export type InboxTarget = Schemas["InboxTarget"];
+export type InboxKind = Schemas["InboxKind"];
+export type InboxPage = Schemas["InboxPage"];
+export type InboxSummary = Schemas["InboxSummary"];

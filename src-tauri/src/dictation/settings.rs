@@ -18,7 +18,8 @@ pub const SETTINGS_KEY: &str = "dictation.settings";
 pub const BENCHMARK_KEY: &str = "dictation.benchmark";
 
 /// The recognition language. Parakeet detects German and English itself;
-/// the choice matters for the platform's recognition.
+/// the platform's `transcription-v1` detects it too (its run takes no
+/// language), so the choice is kept for a later engine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
@@ -26,16 +27,6 @@ pub enum Language {
     Auto,
     De,
     En,
-}
-
-impl Language {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::De => "de",
-            Self::En => "en",
-        }
-    }
 }
 
 /// Everything the settings section edits.
@@ -54,12 +45,20 @@ pub struct DictationSettings {
     pub model_id: Option<String>,
     /// Tidy the text with the platform (off by default; only text leaves the PC).
     pub cleanup: bool,
+    /// An optional second button „Diktieren + glätten“: dictates and always
+    /// tidies (watched only while the platform offers the cleanup).
+    pub cleanup_binding: Option<Binding>,
 }
 
 impl DictationSettings {
     /// Checks what came from the web view.
     pub fn validated(mut self) -> Result<Self, DictationCode> {
         self.binding = self.binding.validated()?;
+        self.cleanup_binding = self.cleanup_binding.map(Binding::validated).transpose()?;
+        if self.cleanup_binding.as_ref() == Some(&self.binding) {
+            // One button cannot mean two things.
+            return Err(DictationCode::BindingInvalid);
+        }
         self.microphone = self.microphone.filter(|id| !id.is_empty() && id.len() <= 512);
         self.model_id = self.model_id.filter(|id| !id.is_empty() && id.len() <= 128);
         Ok(self)
@@ -145,6 +144,26 @@ mod tests {
             ..DictationSettings::default()
         };
         assert_eq!(bad.validated(), Err(DictationCode::BindingInvalid));
+    }
+
+    #[test]
+    fn the_second_button_is_checked_and_must_differ() {
+        let settings = DictationSettings {
+            cleanup_binding: Some(Binding::Shortcut("shift+ctrl+d".into())),
+            ..DictationSettings::default()
+        };
+        assert_eq!(
+            settings.validated().map(|s| s.cleanup_binding),
+            Ok(Some(Binding::Shortcut("Ctrl+Shift+D".into())))
+        );
+        let same = DictationSettings {
+            cleanup_binding: Some(Binding::LoneKey(LoneKey::RightCtrl)),
+            ..DictationSettings::default()
+        };
+        assert_eq!(same.validated(), Err(DictationCode::BindingInvalid));
+        let parsed: DictationSettings =
+            serde_json::from_value(serde_json::json!({"enabled": true})).unwrap_or_default();
+        assert_eq!(parsed.cleanup_binding, None, "absent in older settings");
     }
 
     #[test]

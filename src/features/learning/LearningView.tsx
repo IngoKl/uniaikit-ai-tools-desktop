@@ -1,8 +1,178 @@
+/**
+ * The Lernbegleitung in the app (contract 1.2.0): the chat with its side
+ * panel, the logged Lerneinheiten (`?pane=sessions`) and the learner's
+ * switches (`?pane=settings`). The state decides what shows: refused for
+ * the person (`403 learning_assistant_disabled`), not set up yet (consent
+ * and setup stay on the web: „Im Browser einrichten“), paused, or on. The
+ * learner's own name for it heads every pane.
+ */
+import {
+  Body1,
+  Button,
+  MessageBar,
+  MessageBarActions,
+  MessageBarBody,
+  makeStyles,
+  Spinner,
+  Tab,
+  TabList,
+  tokens,
+} from "@fluentui/react-components";
+import { ArrowClockwiseRegular, OpenRegular } from "@fluentui/react-icons";
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PlaceholderView } from "@/components/PlaceholderView";
+import { isApiError } from "@/api/errors";
+import type { LearningAssistantState } from "@/api/types";
+import { useServices } from "@/app/services";
+import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
+import { Surface } from "@/components/Surface";
+import { LearningHome } from "./LearningHome";
+import { LearningSessions } from "./LearningSessions";
+import { LearningSettings } from "./LearningSettings";
+import { learningErrorMessage, useLearningState, useUpdateLearningSettings } from "./learning";
 
-/** Lernbegleitung: a placeholder until the contract sync brings its routes. */
-export function LearningView() {
+export type LearningPane = "chat" | "sessions" | "settings";
+
+const useStyles = makeStyles({
+  root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+  setup: { maxWidth: "640px" },
+  actions: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
+});
+
+/** The learner's name for their Lernbegleitung, else „Lernbegleitung“. */
+export function learningTitle(state: LearningAssistantState | undefined, fallback: string): string {
+  const name = state?.name.trim() ?? "";
+  return name === "" ? fallback : name;
+}
+
+function NotSetUp({
+  state,
+  title,
+  onCheck,
+}: {
+  state: LearningAssistantState;
+  title: string;
+  onCheck: () => void;
+}) {
+  const styles = useStyles();
   const { t } = useTranslation();
-  return <PlaceholderView title={t("nav.learning")} />;
+  const { bridge } = useServices();
+  return (
+    <Surface className={styles.setup} aria-label={t("learning.setup.title")}>
+      <Body1>{t("learning.setup.body", { name: title })}</Body1>
+      <div className={styles.actions}>
+        <Button
+          appearance="primary"
+          icon={<OpenRegular />}
+          onClick={() => void bridge.openExternal(state.setup_url)}
+        >
+          {t("learning.setup.open")}
+        </Button>
+        <Button icon={<ArrowClockwiseRegular />} onClick={onCheck}>
+          {t("learning.setup.check")}
+        </Button>
+      </div>
+    </Surface>
+  );
+}
+
+function StateBanners({ state, title }: { state: LearningAssistantState; title: string }) {
+  const { t } = useTranslation();
+  const update = useUpdateLearningSettings();
+  const [failed, setFailed] = useState<string | null>(null);
+  const resume = async () => {
+    setFailed(null);
+    try {
+      await update.mutateAsync({ paused: false });
+    } catch (error) {
+      setFailed(learningErrorMessage(t, error));
+    }
+  };
+  return (
+    <>
+      {!state.active && (
+        <MessageBar intent="info">
+          <MessageBarBody>{t("learning.inactive", { name: title })}</MessageBarBody>
+        </MessageBar>
+      )}
+      {state.paused && (
+        <MessageBar intent="warning">
+          <MessageBarBody>{t("learning.paused", { name: title })}</MessageBarBody>
+          <MessageBarActions>
+            <Button size="small" disabled={update.isPending} onClick={() => void resume()}>
+              {t("learning.resume")}
+            </Button>
+          </MessageBarActions>
+        </MessageBar>
+      )}
+      {failed !== null && (
+        <MessageBar intent="error" role="alert">
+          <MessageBarBody>{failed}</MessageBarBody>
+        </MessageBar>
+      )}
+    </>
+  );
+}
+
+export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const state = useLearningState();
+  const title = learningTitle(state.data, t("nav.learning"));
+  const show = (next: unknown) => {
+    if (next !== "chat" && next !== "sessions" && next !== "settings") return;
+    void navigate({ to: "/lernen", search: next === "chat" ? {} : { pane: next } });
+  };
+
+  if (state.isPending) return <Spinner label={t("app.loading")} />;
+  if (state.isError) {
+    // Refused for the person (switched off): the server's sentence, nothing to retry.
+    const refused = isApiError(state.error) && state.error.status === 403;
+    return (
+      <div className={styles.root}>
+        <PageHeader title={title} />
+        {refused ? (
+          <MessageBar intent="info">
+            <MessageBarBody>{learningErrorMessage(t, state.error)}</MessageBarBody>
+          </MessageBar>
+        ) : (
+          <ErrorState error={state.error} onRetry={() => void state.refetch()} />
+        )}
+      </div>
+    );
+  }
+  const data = state.data;
+  if (!data.set_up) {
+    return (
+      <div className={styles.root}>
+        <PageHeader title={title} lead={t("learning.setup.lead")} />
+        <NotSetUp state={data} title={title} onCheck={() => void state.refetch()} />
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.root}>
+      <PageHeader
+        title={title}
+        {...(data.role_label !== undefined && data.role_label !== "" && { lead: data.role_label })}
+      />
+      <TabList
+        selectedValue={pane}
+        onTabSelect={(_, tab) => show(tab.value)}
+        aria-label={t("learning.panes", { name: title })}
+      >
+        <Tab value="chat">{t("learning.pane.chat")}</Tab>
+        <Tab value="sessions">{t("learning.pane.sessions")}</Tab>
+        <Tab value="settings">{t("learning.pane.settings")}</Tab>
+      </TabList>
+      <StateBanners state={data} title={title} />
+      {pane === "chat" && <LearningHome state={data} title={title} />}
+      {pane === "sessions" && <LearningSessions />}
+      {pane === "settings" && <LearningSettings state={data} title={title} />}
+    </div>
+  );
 }

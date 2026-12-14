@@ -511,6 +511,519 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/apps/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's apps of the App Builder, as „Meine Apps“ on the web lists them.
+     * @description The person's own apps (drafts included) while they may use the App
+     *     Builder, newest change first, then the apps shared with them,
+     *     directly or through a team, while published, by their latest
+     *     publication. A suspended app is left out. The app opens in the
+     *     system browser at `web_url`; nothing of it runs in the client.
+     *     Answers `403 apps_disabled` while `ClientConfig.features.apps` is
+     *     off.
+     */
+    get: operations["listApps"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/dictation/config/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The speech models the app may download, the server fallbacks and the recording cap.
+     * @description Speech is recognised on the PC with a model from `models`, downloaded
+     *     on first use and verified against its `sha256` before it is used.
+     *     The platform's speech recognition stands in only while
+     *     `server.available` (an ordinary `createRun` of `server.tool_id` with
+     *     the recording as a WAV file; the audio leaves the PC). The text may
+     *     be tidied only while `cleanup.available` (a `createRun` of
+     *     `cleanup.tool_id` with the transcript as `text`; only text leaves the
+     *     PC). Both runs cost credits like any run. Answers
+     *     `403 dictation_disabled` while `ClientConfig.features.dictation` is
+     *     off.
+     */
+    get: operations["getDictationConfig"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inbox/summary/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Unread count, the newest message and what is new since the last poll.
+     * @description The app's background poller calls this route and nothing else, every
+     *     `poll_seconds`. `unread_count` is the cached count behind the web's
+     *     badge. `latest` is the newest message, read or not (`null` for an
+     *     empty inbox); a client keeps its `id` as the last one seen. `new`
+     *     lists the **unread** messages newer than `since`, newest first and
+     *     capped (a client shows one summary notification when many arrive);
+     *     without `since` it is empty, so a fresh client does not announce the
+     *     history. Every operation of this tag answers `403 inbox_disabled`
+     *     while `ClientConfig.features.inbox` is off for the person.
+     */
+    get: operations["getInboxSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inbox/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's inbox messages, newest first.
+     * @description Only the person's own messages; a message scheduled for later is
+     *     listed once it is delivered. `kinds` lists every kind in the web's
+     *     filter order with the person's count of it, for the filter chips.
+     */
+    get: operations["listInbox"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inbox/mark-all-read/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark every unread message read („Alle gelesen“). */
+    post: operations["markAllInboxRead"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inbox/{message_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        message_id: components["parameters"]["InboxMessageId"];
+      };
+      cookie?: never;
+    };
+    /**
+     * One message. Changes nothing.
+     * @description Unlike opening a message on the web, this does **not** mark it read;
+     *     the app sends `updateInboxMessage` when the person opens it. Another
+     *     person's message, or an unknown id, is `404 inbox_message_not_found`.
+     */
+    get: operations["getInboxMessage"];
+    put?: never;
+    post?: never;
+    /** Delete a message. */
+    delete: operations["deleteInboxMessage"];
+    options?: never;
+    head?: never;
+    /** Mark a message read or unread. */
+    patch: operations["updateInboxMessage"];
+    trace?: never;
+  };
+  "/api/v1/assistants/learning_assistant/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The Lernbegleitung's state for the app (set up or not, name, switches).
+     * @description Answers while `ClientConfig.features.learning_assistant` is on
+     *     (otherwise `403 learning_assistant_disabled`), also before the
+     *     learner set the Lernbegleitung up: then `set_up` is false and the
+     *     app sends the person to `setup_url` in the browser (consent and
+     *     setup stay on the web). Every other Lernbegleitung operation answers
+     *     `403 learning_assistant_not_set_up` until `set_up` is true.
+     */
+    get: operations["getLearningAssistant"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/learning_assistant/overview/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The side panel — „Jetzt dran“, check-ins, Lerneinheiten, projects, „Demnächst“.
+     * @description What the web chat page's side panel shows for the conversation
+     *     `thread`. `upcoming` reads the study calendars from the cache;
+     *     `refresh_calendar=true` fetches calendars that are not cached (the
+     *     app asks so when the person opens the panel, never on a poll).
+     */
+    get: operations["getLearningOverview"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/learning_assistant/history/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One page of a conversation's stored transcript, newest first.
+     * @description The transcript is kept on the server. Pass `next_before` as `before`
+     *     for the page before; a `before` that is not a message of this
+     *     conversation answers `404 not_found`. Turns go through
+     *     `POST /api/v1/assistants/{key}/turns/` with `thread`.
+     */
+    get: operations["listLearningHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/learning_assistant/sessions/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The logged Lerneinheiten, newest first, with this week's and the last 30 days' totals. */
+    get: operations["listStudySessions"];
+    put?: never;
+    /**
+     * Keep a finished Lerneinheit (the timer's wrap-up card).
+     * @description No model call. Kept in the learner's folder (`lerneinheiten/`) and,
+     *     with `journal`, in the learning journal too; in `project` while that
+     *     project is open. `400 invalid` for minutes out of bounds or a note
+     *     too long, `429` past the daily cap, `409 folder_refused` when the
+     *     folder cannot be opened, `403 learning_assistant_disabled` while the
+     *     assistant is off for the person (sustainability mode).
+     */
+    post: operations["logStudySession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/learning_assistant/settings/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change the learner's switches and check-in rhythm; answers the state.
+     * @description Every field is optional; an unknown field or a wrong value answers
+     *     `400 validation_error` and changes nothing. Switching off the last
+     *     kind of check-in clears a due check-in.
+     */
+    patch: operations["updateLearningSettings"];
+    trace?: never;
+  };
+  "/api/v1/assistants/learning_assistant/checkins/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Open a check-in or a Lerneinheit; answers 202 with an assistant run.
+     * @description Without `kind` the due opener (a check-in, or a welcome back) runs,
+     *     `409 nothing_due` when none is. With `kind` the learner starts one:
+     *     `learning` or `wellbeing` (`409 checkins_off` while the platform's
+     *     check-ins are off), or `session`, a Lerneinheit of `minutes` (or the
+     *     planned one on now). Started ones are capped per day (`429`). The
+     *     greeting streams like an assistant turn; its `result.assistant`
+     *     carries `page_moves` (a `session` asks to start the timer). A
+     *     `client_turn_id` the transcript already answered is replayed, not
+     *     charged.
+     */
+    post: operations["startCheckin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/nib/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Nib's profile for the Nib view and its settings pane.
+     * @description The person's switches, tone and memory consent, and what the site
+     *     offers. Answers `403 nib_disabled` while the operator does not offer
+     *     Nib in the app (`ClientConfig.features.nib` off for the site) or has
+     *     switched Nib off; a person who switched Nib off themselves still gets
+     *     the profile (`enabled: false`), so the app can offer to switch it on
+     *     again. `active` is the person's whole gate, the same as
+     *     `ClientConfig.features.nib`.
+     */
+    get: operations["getNibProfile"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/nib/settings/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change some of the person's Nib settings; answers the profile.
+     * @description Every field is optional; an unknown field or a wrong value answers
+     *     `400 validation_error` and changes nothing. Switching
+     *     `memory_enabled` on is the person's consent to the notice in
+     *     `NibProfile.memory_consent` and stamps `consented_at`; switching it
+     *     off clears the stamp and keeps existing memories. Every field but
+     *     `nib_enabled` needs Nib switched on for the person (in the same
+     *     request or before): otherwise `409 nib_switched_off`. Gated like
+     *     `getNibProfile`.
+     */
+    patch: operations["updateNibSettings"];
+    trace?: never;
+  };
+  "/api/v1/assistants/nib/memories/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's active Nib memories, newest first, as the settings page lists them.
+     * @description Viewing, confirming and deleting one's own memories stays available
+     *     while Nib or memory is switched off; only `403 nib_disabled` for the
+     *     site's desktop switch refuses it. Archived memories are not listed.
+     */
+    get: operations["listNibMemories"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/nib/memories/delete-all/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Delete every memory of the person, archive included.
+     * @description Nib, its character and the settings stay. Answers the (empty) list and how many were deleted.
+     */
+    post: operations["deleteAllNibMemories"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/nib/memories/{memory_id}/confirm/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A memory's opaque `NibMemory.id`. */
+        memory_id: components["parameters"]["NibMemoryId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * The memory is still current; its lifetime starts again.
+     * @description An archived memory returns to the active ones (`409 memory_conflict`
+     *     when an active memory holds its place). The id of a memory may
+     *     change with it: the answer is the list after the change. An id that
+     *     names none of the person's memories answers `404 memory_not_found`.
+     */
+    post: operations["confirmNibMemory"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/nib/memories/{memory_id}/delete/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A memory's opaque `NibMemory.id`. */
+        memory_id: components["parameters"]["NibMemoryId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Delete one memory. */
+    post: operations["deleteNibMemory"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assistants/{assistant_key}/turns/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The assistant (open set): `nib` or `learning_assistant`. Any other key answers `404 assistant_not_found`. */
+        assistant_key: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * One turn of Nib or the Lernbegleitung; answers 202 with an `assistant_turn` run.
+     * @description The web's turn (the shared assistant pipeline), as a run. Refused
+     *     before a run exists, in the error envelope: the feature
+     *     (`403 nib_disabled`, `403 learning_assistant_disabled`), a learner
+     *     whose Lernbegleitung is not set up (`403 learning_assistant_not_set_up`;
+     *     the setup stays on the web), the body (`400`), another turn of this
+     *     person and assistant (`409 turn_in_progress`), the assistant's turn
+     *     limit (`429` with `Retry-After`) and the wallet (`402`).
+     *
+     *     The run's stream sends `status` (`phase` `thinking`, then
+     *     `reading` for each look-up round, with an `activity` naming it),
+     *     then `result` (the answer as `markdown`, everything else in
+     *     `result.assistant`) or `error`, then `done`. No `delta`: the answer
+     *     arrives whole. A cancel stops the turn at its next step; a
+     *     Lernbegleitung turn that already asked the model still runs to its
+     *     end and is stored, so resending its `client_turn_id` answers it from
+     *     the transcript. Either way the run ends `cancelled`.
+     *
+     *     **Nib** keeps its transcript on the client: each turn sends the
+     *     history in `conversation`, every assistant message with the
+     *     `signature` its `result.assistant` carried. An answer without a
+     *     valid signature is screened like the person's own text.
+     *     **The Lernbegleitung** keeps its transcript on the server: each
+     *     turn names `client_turn_id`, and a `client_turn_id` already
+     *     answered is replayed from the transcript without a charge.
+     */
+    post: operations["startAssistantTurn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/proposals/{proposal_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description `AssistantProposal.id` from a turn's `result.assistant.proposals`. */
+        proposal_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve, reject or undo an assistant's proposal card.
+     * @description The web's decision on a card (a feedback draft, a message to
+     *     oneself, an automation, a learning-plan save), for the person's own
+     *     proposals of Nib and the Lernbegleitung only; any other id answers
+     *     `404 proposal_not_found`. `approve` applies it with the card's
+     *     (possibly edited) `params`, or the kept `rows` of a batch; `reject`
+     *     dismisses it; `undo` takes back an applied write (an
+     *     `AssistantActivity` with `undo_until`) while that time allows. A card already decided answers
+     *     `409 proposal_not_pending` with its `status`. A `chat_turn`'s held
+     *     call is decided with `decideApproval` instead.
+     */
+    post: operations["decideProposal"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -575,6 +1088,95 @@ export interface components {
       limit: number;
       offset: number;
     };
+    /**
+     * @description Where the message's link leads, as a place the app opens itself;
+     *     mapped on the server from `link_url`. `type` is an open set: `tool`
+     *     (`id` a `Tool.id`), `conversation` (`id` a `Conversation.id`), `nib`,
+     *     `learning_assistant`, `app` (`id` an App-Builder app), `inbox` (`id`
+     *     an `InboxMessage.id`, or `null` for the list); `run` is reserved.
+     *     A client that cannot open the target (an unknown type, a tool it is
+     *     not offered) opens `link_url` instead.
+     */
+    InboxTarget: {
+      /**
+       * @example tool
+       * @example conversation
+       * @example nib
+       * @example learning_assistant
+       * @example app
+       * @example inbox
+       */
+      type: string;
+      id: string | null;
+    };
+    InboxSender: {
+      /** @description Open set: `person`, `assistant`, `system`. */
+      type: string;
+      /** @description The person's name, the assistant's name as the person knows it (the Lernbegleitung by the name they gave it), or „System“. */
+      name: string;
+      /** @description The assistant that wrote it, with `type: assistant`. */
+      assistant_key: string | null;
+    };
+    InboxMessage: {
+      id: string;
+      /** @description Open set: `task`, `assistant`, `personal`, `announcement`, `system`. */
+      kind: string;
+      subject: string;
+      /** @description Markdown, untrusted. */
+      body: string;
+      sender: components["schemas"]["InboxSender"];
+      /**
+       * Format: uri
+       * @description Where the message points, absolute; `null` without a link.
+       */
+      link_url: string | null;
+      target: components["schemas"]["InboxTarget"] | null;
+      /**
+       * Format: uri
+       * @description The message on the web (opening it there marks it read).
+       */
+      web_url: string;
+      is_read: boolean;
+      created_at: components["schemas"]["Timestamp"];
+    };
+    InboxSummary: components["schemas"]["Success"] & {
+      unread_count: number;
+      latest: {
+        id: string;
+        subject: string;
+        created_at: components["schemas"]["Timestamp"];
+      } | null;
+      /** @description Unread messages newer than `since`, newest first, capped. */
+      new: components["schemas"]["InboxMessage"][];
+      /** @description Seconds the client waits between two polls. */
+      poll_seconds: number;
+    };
+    InboxKind: {
+      id: string;
+      /** @description In the request language. */
+      label: string;
+      count: number;
+    };
+    InboxPage: components["schemas"]["Success"] &
+      components["schemas"]["Page"] & {
+        messages: components["schemas"]["InboxMessage"][];
+        unread_count: number;
+        kinds: components["schemas"]["InboxKind"][];
+      };
+    InboxMessageEnvelope: components["schemas"]["Success"] & {
+      message: components["schemas"]["InboxMessage"];
+      unread_count: number;
+    };
+    UpdateInboxMessageRequest: {
+      is_read: boolean;
+    };
+    InboxDeleted: components["schemas"]["Success"] & {
+      unread_count: number;
+    };
+    InboxMarkAllRead: components["schemas"]["Success"] & {
+      updated: number;
+      unread_count: number;
+    };
     AuthorizationCodeGrant: {
       /** @constant */
       grant_type: "authorization_code";
@@ -620,6 +1222,20 @@ export interface components {
         local_folders?: boolean;
         /** @description Whether the credit system is on; hides balances when off. */
         credits?: boolean;
+        /** @description Whether the app shows the person's inbox (1.2.0). */
+        inbox?: boolean;
+        /** @description Whether the app offers Nib; with a token, also on for the person (1.2.0). */
+        nib?: boolean;
+        /** @description Whether the app offers the Lernbegleitung; not whether the person has set it up (1.2.0). */
+        learning_assistant?: boolean;
+        /** @description Whether the app lists App Builder apps; with a token, whether the person may (1.2.0). */
+        apps?: boolean;
+        /** @description Whether the app may dictate with speech recognition on the PC (1.2.0). */
+        dictation?: boolean;
+        /** @description Whether dictation may use the platform's speech recognition; audio leaves the PC and costs credits (1.2.0). */
+        dictation_server?: boolean;
+        /** @description Whether a dictation may be cleaned up by the platform's model (1.2.0). */
+        dictation_cleanup?: boolean;
       } & {
         [key: string]: boolean;
       };
@@ -744,9 +1360,12 @@ export interface components {
     };
     /**
      * @description Open set. `tool`: a utility run from the run ledger. `chat_turn`: one
-     *     answer in a stored conversation. v2 adds `agent` (an `AgentRun`).
+     *     answer in a stored conversation. `assistant_turn`: one turn of Nib or
+     *     the Lernbegleitung (`startAssistantTurn`, `startCheckin`). v2 adds
+     *     `agent` (an `AgentRun`).
      * @example tool
      * @example chat_turn
+     * @example assistant_turn
      */
     RunKind: string;
     /**
@@ -788,6 +1407,8 @@ export interface components {
       } | null;
       /** @description Set for `chat_turn` runs. */
       conversation_id?: string | null;
+      /** @description Set for `assistant_turn` runs: the assistant (open set), e.g. `nib`. */
+      assistant_key?: string | null;
       input_filenames?: string[];
       created_at: components["schemas"]["Timestamp"];
       finished_at?: components["schemas"]["Timestamp"] | null;
@@ -817,6 +1438,8 @@ export interface components {
       /** @description Base name without extension, e.g. `Bericht – Zusammenfassung`. */
       suggested_filename?: string;
       files: components["schemas"]["ResultFile"][];
+      /** @description Set for an `assistant_turn`: everything its answer carries besides `markdown`. */
+      assistant?: components["schemas"]["AssistantResult"];
     };
     ResultFile: {
       id: string;
@@ -1077,6 +1700,169 @@ export interface components {
       /** @example dismissed */
       status: string;
     };
+    /** @description The web's turn body. Fields an assistant does not read are ignored. */
+    AssistantTurnRequest: {
+      /**
+       * @description Open set: `message` (default) or `welcome`, the assistant's greeting, which reads no `message` and no history.
+       * @example message
+       * @example welcome
+       */
+      kind?: string;
+      /** @description The person's message; required for `message`. Its maximum length is the assistant's. */
+      message?: string;
+      /** @description Nib: the history the client keeps, oldest first. Each assistant message carries the `signature` of the `result.assistant` it came from; the server keeps only its own window of it. */
+      conversation?: {
+        /** @enum {string} */
+        role: "user" | "assistant";
+        content: string;
+        signature?: string;
+      }[];
+      /** @description Lernbegleitung (required): the client's id for the turn; resending it answers from the transcript (`400 invalid_turn_id` when missing). */
+      client_turn_id?: string;
+      /** @description Lernbegleitung: the project conversation (a project's slug), empty for the general one. */
+      thread?: string;
+      /** @description Lernbegleitung: the running Lerneinheit's timer, which the answer may refer to; an invalid one is ignored. */
+      timer?: {
+        label?: string;
+        total_minutes: number;
+        remaining_seconds: number;
+        /**
+         * @description Open set: `running`, `paused`, `done`.
+         * @example running
+         * @example paused
+         * @example done
+         */
+        state: string;
+      };
+    };
+    /**
+     * @description The answer of an `assistant_turn` with the field names of the web's
+     *     turn (open set: clients ignore what they do not know). Every text in
+     *     it is untrusted: render Markdown only through a sanitising renderer
+     *     and the rest as plain text.
+     */
+    AssistantResult: {
+      /** @description The answer (Markdown), as in `RunResult.markdown`. */
+      response: string;
+      /** @description Lernbegleitung: the stored answer's id in the transcript; null for Nib. */
+      message_id?: string | null;
+      /** @description Nib: send it back with this answer in the next turn's `conversation`. */
+      signature?: string;
+      /** @description Cards the person decides with `decideProposal`. */
+      proposals?: components["schemas"]["AssistantProposal"][];
+      /** @description Actions the answer applied at once, each undoable while `undo_until` allows. */
+      activities?: components["schemas"]["AssistantActivity"][];
+      /** @description Suggested tools (open set of fields, e.g. `id`, `name`, `url`). Open them in the app where it offers them. */
+      suggestions?: {
+        [key: string]: unknown;
+      }[];
+      /** @description Short answers the person can send with one click. */
+      quick_replies?: string[];
+      /** @description What the turn could not do (a flagged input it still answered, an action it could not show); shown under the answer. The run sends them here, not as `notice` events. */
+      notices?: string[];
+      /** @description Lernbegleitung: what the answer asks of the chat (open set), e.g. `timer` (start or stop the Lerneinheit's timer), `thread_switch` (move to another conversation), `checkin_start` (offer a check-in), `pulse` (a check-in's opening question). The same objects also stand at the top level. */
+      page_moves?: {
+        [key: string]: unknown;
+      };
+      /** @description Achievements the turn unlocked, for a toast. */
+      unlocked_achievements?: {
+        [key: string]: unknown;
+      }[];
+      /** @description Levels reached since the last answer, for a toast. */
+      pending_level_ups?: {
+        [key: string]: unknown;
+      }[];
+      /** @description Lernbegleitung: help offered with the answer (e.g. a counselling contact), or null. */
+      support?: {
+        [key: string]: unknown;
+      } | null;
+      /** @description `input_tokens`, `output_tokens`, `rounds` (look-up rounds plus one). */
+      metadata?: {
+        [key: string]: unknown;
+      };
+    } & {
+      [key: string]: unknown;
+    };
+    /** @description A held action of the answer. `fields` describe the editable form; send the edited values as `params`. */
+    AssistantProposal: {
+      id: string;
+      /** @description The action (open set), e.g. `inbox.send_to_self`. */
+      action: string;
+      title?: string;
+      summary: string;
+      destructive?: boolean;
+      /** @description Applying it takes a while; show progress. */
+      slow?: boolean;
+      /**
+       * @description Open set: `pending`, `applied`, `dismissed`, `undone`, `failed`.
+       * @example pending
+       * @example applied
+       * @example dismissed
+       */
+      status: string;
+      fields?: {
+        [key: string]: unknown;
+      }[];
+      params?: {
+        [key: string]: unknown;
+      };
+      /** @description A batch's rows (`key`, `label`); approve sends the kept keys as `rows`. */
+      rows?:
+        | {
+            [key: string]: unknown;
+          }[]
+        | null;
+      before?: {
+        [key: string]: unknown;
+      } | null;
+    } & {
+      [key: string]: unknown;
+    };
+    AssistantActivity: {
+      /** @description The proposal's id; `decideProposal` with `undo` takes it back. */
+      id: string;
+      action: string;
+      /**
+       * @description Open set: `applied`, `undone`.
+       * @example applied
+       * @example undone
+       */
+      state: string;
+      summary: string;
+      /** @description A web address the action produced, or null. */
+      link?: string | null;
+      undo_until?: components["schemas"]["Timestamp"] | null;
+    } & {
+      [key: string]: unknown;
+    };
+    ProposalDecision: {
+      /**
+       * @description Open set: `approve`, `reject`, `undo` (`400 invalid_decision` for any other).
+       * @example approve
+       * @example reject
+       * @example undo
+       */
+      decision: string;
+      /** @description `approve`: the card's values as the person left them. */
+      params?: {
+        [key: string]: unknown;
+      };
+      /** @description `approve` of a batch: the keys of the rows the person kept. */
+      rows?: string[];
+    };
+    ProposalDecided: components["schemas"]["Success"] & {
+      /**
+       * @description Open set: `applied`, `dismissed`, `undone`.
+       * @example applied
+       * @example dismissed
+       * @example undone
+       */
+      status: string;
+      /** @description What applying it did, for the person. */
+      message?: string | null;
+      link?: string | null;
+      activity?: components["schemas"]["AssistantActivity"] | null;
+    };
     Chatbot: {
       id: string;
       name: string;
@@ -1141,6 +1927,78 @@ export interface components {
       /** @description The held call an assistant message ended with (1.1.0), with its current `status`; null otherwise. */
       proposal?: components["schemas"]["ProposalCard"] | null;
     };
+    App: {
+      id: string;
+      /** @description Written by the owner; untrusted. */
+      name: string;
+      /** @description The `description` in the `app.json` of the version the person opens (the draft for the owner, the published version for a recipient); empty when there is none. Model-written; untrusted. */
+      description: string;
+      owner_name: string;
+      /** @description Shared with the person, not their own. */
+      shared: boolean;
+      /** @description A version is published; always true for a shared app. */
+      published: boolean;
+      /** @description An own app's last change; a shared app's latest publication. */
+      updated_at: components["schemas"]["Timestamp"];
+      /**
+       * Format: uri
+       * @description Where the web opens the app: where it runs once published, the editor for an own draft.
+       */
+      web_url: string;
+    };
+    AppPage: components["schemas"]["Success"] &
+      components["schemas"]["Page"] & {
+        apps: components["schemas"]["App"][];
+      };
+    DictationConfig: components["schemas"]["Success"] & {
+      /** @description Local recognition is allowed; true whenever the route answers. */
+      local: boolean;
+      /** @description The platform's speech recognition (`transcription-v1`). */
+      server: components["schemas"]["DictationFallback"];
+      /** @description The text cleanup (`dictation-cleanup-v1`). */
+      cleanup: components["schemas"]["DictationFallback"];
+      /** @description The longest recording in one go; the client warns shortly before and stops there. */
+      max_seconds: number;
+      /** @description The models the operator offers, in their order, possibly empty. A client skips a model whose `engine` or `packaging` it does not know. */
+      models: components["schemas"]["DictationModel"][];
+    };
+    DictationFallback: {
+      /** @description The person may start runs of `tool_id` for dictation now. */
+      available: boolean;
+      tool_id: string;
+    };
+    DictationModel: {
+      /** @description Stable; the client keys its local copy by it. */
+      id: string;
+      /**
+       * @description Open set: `whisper_cpp` (a GGML file for whisper.cpp), `sherpa_onnx` (a sherpa-onnx model folder).
+       * @example whisper_cpp
+       * @example sherpa_onnx
+       */
+      engine: string;
+      /**
+       * @description Open set: `file` (the download is the model file itself), `tar_bz2` (a bzip2 tar archive the client unpacks into a folder of its own after verifying it; the archive holds one top-level folder with the engine's files).
+       * @example file
+       * @example tar_bz2
+       */
+      packaging: string;
+      label: string;
+      /** @description BCP 47 codes the model recognises; `mul` stands for a broadly multilingual model. */
+      languages: string[];
+      /**
+       * Format: uri
+       * @description An https URL ending in the file's name. An operator may point every model at a mirror; the checksum stays the same.
+       */
+      url: string;
+      /** @description SHA-256 of the whole download, lower-case hex; the client verifies it before use. */
+      sha256: string;
+      /** @description Size of the whole download. */
+      bytes: number;
+      /** @description SPDX identifier of the model's licence. */
+      license: string;
+      /** @description The operator's default; at most one model is recommended. */
+      recommended: boolean;
+    };
     ConversationDetailEnvelope: components["schemas"]["Success"] & {
       conversation: components["schemas"]["Conversation"];
       messages: components["schemas"]["Message"][];
@@ -1156,6 +2014,333 @@ export interface components {
        * @example auto
        */
       folder_mode?: string;
+    };
+    LearningAssistantState: components["schemas"]["Success"] & {
+      /** @description The learner agreed to the current privacy notice and finished the setup (on the web). */
+      set_up: boolean;
+      /** @description The assistant answers now; false while sustainability mode is on for the person. */
+      active: boolean;
+      /** @description The learner's own name for their Lernbegleitung (the nav label). */
+      name: string;
+      /**
+       * @description Open set: `freund`, `trainer`, `mentor`, `tutor`; empty before the setup.
+       * @example freund
+       * @example trainer
+       * @example mentor
+       * @example tutor
+       */
+      role: string;
+      role_label?: string;
+      paused: boolean;
+      /** @description A scheduled check-in is due (and the platform's check-ins are on). */
+      checkin_due: boolean;
+      /** @description One of `checkin_rhythms`; empty before the setup. */
+      checkin_rhythm: string;
+      /** @description Open set of rhythms `updateLearningSettings` takes, e.g. `weekly`, `biweekly`, `monthly`. */
+      checkin_rhythms: string[];
+      /** @description The learner's own switches (open set). */
+      switches: {
+        learning_checkins_enabled?: boolean;
+        wellbeing_checkins_enabled?: boolean;
+        session_reminders_enabled?: boolean;
+        deadline_reminders_enabled?: boolean;
+        platform_dates_enabled?: boolean;
+      } & {
+        [key: string]: boolean;
+      };
+      /** @description The platform's switches the app respects (open set): no check-in button while `checkins` is off, no voice while `voice` is. */
+      site: {
+        checkins?: boolean;
+        reminders?: boolean;
+        calendar?: boolean;
+        voice?: boolean;
+        tool_runs?: boolean;
+      } & {
+        [key: string]: boolean;
+      };
+      timer_minute_choices: number[];
+      session_minutes: {
+        min: number;
+        max: number;
+      };
+      /** @description The open projects, each a conversation beside the general one. */
+      threads: components["schemas"]["LearningThread"][];
+      /** Format: uri */
+      setup_url: string;
+      /** Format: uri */
+      web_url: string;
+    };
+    LearningThread: {
+      slug: string;
+      title: string;
+      paused: boolean;
+    };
+    /** @description A Lerneinheit of a saved learning plan. */
+    PlannedStudySession: {
+      label: string;
+      /** @description The project's slug. */
+      project: string;
+      starts_at: components["schemas"]["Timestamp"];
+      ends_at: components["schemas"]["Timestamp"];
+      minutes: number;
+      today: boolean;
+    };
+    LearningProject: {
+      slug: string;
+      title: string;
+      /** @description Open set, e.g. `active`, `paused`. */
+      status: string;
+      /** Format: date */
+      deadline: string | null;
+      /** @description „Frist morgen“ in the request language; empty without a deadline. */
+      deadline_label: string;
+      deadline_soon: boolean;
+      next_step: string;
+      milestones: {
+        total: number;
+        done: number;
+      };
+    };
+    LearningOverview: components["schemas"]["Success"] & {
+      thread: string;
+      /** @description „Jetzt dran“, the one thing first, or null. */
+      now: null | {
+        /**
+         * @description Open set: `checkin` (due while a project chat is shown), `session_now`, `session_today` (with `session`), `deadline` (with `project`), `onboarding` (with `url`).
+         * @example checkin
+         * @example session_now
+         * @example session_today
+         * @example deadline
+         * @example onboarding
+         */
+        kind: string;
+        session?: components["schemas"]["PlannedStudySession"];
+        project?: components["schemas"]["LearningProject"];
+        /** Format: uri */
+        url?: string;
+      };
+      checkins: {
+        /** @description The due opener is ready to start (`startCheckin` without `kind`). */
+        due: boolean;
+        /** @description The opener is a welcome back. */
+        dormant: boolean;
+        /** @description The kinds the learner keeps on (open set: `learning`, `wellbeing`). */
+        kinds: string[];
+        next_kind: string | null;
+        /** Format: date */
+        next_date: string | null;
+        /** @description The platform's check-ins are on, so the learner may start one. */
+        can_start: boolean;
+      };
+      current_session: null | components["schemas"]["PlannedStudySession"];
+      next_session: null | components["schemas"]["PlannedStudySession"];
+      default_minutes: number;
+      projects: components["schemas"]["LearningProject"][];
+      thread_project: null | components["schemas"]["LearningProject"];
+      onboarding_open: boolean;
+      /** @description „Demnächst“: null while the calendar access is off or the learner reads no calendar. */
+      upcoming: null | components["schemas"]["LearningUpcoming"];
+    };
+    LearningUpcoming: {
+      calendars: number;
+      events: {
+        /** Format: date */
+        date: string;
+        day: string;
+        time: string;
+        title: string;
+        location?: string;
+        calendar?: string;
+        exam?: boolean;
+      }[];
+      more: boolean;
+      failed: string[];
+      throttled: boolean;
+    };
+    LearningMessage: {
+      id: string;
+      /** @description Open set: `user`, `assistant`. */
+      role: string;
+      /** @description Open set, e.g. `message`, `checkin`. */
+      kind: string;
+      /** @description Markdown. */
+      content: string;
+      thread: string;
+      created_at: components["schemas"]["Timestamp"];
+      /** @description `up`, `down` or null. */
+      rating: string | null;
+      /** @description What the answer asked of the chat page (open set of keys: `thread_switch`, `checkin_start`, `timer`, `pulse`). */
+      page_moves: {
+        [key: string]: unknown;
+      };
+      /** @description The answer's proposal cards as the web shows them (open objects). */
+      proposals: {
+        [key: string]: unknown;
+      }[];
+      activities: {
+        [key: string]: unknown;
+      }[];
+    };
+    LearningMessagePage: components["schemas"]["Success"] & {
+      thread: string;
+      messages: components["schemas"]["LearningMessage"][];
+      has_more: boolean;
+      next_before: string | null;
+    };
+    /** @description A logged Lerneinheit. */
+    StudySession: {
+      /** Format: date */
+      date: string;
+      started_at: components["schemas"]["Timestamp"];
+      ended_at: components["schemas"]["Timestamp"];
+      minutes: number;
+      label: string;
+      /** @description The project's title; empty without one. */
+      project: string;
+      points: string[];
+    };
+    StudyTotals: {
+      count: number;
+      minutes: number;
+    };
+    StudySessions: components["schemas"]["Success"] & {
+      sessions: components["schemas"]["StudySession"][];
+      totals: {
+        week: components["schemas"]["StudyTotals"];
+        recent: components["schemas"]["StudyTotals"];
+      };
+    };
+    StudySessionEnvelope: components["schemas"]["Success"] & {
+      session: components["schemas"]["StudySession"];
+    };
+    LogStudySessionRequest: {
+      minutes: number;
+      label?: string;
+      /** @description The key points, one per line. */
+      note?: string;
+      started_at?: components["schemas"]["Timestamp"];
+      /** @default false */
+      journal: boolean;
+      /** @description An open project's slug. */
+      project?: string;
+    };
+    LearningSettingsUpdate: {
+      paused?: boolean;
+      /** @description One of `LearningAssistantState.checkin_rhythms`. */
+      checkin_rhythm?: string;
+      learning_checkins_enabled?: boolean;
+      wellbeing_checkins_enabled?: boolean;
+      session_reminders_enabled?: boolean;
+      deadline_reminders_enabled?: boolean;
+      platform_dates_enabled?: boolean;
+    };
+    CheckinRequest: {
+      /**
+       * @description Open set: `learning`, `wellbeing`, `session`; without it the due opener.
+       * @example learning
+       * @example wellbeing
+       * @example session
+       */
+      kind?: string;
+      /** @description A Lerneinheit's length (`session`), within `session_minutes`. */
+      minutes?: number;
+      /** @description An open project's slug; a project chat takes no due opener, only a started one. */
+      thread?: string;
+      client_turn_id: string;
+    };
+    NibProfileEnvelope: components["schemas"]["Success"] & {
+      nib: components["schemas"]["NibProfile"];
+    };
+    NibProfile: {
+      /** @description The assistant's name, `Nib`. */
+      display_name: string;
+      /** @description The person's own switch „Nib insgesamt“. */
+      enabled: boolean;
+      /** @description Nib is on for the person: the site's switches and their own (as `ClientConfig.features.nib`). */
+      active: boolean;
+      /** @description The operator allows memories. */
+      site_memory_available: boolean;
+      /** @description The person's switch „Erinnerungen“ (their consent). */
+      memory_enabled: boolean;
+      /** @description Memories are learnt and used now (every switch on). */
+      memory_active: boolean;
+      memory_consent: components["schemas"]["NibMemoryConsent"];
+      /** @description The operator allows archiving expired memories. */
+      site_auto_archive_available: boolean;
+      /** @description The person's switch „Automatisches Archivieren“. */
+      memory_auto_archive_enabled: boolean;
+      /** @description Days after which a project memory expires. */
+      project_memory_expiry_days: number;
+      tone: components["schemas"]["NibTone"];
+      /** @description The person changed Nib's character (`ghost.md`); it is edited on the web. */
+      has_custom_ghost: boolean;
+      /** @description Slug of the chosen skin, `null` for the standard Nib. Chosen on the web. */
+      equipped_outfit: string | null;
+      /**
+       * Format: uri
+       * @description Nib's settings page on the web.
+       */
+      web_url: string;
+      /**
+       * Format: uri
+       * @description Nib's chat on the web.
+       */
+      chat_url: string;
+    };
+    NibMemoryConsent: {
+      /** @description The notice the person agrees to by switching memory on, in the request language. */
+      text: string;
+      /** @description The note beneath it. */
+      help: string;
+      /** @description When the person switched memory on; `null` while off. */
+      consented_at: components["schemas"]["Timestamp"] | null;
+    };
+    NibTone: {
+      /** @description „Spielerisch“, from `minimum` (sachlich) to `maximum` (sehr verspielt). */
+      playful: number;
+      /** @description „Ausführlichkeit“, from `minimum` (sehr knapp) to `maximum` (sehr ausführlich). */
+      verbosity: number;
+      minimum: number;
+      maximum: number;
+      /** @description The level at which Nib's tone is unchanged. */
+      default: number;
+    };
+    NibSettingsUpdate: {
+      nib_enabled?: boolean;
+      memory_enabled?: boolean;
+      memory_auto_archive_enabled?: boolean;
+      /** @description Within `NibTone.minimum`–`maximum`. */
+      tone_playful?: number;
+      /** @description Within `NibTone.minimum`–`maximum`. */
+      tone_verbosity?: number;
+    };
+    NibMemory: {
+      /** @description Opaque; may change when the memory is confirmed. */
+      id: string;
+      title: string;
+      /** @description Open set, e.g. `fact`, `preference`, `project`, `reference`. */
+      type: string;
+      /** @description An emoji for the type. */
+      icon: string;
+      /** @description The start of the memory's text. */
+      excerpt: string;
+      /** @description As stored (usually ISO 8601); the person may edit it, so it is shown, not parsed. */
+      created_at: string | null;
+      last_confirmed_at: string | null;
+      /** @description When the memory expires; `null` when it does not. */
+      expires_at: string | null;
+      confidence: string | null;
+      /** @description The memory expires, so „Bestätigen“ applies (as on the web). */
+      confirmable: boolean;
+    };
+    NibMemoryList: components["schemas"]["Success"] & {
+      memories: components["schemas"]["NibMemory"][];
+      total: number;
+      /** @description Nib learns nothing new until memories (archived ones too) are deleted. */
+      memory_full: boolean;
+    };
+    NibMemoriesDeleted: components["schemas"]["NibMemoryList"] & {
+      deleted: number;
     };
   };
   responses: {
@@ -1247,6 +2432,8 @@ export interface components {
     };
   };
   parameters: {
+    /** @description A memory's opaque `NibMemory.id`. */
+    NibMemoryId: string;
     /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
     ClientHeader: string;
     /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
@@ -1255,7 +2442,10 @@ export interface components {
     Limit: number;
     Offset: number;
     RunId: string;
+    InboxMessageId: string;
     ConversationId: string;
+    /** @description The Lernbegleitung's conversation: empty for the general one, else an open project's `slug` (`LearningAssistantState.threads`). */
+    LearningThread: string;
   };
   requestBodies: never;
   headers: never;
@@ -2056,6 +3246,853 @@ export interface operations {
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ChatStreamBusy"];
+    };
+  };
+  listApps: {
+    parameters: {
+      query?: {
+        /** @description Search in names and descriptions; every word must occur. */
+        q?: string;
+        /** @description Page size. The server clamps it to its configured maximum. */
+        limit?: components["parameters"]["Limit"];
+        offset?: components["parameters"]["Offset"];
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of apps. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppPage"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getDictationConfig: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The dictation settings. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DictationConfig"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getInboxSummary: {
+    parameters: {
+      query?: {
+        /** @description The `id` of the newest message the client has seen (`latest.id` of an earlier answer). */
+        since?: string;
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The summary. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InboxSummary"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  listInbox: {
+    parameters: {
+      query?: {
+        /** @description Only messages of this kind (an `InboxMessage.kind`); an unknown kind is `400 validation_error`. */
+        kind?: string;
+        /** @description `true` lists only unread messages. */
+        unread?: boolean;
+        /** @description Page size. The server clamps it to its configured maximum. */
+        limit?: components["parameters"]["Limit"];
+        offset?: components["parameters"]["Offset"];
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of messages. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InboxPage"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  markAllInboxRead: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description How many messages changed; the unread count is then 0. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InboxMarkAllRead"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  getInboxMessage: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        message_id: components["parameters"]["InboxMessageId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The message. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InboxMessageEnvelope"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  deleteInboxMessage: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        message_id: components["parameters"]["InboxMessageId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted; the unread count after it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InboxDeleted"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  updateInboxMessage: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        message_id: components["parameters"]["InboxMessageId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateInboxMessageRequest"];
+      };
+    };
+    responses: {
+      /** @description The message as it now stands, and the unread count. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InboxMessageEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  getLearningAssistant: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LearningAssistantState"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  getLearningOverview: {
+    parameters: {
+      query?: {
+        /** @description The Lernbegleitung's conversation: empty for the general one, else an open project's `slug` (`LearningAssistantState.threads`). */
+        thread?: components["parameters"]["LearningThread"];
+        refresh_calendar?: boolean;
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The overview. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LearningOverview"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description The project of `thread` is closed or unknown (`error: thread_closed`); the app goes on in the general conversation. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  listLearningHistory: {
+    parameters: {
+      query?: {
+        /** @description The Lernbegleitung's conversation: empty for the general one, else an open project's `slug` (`LearningAssistantState.threads`). */
+        thread?: components["parameters"]["LearningThread"];
+        before?: string;
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LearningMessagePage"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description `thread_closed` (see `getLearningOverview`) or an unknown `before` (`not_found`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  listStudySessions: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The Lerneinheiten. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudySessions"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  logStudySession: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LogStudySessionRequest"];
+      };
+    };
+    responses: {
+      /** @description The kept Lerneinheit. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudySessionEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  updateLearningSettings: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LearningSettingsUpdate"];
+      };
+    };
+    responses: {
+      /** @description The state after the change. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LearningAssistantState"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  startCheckin: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CheckinRequest"];
+      };
+    };
+    responses: {
+      /** @description The opener was accepted. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunEnvelope"];
+        };
+      };
+      /** @description The body is invalid (`validation_error`, `fields` names the field), or `client_turn_id` is missing or malformed (`invalid_turn_id`). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationError"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
+      /** @description The project of `thread` is closed or unknown (`thread_closed`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      /** @description The per-person turn lock cannot be taken; retry later. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description The counter of started check-ins cannot be read (`unavailable`), the transcript cannot be read (`transcript_unavailable`), or all chat-stream slots are taken (`chat_stream_busy`, with `Retry-After`); retry later. */
+      503: {
+        headers: {
+          /** @description Seconds until the client may retry; sent with `chat_stream_busy`. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  getNibProfile: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The profile. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NibProfileEnvelope"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+    };
+  };
+  updateNibSettings: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NibSettingsUpdate"];
+      };
+    };
+    responses: {
+      /** @description The profile after the change. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NibProfileEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Nib is switched off for the person (`error: nib_switched_off`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
+    };
+  };
+  listNibMemories: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The memories. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NibMemoryList"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  deleteAllNibMemories: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The memories were deleted. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NibMemoriesDeleted"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+    };
+  };
+  confirmNibMemory: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description A memory's opaque `NibMemory.id`. */
+        memory_id: components["parameters"]["NibMemoryId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The memories after the change. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NibMemoryList"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description An active memory holds the archived memory's place (`error: memory_conflict`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  deleteNibMemory: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description A memory's opaque `NibMemory.id`. */
+        memory_id: components["parameters"]["NibMemoryId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The memories after the deletion. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NibMemoryList"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+    };
+  };
+  startAssistantTurn: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description The assistant (open set): `nib` or `learning_assistant`. Any other key answers `404 assistant_not_found`. */
+        assistant_key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AssistantTurnRequest"];
+      };
+    };
+    responses: {
+      /** @description The turn was accepted. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
+      /** @description Unknown assistant (`assistant_not_found`), or the project of `thread` is closed or unknown (`thread_closed`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      /** @description The per-person turn lock cannot be taken; retry later. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description All chat-stream slots are taken (`chat_stream_busy`, with `Retry-After`), or the Lernbegleitung's transcript cannot be read (`transcript_unavailable`); retry later. */
+      503: {
+        headers: {
+          /** @description Seconds until the client may retry; sent with `chat_stream_busy`. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  decideProposal: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description `AssistantProposal.id` from a turn's `result.assistant.proposals`. */
+        proposal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProposalDecision"];
+      };
+    };
+    responses: {
+      /** @description The decision was applied. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProposalDecided"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description The time to undo is over (`undo_expired`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      /** @description The action failed on the server; the card stays open. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
     };
   };
 }

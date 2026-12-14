@@ -15,6 +15,7 @@
 //! | `download`  | The dedicated model downloader (https, host rules, no credentials)     |
 //! | `archive`   | SHA-256, safe `.tar.bz2` unpacking, model file check                   |
 //! | `pipeline`  | Lokal / Server / Automatisch, the platform seams                       |
+//! | `runs`      | The platform's runs: recognition and cleanup (`createRun` + events)    |
 //! | `paste`     | Clipboard + Ctrl+V into the window of the press                        |
 //! | `overlay`   | The „Hört zu …“ pill window                                            |
 //! | `settings`  | The person's settings in the local store                               |
@@ -35,6 +36,7 @@ pub mod models;
 pub mod overlay;
 pub mod paste;
 pub mod pipeline;
+pub mod runs;
 pub mod settings;
 pub mod sherpa;
 
@@ -60,7 +62,8 @@ use hotkey::Hotkeys;
 use models::{ModelManager, ModelState, ModelStatus};
 use overlay::OverlayState;
 use paste::PasteOutcome;
-use pipeline::{PlatformRuns, RemoteSpeech, Route, RouteInput};
+use pipeline::{RemoteSpeech, Route, RouteInput};
+use runs::PlatformRuns;
 use settings::{DictationSettings, SettingsStore};
 
 /// Emitted to the main window: the dictation's phase and outcome.
@@ -89,8 +92,13 @@ pub enum DictationCode {
     ModelInvalidArchive,
     ModelDeleteFailed,
     EngineFailed,
+    /// Not enough free space on the models' volume for a download.
+    NotEnoughDiskSpace,
     ServerNotAvailable,
-    CleanupNotAvailable,
+    /// The platform's recognition run failed (network, refusal, run error).
+    ServerFailed,
+    /// The platform refused the run: the wallet is empty.
+    InsufficientCredits,
     NotConfigured,
 }
 
@@ -110,8 +118,10 @@ impl DictationCode {
             Self::ModelInvalidArchive => "model_invalid_archive",
             Self::ModelDeleteFailed => "model_delete_failed",
             Self::EngineFailed => "engine_failed",
+            Self::NotEnoughDiskSpace => "not_enough_disk_space",
             Self::ServerNotAvailable => "server_not_available",
-            Self::CleanupNotAvailable => "cleanup_not_available",
+            Self::ServerFailed => "server_failed",
+            Self::InsufficientCredits => "insufficient_credits",
             Self::NotConfigured => "dictation_not_configured",
         }
     }
@@ -127,8 +137,12 @@ impl From<DictationCode> for AppError {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// `listening`, `recognizing` or `idle`.
+    /// `listening`, `recognizing`, `cleaning` or `idle`.
     pub phase: &'static str,
+    /// While `recognizing`: `local` (on this PC) or `server` (the recording
+    /// is being sent to the platform).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route: Option<&'static str>,
     /// After a dictation: `pasted`, `focus_changed`, `blocked`, `failed`,
     /// `empty` (nothing recognised), `too_short` or `error` (see `code`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -175,13 +189,23 @@ struct Session {
     id: u64,
     /// A recognition is running; presses wait until it is done.
     busy: bool,
+    /// The button that started the recording; the other one waits.
+    source: Source,
+}
+
+/// Which button: the dictation button or „Diktieren + glätten“.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    #[default]
+    Dictate,
+    /// Always tidied by the platform (when the cleanup is offered).
+    DictateAndClean,
 }
 
 struct Inner {
     models: ModelManager,
     worker: EngineWorker,
     hotkeys: Hotkeys,
-    remote: Box<dyn RemoteSpeech>,
     config: Mutex<Option<DictationConfig>>,
     settings: Mutex<DictationSettings>,
     session: Mutex<Session>,
@@ -248,7 +272,6 @@ impl Dictation {
             models,
             worker,
             hotkeys: Hotkeys::default(),
-            remote: Box::new(PlatformRuns),
             config: Mutex::new(None),
             settings: Mutex::new(DictationSettings::default()),
             session: Mutex::new(Session::default()),
@@ -265,8 +288,14 @@ impl Dictation {
         lock(&self.0.settings).clone()
     }
 
-    fn server_available(&self, config: &DictationConfig) -> bool {
-        config.server.available && self.0.remote.wired()
+    /// `features.dictation_server`, as the dictation config says it.
+    fn server_available(config: &DictationConfig) -> bool {
+        config.server.available && !config.server.tool_id.is_empty()
+    }
+
+    /// `features.dictation_cleanup`, as the dictation config says it.
+    fn cleanup_available(config: &DictationConfig) -> bool {
+        config.cleanup.available && !config.cleanup.tool_id.is_empty()
     }
 
     /// The current state for the settings section.
@@ -285,8 +314,8 @@ impl Dictation {
             active: self.is_active(),
             settings: self.settings(),
             models: self.0.models.statuses(shown),
-            server_available: self.server_available(shown),
-            cleanup_available: shown.cleanup.available && self.0.remote.wired(),
+            server_available: Self::server_available(shown),
+            cleanup_available: Self::cleanup_available(shown),
             max_seconds: shown.max_seconds(),
             benchmark: store(app).and_then(|s| s.benchmark()),
         }
@@ -381,14 +410,23 @@ impl Dictation {
             self.0.hotkeys.deactivate(app);
             return Ok(());
         }
-        let binding = self.settings().binding;
-        let this = self.clone();
-        let handle = app.clone();
-        self.0.hotkeys.activate(
-            app,
-            &binding,
-            Arc::new(move |trigger| this.on_trigger(&handle, trigger)),
-        )
+        let settings = self.settings();
+        let cleanup_offered = self.config().as_ref().is_some_and(Self::cleanup_available);
+        let mut bindings = vec![(settings.binding.clone(), Source::Dictate)];
+        if let Some(second) = settings.cleanup_binding.clone().filter(|_| cleanup_offered) {
+            bindings.push((second, Source::DictateAndClean));
+        }
+        let watched = bindings
+            .into_iter()
+            .map(|(binding, source)| {
+                let this = self.clone();
+                let handle = app.clone();
+                let on: hotkey::OnTrigger =
+                    Arc::new(move |trigger| this.on_trigger(&handle, source, trigger));
+                (binding, on)
+            })
+            .collect();
+        self.0.hotkeys.activate(app, watched)
     }
 
     /// Saves new settings. A button that cannot be watched (taken by another
@@ -491,19 +529,28 @@ impl Dictation {
     }
 
     /// A press or release of the bound button.
-    fn on_trigger(&self, app: &AppHandle, trigger: Trigger) {
+    fn on_trigger(&self, app: &AppHandle, source: Source, trigger: Trigger) {
         let settings = self.settings();
+        let binding = match source {
+            Source::Dictate => Some(&settings.binding),
+            Source::DictateAndClean => settings.cleanup_binding.as_ref(),
+        };
+        let Some(binding) = binding else { return };
         let action = {
             let mut session = lock(&self.0.session);
             if session.busy && !session.logic.is_recording() {
                 return;
             }
-            session.logic.on(
-                trigger,
-                self.now(),
-                settings.trigger_mode,
-                settings.binding.taps_toggle(),
-            )
+            // While one button records, the other one is not listened to.
+            if session.logic.is_recording() && session.source != source {
+                return;
+            }
+            let action =
+                session.logic.on(trigger, self.now(), settings.trigger_mode, binding.taps_toggle());
+            if action == Action::Start {
+                session.source = source;
+            }
+            action
         };
         match action {
             Action::Start => self.start(app, &settings),
@@ -540,7 +587,10 @@ impl Dictation {
                     OverlayState::Listening { level: 0.0, seconds_left: None },
                     lang(app),
                 );
-                Self::emit_status(app, &Status { phase: "listening", outcome: None, code: None });
+                Self::emit_status(
+                    app,
+                    &Status { phase: "listening", route: None, outcome: None, code: None },
+                );
                 // Stop at the cap.
                 let this = self.clone();
                 let handle = app.clone();
@@ -564,7 +614,10 @@ impl Dictation {
         let recording = lock(&self.0.session).recording.take();
         drop(recording);
         overlay::show(app, OverlayState::Hidden, lang(app));
-        Self::emit_status(app, &Status { phase: "idle", outcome: Some("too_short"), code: None });
+        Self::emit_status(
+            app,
+            &Status { phase: "idle", route: None, outcome: Some("too_short"), code: None },
+        );
     }
 
     fn fail(&self, app: &AppHandle, code: DictationCode) {
@@ -572,7 +625,12 @@ impl Dictation {
         overlay::show(app, OverlayState::Hidden, lang(app));
         Self::emit_status(
             app,
-            &Status { phase: "idle", outcome: Some("error"), code: Some(code.as_str()) },
+            &Status {
+                phase: "idle",
+                route: None,
+                outcome: Some("error"),
+                code: Some(code.as_str()),
+            },
         );
         toast(
             app,
@@ -583,28 +641,31 @@ impl Dictation {
 
     /// Stops the recording (`only`: just this one) and recognises it.
     fn stop(&self, app: &AppHandle, only: Option<u64>) {
-        let (recording, window) = {
+        let (recording, window, source) = {
             let mut session = lock(&self.0.session);
             if only.is_some_and(|id| id != session.id) {
                 return;
             }
             let Some(recording) = session.recording.take() else { return };
             session.busy = true;
-            (recording, session.window.take())
+            (recording, session.window.take(), session.source)
         };
         overlay::show(app, OverlayState::Recognizing, lang(app));
-        Self::emit_status(app, &Status { phase: "recognizing", outcome: None, code: None });
+        Self::emit_status(
+            app,
+            &Status { phase: "recognizing", route: None, outcome: None, code: None },
+        );
         let this = self.clone();
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
-            let outcome = this.process(&handle, recording, window).await;
+            let outcome = this.process(&handle, recording, window, source).await;
             lock(&this.0.session).busy = false;
             match outcome {
                 Ok(outcome) => {
                     overlay::show(&handle, OverlayState::Hidden, lang(&handle));
                     Self::emit_status(
                         &handle,
-                        &Status { phase: "idle", outcome: Some(outcome), code: None },
+                        &Status { phase: "idle", route: None, outcome: Some(outcome), code: None },
                     );
                 }
                 Err(code) => this.fail(&handle, code),
@@ -617,6 +678,7 @@ impl Dictation {
         app: &AppHandle,
         recording: Recording,
         window: Option<String>,
+        source: Source,
     ) -> Result<&'static str, DictationCode> {
         let samples = tauri::async_runtime::spawn_blocking(move || recording.finish())
             .await
@@ -631,7 +693,7 @@ impl Dictation {
         if text.trim().is_empty() {
             return Ok("empty");
         }
-        let text = paste::sanitize(&self.clean_up(text).await);
+        let text = paste::sanitize(&self.clean_up(app, text, source).await);
         let outcome =
             tauri::async_runtime::spawn_blocking(move || paste::paste(&text, window.as_deref()))
                 .await
@@ -675,7 +737,7 @@ impl Dictation {
         let mut input = RouteInput {
             mode: settings.engine,
             model_ready: model.is_some(),
-            server_available: self.server_available(&config),
+            server_available: Self::server_available(&config),
             benchmark: store.as_ref().and_then(SettingsStore::benchmark),
         };
         let mut route = pipeline::choose_route(input)?;
@@ -692,31 +754,41 @@ impl Dictation {
         match (route, model) {
             (Route::Local, Some(dir)) => self.0.worker.transcribe(dir, samples).await,
             (Route::Server, _) => {
+                // Said plainly: the recording now leaves the PC.
+                overlay::show(app, OverlayState::RecognizingRemote, lang(app));
+                Self::emit_status(
+                    app,
+                    &Status {
+                        phase: "recognizing",
+                        route: Some("server"),
+                        outcome: None,
+                        code: None,
+                    },
+                );
+                // Built in memory, sent, dropped: never on disk, never logged.
                 let wav = audio::encode_wav(&samples, audio::MODEL_RATE);
-                self.0
-                    .remote
-                    .transcribe(&config.server.tool_id, wav, settings.language.code())
-                    .await
+                drop(samples);
+                PlatformRuns::new(app)?.transcribe(&config.server.tool_id, wav).await
             }
             _ => Err(DictationCode::ModelNotInstalled),
         }
     }
 
-    /// The platform cleanup when the person turned it on and it is offered;
-    /// on any failure the raw text is pasted.
-    async fn clean_up(&self, text: String) -> String {
+    /// The platform cleanup when it is offered and the person turned it on
+    /// (or pressed „Diktieren + glätten“); on any failure the raw text is
+    /// pasted.
+    async fn clean_up(&self, app: &AppHandle, text: String, source: Source) -> String {
         let Some(config) = self.config() else { return text };
-        if !self.settings().cleanup || !config.cleanup.available || !self.0.remote.wired() {
+        if !wants_cleanup(&config, &self.settings(), source) {
             return text;
         }
-        match self.0.remote.clean_up(&config.cleanup.tool_id, &text).await {
-            Ok(cleaned) if !cleaned.trim().is_empty() => cleaned,
-            Ok(_) => text,
-            Err(code) => {
-                log::info!("dictation cleanup skipped: {}", code.as_str());
-                text
-            }
-        }
+        let Ok(remote) = PlatformRuns::new(app) else { return text };
+        overlay::show(app, OverlayState::Cleaning, lang(app));
+        Self::emit_status(
+            app,
+            &Status { phase: "cleaning", route: None, outcome: None, code: None },
+        );
+        pipeline::clean_or_raw(&remote, &config.cleanup.tool_id, text).await
     }
 
     /// Sign-out: stops watching the button and forgets the platform's
@@ -731,9 +803,28 @@ impl Dictation {
     }
 }
 
+/// Whether a dictation goes through the platform's cleanup.
+fn wants_cleanup(config: &DictationConfig, settings: &DictationSettings, source: Source) -> bool {
+    Dictation::cleanup_available(config) && (settings.cleanup || source == Source::DictateAndClean)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cleanup_runs_only_when_offered_and_asked_for() {
+        let mut config = catalog::tests::config(vec![]);
+        let off = DictationSettings::default();
+        let on = DictationSettings { cleanup: true, ..DictationSettings::default() };
+        assert!(!wants_cleanup(&config, &on, Source::Dictate), "not offered");
+        assert!(!wants_cleanup(&config, &on, Source::DictateAndClean), "not offered");
+        config.cleanup =
+            catalog::Fallback { available: true, tool_id: "dictation-cleanup-v1".into() };
+        assert!(!wants_cleanup(&config, &off, Source::Dictate), "off by default");
+        assert!(wants_cleanup(&config, &on, Source::Dictate));
+        assert!(wants_cleanup(&config, &off, Source::DictateAndClean), "the second button");
+    }
 
     #[test]
     fn codes_are_stable_snake_case() {
@@ -765,7 +856,7 @@ mod tests {
 
     #[test]
     fn status_leaves_out_what_is_not_set() {
-        let status = Status { phase: "idle", outcome: Some("pasted"), code: None };
+        let status = Status { phase: "idle", route: None, outcome: Some("pasted"), code: None };
         assert_eq!(
             serde_json::to_value(status).unwrap_or_default(),
             serde_json::json!({"phase": "idle", "outcome": "pasted"})

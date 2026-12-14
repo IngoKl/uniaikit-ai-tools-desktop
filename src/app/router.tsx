@@ -103,7 +103,15 @@ const foldersRoute = createRoute({
 const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inbox",
-  component: InboxView,
+  // `m`: the open message.
+  validateSearch: (search: Record<string, unknown>): { m?: string } => {
+    const m = nonEmpty(search.m);
+    return m !== undefined ? { m } : {};
+  },
+  component: function InboxRoute() {
+    const { m } = inboxRoute.useSearch();
+    return <InboxView messageId={m} />;
+  },
 });
 const appsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -113,12 +121,24 @@ const appsRoute = createRoute({
 const nibRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/nib",
-  component: NibView,
+  // `pane=settings`: Nib's settings pane (linked from Einstellungen).
+  validateSearch: (search: Record<string, unknown>): { pane?: "settings" } =>
+    search.pane === "settings" ? { pane: "settings" } : {},
+  component: function NibRoute() {
+    const { pane } = nibRoute.useSearch();
+    return <NibView pane={pane ?? "chat"} />;
+  },
 });
 const learningRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/lernen",
-  component: LearningView,
+  // `pane`: the logged Lerneinheiten (`sessions`) or the settings; none for the chat.
+  validateSearch: (search: Record<string, unknown>): { pane?: "sessions" | "settings" } =>
+    search.pane === "sessions" || search.pane === "settings" ? { pane: search.pane } : {},
+  component: function LearningRoute() {
+    const { pane } = learningRoute.useSearch();
+    return <LearningView pane={pane ?? "chat"} />;
+  },
 });
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,

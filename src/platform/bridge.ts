@@ -246,6 +246,10 @@ export interface LocalStoreBridge {
 export const STORE_KEYS = {
   /** `boolean`, default on: Windows toasts at all. */
   notifications: "settings.notifications",
+  /** `boolean`, default on: toasts for new inbox messages (`keys::INBOX_TOASTS`). */
+  inboxToasts: "settings.inbox_toasts",
+  /** `string[]`: inbox kinds whose new messages raise no toast (`keys::INBOX_MUTED_KINDS`). */
+  inboxMutedKinds: "settings.inbox_muted_kinds",
 } as const;
 
 /** What the core's background poller and toasts tell the UI. */
@@ -254,6 +258,12 @@ export interface AppEventsBridge {
   unreadCount(): Promise<number | null>;
   /** Every change of the unread count. Returns the unsubscribe. */
   onUnreadCount(listener: (count: number | null) => void): () => void;
+  /**
+   * Hands the core an unread count the platform just answered (after a
+   * read, a delete, „Alle gelesen“), so tray and badge follow at once.
+   * Ignored while signed out.
+   */
+  setUnreadCount(count: number): Promise<void>;
   /** A clicked toast or tray entry asks to open a route. Returns the unsubscribe. */
   onNavigate(listener: (route: string) => void): () => void;
 }

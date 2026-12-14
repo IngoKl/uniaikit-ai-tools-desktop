@@ -15,8 +15,11 @@
 //!   and so pauses until the network is back.
 //! - Targets: [`InboxTarget`] (`GET /api/v1/inbox/summary/`) and
 //!   [`DictationTarget`] (`GET /api/v1/dictation/config/`, handed to
-//!   [`Dictation`]). The Lernbegleitung overview joins later as another
-//!   target.
+//!   [`Dictation`]), and `learning::LearningTarget` (the Lernbegleitung's
+//!   state and overview: the planned session's toast).
+//! - New inbox messages toast unless the person turned inbox toasts or
+//!   their kind off ([`InboxToastFilter`]); the count is kept either way.
+//!   The UI reports counts the platform answered it ([`report_unread`]).
 //!
 //! The inbox and dictation routes are contract 1.2.0, not yet in the synced
 //! `contract/openapi.yaml`: [`InboxSummary`] and
@@ -104,6 +107,9 @@ pub trait Sink: Send + Sync {
     /// The platform's dictation settings (`None`: off for the person),
     /// fetched in the store's `epoch`: a sign-out since then drops them.
     fn dictation_config(&self, epoch: u64, config: Option<DictationConfig>);
+    /// The Lernbegleitung's next planned session (`None`: nothing to
+    /// remind of), fetched in the store's `epoch`; see `learning.rs`.
+    fn planned_session(&self, _epoch: u64, _session: Option<crate::learning::PlannedSession>) {}
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -157,7 +163,11 @@ pub trait PollTarget: Send + Sync {
 
 /// Every target the poller runs.
 pub fn targets() -> Vec<Box<dyn PollTarget>> {
-    vec![Box::new(InboxTarget), Box::new(DictationTarget)]
+    vec![
+        Box::new(InboxTarget),
+        Box::new(DictationTarget),
+        Box::new(crate::learning::LearningTarget),
+    ]
 }
 
 /// When to poll next, after successes and failures.
@@ -381,6 +391,9 @@ pub struct InboxLatest {
 /// The parts of an `InboxMessage` a toast shows.
 #[derive(Debug, Deserialize)]
 pub struct InboxItem {
+    /// Open set (`task`, `assistant`, …); decides whether it may toast.
+    #[serde(default)]
+    pub kind: String,
     #[serde(default)]
     pub subject: String,
     #[serde(default)]
@@ -396,21 +409,42 @@ pub struct InboxSender {
 /// The inbox route in the UI.
 pub const INBOX_ROUTE: &str = "/inbox";
 
+/// The person's local choice which new messages toast (Einstellungen →
+/// Benachrichtigungen): all of them, none, or all but some kinds. The
+/// general switch `settings.notifications` is checked by [`notify::notify`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct InboxToastFilter {
+    on: bool,
+    muted: Vec<String>,
+}
+
+impl InboxToastFilter {
+    pub fn read(store: &AppStore) -> Self {
+        Self {
+            on: store.read::<bool>(keys::INBOX_TOASTS).unwrap_or(true),
+            muted: store.read::<Vec<String>>(keys::INBOX_MUTED_KINDS).unwrap_or_default(),
+        }
+    }
+
+    pub fn wants(&self, kind: &str) -> bool {
+        self.on && !self.muted.iter().any(|muted| muted == kind)
+    }
+}
+
 /// Keeps the unread count current and announces new messages.
 pub struct InboxTarget;
 
 impl InboxTarget {
-    fn toasts(summary: &InboxSummary, english: bool) -> Vec<Toast> {
+    fn toasts(new: &[&InboxItem], english: bool) -> Vec<Toast> {
         let action = Some(INBOX_ROUTE.to_owned());
-        if summary.new.len() > MAX_SINGLE_TOASTS {
-            let count = summary.new.len();
+        if new.len() > MAX_SINGLE_TOASTS {
+            let count = new.len();
             let title = if english {
                 format!("{count} new messages")
             } else {
                 format!("{count} neue Nachrichten")
             };
-            let body = summary
-                .new
+            let body = new
                 .iter()
                 .take(MAX_SINGLE_TOASTS)
                 .map(|item| item.subject.trim())
@@ -419,9 +453,7 @@ impl InboxTarget {
                 .join(" · ");
             return vec![Toast { title, body, action }];
         }
-        summary
-            .new
-            .iter()
+        new.iter()
             .map(|item| Toast {
                 title: if item.subject.trim().is_empty() {
                     (if english { "New message" } else { "Neue Nachricht" }).to_owned()
@@ -451,7 +483,10 @@ impl InboxTarget {
         ctx.sink.unread(Some(summary.unread_count));
         // The first run only notes where the inbox stands: history never toasts.
         if since.is_some() {
-            for toast in Self::toasts(&summary, ctx.english()) {
+            let filter = InboxToastFilter::read(ctx.store);
+            let wanted: Vec<&InboxItem> =
+                summary.new.iter().filter(|item| filter.wants(&item.kind)).collect();
+            for toast in Self::toasts(&wanted, ctx.english()) {
                 ctx.sink.toast(toast);
             }
         }
@@ -596,6 +631,11 @@ impl Poller {
         *lock(&self.unread)
     }
 
+    /// Whether a poller task runs and was not told to stop.
+    fn is_running(&self) -> bool {
+        lock(&self.running).as_ref().is_some_and(|r| !r.stop.is_closed() && !*r.stop.borrow())
+    }
+
     fn set_unread(&self, count: Option<u32>) -> bool {
         let mut unread = lock(&self.unread);
         let changed = *unread != count;
@@ -631,6 +671,15 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     publish_unread(app, None);
 }
 
+/// A count the platform answered the UI (`inbox_set_unread`): taken while
+/// the poller runs, so a late answer after sign-out cannot bring it back.
+pub fn report_unread<R: Runtime>(app: &AppHandle<R>, count: u32) {
+    let Some(poller) = app.try_state::<Poller>() else { return };
+    if poller.is_running() && poller.set_unread(Some(count)) {
+        publish_unread(app, Some(count));
+    }
+}
+
 fn publish_unread<R: Runtime>(app: &AppHandle<R>, count: Option<u32>) {
     tray::set_unread(app, count);
     if let Err(error) = app.emit_to(tray::MAIN_WINDOW, UNREAD_EVENT, Unread { count }) {
@@ -661,6 +710,12 @@ impl Sink for CoreSink {
     fn dictation_config(&self, epoch: u64, config: Option<DictationConfig>) {
         if let Some(dictation) = self.app.try_state::<Dictation>() {
             dictation.configure_in(&self.app, epoch, config);
+        }
+    }
+
+    fn planned_session(&self, epoch: u64, session: Option<crate::learning::PlannedSession>) {
+        if let Some(reminder) = self.app.try_state::<crate::learning::SessionReminder>() {
+            reminder.schedule(&self.app, epoch, session);
         }
     }
 }
@@ -940,6 +995,76 @@ mod tests {
         assert_eq!(toasts.len(), 1);
         assert_eq!(toasts[0].title, "4 neue Nachrichten");
         assert_eq!(toasts[0].body, "m-5 · m-4 · m-3");
+    }
+
+    fn summary_of_kinds(latest: &str, new: &[(&str, &str)]) -> String {
+        let items: Vec<_> = new
+            .iter()
+            .map(|(id, kind)| {
+                serde_json::json!({"id": id, "kind": kind, "subject": id,
+                "sender": {"name": "UniAiKit"}, "is_read": false})
+            })
+            .collect();
+        serde_json::json!({"success": true, "unread_count": new.len(),
+            "latest": {"id": latest, "subject": "x", "created_at": "2026-12-13T10:00:00Z"},
+            "new": items, "poll_seconds": 20})
+        .to_string()
+    }
+
+    #[test]
+    fn the_toast_filter_reads_the_settings() -> AppResult<()> {
+        let dir = TempDir::new();
+        let store = store_in(&dir.0);
+        store.bind_account(store.epoch(), "7", "de");
+        let filter = InboxToastFilter::read(&store);
+        assert!(filter.wants("task") && filter.wants("a-kind-from-the-future"), "on by default");
+        store.set(keys::INBOX_MUTED_KINDS, &["announcement"])?;
+        let filter = InboxToastFilter::read(&store);
+        assert!(filter.wants("task"));
+        assert!(!filter.wants("announcement"));
+        store.set(keys::INBOX_TOASTS, &false)?;
+        assert!(!InboxToastFilter::read(&store).wants("task"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn muted_kinds_do_not_toast_but_still_count() -> AppResult<()> {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), FakeSink::default());
+        fetch.on("api/v1/me/", Ok((200, ME))).on("api/v1/client/config/", Ok((200, CONFIG_ON)));
+        let new = summary_of_kinds("m-4", &[("m-4", "announcement"), ("m-3", "task")]);
+        fetch.on("api/v1/inbox/summary/?since=m-1", Ok((200, &new)));
+        let (mut engine, store) = make_engine(&dir, &fetch, &sink);
+        store.bind_account(store.epoch(), "7", "de");
+        store.set(keys::INBOX_LAST_SEEN, &"m-1")?;
+        store.set(keys::INBOX_MUTED_KINDS, &["announcement"])?;
+
+        engine.tick(Instant::now()).await;
+
+        let titles: Vec<_> = lock(&sink.toasts).iter().map(|t| t.title.clone()).collect();
+        assert_eq!(titles, ["m-3"]);
+        assert_eq!(*lock(&sink.counts), [Some(2)]);
+        assert_eq!(store.read::<String>(keys::INBOX_LAST_SEEN).as_deref(), Some("m-4"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn inbox_toasts_off_keeps_the_count_and_last_seen() -> AppResult<()> {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), FakeSink::default());
+        fetch.on("api/v1/me/", Ok((200, ME))).on("api/v1/client/config/", Ok((200, CONFIG_ON)));
+        fetch.on("api/v1/inbox/summary/?since=m-1", Ok((200, &summary(3, "m-3", &["m-3"]))));
+        let (mut engine, store) = make_engine(&dir, &fetch, &sink);
+        store.bind_account(store.epoch(), "7", "de");
+        store.set(keys::INBOX_LAST_SEEN, &"m-1")?;
+        store.set(keys::INBOX_TOASTS, &false)?;
+
+        engine.tick(Instant::now()).await;
+
+        assert!(lock(&sink.toasts).is_empty());
+        assert_eq!(*lock(&sink.counts), [Some(3)]);
+        assert_eq!(store.read::<String>(keys::INBOX_LAST_SEEN).as_deref(), Some("m-3"));
+        Ok(())
     }
 
     #[tokio::test]

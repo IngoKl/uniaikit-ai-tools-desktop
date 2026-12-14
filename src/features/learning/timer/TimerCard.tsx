@@ -26,6 +26,7 @@ import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Surface } from "@/components/Surface";
 import { visuallyHidden } from "@/components/visuallyHidden";
+import type { StartTimer } from "@/platform/bridge";
 import { SessionWrapUp } from "./SessionWrapUp";
 import { formatClock, type SessionLogEntry } from "./timerTurn";
 import type { LearningTimerControls } from "./useLearningTimer";
@@ -65,9 +66,11 @@ export interface TimerCardProps {
   project?: string;
   /** Keeps a finished Lerneinheit; see `SessionWrapUp`. */
   onLog: (entry: SessionLogEntry) => Promise<void>;
+  /** After „Lerneinheit starten“ started the timer (the view sends the session's opener). */
+  onStarted?: (request: StartTimer) => void;
 }
 
-export function TimerCard({ controls, minuteChoices, project, onLog }: TimerCardProps) {
+export function TimerCard({ controls, minuteChoices, project, onLog, onStarted }: TimerCardProps) {
   const { t } = useTranslation();
   const styles = useStyles();
   const titleId = useId();
@@ -82,11 +85,14 @@ export function TimerCard({ controls, minuteChoices, project, onLog }: TimerCard
   const start = async () => {
     if (chosen === undefined) return;
     setFailed(false);
+    const request: StartTimer = { label, minutes: chosen, ...(project && { project }) };
     try {
-      await controls.start({ label, minutes: chosen, ...(project && { project }) });
+      await controls.start(request);
     } catch {
       setFailed(true);
+      return;
     }
+    onStarted?.(request);
   };
 
   let body: ReactNode;

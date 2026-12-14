@@ -1,0 +1,39 @@
+/** The mini timer window's entry (`mini-timer.html`); see `src-tauri/src/mini_timer.rs`. */
+import "@/app/fonts.css";
+import { FluentProvider } from "@fluentui/react-components";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { I18nextProvider } from "react-i18next";
+import { createThemes, usePrefersDark } from "@/app/theme";
+import { MiniTimer } from "@/features/learning/timer/MiniTimer";
+import { createI18n } from "@/i18n";
+import { createMiniTimerBridge } from "@/platform/miniTimer";
+
+const THEMES = createThemes(null);
+const bridge = createMiniTimerBridge();
+
+function Window() {
+  const dark = usePrefersDark();
+  return (
+    <FluentProvider theme={dark ? THEMES.dark : THEMES.light} style={{ height: "100%" }}>
+      <MiniTimer bridge={bridge} />
+    </FluentProvider>
+  );
+}
+
+async function start(): Promise<void> {
+  // The window has no account of its own: it follows the system's language.
+  const i18n = await createI18n(navigator.language.toLowerCase().startsWith("en") ? "en" : "de");
+  document.documentElement.lang = i18n.language;
+  const container = document.getElementById("root");
+  if (container === null) return;
+  createRoot(container).render(
+    <StrictMode>
+      <I18nextProvider i18n={i18n}>
+        <Window />
+      </I18nextProvider>
+    </StrictMode>,
+  );
+}
+
+void start();

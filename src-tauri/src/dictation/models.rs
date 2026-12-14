@@ -16,9 +16,13 @@
 //! pruned ([`ModelManager::prune_downloads`]): at startup those older than
 //! [`PART_MAX_AGE`], and whenever a catalog arrives those it does not list.
 //!
-//! There is no free-space check before a download: no crate in the tree
-//! reads it without `unsafe`. A full disk ends the download with
-//! `model_download_failed`, and the partial file is kept for resuming.
+//! Before a download the free space on the models' volume is checked
+//! ([`space_needed`], read with `fs4::available_space`): the rest of the
+//! archive, its unpacked copy and [`DISK_MARGIN`]. Too little is refused
+//! with `not_enough_disk_space` before a byte is fetched. When the volume
+//! cannot be asked, the download goes ahead; a disk that fills up anyway
+//! ends it with `model_download_failed`, and the partial file is kept for
+//! resuming.
 
 use std::collections::HashMap;
 use std::fs;
@@ -37,6 +41,27 @@ use super::DictationCode;
 const INSTALLED_MARKER: &str = "installed.json";
 /// A partial download untouched this long is dropped.
 pub const PART_MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+
+/// Room left free on the volume after a model is in place.
+pub const DISK_MARGIN: u64 = 256 * 1024 * 1024;
+
+/// Bytes a model's installation needs on its volume: what is still to be
+/// downloaded of the archive (`already` is on disk), the unpacked copy
+/// next to it (the ONNX files hardly compress: at most 1.25 times the
+/// archive) and [`DISK_MARGIN`].
+pub fn space_needed(model_bytes: u64, already: u64) -> u64 {
+    let unpacked = model_bytes.saturating_add(model_bytes / 4);
+    model_bytes.saturating_sub(already).saturating_add(unpacked).saturating_add(DISK_MARGIN)
+}
+
+/// Refuses when the volume has less than `needed` free; an unknown amount
+/// (`None`: the volume could not be asked) lets the download try.
+pub fn check_space(needed: u64, available: Option<u64>) -> Result<(), DictationCode> {
+    match available {
+        Some(free) if free < needed => Err(DictationCode::NotEnoughDiskSpace),
+        _ => Ok(()),
+    }
+}
 
 /// A model's state on this PC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -193,6 +218,15 @@ impl ModelManager {
         if let Some(parent) = part.parent() {
             fs::create_dir_all(parent).map_err(|_| DictationCode::ModelDownloadFailed)?;
         }
+        let already = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        let available = match fs4::available_space(&self.root) {
+            Ok(free) => Some(free),
+            Err(error) => {
+                log::info!("the free space for a model is unknown: {}", error.kind());
+                None
+            }
+        };
+        check_space(space_needed(model.bytes, already), available)?;
         let report = Report { manager: self, sha: &model.sha256, on_change };
         download::download(url, &part, model.bytes, cancel, &report).await?;
 
@@ -302,6 +336,29 @@ mod tests {
 
     fn hex(bytes: &[u8]) -> String {
         archive::hex(&Sha256::digest(bytes))
+    }
+
+    #[test]
+    fn a_download_needs_the_rest_the_unpacked_copy_and_a_margin() {
+        const MB: u64 = 1024 * 1024;
+        assert_eq!(space_needed(640 * MB, 0), 640 * MB + 800 * MB + DISK_MARGIN);
+        assert_eq!(
+            space_needed(640 * MB, 600 * MB),
+            40 * MB + 800 * MB + DISK_MARGIN,
+            "a resumed download counts what is already there"
+        );
+        assert_eq!(space_needed(u64::MAX, 0), u64::MAX, "no overflow");
+    }
+
+    #[test]
+    fn too_little_free_space_is_refused_before_downloading() {
+        let needed = space_needed(1000, 0);
+        assert_eq!(check_space(needed, Some(needed - 1)), Err(DictationCode::NotEnoughDiskSpace));
+        assert_eq!(check_space(needed, Some(needed)), Ok(()));
+        assert_eq!(check_space(needed, None), Ok(()), "unknown: try");
+        let dir = TempDir::new();
+        let free = fs4::available_space(&dir.0).ok();
+        assert!(free.is_some_and(|free| free > 0), "the volume can be asked");
     }
 
     /// A catalog model whose hash matches `bytes`, with the download already in place.

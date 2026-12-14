@@ -1,0 +1,478 @@
+/**
+ * Nib's settings pane, as the web's settings page (`nib/profile_nib.html`):
+ * Nib on/off, memories with the server's consent notice, auto-archive, tone,
+ * and the memory list. Skins and the character text (`ghost.md`) stay on the
+ * web: „Im Browser öffnen“.
+ */
+import {
+  Body1,
+  Button,
+  Caption1,
+  Label,
+  MessageBar,
+  MessageBarBody,
+  makeStyles,
+  Slider,
+  Spinner,
+  Subtitle2,
+  Switch,
+  Text,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowLeftRegular,
+  CheckmarkRegular,
+  DeleteRegular,
+  OpenRegular,
+} from "@fluentui/react-icons";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { NibMemory, NibProfile, NibSettingsUpdate } from "@/api/types";
+import { useServices } from "@/app/services";
+import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
+import { Surface } from "@/components/Surface";
+import { errorMessage } from "@/lib/errorMessage";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { useNibMemories, useNibMemoryActions, useUpdateNibSettings } from "./nib";
+
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalL,
+    maxWidth: "720px",
+  },
+  muted: { color: tokens.colorNeutralForeground3 },
+  action: { alignSelf: "flex-start" },
+  actions: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
+  setting: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
+  consent: { whiteSpace: "pre-wrap" },
+  slider: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
+  error: { color: tokens.colorPaletteRedForeground1 },
+  list: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalS,
+  },
+  memory: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalXXS,
+    padding: tokens.spacingHorizontalM,
+    borderRadius: tokens.borderRadiusLarge,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: tokens.colorNeutralBackground3,
+  },
+  memoryHead: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalS,
+  },
+  memoryTitle: { flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" },
+  excerpt: { overflowWrap: "anywhere" },
+});
+
+function SettingSwitch({
+  label,
+  checked,
+  disabled,
+  hint,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  hint: ReactNode;
+  onChange: (checked: boolean) => void;
+}) {
+  const styles = useStyles();
+  const hintId = useId();
+  return (
+    <div className={styles.setting}>
+      <Switch
+        label={label}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={hintId}
+        onChange={(_, data) => onChange(data.checked)}
+      />
+      <div id={hintId}>{hint}</div>
+    </div>
+  );
+}
+
+function ToneSection({ profile }: { profile: NibProfile }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const update = useUpdateNibSettings();
+  const { tone } = profile;
+  const [playful, setPlayful] = useState(tone.playful);
+  const [verbosity, setVerbosity] = useState(tone.verbosity);
+  const [saved, setSaved] = useState(false);
+  const playfulId = useId();
+  const verbosityId = useId();
+
+  useEffect(() => {
+    setPlayful(tone.playful);
+    setVerbosity(tone.verbosity);
+  }, [tone.playful, tone.verbosity]);
+
+  const slider = (
+    id: string,
+    label: string,
+    scale: string,
+    value: number,
+    set: (value: number) => void,
+  ) => (
+    <div className={styles.slider}>
+      <Label htmlFor={id}>
+        {label}{" "}
+        <Text className={styles.muted}>
+          {t("nib.settings.toneValue", { value, max: tone.maximum })}
+        </Text>
+      </Label>
+      <Slider
+        id={id}
+        min={tone.minimum}
+        max={tone.maximum}
+        step={1}
+        value={value}
+        aria-describedby={`${id}-scale`}
+        aria-valuetext={t("nib.settings.toneValue", { value, max: tone.maximum })}
+        onChange={(_, data) => {
+          setSaved(false);
+          set(data.value);
+        }}
+      />
+      <Caption1 id={`${id}-scale`} className={styles.muted}>
+        {scale}
+      </Caption1>
+    </div>
+  );
+
+  return (
+    <Surface compact aria-labelledby="nib-tone">
+      <Subtitle2 as="h2" id="nib-tone">
+        {t("nib.settings.tone")}
+      </Subtitle2>
+      <Caption1 className={styles.muted}>
+        {t("nib.settings.toneLead", { level: tone.default })}
+      </Caption1>
+      {slider(
+        playfulId,
+        t("nib.settings.playful"),
+        t("nib.settings.playfulScale", { min: tone.minimum, mid: tone.default, max: tone.maximum }),
+        playful,
+        setPlayful,
+      )}
+      {slider(
+        verbosityId,
+        t("nib.settings.verbosity"),
+        t("nib.settings.verbosityScale", {
+          min: tone.minimum,
+          mid: tone.default,
+          max: tone.maximum,
+        }),
+        verbosity,
+        setVerbosity,
+      )}
+      <div className={styles.actions}>
+        <Button
+          appearance="primary"
+          disabledFocusable={update.isPending}
+          onClick={() =>
+            update.mutate(
+              { tone_playful: playful, tone_verbosity: verbosity },
+              { onSuccess: () => setSaved(true) },
+            )
+          }
+        >
+          {t("nib.settings.save")}
+        </Button>
+        <Text role="status">{saved ? t("nib.settings.saved") : ""}</Text>
+      </div>
+      {update.isError && (
+        <Text role="alert" className={styles.error}>
+          {errorMessage(t, update.error)}
+        </Text>
+      )}
+    </Surface>
+  );
+}
+
+function MemoryItem({
+  memory,
+  busy,
+  onConfirm,
+  onDelete,
+}: {
+  memory: NibMemory;
+  busy: boolean;
+  onConfirm: () => void;
+  onDelete: () => void;
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const meta = [
+    memory.type,
+    memory.confidence,
+    memory.created_at,
+    memory.expires_at ? t("nib.memories.expires", { date: memory.expires_at }) : null,
+  ].filter((part): part is string => typeof part === "string" && part !== "");
+  return (
+    <li className={styles.memory}>
+      <div className={styles.memoryHead}>
+        <span aria-hidden>{memory.icon}</span>
+        <Body1 as="h3" className={styles.memoryTitle}>
+          <strong>{memory.title}</strong>
+        </Body1>
+        {memory.confirmable && (
+          <Button
+            size="small"
+            icon={<CheckmarkRegular />}
+            aria-label={t("nib.memories.confirmLabel", { title: memory.title })}
+            disabledFocusable={busy}
+            onClick={onConfirm}
+          >
+            {t("nib.memories.confirm")}
+          </Button>
+        )}
+        <Button
+          size="small"
+          icon={<DeleteRegular />}
+          aria-label={t("nib.memories.deleteLabel", { title: memory.title })}
+          disabledFocusable={busy}
+          onClick={onDelete}
+        >
+          {t("nib.memories.delete")}
+        </Button>
+      </div>
+      <Caption1 className={styles.muted}>{meta.join(" · ")}</Caption1>
+      {memory.excerpt !== "" && <Body1 className={styles.excerpt}>{memory.excerpt}</Body1>}
+    </li>
+  );
+}
+
+function MemoriesSection({ profile }: { profile: NibProfile }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const memories = useNibMemories();
+  const actions = useNibMemoryActions();
+  const [deleting, setDeleting] = useState<NibMemory | null>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [done, setDone] = useState("");
+  const busy = actions.confirm.isPending || actions.remove.isPending || actions.removeAll.isPending;
+  const failed = [actions.confirm, actions.remove, actions.removeAll].find((m) => m.isError);
+  const list = memories.data?.memories ?? [];
+
+  return (
+    <Surface compact aria-labelledby="nib-memories">
+      <Subtitle2 as="h2" id="nib-memories">
+        {t("nib.memories.title", { count: memories.data?.total ?? list.length })}
+      </Subtitle2>
+      {memories.isPending && <Spinner size="small" label={t("app.loading")} />}
+      {memories.isError && (
+        <ErrorState error={memories.error} onRetry={() => void memories.refetch()} />
+      )}
+      {memories.data?.memory_full && (
+        <MessageBar intent="warning">
+          <MessageBarBody>{t("nib.memories.full")}</MessageBarBody>
+        </MessageBar>
+      )}
+      {memories.data !== undefined && list.length === 0 && (
+        <Body1 className={styles.muted}>
+          {profile.memory_enabled ? t("nib.memories.empty") : t("nib.memories.emptyOff")}
+        </Body1>
+      )}
+      {list.length > 0 && (
+        <>
+          <div className={styles.setting}>
+            <Button
+              className={styles.action}
+              icon={<DeleteRegular />}
+              disabledFocusable={busy}
+              aria-describedby="nib-delete-all-hint"
+              onClick={() => setDeletingAll(true)}
+            >
+              {t("nib.memories.deleteAll")}
+            </Button>
+            <Caption1 id="nib-delete-all-hint" className={styles.muted}>
+              {t("nib.memories.deleteAllHint")}
+            </Caption1>
+          </div>
+          <ul className={styles.list} aria-labelledby="nib-memories">
+            {list.map((memory) => (
+              <MemoryItem
+                key={memory.id}
+                memory={memory}
+                busy={busy}
+                onConfirm={() =>
+                  actions.confirm.mutate(memory.id, {
+                    onSuccess: () => setDone(t("nib.memories.confirmed", { title: memory.title })),
+                  })
+                }
+                onDelete={() => setDeleting(memory)}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+      <Text role="status" className={styles.muted}>
+        {done}
+      </Text>
+      {failed?.error && (
+        <Text role="alert" className={styles.error}>
+          {errorMessage(t, failed.error)}
+        </Text>
+      )}
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t("nib.memories.deleteTitle")}
+        text={t("nib.memories.deleteText", { title: deleting?.title ?? "" })}
+        confirmLabel={t("nib.memories.delete")}
+        onConfirm={() => {
+          const memory = deleting;
+          if (memory === null) return;
+          actions.remove.mutate(memory.id, {
+            onSuccess: () => setDone(t("nib.memories.deleted", { title: memory.title })),
+          });
+        }}
+        onClose={() => setDeleting(null)}
+      />
+      <ConfirmDialog
+        open={deletingAll}
+        title={t("nib.memories.deleteAllTitle")}
+        text={t("nib.memories.deleteAllText")}
+        confirmLabel={t("nib.memories.deleteAll")}
+        onConfirm={() =>
+          actions.removeAll.mutate(undefined, {
+            onSuccess: (answer) => setDone(t("nib.memories.deletedAll", { count: answer.deleted })),
+          })
+        }
+        onClose={() => setDeletingAll(false)}
+      />
+    </Surface>
+  );
+}
+
+export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: () => void }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { bridge } = useServices();
+  const update = useUpdateNibSettings();
+  const name = profile.display_name || "Nib";
+  const change = (value: NibSettingsUpdate) => update.mutate(value);
+  const memoryOn = profile.memory_enabled;
+
+  return (
+    <div className={styles.root}>
+      <PageHeader
+        title={t("nib.settings.title", { name })}
+        lead={t("nib.settings.lead", { name })}
+        actions={
+          profile.active ? (
+            <Button icon={<ArrowLeftRegular />} onClick={onBack}>
+              {t("nib.settings.back", { name })}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <Surface compact aria-labelledby="nib-activation">
+        <Subtitle2 as="h2" id="nib-activation">
+          {t("nib.settings.activation")}
+        </Subtitle2>
+        <SettingSwitch
+          label={t("nib.settings.enabled", { name })}
+          checked={profile.enabled}
+          disabled={update.isPending}
+          onChange={(checked) => change({ nib_enabled: checked })}
+          hint={
+            <Caption1 className={styles.muted}>
+              {profile.enabled
+                ? t("nib.settings.enabledOn", { name })
+                : t("nib.settings.enabledOff", { name })}{" "}
+              {t("nib.settings.enabledHint", { name })}
+            </Caption1>
+          }
+        />
+        {profile.site_memory_available ? (
+          <SettingSwitch
+            label={t("nib.settings.memory")}
+            checked={memoryOn}
+            disabled={update.isPending || !profile.enabled}
+            onChange={(checked) => change({ memory_enabled: checked })}
+            hint={
+              <>
+                {memoryOn ? (
+                  <Caption1 className={styles.consent}>{profile.memory_consent.text}</Caption1>
+                ) : (
+                  <Caption1 className={styles.consent}>
+                    {t("nib.settings.memoryConsent")} {profile.memory_consent.text}
+                  </Caption1>
+                )}
+                {profile.memory_consent.help !== "" && (
+                  <>
+                    <br />
+                    <Caption1 className={styles.muted}>{profile.memory_consent.help}</Caption1>
+                  </>
+                )}
+              </>
+            }
+          />
+        ) : (
+          <Caption1 className={styles.muted}>{t("nib.settings.memoryUnavailable")}</Caption1>
+        )}
+        {profile.site_auto_archive_available && (
+          <SettingSwitch
+            label={t("nib.settings.autoArchive")}
+            checked={profile.memory_auto_archive_enabled}
+            disabled={update.isPending || !profile.enabled}
+            onChange={(checked) => change({ memory_auto_archive_enabled: checked })}
+            hint={
+              <Caption1 className={styles.muted}>
+                {profile.memory_auto_archive_enabled
+                  ? t("nib.settings.autoArchiveOn")
+                  : t("nib.settings.autoArchiveOff")}{" "}
+                {t("nib.settings.autoArchiveHint", { count: profile.project_memory_expiry_days })}
+              </Caption1>
+            }
+          />
+        )}
+        {update.isError && (
+          <Text role="alert" className={styles.error}>
+            {errorMessage(t, update.error)}
+          </Text>
+        )}
+      </Surface>
+
+      {profile.enabled && <ToneSection profile={profile} />}
+
+      <Surface compact aria-labelledby="nib-web">
+        <Subtitle2 as="h2" id="nib-web">
+          {t("nib.settings.web")}
+        </Subtitle2>
+        <Caption1 id="nib-web-hint" className={styles.muted}>
+          {profile.has_custom_ghost
+            ? t("nib.settings.webHintCustom", { name })
+            : t("nib.settings.webHint", { name })}
+        </Caption1>
+        <Button
+          className={styles.action}
+          icon={<OpenRegular />}
+          aria-describedby="nib-web-hint"
+          onClick={() => void bridge.openExternal(profile.web_url)}
+        >
+          {t("nib.settings.openInBrowser")}
+        </Button>
+      </Surface>
+
+      <MemoriesSection profile={profile} />
+    </div>
+  );
+}

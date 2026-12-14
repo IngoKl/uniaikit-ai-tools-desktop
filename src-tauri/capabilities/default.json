@@ -26,6 +26,7 @@
     "allow-store-get",
     "allow-store-set",
     "allow-inbox-unread-count",
+    "allow-inbox-set-unread",
     "allow-timer-start",
     "allow-timer-pause",
     "allow-timer-resume",

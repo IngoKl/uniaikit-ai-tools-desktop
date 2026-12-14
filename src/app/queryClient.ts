@@ -44,6 +44,22 @@ export const queryKeys = {
   recentConversations: ["conversations", "recent"] as const,
   /** Folders on this PC granted to the KI-Chat (kept by the native core, per instance). */
   localFolders: ["local-folders"] as const,
+  /** Every inbox query; invalidate this after a write (read, delete, „Alle gelesen“). */
+  inbox: ["inbox"] as const,
+  /** One list page; `kind` `null` lists all kinds. */
+  inboxPage: (kind: string | null, unread: boolean, limit: number) =>
+    ["inbox", "page", kind, unread, limit] as const,
+  inboxMessage: (id: string) => ["inbox", "message", id] as const,
   /** A value of the native core's local store (decision 0007). */
   localStore: (key: string) => ["local-store", key] as const,
+  /** Nib's profile and settings (`getNibProfile`). */
+  nibProfile: ["nib", "profile"] as const,
+  /** Nib's memories (`listNibMemories`). */
+  nibMemories: ["nib", "memories"] as const,
+  /** Every Lernbegleitung query; invalidate this after a turn or a change. */
+  learning: ["learning"] as const,
+  learningState: ["learning", "state"] as const,
+  learningOverview: (thread: string) => ["learning", "overview", thread] as const,
+  learningHistory: (thread: string) => ["learning", "history", thread] as const,
+  learningSessions: ["learning", "sessions"] as const,
 };

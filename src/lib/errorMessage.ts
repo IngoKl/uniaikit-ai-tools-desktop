@@ -103,9 +103,11 @@ const DICTATION_CODES = [
   "model_checksum_mismatch",
   "model_invalid_archive",
   "model_delete_failed",
+  "not_enough_disk_space",
   "engine_failed",
   "server_not_available",
-  "cleanup_not_available",
+  "server_failed",
+  "insufficient_credits",
   "dictation_not_configured",
 ] as const;
 

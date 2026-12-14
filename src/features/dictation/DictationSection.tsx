@@ -8,6 +8,8 @@ import {
   Caption1,
   Dropdown,
   Field,
+  MessageBar,
+  MessageBarBody,
   makeStyles,
   Option,
   Radio,
@@ -31,6 +33,7 @@ import {
   type DictationState,
   type DictationStatus,
   type DictationTriggerMode,
+  isFastEnough,
 } from "@/platform/dictation";
 import { BindingField, bindingLabel } from "./BindingField";
 import { ModelList } from "./ModelList";
@@ -52,9 +55,20 @@ const useStyles = makeStyles({
 
 const DEFAULT_MIC = "__default__";
 
+/** What „Automatisch“ will do on this PC, after the speed check (or before it). */
+function autoText(t: ReturnType<typeof useTranslation>["t"], state: DictationState): string {
+  if (!state.serverAvailable) return t("dictation.autoLocalOnly");
+  if (state.benchmark === null) return t("dictation.autoPending");
+  return isFastEnough(state.benchmark) ? t("dictation.autoFast") : t("dictation.autoSlow");
+}
+
 function statusText(t: ReturnType<typeof useTranslation>["t"], status: DictationStatus): string {
   if (status.phase === "listening") return t("dictation.status.listening");
-  if (status.phase === "recognizing") return t("dictation.status.recognizing");
+  if (status.phase === "recognizing")
+    return status.route === "server"
+      ? t("dictation.status.recognizingServer")
+      : t("dictation.status.recognizing");
+  if (status.phase === "cleaning") return t("dictation.status.cleaning");
   if (status.outcome === "error")
     return dictationErrorMessage(t, { code: status.code ?? "", message: "" });
   switch (status.outcome) {
@@ -81,10 +95,17 @@ export function DictationSection({ state }: DictationSectionProps) {
   const status = useDictationStatus();
   const microphones = useMicrophones(state.configured);
   const [capturing, setCapturing] = useState(false);
+  const [capturingSecond, setCapturingSecond] = useState(false);
   const { settings } = state;
   const { bridge } = useServices();
 
   const update = (patch: Partial<DictationSettings>) => save.mutate({ ...settings, ...patch });
+  const onCapturing = (active: boolean) => {
+    void bridge.dictation.capture(active).catch(() => {});
+  };
+  // Audio leaves the PC with Server, and with Automatisch when it falls back.
+  const audioLeaves =
+    state.serverAvailable && (settings.engine === "server" || settings.engine === "auto");
   const error = save.isError ? dictationErrorMessage(t, save.error) : undefined;
   const selectedModel =
     settings.modelId ??
@@ -141,14 +162,33 @@ export function DictationSection({ state }: DictationSectionProps) {
           disabled={save.isPending}
           onCapturing={(active) => {
             setCapturing(active);
-            void bridge.dictation.capture(active).catch(() => {});
+            onCapturing(active);
           }}
           onChange={(binding) => update({ binding })}
-          error={capturing ? undefined : error}
+          error={capturing || capturingSecond ? undefined : error}
         />
         {lone && <Caption1 className={styles.muted}>{t("dictation.loneKeyNote")}</Caption1>}
         {mouse && <Caption1 className={styles.muted}>{t("dictation.mouseNote")}</Caption1>}
         {copilot && <Caption1 className={styles.muted}>{t("dictation.copilotNote")}</Caption1>}
+        {state.cleanupAvailable && (
+          <div className={styles.stack}>
+            <Body1 id="dictation-cleanup-button">{t("dictation.cleanupButton")}</Body1>
+            <Caption1 className={styles.muted}>{t("dictation.cleanupButtonHint")}</Caption1>
+            <BindingField
+              binding={settings.cleanupBinding}
+              idPrefix="dictation-cleanup-binding"
+              captureLabel={t("dictation.cleanupCapture")}
+              offerCopilot={false}
+              onRemove={() => update({ cleanupBinding: null })}
+              disabled={save.isPending}
+              onCapturing={(active) => {
+                setCapturingSecond(active);
+                onCapturing(active);
+              }}
+              onChange={(cleanupBinding) => update({ cleanupBinding })}
+            />
+          </div>
+        )}
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>
             <Body1>{t("dictation.mode")}</Body1>
@@ -215,9 +255,21 @@ export function DictationSection({ state }: DictationSectionProps) {
           />
           <Radio value="auto" label={t("dictation.engineAuto")} />
         </RadioGroup>
-        <Caption1 className={styles.muted}>
-          {state.serverAvailable ? t("dictation.serverNote") : t("dictation.serverUnavailable")}
-        </Caption1>
+        {!state.serverAvailable && (
+          <Caption1 className={styles.muted}>{t("dictation.serverUnavailable")}</Caption1>
+        )}
+        {audioLeaves && (
+          <MessageBar intent="warning" layout="multiline">
+            <MessageBarBody>
+              {settings.engine === "server"
+                ? t("dictation.serverAudioLeaves")
+                : t("dictation.autoAudioLeaves")}
+            </MessageBarBody>
+          </MessageBar>
+        )}
+        {settings.engine === "auto" && (
+          <Caption1 className={styles.muted}>{autoText(t, state)}</Caption1>
+        )}
         <Subtitle2 id="dictation-models">{t("dictation.models")}</Subtitle2>
         <Caption1 className={styles.muted}>{t("dictation.modelsHint")}</Caption1>
         <ModelList

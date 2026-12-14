@@ -35,7 +35,9 @@ before clippy on a fresh checkout.
 | `notify.rs`         | `notify::notify` raises every toast (honours `settings.notifications`); clicks emit `app://navigate` to `main`; no web-facing command |
 | `poller.rs`         | One single-flight task (`Poller`): binds the store (`/me`, epoch-checked), reads switches, runs `PollTarget`s with backoff (`InboxTarget`, `DictationTarget`) |
 | `timer.rs`          | The Lerneinheit timer (`Timers`): state machine on an injectable `Clock`, kept as `timer.learning` in the store; `timer://tick`/`timer://state`, tray line + items, toast at 0 |
-| `dictation/`        | Push-to-talk (decision 0008): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay`, `pipeline` (local/server/auto), `settings` (`dictation.*` keys) |
+| `mini_timer.rs`     | The optional always-on-top mini timer window (`settings.learning_mini_timer`, off by default): opened/closed on every timer change and by `store_set` of its key; capability `learning-timer` |
+| `learning.rs`       | `LearningTarget` (state + overview every 5 min while `learning_assistant` is on) and `SessionReminder`: one toast at the next planned session's `starts_at`, rescheduled on every read |
+| `dictation/`        | Push-to-talk (decision 0008): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay`, `pipeline` (local/server/auto), `runs` (the platform's recognition and cleanup runs, decision 0009), `settings` (`dictation.*` keys) |
 | `folders/`          | Local folders (contract 1.1.0): `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state                  |
 | `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders                                               |
 | `folders/resolve.rs`| Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names)           |
@@ -91,9 +93,12 @@ before clippy on a fresh checkout.
 - App commands are checked against capabilities: `build.rs` lists every
   command in the app manifest (`COMMANDS`), and `capabilities/default.json`
   grants the generated `allow-<command>` permissions to `main` only. The
-  overlay may only listen. App-wide events go out with
+  overlay may only listen; the mini timer window (`capabilities/learning-timer.json`)
+  may listen and call `timer_state`/`timer_pause`/`timer_resume`/`timer_stop`,
+  nothing else. App-wide events go out with
   `emit_to(tray::MAIN_WINDOW, …)`, the overlay's with
-  `emit_to(overlay::OVERLAY_WINDOW, …)`; never a bare `emit`.
+  `emit_to(overlay::OVERLAY_WINDOW, …)`, the timer's also with
+  `emit_to(mini_timer::MINI_WINDOW, …)`; never a bare `emit`.
 - Dictation's platform settings are fetched by the core (`DictationTarget`,
   `dictation_refresh_config`), never taken from the web view; model URLs
   must pass `download::source_allowed`.

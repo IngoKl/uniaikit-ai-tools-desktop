@@ -133,6 +133,7 @@ period, and a retry in the open view reuses it.
 | `store.rs`      | Local app data per instance and account, wiped on sign-out and instance switch (decision 0007)                                                               |
 | `notify.rs`     | Windows toasts from Rust only, with the core's or the platform's texts (honours „Benachrichtigungen“); a click opens the toast's in-app route                |
 | `poller.rs`     | One background task while signed in: feature switches, then `GET /api/v1/inbox/summary/` at `poll_seconds` and `GET /api/v1/dictation/config/` for dictation |
+| `learning.rs`   | The Lernbegleitung's planned session: the poller reads its state and overview every 5 minutes; one toast at the next session's start                         |
 | `dictation/`    | Push-to-talk (decision 0008): button, microphone, sherpa-onnx engine, models, paste, overlay window                                                          |
 
 The main window's web view gets an HTTP permission scoped to the platform
@@ -140,8 +141,11 @@ URL at runtime (`lib.rs`), plus `core:default`, `window-state:default` and
 the `allow-<command>` permission of every app command
 (`capabilities/default.json`; `build.rs` lists the commands in the app
 manifest, so Tauri checks them per window). The dictation overlay may only
-listen to events and calls no command. The core emits app events to the
-main window only. The CSP forbids remote scripts and frames.
+listen to events and calls no command. The Lernbegleitung's optional mini
+timer window (`mini_timer.rs`, capability `learning-timer`) listens to the
+timer's events and may call only `timer_state`, `timer_pause`,
+`timer_resume` and `timer_stop`. The core emits app events to the
+main window only (the timer's events also to the mini timer window). The CSP forbids remote scripts and frames.
 
 ## Security notes
 

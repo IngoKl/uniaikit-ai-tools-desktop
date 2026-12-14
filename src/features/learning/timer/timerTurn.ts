@@ -23,6 +23,8 @@ export interface SessionLogEntry {
   /** ISO 8601. */
   started_at: string;
   journal: boolean;
+  /** The project conversation it was started in (an open project's slug). */
+  project?: string;
 }
 
 /** `23:14`, or `1:05:00` from an hour on. */
@@ -45,7 +47,7 @@ export function timerForTurn(timer: LearningTimer | null): TurnTimer | undefined
   };
 }
 
-/** The wrap-up's body for a `done` timer: the minutes worked, rounded. */
+/** The wrap-up's body for a `done` timer: the minutes worked, rounded, and its project. */
 export function sessionLogEntry(
   timer: LearningTimer,
   note: string,
@@ -57,6 +59,7 @@ export function sessionLogEntry(
     note: note.trim(),
     started_at: new Date(timer.startedAtMs).toISOString(),
     journal,
+    ...(timer.project !== undefined && timer.project !== "" && { project: timer.project }),
   };
 }
 

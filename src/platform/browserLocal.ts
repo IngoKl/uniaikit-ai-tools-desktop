@@ -94,6 +94,11 @@ export function createBrowserAppEvents(): BrowserAppEvents {
       navigateListeners.add(listener);
       return () => navigateListeners.delete(listener);
     },
+    setUnreadCount: async (count) => {
+      if (unread === count) return;
+      unread = count;
+      for (const listener of unreadListeners) listener(count);
+    },
     emitUnreadCount: (count) => {
       unread = count;
       for (const listener of unreadListeners) listener(count);

@@ -58,6 +58,11 @@ export interface DictationSettings {
   /** A catalog model id; `null`: the recommended one. */
   modelId: string | null;
   cleanup: boolean;
+  /**
+   * An optional second button „Diktieren + glätten“: dictates and always
+   * tidies (watched only while the platform offers the cleanup).
+   */
+  cleanupBinding: DictationBinding | null;
 }
 
 export type DictationModelState = "not_installed" | "downloading" | "installing" | "installed";
@@ -99,7 +104,10 @@ export interface Microphone {
 
 /** The phase and outcome of a dictation (never its text). */
 export interface DictationStatus {
-  phase: "listening" | "recognizing" | "idle";
+  /** Open set: `listening`, `recognizing`, `cleaning`, `idle`. */
+  phase: "listening" | "recognizing" | "cleaning" | "idle" | (string & {});
+  /** While `recognizing`: `server` when the recording is being sent to the platform. */
+  route?: "local" | "server";
   /** Open set: `pasted`, `focus_changed`, `blocked`, `failed`, `empty`, `too_short`, `error`. */
   outcome?: string;
   /** The error code with `outcome: "error"`. */
@@ -119,6 +127,10 @@ export interface DictationModelProgress {
 export type OverlayState =
   | { phase: "listening"; level: number; secondsLeft?: number; lang?: string }
   | { phase: "recognizing"; lang?: string }
+  /** The recording is being sent to the platform and recognised there. */
+  | { phase: "recognizing_remote"; lang?: string }
+  /** The transcript is being tidied by the platform. */
+  | { phase: "cleaning"; lang?: string }
   | { phase: "hidden"; lang?: string };
 
 export interface DictationBridge {
@@ -155,7 +167,16 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   engine: "local",
   modelId: null,
   cleanup: false,
+  cleanupBinding: null,
 };
+
+/** `MAX_REAL_TIME_FACTOR` in `src-tauri/src/dictation/engine.rs`: Automatisch stays local up to it. */
+export const MAX_REAL_TIME_FACTOR = 0.3;
+
+/** Whether the speed check found this PC fast enough (mirrors `Benchmark::fast_enough`). */
+export function isFastEnough(benchmark: DictationBenchmark): boolean {
+  return benchmark.realTimeFactor <= MAX_REAL_TIME_FACTOR;
+}
 
 /** `MAX_MODEL_BYTES` in `src-tauri/src/dictation/catalog.rs`. */
 export const MAX_MODEL_BYTES = 3 * 1024 * 1024 * 1024;

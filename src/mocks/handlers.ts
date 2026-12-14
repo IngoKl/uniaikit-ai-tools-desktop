@@ -8,6 +8,8 @@
 import { delay, HttpResponse, http } from "msw";
 import type { LocalFolder, Message, ProposalCard, Run } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { appsHandlers } from "./apps";
+import { dictationHandlers } from "./dictation";
 import {
   categories,
   chatAnswer,
@@ -22,6 +24,9 @@ import {
   storedConversations,
   tools,
 } from "./fixtures";
+import { createInboxHandlers } from "./inbox";
+import { learningHandlers } from "./learning";
+import { nibHandlers } from "./nib";
 
 export interface MockOptions {
   baseUrl?: string;
@@ -335,6 +340,11 @@ export function createHandlers(options: MockOptions = {}) {
     }, frameDelayMs);
 
   return [
+    ...createInboxHandlers({ baseUrl: base }),
+    ...nibHandlers(base, frameDelayMs, isAuthorized, unauthorized),
+    ...learningHandlers(base, frameDelayMs),
+    ...dictationHandlers(base, isAuthorized, unauthorized),
+    ...appsHandlers(base, isAuthorized, unauthorized),
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),
 
     http.get(`${base}/api/v1/me/`, ({ request }) =>

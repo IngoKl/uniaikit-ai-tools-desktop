@@ -37,10 +37,12 @@ import {
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
+import type { FeatureSwitch } from "@/api/types";
 import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useKiChatAvailable } from "@/features/chats/chats";
 import { useDictationActivation } from "@/features/dictation/useDictation";
+import { useLearningName } from "@/features/learning/learning";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { fonts } from "./theme";
 
@@ -143,7 +145,7 @@ const SETTINGS: NavItem = { key: "settings", to: "/settings", icon: <SettingsReg
 const ALL_NAV = [...NAV, ...ASSISTANTS, SETTINGS];
 
 /** The `ClientConfig.features` switch behind an entry; entries without one always show. */
-const FEATURE: Partial<Record<NavKey, string>> = {
+const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
   inbox: "inbox",
   apps: "apps",
   chats: "chats",
@@ -180,6 +182,8 @@ export function AppShell() {
   const chatsOn = features?.chats === true;
   // The KI-Chat shows only to people who may use it (it is among their chatbots).
   const kiChat = useKiChatAvailable();
+  // The Lernbegleitung's entry carries the learner's own name for it.
+  const learningName = useLearningName(features?.learning_assistant === true);
   const nav = NAV.filter(
     (item) => switchedOn(item) && (item.key !== "kiChat" || (chatsOn && kiChat)),
   );
@@ -192,7 +196,8 @@ export function AppShell() {
   };
 
   const tab = (item: NavItem) => {
-    const label = t(`nav.${item.key}`);
+    const label =
+      item.key === "learning" && learningName !== null ? learningName : t(`nav.${item.key}`);
     const badge = item.key === "inbox" && unreadCount > 0;
     return (
       <Tab

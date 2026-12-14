@@ -8,6 +8,7 @@
 import type { BridgeError } from "./bridge";
 import {
   DEFAULT_DICTATION_SETTINGS,
+  type DictationBenchmark,
   type DictationBridge,
   type DictationConfig,
   type DictationModelProgress,
@@ -26,6 +27,10 @@ export interface FakeDictationOptions {
   takenShortcuts?: string[];
   /** Milliseconds between download steps; 0 in tests. */
   stepMs?: number;
+  /** The speed check's result, as the core keeps it. */
+  benchmark?: DictationBenchmark | null;
+  /** Free bytes on the models' volume; too few answers `not_enough_disk_space`. */
+  freeBytes?: number;
 }
 
 export interface FakeDictation extends DictationBridge {
@@ -45,6 +50,14 @@ const SAMPLE_MICROPHONES: Microphone[] = [
 
 function bridgeError(code: string): BridgeError {
   return { code, message: code };
+}
+
+/** `DISK_MARGIN` in `src-tauri/src/dictation/models.rs`. */
+const DISK_MARGIN = 256 * 1024 * 1024;
+
+/** `space_needed` in the core: the rest of the archive, its unpacked copy, a margin. */
+export function spaceNeeded(modelBytes: number, already: number): number {
+  return Math.max(0, modelBytes - already) + modelBytes + Math.floor(modelBytes / 4) + DISK_MARGIN;
 }
 
 export function createFakeDictation(options: FakeDictationOptions = {}): FakeDictation {
@@ -83,10 +96,10 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
     active: config !== null && settings.enabled && !capturing,
     settings,
     models: models(),
-    serverAvailable: false,
-    cleanupAvailable: false,
+    serverAvailable: config?.server.available === true && config.server.tool_id !== "",
+    cleanupAvailable: config?.cleanup.available === true && config.cleanup.tool_id !== "",
     maxSeconds: config?.max_seconds ?? 300,
-    benchmark: null,
+    benchmark: options.benchmark ?? null,
   });
 
   const emitModel = (event: DictationModelProgress) => {
@@ -112,7 +125,17 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
       ) {
         throw bridgeError("shortcut_taken");
       }
-      settings = { ...next, binding: check.binding };
+      let cleanupBinding = null;
+      if (next.cleanupBinding !== null) {
+        const second = checkBinding(next.cleanupBinding);
+        if (!second.ok) throw bridgeError(second.code);
+        // One button cannot mean two things.
+        if (JSON.stringify(second.binding) === JSON.stringify(check.binding)) {
+          throw bridgeError("binding_invalid");
+        }
+        cleanupBinding = second.binding;
+      }
+      settings = { ...next, binding: check.binding, cleanupBinding };
       return state();
     },
     capture: async (active) => {
@@ -122,6 +145,16 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
     downloadModel: async (id) => {
       const model = catalogModel(id);
       if (progress.has(id)) throw bridgeError("model_busy");
+      if (options.freeBytes !== undefined && options.freeBytes < spaceNeeded(model.bytes, 0)) {
+        emitModel({
+          id,
+          state: "not_installed",
+          received: 0,
+          total: model.bytes,
+          code: "not_enough_disk_space",
+        });
+        throw bridgeError("not_enough_disk_space");
+      }
       cancelled.delete(id);
       for (const share of [0, 0.25, 0.5, 0.75, 1]) {
         if (cancelled.has(id)) {

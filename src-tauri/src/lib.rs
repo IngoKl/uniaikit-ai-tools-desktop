@@ -16,6 +16,8 @@ mod files;
 mod folders;
 mod http;
 mod instance;
+mod learning;
+mod mini_timer;
 mod notify;
 mod poller;
 mod store;
@@ -106,6 +108,8 @@ pub fn run() {
             app.manage(store);
             app.manage(notify::Notifier::default());
             app.manage(poller::Poller::default());
+            // The planned Lerneinheit's toast, scheduled from the poller's overview reads.
+            app.manage(learning::SessionReminder::default());
             notify::init(app.handle())?;
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
@@ -152,6 +156,7 @@ pub fn run() {
             commands::store_get,
             commands::store_set,
             commands::inbox_unread_count,
+            commands::inbox_set_unread,
             commands::timer_start,
             commands::timer_pause,
             commands::timer_resume,

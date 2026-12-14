@@ -33,6 +33,10 @@ pub enum OverlayState {
         seconds_left: Option<u32>,
     },
     Recognizing,
+    /// The recording is being sent to the platform and recognised there.
+    RecognizingRemote,
+    /// The transcript is being tidied by the platform.
+    Cleaning,
     Hidden,
 }
 

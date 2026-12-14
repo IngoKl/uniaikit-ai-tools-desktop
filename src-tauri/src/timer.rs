@@ -20,7 +20,8 @@
 //! never per tick.
 //!
 //! **Effects** go through [`TimerSink`]: in the app, `timer://tick` every
-//! second while running, `timer://state` on every change, the tray's
+//! second while running, `timer://state` on every change (to the main
+//! window and the optional mini timer window, `mini_timer.rs`), the tray's
 //! tooltip and menu, and the toast „Lerneinheit vorbei“ at 0.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -29,6 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
+use crate::mini_timer;
 use crate::notify::{self, Toast};
 use crate::poller;
 use crate::store::AppStore;
@@ -872,6 +874,7 @@ impl<R: Runtime> TauriSink<R> {
 impl<R: Runtime> TimerSink for TauriSink<R> {
     fn tick(&self, tick: TimerTick) {
         let _ = self.app.emit_to(MAIN_WINDOW, TICK_EVENT, tick);
+        let _ = self.app.emit_to(mini_timer::MINI_WINDOW, TICK_EVENT, tick);
         if tick.remaining_seconds.is_multiple_of(TOOLTIP_STEP_SECONDS) {
             tray::set_timer_line(&self.app, Some(tray_line(tick.state, tick.remaining_seconds)));
         }
@@ -879,6 +882,8 @@ impl<R: Runtime> TimerSink for TauriSink<R> {
 
     fn changed(&self, timer: Option<&TimerSnapshot>) {
         let _ = self.app.emit_to(MAIN_WINDOW, STATE_EVENT, timer);
+        mini_timer::sync(&self.app, timer);
+        let _ = self.app.emit_to(mini_timer::MINI_WINDOW, STATE_EVENT, timer);
         tray::set_timer_line(&self.app, timer.map(|t| tray_line(t.state, t.remaining_seconds)));
         if let Err(error) = self.update_menu(timer) {
             log::warn!("cannot update the tray menu: {error}");

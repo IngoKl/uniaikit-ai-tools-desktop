@@ -51,6 +51,12 @@ pub mod keys {
     pub const NOTIFICATIONS: &str = "settings.notifications";
     /// `String`: the id of the newest inbox message already seen by the poller.
     pub const INBOX_LAST_SEEN: &str = "inbox.last_seen";
+    /// `bool`: toasts for new inbox messages on (default) or off. Written by
+    /// the settings view; `NOTIFICATIONS` off silences them too.
+    pub const INBOX_TOASTS: &str = "settings.inbox_toasts";
+    /// `Vec<String>`: inbox kinds (`InboxMessage.kind`) whose new messages
+    /// raise no toast. A kind not listed toasts, so new kinds start on.
+    pub const INBOX_MUTED_KINDS: &str = "settings.inbox_muted_kinds";
 }
 
 /// The account the store currently writes for.

@@ -2,9 +2,7 @@
 //! seams to the platform: speech recognition (`transcription-v1`) and the
 //! optional cleanup (`dictation-cleanup-v1`), both ordinary runs.
 //!
-//! The runs need contract 1.2.0 in the generated client and the run
-//! machinery; until that is wired, [`PlatformRuns`] answers
-//! `server_not_available` and the UI keeps those options disabled.
+//! The runs themselves live in [`super::runs`].
 
 use std::future::Future;
 use std::pin::Pin;
@@ -42,7 +40,7 @@ pub struct RouteInput {
     pub mode: EngineMode,
     /// A usable model is installed.
     pub model_ready: bool,
-    /// `DictationConfig.server.available` (and the run seam is wired).
+    /// `DictationConfig.server.available` (`features.dictation_server`).
     pub server_available: bool,
     pub benchmark: Option<Benchmark>,
 }
@@ -68,14 +66,14 @@ pub fn choose_route(input: RouteInput) -> Result<Route, DictationCode> {
 /// A boxed future, so the seams stay object-safe.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// The platform's side of dictation.
+/// The platform's side of dictation ([`super::runs::PlatformRuns`] in the
+/// app, a fake in tests).
 pub trait RemoteSpeech: Send + Sync {
     /// Recognises a WAV recording with a run of `tool_id` (`transcription-v1`).
     fn transcribe<'a>(
         &'a self,
         tool_id: &'a str,
         wav: Vec<u8>,
-        language: &'a str,
     ) -> BoxFuture<'a, Result<String, DictationCode>>;
     /// Tidies a transcript with a run of `tool_id` (`dictation-cleanup-v1`); only text leaves the PC.
     fn clean_up<'a>(
@@ -83,34 +81,18 @@ pub trait RemoteSpeech: Send + Sync {
         tool_id: &'a str,
         text: &'a str,
     ) -> BoxFuture<'a, Result<String, DictationCode>>;
-    /// Whether the runs can be started from this build at all.
-    fn wired(&self) -> bool;
 }
 
-/// The platform runs, until contract 1.2.0 is synced: not available.
-#[derive(Debug, Default)]
-pub struct PlatformRuns;
-
-impl RemoteSpeech for PlatformRuns {
-    fn transcribe<'a>(
-        &'a self,
-        _tool_id: &'a str,
-        _wav: Vec<u8>,
-        _language: &'a str,
-    ) -> BoxFuture<'a, Result<String, DictationCode>> {
-        Box::pin(async { Err(DictationCode::ServerNotAvailable) })
-    }
-
-    fn clean_up<'a>(
-        &'a self,
-        _tool_id: &'a str,
-        _text: &'a str,
-    ) -> BoxFuture<'a, Result<String, DictationCode>> {
-        Box::pin(async { Err(DictationCode::CleanupNotAvailable) })
-    }
-
-    fn wired(&self) -> bool {
-        false
+/// The text to paste after the optional cleanup: the cleaned text, or the
+/// raw transcript on any failure (an error, an empty answer).
+pub async fn clean_or_raw(remote: &dyn RemoteSpeech, tool_id: &str, text: String) -> String {
+    match remote.clean_up(tool_id, &text).await {
+        Ok(cleaned) if !cleaned.trim().is_empty() => cleaned,
+        Ok(_) => text,
+        Err(code) => {
+            log::info!("dictation cleanup skipped: {}", code.as_str());
+            text
+        }
     }
 }
 
@@ -173,17 +155,53 @@ mod tests {
         );
     }
 
+    /// Answers the cleanup from a script.
+    struct FakeRemote(Result<String, DictationCode>);
+
+    impl RemoteSpeech for FakeRemote {
+        fn transcribe<'a>(
+            &'a self,
+            _tool_id: &'a str,
+            _wav: Vec<u8>,
+        ) -> BoxFuture<'a, Result<String, DictationCode>> {
+            Box::pin(async { Err(DictationCode::ServerFailed) })
+        }
+
+        fn clean_up<'a>(
+            &'a self,
+            _tool_id: &'a str,
+            _text: &'a str,
+        ) -> BoxFuture<'a, Result<String, DictationCode>> {
+            let answer = self.0.clone();
+            Box::pin(async move { answer })
+        }
+    }
+
     #[tokio::test]
-    async fn the_platform_seam_answers_not_available_until_wired() {
-        let runs = PlatformRuns;
-        assert!(!runs.wired());
+    async fn cleanup_failures_paste_the_raw_transcript() {
+        let raw = || "äh also hallo".to_owned();
+        let tool = "dictation-cleanup-v1";
+        assert_eq!(clean_or_raw(&FakeRemote(Ok("Hallo.".into())), tool, raw()).await, "Hallo.");
+        assert_eq!(clean_or_raw(&FakeRemote(Ok("  \n".into())), tool, raw()).await, raw());
+        for code in [
+            DictationCode::ServerFailed,
+            DictationCode::InsufficientCredits,
+            DictationCode::NotConfigured,
+        ] {
+            assert_eq!(clean_or_raw(&FakeRemote(Err(code)), tool, raw()).await, raw());
+        }
+    }
+
+    #[test]
+    fn automatic_without_a_server_never_sends_audio() {
+        for benchmark in [None, Some(FAST), Some(SLOW)] {
+            let chosen = route(EngineMode::Auto, true, false, benchmark);
+            assert_ne!(chosen, Ok(Route::Server), "{benchmark:?}");
+        }
         assert_eq!(
-            runs.transcribe("transcription-v1", vec![], "de").await,
-            Err(DictationCode::ServerNotAvailable)
-        );
-        assert_eq!(
-            runs.clean_up("dictation-cleanup-v1", "äh hallo").await,
-            Err(DictationCode::CleanupNotAvailable)
+            route(EngineMode::Local, false, true, None),
+            Err(DictationCode::ModelNotInstalled),
+            "Lokal never falls back to the platform"
         );
     }
 }

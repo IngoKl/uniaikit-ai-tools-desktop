@@ -57,6 +57,7 @@ export const COMMANDS = {
   storeGet: "store_get",
   storeSet: "store_set",
   inboxUnreadCount: "inbox_unread_count",
+  inboxSetUnread: "inbox_set_unread",
 } as const;
 
 /** Events the core emits; keep in sync with `TICK_EVENT` / `STATE_EVENT` in `src-tauri/src/timer.rs`. */
@@ -153,6 +154,7 @@ export function createTauriBridge(): PlatformBridge {
       unreadCount: () => invoke<number | null>(COMMANDS.inboxUnreadCount),
       onUnreadCount: (listener) =>
         subscribe<{ count: number | null }>(EVENTS.inboxUnread, (p) => listener(p.count)),
+      setUnreadCount: (count) => invoke<void>(COMMANDS.inboxSetUnread, { count }),
       onNavigate: (listener) =>
         subscribe<{ route: string }>(EVENTS.navigate, (p) => listener(p.route)),
     },

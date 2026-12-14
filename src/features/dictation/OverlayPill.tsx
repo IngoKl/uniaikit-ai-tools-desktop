@@ -68,7 +68,11 @@ export function OverlayPill({ state }: OverlayPillProps) {
     ? secondsLeft !== undefined
       ? t("dictation.overlay.endsIn", { seconds: secondsLeft })
       : t("dictation.overlay.listening")
-    : t("dictation.overlay.recognizing");
+    : state.phase === "recognizing_remote"
+      ? t("dictation.overlay.recognizingServer")
+      : state.phase === "cleaning"
+        ? t("dictation.overlay.cleaning")
+        : t("dictation.overlay.recognizing");
   const level = listening ? Math.round(Math.min(1, Math.max(0, state.level)) * 100) : 0;
   return (
     <div className={styles.root}>

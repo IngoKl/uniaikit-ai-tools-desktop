@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "store_get",
     "store_set",
     "inbox_unread_count",
+    "inbox_set_unread",
     "timer_start",
     "timer_pause",
     "timer_resume",

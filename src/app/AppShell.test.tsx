@@ -27,6 +27,7 @@ async function rail() {
 
 describe("the rail", () => {
   it("hides the new entries and the Assistenten group while their switches are off", async () => {
+    withFeatures({ inbox: false, apps: false, nib: false, learning_assistant: false });
     await renderApp();
     const nav = await rail();
 
@@ -51,17 +52,34 @@ describe("the rail", () => {
   });
 
   it("shows the Assistenten group for the Lernbegleitung alone and opens its view", async () => {
-    withFeatures({ learning_assistant: true });
+    withFeatures({ learning_assistant: true, nib: false });
     const user = userEvent.setup();
     const { router } = await renderApp();
     const nav = await rail();
 
     const assistants = await within(nav).findByRole("tablist", { name: "Assistenten" });
     expect(within(assistants).queryByRole("tab", { name: "Nib" })).toBeNull();
-    await user.click(within(assistants).getByRole("tab", { name: "Lernbegleitung" }));
+    // The entry carries the learner's own name for their Lernbegleitung (the mock's „Lumi“).
+    await user.click(await within(assistants).findByRole("tab", { name: "Lumi" }));
 
-    expect(await screen.findByRole("heading", { name: "Lernbegleitung" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Lumi" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/lernen");
+  });
+
+  it("names the Lernbegleitung's entry „Lernbegleitung“ until the learner named it", async () => {
+    withFeatures({ learning_assistant: true });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/assistants/learning_assistant/`, () =>
+        HttpResponse.json(
+          { success: false, error: "learning_assistant_disabled", detail: "" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await renderApp();
+    const nav = await rail();
+    const assistants = await within(nav).findByRole("tablist", { name: "Assistenten" });
+    expect(within(assistants).getByRole("tab", { name: "Lernbegleitung" })).toBeVisible();
   });
 
   it("counts unread messages on the Nachrichten entry", async () => {
