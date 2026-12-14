@@ -10,11 +10,16 @@
 mod auth;
 mod commands;
 mod config;
+mod dictation;
 mod error;
 mod files;
 mod folders;
 mod http;
 mod instance;
+mod notify;
+mod poller;
+mod store;
+mod timer;
 mod tray;
 
 use tauri::ipc::CapabilityBuilder;
@@ -38,7 +43,8 @@ fn platform_http_capability(platform: &Url) -> CapabilityBuilder {
 /// # Panics
 /// When Tauri cannot start (no WebView2, broken bundle); there is nothing to
 /// recover then.
-#[allow(clippy::expect_used)]
+// The builder lists every plugin, state and command in one place.
+#[allow(clippy::expect_used, clippy::too_many_lines)]
 pub fn run() {
     tauri::Builder::default()
         // Must be registered first: a second start only focuses the first.
@@ -47,6 +53,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        // Dictation's push-to-talk button, used from Rust only (no `global-shortcut:*` permission).
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let file =
                 instance::InstanceFile::new(app.path().app_config_dir()?.join("instance.json"));
@@ -74,9 +83,42 @@ pub fn run() {
                 &path.app_local_data_dir()?,
                 &own_dirs,
             ));
+            // Local app data (decision 0007), wiped whenever the grant is forgotten.
+            let store = store::AppStore::new(
+                &path.app_local_data_dir()?,
+                chosen.as_ref().map(|instance| &instance.url),
+            );
+            // The Lerneinheit timer, kept in the store; it forgets itself on sign-out.
+            let timers = timer::Timers::for_app(app.handle(), &store);
+            if let Some(auth) = &auth {
+                let handle = app.handle().clone();
+                let store = store.clone();
+                let timers = timers.clone();
+                auth.on_signed_out(move || {
+                    store.wipe();
+                    timers.clear();
+                    poller::stop(&handle);
+                    if let Some(dictation) = handle.try_state::<dictation::Dictation>() {
+                        dictation.shutdown(&handle);
+                    }
+                });
+            }
+            app.manage(store);
+            app.manage(notify::Notifier::default());
+            app.manage(poller::Poller::default());
+            notify::init(app.handle())?;
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
+            // Dictation (decision 0008): models are shared by every instance on this PC.
+            let vad = path
+                .resolve("resources/silero_vad.onnx", tauri::path::BaseDirectory::Resource)
+                .ok();
+            app.manage(dictation::Dictation::new(&path.app_local_data_dir()?, vad));
             tray::create(app.handle())?;
+            app.manage(timers);
+            timer::restore_when_signed_in(app.handle());
+            // Ends by itself when nobody is signed in; sign-in starts it again.
+            poller::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -107,6 +149,22 @@ pub fn run() {
             commands::folder_remove,
             commands::folder_execute,
             commands::folder_read_text,
+            commands::store_get,
+            commands::store_set,
+            commands::inbox_unread_count,
+            commands::timer_start,
+            commands::timer_pause,
+            commands::timer_resume,
+            commands::timer_stop,
+            commands::timer_state,
+            commands::dictation_refresh_config,
+            commands::dictation_state,
+            commands::dictation_set_settings,
+            commands::dictation_capture,
+            commands::dictation_microphones,
+            commands::dictation_model_download,
+            commands::dictation_model_cancel,
+            commands::dictation_model_delete,
         ])
         .run(tauri::generate_context!())
         .expect("UniAiKit Desktop failed to start");

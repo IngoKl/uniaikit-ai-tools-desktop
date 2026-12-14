@@ -43,8 +43,15 @@ pub enum AppError {
     FileWriteFailed(String),
     #[error("this folder cannot be granted")]
     FolderNotAllowed,
+    #[error("the local store is not available (no instance or not signed in)")]
+    StoreUnavailable,
+    #[error("the local store is full")]
+    StoreFull,
     #[error("internal error: {0}")]
     Internal(String),
+    /// Dictation (decision 0008); `code` comes from `dictation::DictationCode`.
+    #[error("dictation: {message}")]
+    Dictation { code: &'static str, message: String },
 }
 
 impl AppError {
@@ -67,7 +74,10 @@ impl AppError {
             Self::SaveTargetUnknown => "save_target_unknown",
             Self::FileWriteFailed(_) => "file_write_failed",
             Self::FolderNotAllowed => "folder_not_allowed",
+            Self::StoreUnavailable => "store_unavailable",
+            Self::StoreFull => "store_full",
             Self::Internal(_) => "internal_error",
+            Self::Dictation { code, .. } => code,
         }
     }
 }

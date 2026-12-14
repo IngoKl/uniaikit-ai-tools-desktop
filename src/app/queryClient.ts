@@ -44,4 +44,6 @@ export const queryKeys = {
   recentConversations: ["conversations", "recent"] as const,
   /** Folders on this PC granted to the KI-Chat (kept by the native core, per instance). */
   localFolders: ["local-folders"] as const,
+  /** A value of the native core's local store (decision 0007). */
+  localStore: (key: string) => ["local-store", key] as const,
 };

@@ -5,9 +5,24 @@
  * instance is kept there too; requests go to it, and in mock mode the mock
  * service worker answers for any address.
  */
-import type { BridgeError, InstanceCandidate, PlatformBridge, SaveFormat } from "./bridge";
+import type {
+  BridgeError,
+  InstanceCandidate,
+  PlatformBridge,
+  SaveFormat,
+  TimerBridge,
+} from "./bridge";
 import { canPickFolders, createBrowserFolders } from "./browserFolders";
+import {
+  type BrowserAppEvents,
+  createBrowserAppEvents,
+  createBrowserStore,
+  wipeBrowserStore,
+} from "./browserLocal";
+import type { DictationBridge } from "./dictation";
+import { createFakeDictation } from "./fakeDictation";
 import { createFakeFolders, type FakeFolder } from "./fakeFolders";
+import { createFakeTimer } from "./fakeTimer";
 import { parseInstanceAddress } from "./instanceAddress";
 
 export const MOCK_PLATFORM_URL = "https://platform.mock";
@@ -35,6 +50,12 @@ export interface BrowserBridgeOptions {
    * browser has the API; `chooseFolder` turns it off.
    */
   realFolders?: boolean;
+  /** Stands in for the core's Lerneinheit timer; defaults to `createFakeTimer` kept in `storage`. */
+  timer?: TimerBridge;
+  /** Stands in for dictation; defaults to an in-memory fake. */
+  dictation?: DictationBridge;
+  /** Stands in for the core's poller and toast clicks; tests emit through it. */
+  events?: BrowserAppEvents;
 }
 
 /** Saves through the browser's download, the closest a web page gets to a file. */
@@ -82,6 +103,8 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const locked = options.lockedUrl?.replace(/\/+$/, "");
   const currentInstance = () => locked ?? storage.getItem(INSTANCE_KEY);
   const signedIn = () => storage.getItem(SESSION_KEY) === "1";
+  const store = createBrowserStore(storage);
+  const events = options.events ?? createBrowserAppEvents();
   const useRealFolders =
     options.realFolders ??
     (options.chooseFolder === undefined && import.meta.env.MODE !== "test" && canPickFolders());
@@ -146,6 +169,8 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
       },
       signOut: async () => {
         storage.removeItem(SESSION_KEY);
+        wipeBrowserStore(storage);
+        events.emitUnreadCount(null);
       },
     },
     instance: {
@@ -156,6 +181,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
         if (candidate.url === currentInstance()) return;
         if (!candidate.desktopEnabled) throw bridgeError("instance_desktop_disabled");
         storage.removeItem(SESSION_KEY);
+        wipeBrowserStore(storage);
         storage.setItem(INSTANCE_KEY, candidate.url);
         restart();
       },
@@ -185,6 +211,10 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
           ...folderTransport,
           ...(options.chooseFolder && { chooseFolder: options.chooseFolder }),
         }),
+    timer: options.timer ?? createFakeTimer({ storage }),
+    dictation: options.dictation ?? createFakeDictation(),
+    store,
+    events,
     openExternal: async (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

@@ -6,6 +6,8 @@ dist/
 coverage/
 src-tauri/target/
 src-tauri/gen/schemas/
+# sherpa-onnx DLLs staged by src-tauri/build.rs for the installer
+src-tauri/resources/sherpa/
 
 # Editors and OS
 .vscode/*

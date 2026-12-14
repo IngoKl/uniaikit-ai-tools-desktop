@@ -81,3 +81,37 @@ export function folderGrantErrorMessage(t: TFunction, error: unknown): string {
   }
   return t("chats.folders.addFailed");
 }
+
+/** The sentence for a setting the local store could not keep (native core codes). */
+export function localStoreErrorMessage(t: TFunction, error: unknown): string {
+  if (isBridgeError(error) && error.code === "store_full") return t("settings.storeFull");
+  if (isBridgeError(error) && error.code === "network_error") return t("errors.network");
+  return t("settings.notificationsFailed");
+}
+
+/** Dictation's codes from the native core (`DictationCode` in `src-tauri/src/dictation/mod.rs`). */
+const DICTATION_CODES = [
+  "binding_invalid",
+  "shortcut_reserved",
+  "shortcut_taken",
+  "microphone_unavailable",
+  "model_unknown",
+  "model_not_installed",
+  "model_busy",
+  "model_download_failed",
+  "model_download_cancelled",
+  "model_checksum_mismatch",
+  "model_invalid_archive",
+  "model_delete_failed",
+  "engine_failed",
+  "server_not_available",
+  "cleanup_not_available",
+  "dictation_not_configured",
+] as const;
+
+/** The sentence for a dictation error (native core codes); unknown codes get the generic one. */
+export function dictationErrorMessage(t: TFunction, error: unknown): string {
+  if (!isBridgeError(error)) return t("errors.generic");
+  const code = DICTATION_CODES.find((known) => known === error.code);
+  return code === undefined ? t("errors.generic") : t(`dictation.errors.${code}`);
+}

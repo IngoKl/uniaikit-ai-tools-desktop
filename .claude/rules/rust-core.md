@@ -30,7 +30,12 @@ before clippy on a fresh checkout.
 | `instance.rs`       | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
 | `auth/`             | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
 | `files.rs`          | „Als Datei speichern“: save dialog → one-time token → write; never overwrites (`create_new`, numbered names)          |
-| `tray.rs`           | Tray menu; closing the main window hides it                                                                           |
+| `tray.rs`           | Tray menu; closing the main window hides it; `set_unread` (tooltip + „Nachrichten (n)“ entry)                         |
+| `store.rs`          | Local app data (decision 0007): `<instance>/store/<account>/<key>.json`, atomic, capped (bytes and keys); web view only `WEB_NAMESPACES`; `epoch` guards `bind_account` against a wipe in between |
+| `notify.rs`         | `notify::notify` raises every toast (honours `settings.notifications`); clicks emit `app://navigate` to `main`; no web-facing command |
+| `poller.rs`         | One single-flight task (`Poller`): binds the store (`/me`, epoch-checked), reads switches, runs `PollTarget`s with backoff (`InboxTarget`, `DictationTarget`) |
+| `timer.rs`          | The Lerneinheit timer (`Timers`): state machine on an injectable `Clock`, kept as `timer.learning` in the store; `timer://tick`/`timer://state`, tray line + items, toast at 0 |
+| `dictation/`        | Push-to-talk (decision 0008): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay`, `pipeline` (local/server/auto), `settings` (`dictation.*` keys) |
 | `folders/`          | Local folders (contract 1.1.0): `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state                  |
 | `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders                                               |
 | `folders/resolve.rs`| Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names)           |
@@ -78,6 +83,28 @@ before clippy on a fresh checkout.
   The core posts tool results itself, so a read file's bytes never enter
   the web view, and a `content_url` must stay on the instance's origin and
   base path before the token goes with it.
+- Toasts only through `notify::notify` (never the plugin's builder
+  directly), so the person's switch holds; the web view gets no
+  `notification:*` permission and no command to raise one (toast texts
+  come from the core or the platform). Anything polled goes in a
+  `PollTarget` in `poller.rs`, never a second loop or a second refresh.
+- App commands are checked against capabilities: `build.rs` lists every
+  command in the app manifest (`COMMANDS`), and `capabilities/default.json`
+  grants the generated `allow-<command>` permissions to `main` only. The
+  overlay may only listen. App-wide events go out with
+  `emit_to(tray::MAIN_WINDOW, …)`, the overlay's with
+  `emit_to(overlay::OVERLAY_WINDOW, …)`; never a bare `emit`.
+- Dictation's platform settings are fetched by the core (`DictationTarget`,
+  `dictation_refresh_config`), never taken from the web view; model URLs
+  must pass `download::source_allowed`.
+- `build.rs` pins the SHA-256 of sherpa-onnx's archive and DLLs and of
+  `resources/silero_vad.onnx` (decision 0008); a new version means new
+  hashes there.
+- Local data only through `store::AppStore` (decision 0007); never tokens or
+  file contents there. A key the web view may touch needs its namespace in
+  `store::WEB_NAMESPACES` and in `src/platform/browserLocal.ts`.
 - A new command: add it to `generate_handler!`, to `COMMANDS` in
-  `src/platform/tauri.ts`, to the `PlatformBridge` interface and to the
+  `build.rs` (the app manifest), its `allow-<command>` permission to
+  `capabilities/default.json`, to `COMMANDS` in `src/platform/tauri.ts`
+  (or `DICTATION_COMMANDS`), to the `PlatformBridge` interface and to the
   browser stand-in.

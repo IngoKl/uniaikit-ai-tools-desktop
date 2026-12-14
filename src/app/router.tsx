@@ -10,10 +10,15 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { ErrorState } from "@/components/ErrorState";
+import { AppsView } from "@/features/apps/AppsView";
 import { ChatsView } from "@/features/chats/ChatsView";
+import { DictationSettingsView } from "@/features/dictation/DictationSettingsView";
 import { FoldersView } from "@/features/folders/FoldersView";
 import { HistoryView } from "@/features/history/HistoryView";
 import { RunDetailView } from "@/features/history/RunDetailView";
+import { InboxView } from "@/features/inbox/InboxView";
+import { LearningView } from "@/features/learning/LearningView";
+import { NibView } from "@/features/nib/NibView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { StartView } from "@/features/start/StartView";
 import { ToolPage } from "@/features/tools/ToolPage";
@@ -94,10 +99,37 @@ const foldersRoute = createRoute({
   path: "/folders",
   component: FoldersView,
 });
+// Placeholders until contract 1.2.0 is synced (inbox, apps, assistants).
+const inboxRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inbox",
+  component: InboxView,
+});
+const appsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/apps",
+  component: AppsView,
+});
+const nibRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/nib",
+  component: NibView,
+});
+const learningRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/lernen",
+  component: LearningView,
+});
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
   component: SettingsView,
+});
+
+const dictationSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings/dictation",
+  component: DictationSettingsView,
 });
 
 const routeTree = rootRoute.addChildren([
@@ -109,7 +141,12 @@ const routeTree = rootRoute.addChildren([
   historyRoute,
   runRoute,
   foldersRoute,
+  inboxRoute,
+  appsRoute,
+  nibRoute,
+  learningRoute,
   settingsRoute,
+  dictationSettingsRoute,
 ]);
 
 export function createAppRouter(history: RouterHistory = createHashHistory()) {

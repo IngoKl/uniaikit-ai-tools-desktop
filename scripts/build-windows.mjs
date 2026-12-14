@@ -14,6 +14,17 @@
 //
 // UNIAIKIT_PLATFORM_URL locks the build to one instance, as with
 // `npm run app:build`. Unset or empty builds an app that asks at first start.
+//
+// Dictation (decision 0008): sherpa-onnx-sys downloads its prebuilt archive
+// during the build. To build offline or from a copy you checked yourself,
+// put sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib.tar.bz2 (from
+// https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/, SHA-256
+// 895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050) in a
+// folder and set SHERPA_ONNX_ARCHIVE_DIR to it. build.rs verifies the
+// archive, the three DLLs and silero_vad.onnx against pinned SHA-256 hashes
+// (a mismatch fails the build), then stages the DLLs into
+// src-tauri/resources/sherpa/, which tauri.windows.conf.json bundles next to
+// the exe. The cross build with these DLLs is untested.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";

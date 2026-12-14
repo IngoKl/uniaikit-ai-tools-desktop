@@ -19,11 +19,17 @@ use url::Url;
 
 use crate::auth::device_name;
 use crate::config;
+use crate::dictation::capture::Microphone;
+use crate::dictation::settings::DictationSettings;
+use crate::dictation::{Dictation, DictationState};
 use crate::error::{AppError, AppResult};
 use crate::files::{self, SaveFormat, SaveTarget, SavedFile, Saves};
 use crate::folders::{self, Folders, LocalFolderGrant, LocalToolOutcome, LocalToolRequest};
 use crate::http::{self, Authorized};
 use crate::instance::{self, Candidate, Session};
+use crate::poller::{self, Poller};
+use crate::store::{self, AppStore};
+use crate::timer::{TimerSnapshot, Timers};
 use crate::tray;
 
 /// Header that carries the save token next to the raw bytes of `save_write`.
@@ -103,6 +109,8 @@ pub async fn instance_select(
             log::warn!("signing out before switching instance failed: {error}");
         }
     }
+    // Nothing kept for this instance's accounts survives a switch (decision 0007).
+    app.state::<AppStore>().wipe();
     session.file.save(&url)?;
     app.restart()
 }
@@ -131,7 +139,9 @@ pub async fn auth_sign_in(app: AppHandle, session: State<'_, Session>) -> AppRes
                 .open_url(url.as_str(), None::<&str>)
                 .map_err(|e| AppError::SignInFailed(format!("cannot open the browser: {e}")))
         })
-        .await
+        .await?;
+    poller::start(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -260,6 +270,161 @@ pub async fn folder_read_text(
     tauri::async_runtime::spawn_blocking(move || folders::tools::read_text(&grant.root, &path))
         .await
         .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+// ---- The Lerneinheit timer (`timer.rs`) ----------------------------------------
+// `async` and on a blocking thread: the timer writes the local store and
+// waits for the tray, which runs on the main thread.
+
+async fn on_timer<T: Send + 'static>(
+    timers: &Timers,
+    work: impl FnOnce(&Timers) -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    let timers = timers.clone();
+    tauri::async_runtime::spawn_blocking(move || work(&timers))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// Starts a Lerneinheit of `minutes` (5–240); one already running is replaced.
+#[tauri::command]
+pub async fn timer_start(
+    timers: State<'_, Timers>,
+    label: String,
+    minutes: u32,
+    project: Option<String>,
+) -> AppResult<Option<TimerSnapshot>> {
+    on_timer(&timers, move |t| t.start(&label, minutes, project)).await
+}
+
+#[tauri::command]
+pub async fn timer_pause(timers: State<'_, Timers>) -> AppResult<Option<TimerSnapshot>> {
+    on_timer(&timers, |t| Ok(t.pause())).await
+}
+
+#[tauri::command]
+pub async fn timer_resume(timers: State<'_, Timers>) -> AppResult<Option<TimerSnapshot>> {
+    on_timer(&timers, |t| Ok(t.resume())).await
+}
+
+/// Ends it: after a minute of work `done` (the wrap-up), before that or
+/// when already `done` it is cleared (`null`).
+#[tauri::command]
+pub async fn timer_stop(timers: State<'_, Timers>) -> AppResult<Option<TimerSnapshot>> {
+    on_timer(&timers, |t| Ok(t.stop())).await
+}
+
+#[tauri::command]
+pub async fn timer_state(timers: State<'_, Timers>) -> AppResult<Option<TimerSnapshot>> {
+    on_timer(&timers, |t| Ok(t.state())).await
+}
+
+/// A value from the local store; only keys in `store::WEB_NAMESPACES`.
+#[tauri::command]
+pub async fn store_get(app: AppHandle, key: String) -> AppResult<Option<serde_json::Value>> {
+    if !store::web_may_access(&key) {
+        return Err(AppError::InvalidArgument("this key is not for the web view".into()));
+    }
+    let store = poller::ensure_account(&app).await?;
+    tauri::async_runtime::spawn_blocking(move || store.get_value(&key))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// Sets a value in the local store (`null` removes it); only keys in
+/// `store::WEB_NAMESPACES`.
+#[tauri::command]
+pub async fn store_set(app: AppHandle, key: String, value: serde_json::Value) -> AppResult<()> {
+    if !store::web_may_access(&key) {
+        return Err(AppError::InvalidArgument("this key is not for the web view".into()));
+    }
+    let store = poller::ensure_account(&app).await?;
+    tauri::async_runtime::spawn_blocking(move || store.set_value(&key, &value))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// The last unread count the poller saw; `None` while unknown or the inbox is off.
+#[tauri::command]
+pub fn inbox_unread_count(poller: State<'_, Poller>) -> Option<u32> {
+    poller.unread()
+}
+
+// ------------------------------------------------------------ dictation
+// Decision 0008. The core fetches the platform's dictation settings and
+// model catalog itself; the web view names models by catalog id, never a
+// URL or a path. Audio and transcripts never pass through these commands.
+
+/// Fetches the platform's dictation settings now (the settings view
+/// opened) and answers with the state; the poller keeps them current
+/// otherwise. Needs a signed-in account (`store_unavailable`).
+#[tauri::command]
+pub async fn dictation_refresh_config(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+) -> AppResult<DictationState> {
+    let dictation = dictation.inner().clone();
+    dictation.refresh_config(&app).await
+}
+
+#[tauri::command]
+pub async fn dictation_state(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+) -> AppResult<DictationState> {
+    Ok(dictation.state(&app))
+}
+
+#[tauri::command]
+pub async fn dictation_set_settings(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+    settings: DictationSettings,
+) -> AppResult<DictationState> {
+    poller::ensure_account(&app).await?;
+    dictation.set_settings(&app, settings)
+}
+
+/// The capture field „Taste festlegen“ opened (`true`) or closed: the
+/// current button is not watched meanwhile.
+#[tauri::command]
+pub async fn dictation_capture(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+    active: bool,
+) -> AppResult<()> {
+    dictation.set_capturing(&app, active);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn dictation_microphones() -> AppResult<Vec<Microphone>> {
+    tauri::async_runtime::spawn_blocking(Dictation::microphones)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Downloads, verifies and unpacks a catalog model; progress comes as
+/// `dictation:model` events. Resolves when it is installed.
+#[tauri::command]
+pub async fn dictation_model_download(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+    id: String,
+) -> AppResult<()> {
+    let dictation = dictation.inner().clone();
+    dictation.download_model(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn dictation_model_cancel(dictation: State<'_, Dictation>, id: String) -> AppResult<()> {
+    dictation.cancel_download(&id)
+}
+
+#[tauri::command]
+pub async fn dictation_model_delete(dictation: State<'_, Dictation>, id: String) -> AppResult<()> {
+    let dictation = dictation.inner().clone();
+    dictation.delete_model(&id).await
 }
 
 pub fn is_safe_external(url: &Url) -> bool {

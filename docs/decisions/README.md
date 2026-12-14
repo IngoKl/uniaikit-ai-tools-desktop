@@ -12,3 +12,5 @@ never edited away.
 | [0004](0004-toolchain.md)             | Node 24 LTS, npm, Biome                    | Accepted |
 | [0005](0005-visual-design.md)         | Look like the web app, behave like Windows | Accepted |
 | [0006](0006-instance-choice.md)       | The person chooses the UniAiKit instance   | Accepted |
+| [0007](0007-local-app-data.md)        | Local app data per instance and account    | Accepted |
+| [0008](0008-local-speech-engine.md)   | Dictation with a local speech engine       | Accepted |

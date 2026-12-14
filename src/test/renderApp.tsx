@@ -15,6 +15,7 @@ import { createI18n } from "@/i18n";
 import { createHandlers } from "@/mocks/handlers";
 import type { SaveFormat } from "@/platform/bridge";
 import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
+import { createBrowserAppEvents } from "@/platform/browserLocal";
 
 export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
 
@@ -30,14 +31,17 @@ function testBridge(chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"]) {
   const restart = vi.fn();
   /** Files the app wrote, instead of downloads. */
   const saveFile = vi.fn<(fileName: string, bytes: Uint8Array) => void>();
+  /** Emits what the core's poller and toast clicks would (`emitUnreadCount`, `emitNavigate`). */
+  const events = createBrowserAppEvents();
   const bridge = createBrowserBridge({
     storage,
     fetch: (request) => globalThis.fetch(request),
     restart,
     saveFile,
+    events,
     ...(chooseSaveFormat && { chooseSaveFormat }),
   });
-  return { bridge, storage, restart, saveFile };
+  return { bridge, storage, restart, saveFile, events };
 }
 
 /** First start: no instance chosen yet. */
@@ -55,7 +59,7 @@ export async function renderApp({
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
-  const { bridge, storage, restart, saveFile } = testBridge(chooseSaveFormat);
+  const { bridge, storage, restart, saveFile, events } = testBridge(chooseSaveFormat);
   if (signedIn) await bridge.auth.signIn();
 
   const services = await createServices(bridge, await createI18n("de"));
@@ -64,5 +68,5 @@ export async function renderApp({
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
 
   const result = render(<App services={services} queryClient={queryClient} router={router} />);
-  return { ...result, router, services, storage, restart, saveFile };
+  return { ...result, router, services, storage, restart, saveFile, events };
 }

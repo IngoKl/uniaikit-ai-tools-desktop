@@ -38,6 +38,7 @@ on the server.** The app only does what must happen on the PC.
 | Local folders: grants, path checks, running the folder tools the platform asks for | The KI-Chat's loop, which tools it may call, what it must ask for (approvals) |
 | Rendering Markdown results (sanitised)                                             | Runs, streaming, credits, rate limits, history, chats, custom chatbots        |
 | Updating itself                                                                    | Feature switches, minimum client version                                      |
+| Dictation: button, microphone, local recognition, paste (decision 0008)            | Whether dictation is offered, the model catalog, server recognition, cleanup  |
 
 The app sends raw files and never parses a PDF or a .docx itself. It never
 overwrites a file it did not mean to: a saved result whose name exists gets
@@ -118,21 +119,29 @@ period, and a retry in the open view reuses it.
 
 ## Native core (`src-tauri/`)
 
-| Module          | Responsibility                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| `auth/`         | Browser sign-in (PKCE S256, loopback redirect on `127.0.0.1`), token exchange, refresh with rotation, revoke |
-| `auth/store.rs` | Refresh token in Windows Credential Manager (`keyring`), one entry per instance                              |
-| `commands.rs`   | The command surface the UI may call; thin, delegates to the modules below                                    |
-| `config.rs`     | Address rules, optional build-time lock (`UNIAIKIT_PLATFORM_URL`)                                            |
-| `files.rs`      | Saving results: the save dialog hands out a one-time token; writes never overwrite                           |
-| `folders/`      | Local folders for the KI-Chat: grants, path checks, the folder tools, answering the platform                 |
-| `http.rs`       | The core's own HTTP: one client recipe (no redirects), the client header, authorised requests with one retry |
-| `instance.rs`   | The chosen instance: address check, `instance.json`, session state                                           |
-| `tray.rs`       | Tray icon; closing the window hides to tray                                                                  |
+| Module          | Responsibility                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth/`         | Browser sign-in (PKCE S256, loopback redirect on `127.0.0.1`), token exchange, refresh with rotation, revoke                                                 |
+| `auth/store.rs` | Refresh token in Windows Credential Manager (`keyring`), one entry per instance                                                                              |
+| `commands.rs`   | The command surface the UI may call; thin, delegates to the modules below                                                                                    |
+| `config.rs`     | Address rules, optional build-time lock (`UNIAIKIT_PLATFORM_URL`)                                                                                            |
+| `files.rs`      | Saving results: the save dialog hands out a one-time token; writes never overwrite                                                                           |
+| `folders/`      | Local folders for the KI-Chat: grants, path checks, the folder tools, answering the platform                                                                 |
+| `http.rs`       | The core's own HTTP: one client recipe (no redirects), the client header, authorised requests with one retry                                                 |
+| `instance.rs`   | The chosen instance: address check, `instance.json`, session state                                                                                           |
+| `tray.rs`       | Tray icon; closing the window hides to tray; the unread count („Nachrichten (3)“) in tooltip and menu                                                        |
+| `store.rs`      | Local app data per instance and account, wiped on sign-out and instance switch (decision 0007)                                                               |
+| `notify.rs`     | Windows toasts from Rust only, with the core's or the platform's texts (honours „Benachrichtigungen“); a click opens the toast's in-app route                |
+| `poller.rs`     | One background task while signed in: feature switches, then `GET /api/v1/inbox/summary/` at `poll_seconds` and `GET /api/v1/dictation/config/` for dictation |
+| `dictation/`    | Push-to-talk (decision 0008): button, microphone, sherpa-onnx engine, models, paste, overlay window                                                          |
 
-The web view gets an HTTP permission scoped to the platform URL at runtime
-(`lib.rs`), plus `core:default` and `window-state:default`. The CSP forbids
-remote scripts and frames.
+The main window's web view gets an HTTP permission scoped to the platform
+URL at runtime (`lib.rs`), plus `core:default`, `window-state:default` and
+the `allow-<command>` permission of every app command
+(`capabilities/default.json`; `build.rs` lists the commands in the app
+manifest, so Tauri checks them per window). The dictation overlay may only
+listen to events and calls no command. The core emits app events to the
+main window only. The CSP forbids remote scripts and frames.
 
 ## Security notes
 
@@ -147,6 +156,10 @@ remote scripts and frames.
 - The app writes only where the person just pointed in the save dialog: the
   web view never names a path, it gets a one-time token from the core. An
   existing file is never overwritten; the new one gets a number.
+- Dictation recordings stay in memory, and audio never reaches the web view
+  or a log. Speech models come only from the platform's catalog: https, the
+  sha256 is checked before unpacking, and the unpacker refuses path escapes
+  and links (decision 0008).
 
 ## Testing
 

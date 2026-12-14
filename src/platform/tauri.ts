@@ -10,18 +10,27 @@
  * (`src-tauri/src/lib.rs`); checking a new address happens in the core too.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type {
   AppInfo,
   InstanceCandidate,
+  LearningTimer,
+  LearningTimerTick,
   LocalFolderGrant,
   LocalToolOutcome,
   PlatformBridge,
   SavedFile,
   SaveTarget,
 } from "./bridge";
+import { createTauriDictation, MAIN_WINDOW } from "./tauriDictation";
 
-/** Command names exposed by the Rust core; keep in sync with `src-tauri/src/commands.rs`. */
+/**
+ * Command names exposed by the Rust core; keep in sync with
+ * `src-tauri/src/commands.rs` and `COMMANDS` in `src-tauri/build.rs` (the
+ * app manifest), whose `allow-*` permissions `capabilities/default.json`
+ * grants to the main window.
+ */
 export const COMMANDS = {
   appInfo: "app_info",
   instanceProbe: "instance_probe",
@@ -40,7 +49,42 @@ export const COMMANDS = {
   folderRemove: "folder_remove",
   folderExecute: "folder_execute",
   folderReadText: "folder_read_text",
+  timerStart: "timer_start",
+  timerPause: "timer_pause",
+  timerResume: "timer_resume",
+  timerStop: "timer_stop",
+  timerState: "timer_state",
+  storeGet: "store_get",
+  storeSet: "store_set",
+  inboxUnreadCount: "inbox_unread_count",
 } as const;
+
+/** Events the core emits; keep in sync with `TICK_EVENT` / `STATE_EVENT` in `src-tauri/src/timer.rs`. */
+export const EVENTS = {
+  timerTick: "timer://tick",
+  timerState: "timer://state",
+  /** `UNREAD_EVENT` in `src-tauri/src/poller.rs`. */
+  inboxUnread: "inbox://unread",
+  /** `NAVIGATE_EVENT` in `src-tauri/src/notify.rs`. */
+  navigate: "app://navigate",
+} as const;
+
+/**
+ * `listen` is async; this hands back a plain unsubscribe that also works
+ * before it settled. The core emits these events to the main window only.
+ */
+function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
+  let stopped = false;
+  let unlisten: UnlistenFn | undefined;
+  void listen<T>(event, (e) => listener(e.payload), { target: MAIN_WINDOW }).then((stop) => {
+    if (stopped) stop();
+    else unlisten = stop;
+  });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
+}
 
 /** Carries the save token next to the raw bytes; see `SAVE_TOKEN_HEADER` in commands.rs. */
 const SAVE_TOKEN_HEADER = "x-save-token";
@@ -83,6 +127,34 @@ export function createTauriBridge(): PlatformBridge {
       remove: (grant) => invoke<void>(COMMANDS.folderRemove, { grant }),
       execute: (request) => invoke<LocalToolOutcome>(COMMANDS.folderExecute, { request }),
       readText: (grant, path) => invoke<string | null>(COMMANDS.folderReadText, { grant, path }),
+    },
+    // The core owns the timer: it keeps counting with the window closed.
+    dictation: createTauriDictation(),
+    timer: {
+      state: () => invoke<LearningTimer | null>(COMMANDS.timerState),
+      start: ({ label, minutes, project }) =>
+        invoke<LearningTimer | null>(COMMANDS.timerStart, {
+          label,
+          minutes,
+          project: project ?? null,
+        }),
+      pause: () => invoke<LearningTimer | null>(COMMANDS.timerPause),
+      resume: () => invoke<LearningTimer | null>(COMMANDS.timerResume),
+      stop: () => invoke<LearningTimer | null>(COMMANDS.timerStop),
+      onChange: (listener) => subscribe<LearningTimer | null>(EVENTS.timerState, listener),
+      onTick: (listener) => subscribe<LearningTimerTick>(EVENTS.timerTick, listener),
+    },
+    // Toasts come from the core only, with its own texts; the web view cannot raise one.
+    store: {
+      get: (key) => invoke<unknown>(COMMANDS.storeGet, { key }),
+      set: (key, value) => invoke<void>(COMMANDS.storeSet, { key, value: value ?? null }),
+    },
+    events: {
+      unreadCount: () => invoke<number | null>(COMMANDS.inboxUnreadCount),
+      onUnreadCount: (listener) =>
+        subscribe<{ count: number | null }>(EVENTS.inboxUnread, (p) => listener(p.count)),
+      onNavigate: (listener) =>
+        subscribe<{ route: string }>(EVENTS.navigate, (p) => listener(p.route)),
     },
     openExternal: (url) => invoke<void>(COMMANDS.openExternal, { url }),
   };

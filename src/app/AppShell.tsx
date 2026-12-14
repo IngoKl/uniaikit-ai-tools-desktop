@@ -7,6 +7,7 @@
 import {
   Avatar,
   Caption1,
+  CounterBadge,
   Menu,
   MenuButton,
   MenuItem,
@@ -20,10 +21,14 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import {
+  AppsRegular,
+  BotSparkleRegular,
   ChatMultipleRegular,
   FolderRegular,
+  HatGraduationRegular,
   HistoryRegular,
   HomeRegular,
+  MailInboxRegular,
   SettingsRegular,
   SignOutRegular,
   SparkleRegular,
@@ -35,6 +40,8 @@ import { useTranslation } from "react-i18next";
 import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useKiChatAvailable } from "@/features/chats/chats";
+import { useDictationActivation } from "@/features/dictation/useDictation";
+import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { fonts } from "./theme";
 
 const NARROW = "@media (max-width: 900px)";
@@ -82,6 +89,13 @@ const useStyles = makeStyles({
     [NARROW]: { minWidth: "auto" },
   },
   label: { [NARROW]: { display: "none" } },
+  railGroups: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
+  groupHeading: {
+    padding: `0 ${tokens.spacingHorizontalM}`,
+    color: tokens.colorNeutralForeground3,
+    [NARROW]: { display: "none" },
+  },
+  badge: { marginInlineStart: tokens.spacingHorizontalXS },
   main: {
     display: "block",
     minHeight: 0,
@@ -91,21 +105,55 @@ const useStyles = makeStyles({
   },
 });
 
-type NavKey = "start" | "kiChat" | "chats" | "tools" | "history" | "folders" | "settings";
+type NavKey =
+  | "start"
+  | "inbox"
+  | "kiChat"
+  | "chats"
+  | "tools"
+  | "apps"
+  | "history"
+  | "folders"
+  | "nib"
+  | "learning"
+  | "settings";
 
-const NAV: { key: NavKey; to: string; icon: ReactElement }[] = [
+interface NavItem {
+  key: NavKey;
+  to: string;
+  icon: ReactElement;
+}
+
+const NAV: NavItem[] = [
   { key: "start", to: "/", icon: <HomeRegular /> },
+  { key: "inbox", to: "/inbox", icon: <MailInboxRegular /> },
   { key: "kiChat", to: "/ki-chat", icon: <SparkleRegular /> },
   { key: "chats", to: "/chats", icon: <ChatMultipleRegular /> },
   { key: "tools", to: "/tools", icon: <WrenchRegular /> },
+  { key: "apps", to: "/apps", icon: <AppsRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
   { key: "folders", to: "/folders", icon: <FolderRegular /> },
 ];
-const SETTINGS = { key: "settings", to: "/settings", icon: <SettingsRegular /> } as const;
+/** The second group, „Assistenten“: each entry only while its switch is on. */
+const ASSISTANTS: NavItem[] = [
+  { key: "nib", to: "/nib", icon: <BotSparkleRegular /> },
+  { key: "learning", to: "/lernen", icon: <HatGraduationRegular /> },
+];
+const SETTINGS: NavItem = { key: "settings", to: "/settings", icon: <SettingsRegular /> };
+const ALL_NAV = [...NAV, ...ASSISTANTS, SETTINGS];
+
+/** The `ClientConfig.features` switch behind an entry; entries without one always show. */
+const FEATURE: Partial<Record<NavKey, string>> = {
+  inbox: "inbox",
+  apps: "apps",
+  chats: "chats",
+  nib: "nib",
+  learning: "learning_assistant",
+};
 
 function currentKey(pathname: string): NavKey {
   const first = pathname.split("/")[1] ?? "";
-  const match = [...NAV, SETTINGS].find((item) => item.to === `/${first}`);
+  const match = ALL_NAV.find((item) => item.to === `/${first}`);
   return match?.key ?? "start";
 }
 
@@ -119,25 +167,53 @@ export function AppShell() {
   const signOut = useSignOut();
   const config = useClientConfig();
   const selected = currentKey(pathname);
+  const unread = useUnreadCount();
+  useNavigateEvents();
+  useDictationActivation();
   const balance = me.data?.user.credits?.balance;
   // A switch the server turned off hides its view; a missing switch counts as off.
-  const chatsOn = config.data?.features?.chats === true;
+  const features = config.data?.features;
+  const switchedOn = (item: NavItem) => {
+    const feature = FEATURE[item.key];
+    return feature === undefined || features?.[feature] === true;
+  };
+  const chatsOn = features?.chats === true;
   // The KI-Chat shows only to people who may use it (it is among their chatbots).
   const kiChat = useKiChatAvailable();
   const nav = NAV.filter(
-    (item) => (item.key !== "chats" || chatsOn) && (item.key !== "kiChat" || (chatsOn && kiChat)),
+    (item) => switchedOn(item) && (item.key !== "kiChat" || (chatsOn && kiChat)),
   );
+  const assistants = ASSISTANTS.filter(switchedOn);
+  const unreadCount = unread ?? 0;
 
   const go = (value: unknown) => {
-    const item = [...NAV, SETTINGS].find((candidate) => candidate.key === value);
+    const item = ALL_NAV.find((candidate) => candidate.key === value);
     if (item) void navigate({ to: item.to });
   };
 
-  const tab = (item: { key: NavKey; icon: ReactElement }) => (
-    <Tab key={item.key} value={item.key} icon={item.icon} aria-label={t(`nav.${item.key}`)}>
-      <span className={styles.label}>{t(`nav.${item.key}`)}</span>
-    </Tab>
-  );
+  const tab = (item: NavItem) => {
+    const label = t(`nav.${item.key}`);
+    const badge = item.key === "inbox" && unreadCount > 0;
+    return (
+      <Tab
+        key={item.key}
+        value={item.key}
+        icon={item.icon}
+        aria-label={badge ? t("nav.inboxUnread", { count: unreadCount }) : label}
+      >
+        <span className={styles.label}>{label}</span>
+        {badge && (
+          <CounterBadge
+            className={styles.badge}
+            count={unreadCount}
+            overflowCount={99}
+            size="small"
+            aria-hidden
+          />
+        )}
+      </Tab>
+    );
+  };
 
   return (
     <div className={styles.root}>
@@ -168,9 +244,26 @@ export function AppShell() {
       </header>
 
       <nav className={styles.rail} aria-label={t("nav.label")}>
-        <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
-          {nav.map(tab)}
-        </TabList>
+        <div className={styles.railGroups}>
+          <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
+            {nav.map(tab)}
+          </TabList>
+          {assistants.length > 0 && (
+            <div>
+              <Caption1 id="nav-assistants" className={styles.groupHeading}>
+                {t("nav.assistants")}
+              </Caption1>
+              <TabList
+                vertical
+                aria-labelledby="nav-assistants"
+                selectedValue={selected}
+                onTabSelect={(_, data) => go(data.value)}
+              >
+                {assistants.map(tab)}
+              </TabList>
+            </div>
+          )}
+        </div>
         <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
           {tab(SETTINGS)}
         </TabList>

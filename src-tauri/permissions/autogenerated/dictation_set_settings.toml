@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dictation-set-settings"
+description = "Enables the dictation_set_settings command without any pre-configured scope."
+commands.allow = ["dictation_set_settings"]
+
+[[permission]]
+identifier = "deny-dictation-set-settings"
+description = "Denies the dictation_set_settings command without any pre-configured scope."
+commands.deny = ["dictation_set_settings"]

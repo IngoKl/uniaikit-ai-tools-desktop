@@ -65,16 +65,18 @@ fn segment(part: &str) -> Result<String, ToolError> {
     Ok(part.to_owned())
 }
 
-/// `CON`, `nul.txt`, `COM1`, `lpt9.log` and the like.
-fn is_reserved(part: &str) -> bool {
+/// `CON`, `nul.txt`, `COM1`, `lpt9.log`, `COM¹` and the like (any case,
+/// with or without an extension). Also used by the model unpacker.
+pub fn is_reserved(part: &str) -> bool {
     let stem = part.split('.').next().unwrap_or(part).trim_end().to_ascii_uppercase();
     if RESERVED_NAMES.contains(&stem.as_str()) {
         return true;
     }
-    let bytes = stem.as_bytes();
-    (stem.starts_with("COM") || stem.starts_with("LPT"))
-        && bytes.len() == 4
-        && bytes[3].is_ascii_digit()
+    let mut chars = stem.chars();
+    let prefix: String = chars.by_ref().take(3).collect();
+    let rest: Vec<char> = chars.collect();
+    (prefix == "COM" || prefix == "LPT")
+        && matches!(rest.as_slice(), [c] if c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
 }
 
 /// The place `segments` names under `root` (canonical), checked against

@@ -7,6 +7,7 @@
  * (`npm run dev:mock`) and in tests.
  */
 import type { FetchLike, TokenSource } from "@/api/http";
+import type { DictationBridge } from "./dictation";
 
 export interface AppInfo {
   /** The app's own version, e.g. `1.0.0`. */
@@ -173,6 +174,90 @@ export interface FoldersBridge {
   readText(grant: string, path: string): Promise<string | null>;
 }
 
+/** Open set on the wire (`timer.state` of a turn); the core sends these three. */
+export type LearningTimerState = "running" | "paused" | "done";
+
+/**
+ * The Lernbegleitung's Lerneinheit timer, kept by the native core
+ * (`src-tauri/src/timer.rs`). `done` means the wrap-up is pending.
+ */
+export interface LearningTimer {
+  label: string;
+  /** The project conversation it was started in, if any. */
+  project?: string;
+  totalMinutes: number;
+  remainingSeconds: number;
+  /** Counted down so far; for `done`, the time to log. */
+  workedSeconds: number;
+  state: LearningTimerState;
+  /** When it was started, Unix milliseconds. */
+  startedAtMs: number;
+}
+
+/** Every second while running (`timer://tick`). */
+export interface LearningTimerTick {
+  remainingSeconds: number;
+  state: LearningTimerState;
+}
+
+export interface StartTimer {
+  label: string;
+  /** 5–240; the core refuses others (`invalid_argument`). */
+  minutes: number;
+  project?: string;
+}
+
+/**
+ * The timer survives closing the window and restarting the app; the core
+ * drives the tray and the toast at 0. Every call answers the timer after
+ * it, `null` when there is none.
+ */
+export interface TimerBridge {
+  state(): Promise<LearningTimer | null>;
+  /** Starts a new one; a running one is replaced. */
+  start(request: StartTimer): Promise<LearningTimer | null>;
+  pause(): Promise<LearningTimer | null>;
+  resume(): Promise<LearningTimer | null>;
+  /**
+   * Ends it: after a minute of work it becomes `done` (wrap-up); before
+   * that, or when already `done`, it is cleared.
+   */
+  stop(): Promise<LearningTimer | null>;
+  /** Every change (start, pause, resume, done, cleared). Returns the unsubscribe. */
+  onChange(listener: (timer: LearningTimer | null) => void): () => void;
+  /** Every second while running. Returns the unsubscribe. */
+  onTick(listener: (tick: LearningTimerTick) => void): () => void;
+}
+
+/**
+ * Local app data, kept by the core per instance and account and wiped on
+ * sign-out and instance switch (decision 0007). The web view reaches only
+ * the namespaces `settings.*`, `nib.*` and `ui.*`; other keys are refused
+ * (`invalid_argument`). Never put tokens or file contents here.
+ */
+export interface LocalStoreBridge {
+  /** The value of `key`, `null` when unset. */
+  get(key: string): Promise<unknown>;
+  /** Sets `key`; `null` removes it. Values are capped (`store_full`). */
+  set(key: string, value: unknown): Promise<void>;
+}
+
+/** Keys of the local store the UI uses. */
+export const STORE_KEYS = {
+  /** `boolean`, default on: Windows toasts at all. */
+  notifications: "settings.notifications",
+} as const;
+
+/** What the core's background poller and toasts tell the UI. */
+export interface AppEventsBridge {
+  /** The unread inbox count; `null` while unknown or the inbox is off. */
+  unreadCount(): Promise<number | null>;
+  /** Every change of the unread count. Returns the unsubscribe. */
+  onUnreadCount(listener: (count: number | null) => void): () => void;
+  /** A clicked toast or tray entry asks to open a route. Returns the unsubscribe. */
+  onNavigate(listener: (route: string) => void): () => void;
+}
+
 export interface PlatformBridge {
   readonly kind: "tauri" | "browser";
   appInfo(): Promise<AppInfo>;
@@ -182,6 +267,14 @@ export interface PlatformBridge {
   readonly instance: InstanceBridge;
   readonly files: FilesBridge;
   readonly folders: FoldersBridge;
+  /** The Lerneinheit timer of the Lernbegleitung. */
+  readonly timer: TimerBridge;
+  /** Push-to-talk dictation (decision 0008). */
+  readonly dictation: DictationBridge;
+  // No `notify`: toasts are raised by the core alone, with its own or the
+  // platform's texts (the poller, the timer, dictation), never the web view's.
+  readonly store: LocalStoreBridge;
+  readonly events: AppEventsBridge;
   /** Opens a URL in the default browser. */
   openExternal(url: string): Promise<void>;
 }

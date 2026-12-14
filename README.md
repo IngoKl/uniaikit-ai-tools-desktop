@@ -118,6 +118,31 @@ Notes:
   builds less tested than native ones, so prefer a Windows build for releases.
 - Installers are not code-signed yet, so SmartScreen warns on first start.
   Signing a cross-built installer needs an external signing tool.
+- Dictation ([decision 0008](docs/decisions/0008-local-speech-engine.md))
+  uses sherpa-onnx as DLLs. The first build downloads its prebuilt archive
+  (`sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib.tar.bz2` from
+  `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/`). To
+  build offline or from a copy you checked yourself, download that file,
+  check its SHA-256 (`895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050`,
+  e.g. `Get-FileHash -Algorithm SHA256`) and set `SHERPA_ONNX_ARCHIVE_DIR`
+  to the folder that holds it. `build.rs` verifies the archive (when it is
+  in the cache), `sherpa-onnx-c-api.dll`, `onnxruntime.dll`,
+  `onnxruntime_providers_shared.dll` and `silero_vad.onnx` against pinned
+  SHA-256 hashes and fails the build on any mismatch (hashes in
+  [decision 0008](docs/decisions/0008-local-speech-engine.md)); delete
+  `src-tauri/target/sherpa-onnx-prebuilt/` to fetch a clean copy. It then
+  copies the DLLs next to the exe, the test binaries and into
+  `src-tauri/resources/sherpa/` (git ignores it), and the installer puts
+  them next to the exe. They must sit there: Windows would otherwise load
+  its own, older `System32\onnxruntime.dll`. Only x64 hashes are pinned;
+  another architecture fails the build until its hashes are added. The
+  Silero VAD model (`src-tauri/resources/silero_vad.onnx`) is bundled;
+  speech models are downloaded in the app.
+- A smoke test with a real model is ignored by default. In `src-tauri/`:
+  set `UNIAIKIT_DICTATION_MODEL` (an unpacked Parakeet folder),
+  `UNIAIKIT_DICTATION_WAV` (a 16-bit WAV) and optionally
+  `UNIAIKIT_DICTATION_VAD` (`silero_vad.onnx`), then run
+  `cargo test real_model -- --ignored --nocapture`.
 
 ## Configuration
 

@@ -1,11 +1,203 @@
-//! Build script: Tauri's code generation, and a rebuild when the locked
-//! platform address changes.
+//! Build script: Tauri's code generation with the app's command manifest
+//! (so capabilities decide which window may call which command), a rebuild
+//! when the locked platform address changes, and verifying and staging
+//! sherpa-onnx's DLLs and the bundled VAD model (decision 0008).
 
 // Cargo reads its instructions from the build script's standard output.
 #![allow(clippy::print_stdout)]
 
+use std::fmt::Write as _;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::{env, fs};
+
+use sha2::{Digest, Sha256};
+
+/// Every `#[tauri::command]` in `src/commands.rs`. Tauri generates an
+/// `allow-<name>` permission for each (underscores become dashes); a window
+/// may call a command only when one of its capabilities grants it
+/// (`capabilities/default.json` for `main`; the overlay gets none).
+const COMMANDS: &[&str] = &[
+    "app_info",
+    "instance_probe",
+    "instance_select",
+    "auth_access_token",
+    "auth_refresh",
+    "auth_has_session",
+    "auth_sign_in",
+    "auth_sign_out",
+    "open_external",
+    "save_choose",
+    "save_write",
+    "save_reveal",
+    "folder_add",
+    "folder_list",
+    "folder_remove",
+    "folder_execute",
+    "folder_read_text",
+    "store_get",
+    "store_set",
+    "inbox_unread_count",
+    "timer_start",
+    "timer_pause",
+    "timer_resume",
+    "timer_stop",
+    "timer_state",
+    "dictation_refresh_config",
+    "dictation_state",
+    "dictation_set_settings",
+    "dictation_capture",
+    "dictation_microphones",
+    "dictation_model_download",
+    "dictation_model_cancel",
+    "dictation_model_delete",
+];
+
+/// sherpa-onnx's prebuilt archive for x64 (`sherpa-onnx-sys` 2.0.4 fetches
+/// it from `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/`)
+/// and its SHA-256. Checked when the archive is in the cache; the DLLs below
+/// are always checked.
+const ARCHIVE_X64: (&str, &str) = (
+    "sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib.tar.bz2",
+    "895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050",
+);
+
+/// The DLLs dictation needs at run time with their SHA-256 (x64, 2.0.4).
+/// `sherpa-onnx-c-api.dll` imports only `onnxruntime.dll`; the C++ API DLL
+/// is not needed. A new sherpa-onnx version means new hashes here (and in
+/// decision 0008).
+const RUNTIME_DLLS_X64: [(&str, &str); 3] = [
+    ("sherpa-onnx-c-api.dll", "31e8f5556639c8688dee865499f7684f40751bf4b7ffbc506bfdd5d1181991e4"),
+    ("onnxruntime.dll", "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25"),
+    (
+        "onnxruntime_providers_shared.dll",
+        "551d0e1fe4c227d8542314ba718d52f4379e0c7bfe729a37c59833a884e27b4d",
+    ),
+];
+
+/// `resources/silero_vad.onnx`, from
+/// `https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx`.
+const SILERO_VAD: (&str, &str) =
+    ("silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6");
+
+/// Lower-case hex SHA-256 of a file; `None` when it cannot be read.
+fn sha256_file(path: &Path) -> Option<String> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 1 << 20];
+    loop {
+        let read = file.read(&mut buffer).ok()?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Some(hasher.finalize().iter().fold(String::with_capacity(64), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    }))
+}
+
+/// Fails the build unless `path` has the pinned hash.
+fn verify(path: &Path, expected: &str) -> Result<(), String> {
+    match sha256_file(path) {
+        Some(actual) if actual == expected => Ok(()),
+        Some(actual) => Err(format!(
+            "{} has SHA-256 {actual}, expected {expected}: refusing to build with it",
+            path.display()
+        )),
+        None => Err(format!("cannot read {}", path.display())),
+    }
+}
+
+/// `sherpa-onnx-sys`'s cache folder (its own rule: `CARGO_TARGET_DIR`, else
+/// the `target` folder above `OUT_DIR`).
+fn prebuilt_cache(out_dir: &Path) -> Option<PathBuf> {
+    let target = env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).or_else(|| {
+        out_dir
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|n| n == "target"))
+            .map(Path::to_path_buf)
+    });
+    target.map(|t| t.join("sherpa-onnx-prebuilt"))
+}
+
+/// Windows looks in System32 before `PATH`, and System32 has an older
+/// `onnxruntime.dll` of its own; so the DLLs must sit next to every exe
+/// that uses them. `sherpa-onnx-sys` copies them next to the app; this
+/// verifies them against the pinned hashes and adds the profile folder,
+/// the test binaries (`deps/`) and `resources/sherpa/` for the installer
+/// (`tauri.windows.conf.json` puts them next to `UniAiKit.exe`).
+fn stage_sherpa_dlls() -> Result<(), String> {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return Ok(());
+    }
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
+        return Err("sherpa-onnx's DLLs are pinned for x86_64 only; add the hashes for this \
+                    architecture to build.rs (decision 0008)"
+            .into());
+    }
+    let out_dir = env::var_os("OUT_DIR").map(PathBuf::from).ok_or("OUT_DIR is not set")?;
+    // OUT_DIR is <profile>/build/<package>/out.
+    let profile = out_dir.ancestors().nth(3).map(Path::to_path_buf).ok_or("no profile folder")?;
+    let staged = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default())
+        .join("resources")
+        .join("sherpa");
+    let cache = prebuilt_cache(&out_dir).ok_or("no target folder for sherpa-onnx's cache")?;
+    let (archive_name, archive_sha) = ARCHIVE_X64;
+    let archive = cache.join(archive_name);
+    if archive.is_file() {
+        verify(&archive, archive_sha)?;
+    }
+    let lib = cache.join(archive_name.trim_end_matches(".tar.bz2")).join("lib");
+    for (dll, sha) in RUNTIME_DLLS_X64 {
+        println!("cargo:rerun-if-changed={}", lib.join(dll).display());
+        verify(&lib.join(dll), sha).map_err(|error| {
+            format!("{error}. Delete {} and build again, or point SHERPA_ONNX_ARCHIVE_DIR at the pinned archive.", cache.display())
+        })?;
+    }
+    for dir in [profile.clone(), profile.join("deps"), staged] {
+        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        for (dll, sha) in RUNTIME_DLLS_X64 {
+            let (from, to) = (lib.join(dll), dir.join(dll));
+            if sha256_file(&to).as_deref() != Some(sha) {
+                fs::copy(&from, &to).map_err(|e| format!("cannot copy {dll}: {e}"))?;
+                verify(&to, sha)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The bundled VAD model must be the pinned file.
+fn verify_vad_model() -> Result<(), String> {
+    let (name, sha) = SILERO_VAD;
+    let path = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default())
+        .join("resources")
+        .join(name);
+    println!("cargo:rerun-if-changed={}", path.display());
+    verify(&path, sha)
+}
+
 fn main() {
     // Rebuild when the platform address baked into the binary changes.
     println!("cargo:rerun-if-env-changed=UNIAIKIT_PLATFORM_URL");
-    tauri_build::build();
+    println!("cargo:rerun-if-env-changed=SHERPA_ONNX_ARCHIVE_DIR");
+    println!("cargo:rerun-if-changed=build.rs");
+    if let Err(error) = verify_vad_model().and_then(|()| stage_sherpa_dlls()) {
+        // `panic!` is how a build script fails the build with a message.
+        #[allow(clippy::panic)]
+        {
+            panic!("{error}");
+        }
+    }
+    let manifest = tauri_build::AppManifest::new().commands(COMMANDS);
+    if let Err(error) =
+        tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
+    {
+        #[allow(clippy::panic)]
+        {
+            panic!("tauri-build failed: {error:#}");
+        }
+    }
 }

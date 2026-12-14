@@ -1,13 +1,26 @@
-import { Body1, Button, Caption1, makeStyles, Subtitle2, tokens } from "@fluentui/react-components";
-import { ArrowSwapRegular, SignOutRegular } from "@fluentui/react-icons";
+import {
+  Body1,
+  Button,
+  Caption1,
+  makeStyles,
+  Subtitle2,
+  Switch,
+  Text,
+  tokens,
+} from "@fluentui/react-components";
+import { ArrowSwapRegular, MicRegular, SignOutRegular } from "@fluentui/react-icons";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNotificationsSetting } from "@/app/appEvents";
 import { useServices } from "@/app/services";
 import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
+import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
+import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
 
 const useStyles = makeStyles({
   root: {
@@ -18,6 +31,12 @@ const useStyles = makeStyles({
   },
   muted: { color: tokens.colorNeutralForeground3 },
   action: { alignSelf: "flex-start" },
+  notices: {
+    margin: 0,
+    paddingLeft: tokens.spacingHorizontalL,
+    display: "grid",
+    gap: tokens.spacingVerticalXXS,
+  },
 });
 
 export function SettingsView() {
@@ -28,6 +47,8 @@ export function SettingsView() {
   const signOut = useSignOut();
   const config = useClientConfig();
   const [switching, setSwitching] = useState(false);
+  const notifications = useNotificationsSetting();
+  const navigate = useNavigate();
   const host = instanceHost(appInfo.platformUrl);
   const platformName = config.data?.platform_name ?? host;
 
@@ -48,6 +69,36 @@ export function SettingsView() {
           onClick={() => signOut.mutate()}
         >
           {t("auth.signOut")}
+        </Button>
+      </Surface>
+      <Surface compact aria-labelledby="settings-notifications">
+        <Subtitle2 id="settings-notifications">{t("settings.notifications")}</Subtitle2>
+        <Switch
+          label={t("settings.notifications")}
+          aria-describedby="settings-notifications-hint"
+          checked={notifications.query.data ?? true}
+          disabled={notifications.query.isPending || notifications.mutation.isPending}
+          onChange={(_, data) => notifications.mutation.mutate(data.checked)}
+        />
+        <Caption1 id="settings-notifications-hint" className={styles.muted}>
+          {t("settings.notificationsHint")}
+        </Caption1>
+        {notifications.mutation.isError && (
+          <Text role="alert">{localStoreErrorMessage(t, notifications.mutation.error)}</Text>
+        )}
+      </Surface>
+      <Surface compact aria-labelledby="settings-dictation">
+        <Subtitle2 id="settings-dictation">{t("dictation.title")}</Subtitle2>
+        <Caption1 id="settings-dictation-hint" className={styles.muted}>
+          {t("dictation.settingsHint")}
+        </Caption1>
+        <Button
+          className={styles.action}
+          icon={<MicRegular />}
+          aria-describedby="settings-dictation-hint"
+          onClick={() => void navigate({ to: "/settings/dictation" })}
+        >
+          {t("dictation.settingsLink")}
         </Button>
       </Surface>
       <Surface compact aria-labelledby="settings-instance">
@@ -77,6 +128,20 @@ export function SettingsView() {
         <Caption1 className={styles.muted}>
           {t("settings.version", { version: appInfo.version, platform: appInfo.platformUrl })}
         </Caption1>
+        <Body1 id="settings-notices">{t("settings.notices")}</Body1>
+        <ul className={styles.notices} aria-labelledby="settings-notices">
+          {THIRD_PARTY_NOTICES.map((notice) => (
+            <li key={notice.name}>
+              <Caption1>
+                {t("settings.notice", {
+                  name: notice.name,
+                  by: notice.by,
+                  license: notice.license,
+                })}
+              </Caption1>
+            </li>
+          ))}
+        </ul>
       </Surface>
     </div>
   );

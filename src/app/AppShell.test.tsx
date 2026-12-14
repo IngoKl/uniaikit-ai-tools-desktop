@@ -1,0 +1,112 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { clientConfig } from "@/mocks/fixtures";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { mockServer, renderApp } from "@/test/renderApp";
+
+beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
+afterEach(() => mockServer.resetHandlers());
+afterAll(() => mockServer.close());
+
+/** The client configuration with extra switches (contract 1.2.0 adds them to the open set). */
+function withFeatures(features: Record<string, boolean>) {
+  mockServer.use(
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+      HttpResponse.json({ ...clientConfig, features: { ...clientConfig.features, ...features } }),
+    ),
+  );
+}
+
+async function rail() {
+  const nav = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+  await within(nav).findByRole("tab", { name: "Start" });
+  return nav;
+}
+
+describe("the rail", () => {
+  it("hides the new entries and the Assistenten group while their switches are off", async () => {
+    await renderApp();
+    const nav = await rail();
+
+    // Wait until the configuration has arrived (it shows the Chats entry).
+    await within(nav).findByRole("tab", { name: "Chats" });
+    expect(within(nav).queryByRole("tab", { name: /Nachrichten/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("tab", { name: "Apps" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("tab", { name: "Nib" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("tablist", { name: "Assistenten" })).not.toBeInTheDocument();
+  });
+
+  it("shows each entry when its switch is on", async () => {
+    withFeatures({ inbox: true, apps: true, nib: true, learning_assistant: false });
+    await renderApp();
+    const nav = await rail();
+
+    expect(await within(nav).findByRole("tab", { name: "Nachrichten" })).toBeVisible();
+    expect(within(nav).getByRole("tab", { name: "Apps" })).toBeVisible();
+    const assistants = within(nav).getByRole("tablist", { name: "Assistenten" });
+    expect(within(assistants).getByRole("tab", { name: "Nib" })).toBeVisible();
+    expect(within(assistants).queryByRole("tab", { name: "Lernbegleitung" })).toBeNull();
+  });
+
+  it("shows the Assistenten group for the Lernbegleitung alone and opens its view", async () => {
+    withFeatures({ learning_assistant: true });
+    const user = userEvent.setup();
+    const { router } = await renderApp();
+    const nav = await rail();
+
+    const assistants = await within(nav).findByRole("tablist", { name: "Assistenten" });
+    expect(within(assistants).queryByRole("tab", { name: "Nib" })).toBeNull();
+    await user.click(within(assistants).getByRole("tab", { name: "Lernbegleitung" }));
+
+    expect(await screen.findByRole("heading", { name: "Lernbegleitung" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/lernen");
+  });
+
+  it("counts unread messages on the Nachrichten entry", async () => {
+    withFeatures({ inbox: true });
+    const { events } = await renderApp();
+    const nav = await rail();
+    await within(nav).findByRole("tab", { name: "Nachrichten" });
+
+    act(() => events.emitUnreadCount(3));
+
+    const inbox = await within(nav).findByRole("tab", { name: "Nachrichten, 3 ungelesen" });
+    // Fluent renders tab content twice (one copy reserves the bold width).
+    expect(within(inbox).getAllByText("3")[0]).toBeVisible();
+
+    act(() => events.emitUnreadCount(0));
+    expect(await within(nav).findByRole("tab", { name: "Nachrichten" })).toBeVisible();
+    expect(within(nav).queryByText("3")).toBeNull();
+  });
+
+  it("opens the route a clicked toast asks for", async () => {
+    withFeatures({ inbox: true });
+    const { events, router } = await renderApp();
+    await rail();
+
+    act(() => events.emitNavigate("/inbox"));
+
+    expect(await screen.findByRole("heading", { name: "Nachrichten" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/inbox");
+  });
+});
+
+describe("Benachrichtigungen", () => {
+  it("is on by default and can be turned off for the core's toasts", async () => {
+    const user = userEvent.setup();
+    const { services } = await renderApp({ path: "/settings" });
+
+    const toggle = await screen.findByRole("switch", { name: "Benachrichtigungen" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).toBeChecked();
+    expect(services.bridge).not.toHaveProperty("notify");
+
+    await user.click(toggle);
+
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    // `notify::notify` in the core reads this switch before every toast.
+    expect(await services.bridge.store.get("settings.notifications")).toBe(false);
+  });
+});
