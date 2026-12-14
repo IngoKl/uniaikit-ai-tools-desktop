@@ -171,6 +171,8 @@ pub fn show<R: Runtime>(
     lang: &'static str,
     position: OverlayPosition,
 ) {
+    // Nib on the desktop listens along (a flag only).
+    crate::nib_pet::set_listening(app, matches!(state, OverlayState::Listening { .. }));
     let result = (|| -> tauri::Result<()> {
         if state == OverlayState::Hidden {
             if let Some(existing) = app.get_webview_window(OVERLAY_WINDOW) {

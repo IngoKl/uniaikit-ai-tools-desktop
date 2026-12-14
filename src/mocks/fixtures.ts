@@ -34,6 +34,7 @@ export const clientConfig: ClientConfig = {
     dictation: true,
     dictation_server: true,
     dictation_cleanup: true,
+    editor: true,
   },
   upload: { max_file_bytes: 25 * 1024 * 1024, max_files_per_run: 5 },
   web_url: "https://platform.mock",

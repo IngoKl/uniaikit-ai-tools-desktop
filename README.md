@@ -15,15 +15,20 @@ KI-Chat with local folders (the KI-Chat runs on the platform and asks the app
 to list, read, search, write, move and copy files in folders the person
 granted; changes are confirmed on an approval card, or run unasked in
 „Automatisch“), Nachrichten (inbox with unread count in tray and badge),
-Nib, the Lernbegleitung (with the Lerneinheit timer and an optional mini
-timer window), Apps (the App Builder's apps, opened in the browser),
+Nib (with an optional desktop window: Nib as a pet over other apps), the
+Lernbegleitung (with the Lerneinheit timer and an optional mini
+timer window), Apps (the App Builder's apps, opened in the browser), the
+Texteditor (a scratch pad, local text files and files in the person's
+folders on the platform, with the platform's writing help as „KI-Hilfe“;
+decision 0012),
 dictation (push-to-talk; recognition on the PC or on the platform, and an
 optional text cleanup on the platform), the quick bar (a global shortcut
-opens tools over any app), the tray (unread count, credit balance, running
-jobs, a toast when a job finishes) and Windows toasts are built, against the
+opens tools over any app and offers the clipboard's text), the tray (unread
+count, credit balance, running jobs, a toast when a job finishes or the
+balance runs low) and Windows toasts are built, against the
 platform's `rest_api/` and a mock. Version 1.0 closes the scope (decision
 0010); watched folders are not part of it. Open for the release: code
-signing and a self-updater. The contract is v1, at `1.2.0`.
+signing and a self-updater. The contract is v1, at `1.3.0`.
 
 ## Stack
 

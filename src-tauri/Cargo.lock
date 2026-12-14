@@ -5728,6 +5728,7 @@ dependencies = [
  "arboard",
  "base64 0.22.1",
  "bzip2 0.6.1",
+ "clipboard-win",
  "cpal",
  "device_query",
  "enigo",

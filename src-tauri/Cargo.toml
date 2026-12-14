@@ -74,6 +74,10 @@ keyring = { version = "3.6", features = ["windows-native"] }
 # versions delete outright where there is no bin (network shares). Other
 # hosts answer `trash_unavailable`; the app ships for Windows only.
 trash = { version = "5.4.2", default-features = false, features = ["coinit_apartmentthreaded"] }
+# The quick bar's clipboard offer: whether a password manager marked the
+# content secret (`IsClipboardFormatAvailable` behind a safe function).
+# Already in the tree as `arboard`'s Windows backend.
+clipboard-win = "5.5"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

@@ -63,6 +63,13 @@ export type RunEvent =
 
 export type RunEventType = RunEvent["type"];
 
+// The editor (contract 1.3.0, tag `editor`).
+export type WritingHelp = Schemas["WritingHelp"];
+export type PlatformFolder = Schemas["Folder"];
+export type FolderEntry = Schemas["FolderEntry"];
+export type FolderTree = Schemas["FolderTree"];
+export type FolderFile = Schemas["FolderFile"];
+
 export type Chatbot = Schemas["Chatbot"];
 export type Conversation = Schemas["Conversation"];
 export type Message = Schemas["Message"];

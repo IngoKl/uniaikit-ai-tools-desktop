@@ -3,6 +3,11 @@
  * whatever app the person is in. Esc hides the window; a run keeps going
  * and is there when it comes back (and in Verlauf, with a toast when it
  * finishes out of sight).
+ *
+ * Each time it is shown it asks the core for the clipboard's text. While
+ * there is some, the search offers it: the list narrows to tools that take
+ * text (`Tool.accepts.text`) and the picked tool's form starts with it.
+ * Nothing is sent before the person runs the tool.
  */
 import {
   Button,
@@ -15,8 +20,21 @@ import {
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowLeftRegular, DismissRegular, SearchRegular } from "@fluentui/react-icons";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeftRegular,
+  ClipboardTextLtrRegular,
+  DismissRegular,
+  SearchRegular,
+} from "@fluentui/react-icons";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
 import { useClientConfig } from "@/auth/session";
@@ -33,6 +51,14 @@ import { useToolRun } from "@/runs/useToolRun";
 
 /** The list shows this many matches; typing narrows it. */
 const MAX_MATCHES = 50;
+/** The clipboard's preview shows this many characters. */
+const PREVIEW_CHARS = 160;
+
+/** The first characters of `text` on one line, for the preview. */
+export function clipboardPreview(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > PREVIEW_CHARS ? `${line.slice(0, PREVIEW_CHARS).trimEnd()}…` : line;
+}
 
 const useStyles = makeStyles({
   root: {
@@ -76,6 +102,18 @@ const useStyles = makeStyles({
   optionText: { display: "flex", flexDirection: "column", minWidth: 0 },
   ellipsis: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   muted: { color: tokens.colorNeutralForeground3 },
+  clip: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+  },
+  clipIcon: { flexShrink: 0, marginTop: "2px", fontSize: tokens.fontSizeBase400 },
+  clipText: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0, flexGrow: 1 },
+  clipPreview: { overflowWrap: "anywhere" },
+  clipDismiss: { flexShrink: 0, whiteSpace: "nowrap" },
   footer: {
     padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
@@ -87,10 +125,35 @@ export function QuickBar({ window }: { window: QuickBarWindow }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const [tool, setTool] = useState<Tool | null>(null);
+  const [startText, setStartText] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const [clipboard, setClipboard] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const offered = clipboard !== null && clipboard !== dismissed ? clipboard : null;
 
-  // Each time the shortcut brings the window up, typing goes to the search.
-  useEffect(() => window.onShown(() => searchRef.current?.focus()), [window]);
+  const readClipboard = useCallback(() => {
+    window.clipboardText().then(
+      (text) => setClipboard(text),
+      () => setClipboard(null),
+    );
+  }, [window]);
+
+  // Each time the shortcut brings the window up, typing goes to the search
+  // and the clipboard is looked at again.
+  useEffect(readClipboard, [readClipboard]);
+  useEffect(
+    () =>
+      window.onShown(() => {
+        searchRef.current?.focus();
+        readClipboard();
+      }),
+    [window, readClipboard],
+  );
+
+  const pick = (picked: Tool) => {
+    setStartText(offered !== null && picked.accepts.text ? offered : "");
+    setTool(picked);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     // A dropdown or menu that handled Esc itself keeps the window open.
@@ -123,9 +186,14 @@ export function QuickBar({ window }: { window: QuickBarWindow }) {
         />
       </div>
       {tool === null ? (
-        <ToolSearch searchRef={searchRef} onPick={setTool} />
+        <ToolSearch
+          searchRef={searchRef}
+          onPick={pick}
+          clipboard={offered}
+          onDismissClipboard={() => setDismissed(offered)}
+        />
       ) : (
-        <QuickRunner key={tool.id} tool={tool} />
+        <QuickRunner key={tool.id} tool={tool} startText={startText} />
       )}
     </div>
   );
@@ -134,9 +202,14 @@ export function QuickBar({ window }: { window: QuickBarWindow }) {
 function ToolSearch({
   searchRef,
   onPick,
+  clipboard,
+  onDismissClipboard,
 }: {
   searchRef: React.RefObject<HTMLInputElement | null>;
   onPick: (tool: Tool) => void;
+  /** The clipboard's text on offer, or `null`. */
+  clipboard: string | null;
+  onDismissClipboard: () => void;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -145,13 +218,17 @@ function ToolSearch({
   const [active, setActive] = useState(0);
   const listId = useId();
   const hintId = useId();
+  const clipId = useId();
+  const withText = clipboard !== null;
 
   const matches = useMemo(
     () =>
       catalog.data
-        ? filterTools(catalog.data.tools, { query, category: null }).slice(0, MAX_MATCHES)
+        ? filterTools(catalog.data.tools, { query, category: null })
+            .filter((tool) => !withText || tool.accepts.text)
+            .slice(0, MAX_MATCHES)
         : [],
-    [catalog.data, query],
+    [catalog.data, query, withText],
   );
   const current = Math.min(active, Math.max(matches.length - 1, 0));
   const optionId = (index: number) => `${listId}-${index}`;
@@ -178,6 +255,34 @@ function ToolSearch({
   return (
     <>
       <div className={styles.body}>
+        {clipboard !== null && (
+          <section className={styles.clip} aria-labelledby={`${clipId}-title`}>
+            <ClipboardTextLtrRegular aria-hidden className={styles.clipIcon} />
+            <div className={styles.clipText}>
+              <Text id={`${clipId}-title`} weight="semibold">
+                {t("quickBar.clipboardTitle")}
+              </Text>
+              <Text className={styles.clipPreview}>„{clipboardPreview(clipboard)}“</Text>
+              <Caption1 id={`${clipId}-hint`} className={styles.muted}>
+                {t("quickBar.clipboardHint")}
+              </Caption1>
+            </div>
+            <Button
+              appearance="subtle"
+              size="small"
+              className={styles.clipDismiss}
+              icon={<DismissRegular />}
+              aria-describedby={`${clipId}-title`}
+              onClick={() => {
+                onDismissClipboard();
+                setActive(0);
+                searchRef.current?.focus();
+              }}
+            >
+              {t("quickBar.clipboardDismiss")}
+            </Button>
+          </section>
+        )}
         <Input
           input={{ ref: searchRef }}
           // The window exists to type into this field.
@@ -190,7 +295,7 @@ function ToolSearch({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={matches.length > 0 ? optionId(current) : undefined}
-          aria-describedby={hintId}
+          aria-describedby={withText ? `${clipId}-hint ${hintId}` : hintId}
           value={query}
           onChange={(_, data) => {
             setQuery(data.value);
@@ -239,11 +344,14 @@ function ToolSearch({
   );
 }
 
-function QuickRunner({ tool }: { tool: Tool }) {
+function QuickRunner({ tool, startText }: { tool: Tool; startText: string }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const config = useClientConfig();
-  const [draft, setDraft] = useState(() => initialDraft(tool, undefined));
+  const [draft, setDraft] = useState(() => ({
+    ...initialDraft(tool, undefined),
+    text: startText,
+  }));
   const run = useToolRun();
 
   return (

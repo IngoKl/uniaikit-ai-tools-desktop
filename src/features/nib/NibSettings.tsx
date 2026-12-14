@@ -33,8 +33,15 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
-import { errorMessage } from "@/lib/errorMessage";
-import { useNibMemories, useNibMemoryActions, useUpdateNibSettings } from "./nib";
+import { errorMessage, localStoreErrorMessage } from "@/lib/errorMessage";
+import {
+  NIB_PET_KEY,
+  NIB_PET_WANDER_KEY,
+  useNibMemories,
+  useNibMemoryActions,
+  useNibPetSetting,
+  useUpdateNibSettings,
+} from "./nib";
 
 const useStyles = makeStyles({
   root: {
@@ -112,6 +119,49 @@ function SettingSwitch({
       />
       <div id={hintId}>{hint}</div>
     </div>
+  );
+}
+
+/** Nib on the desktop: a switch of this PC, kept in the local store. */
+function DesktopSection({ name }: { name: string }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const pet = useNibPetSetting(NIB_PET_KEY, false);
+  const wander = useNibPetSetting(NIB_PET_WANDER_KEY, true);
+  return (
+    <Surface as="div" compact>
+      <Subtitle2 as="h2">{t("nib.settings.desktop")}</Subtitle2>
+      <SettingSwitch
+        label={t("nib.settings.pet")}
+        checked={pet.on}
+        disabled={!pet.ready}
+        pending={pet.mutation.isPending}
+        onChange={(checked) => pet.mutation.mutate(checked)}
+        hint={<Caption1 className={styles.muted}>{t("nib.settings.petHint", { name })}</Caption1>}
+      />
+      {pet.on && (
+        <SettingSwitch
+          label={t("nib.settings.wander")}
+          checked={wander.on}
+          disabled={!wander.ready}
+          pending={wander.mutation.isPending}
+          onChange={(checked) => wander.mutation.mutate(checked)}
+          hint={
+            <Caption1 className={styles.muted}>{t("nib.settings.wanderHint", { name })}</Caption1>
+          }
+        />
+      )}
+      {pet.mutation.isError && (
+        <Text role="alert" className={styles.error}>
+          {localStoreErrorMessage(t, pet.mutation.error)}
+        </Text>
+      )}
+      {wander.mutation.isError && (
+        <Text role="alert" className={styles.error}>
+          {localStoreErrorMessage(t, wander.mutation.error)}
+        </Text>
+      )}
+    </Surface>
   );
 }
 
@@ -465,6 +515,8 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
           </Text>
         )}
       </Surface>
+
+      {profile.enabled && <DesktopSection name={name} />}
 
       {profile.enabled && <ToneSection profile={profile} />}
 

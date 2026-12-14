@@ -1,0 +1,428 @@
+/**
+ * „Texteditor“: the Notizblock, text files on this PC and files in the
+ * person's folders on the platform, with „KI-Hilfe“ beside the text
+ * (`AiPanel`). Ctrl+S saves, Ctrl+Alt+K opens the help.
+ */
+import {
+  Button,
+  Caption1,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  MessageBar,
+  MessageBarActions,
+  MessageBarBody,
+  makeStyles,
+  mergeClasses,
+  Tab,
+  TabList,
+  ToggleButton,
+  Toolbar,
+  ToolbarDivider,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  DismissRegular,
+  EyeRegular,
+  FolderOpenRegular,
+  SaveRegular,
+  SparkleRegular,
+} from "@fluentui/react-icons";
+import type { TFunction } from "i18next";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { isApiError } from "@/api/errors";
+import { useClientConfig } from "@/auth/session";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { MarkdownView } from "@/components/MarkdownView";
+import { errorMessage } from "@/lib/errorMessage";
+import { isBridgeError } from "@/platform/bridge";
+import { AiPanel } from "./AiPanel";
+import { useWritingHelp } from "./editorApi";
+import { FolderDialog, type FolderDialogMode } from "./FolderDialog";
+import {
+  type EditorDocument,
+  isDirty,
+  isReadOnly,
+  SAVE_FORMATS,
+  SCRATCH_ID,
+  useEditorSession,
+} from "./session";
+import type { Selection } from "./writingHelp";
+
+const NARROW = "@media (max-width: 900px)";
+
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalS,
+    height: "100%",
+    minHeight: 0,
+  },
+  toolbar: { flexWrap: "wrap", padding: 0 },
+  spacer: { flexGrow: 1 },
+  info: { display: "flex", gap: tokens.spacingHorizontalM, color: tokens.colorNeutralForeground3 },
+  body: {
+    flexGrow: 1,
+    minHeight: "320px",
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    gap: tokens.spacingHorizontalL,
+  },
+  withPanel: {
+    gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 380px)",
+    [NARROW]: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "1fr auto" },
+  },
+  text: {
+    width: "100%",
+    height: "100%",
+    minHeight: "320px",
+    boxSizing: "border-box",
+    resize: "none",
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXL}`,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+    fontFamily: "inherit",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: "1.65",
+    outlineStyle: "none",
+    ":focus-visible": {
+      outline: `${tokens.strokeWidthThick} solid ${tokens.colorStrokeFocus2}`,
+      outlineOffset: "1px",
+    },
+  },
+  preview: {
+    overflowY: "auto",
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXL}`,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  status: {
+    display: "flex",
+    gap: tokens.spacingHorizontalL,
+    color: tokens.colorNeutralForeground3,
+  },
+});
+
+/** Words as a reader counts them. */
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
+
+/** The sentence for a failed open or save, from the core or the platform. */
+export function documentErrorMessage(t: TFunction, error: unknown): string {
+  if (isBridgeError(error)) {
+    switch (error.code) {
+      case "not_text":
+        return t("editor.errors.notText");
+      case "document_too_large":
+        return t("editor.errors.tooLarge");
+      case "file_changed":
+        return t("editor.errors.changed");
+      case "file_exists":
+        return t("editor.errors.exists");
+      case "file_read_failed":
+        return t("editor.errors.readFailed");
+      case "file_write_failed":
+        return t("editor.errors.writeFailed");
+      case "document_unknown":
+        return t("editor.errors.unknown");
+      default:
+        return t("errors.generic");
+    }
+  }
+  if (isApiError(error) && error.code === "file_changed") return t("editor.errors.changed");
+  return errorMessage(t, error);
+}
+
+function sourceLine(t: TFunction, doc: EditorDocument): string {
+  switch (doc.source.kind) {
+    case "scratch":
+      return t("editor.source.scratch");
+    case "local":
+      return t("editor.source.local");
+    case "platform":
+      return t("editor.source.platform", { folder: doc.source.folderName, path: doc.source.path });
+  }
+}
+
+export function EditorView() {
+  const styles = useStyles();
+  const { t, i18n } = useTranslation();
+  const session = useEditorSession();
+  const doc = session.active;
+  const config = useClientConfig();
+  const editorOn = config.data?.features.editor === true;
+  const writingHelp = useWritingHelp(editorOn);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [selection, setSelection] = useState<Selection>({ from: 0, to: 0 });
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [dialog, setDialog] = useState<FolderDialogMode | null>(null);
+  const [closing, setClosing] = useState<EditorDocument | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
+
+  const readOnly = isReadOnly(doc);
+  const help = writingHelp.data ?? null;
+  const helpAllowed =
+    help !== null && !readOnly && (doc.source.kind !== "platform" || doc.source.writingHelp);
+  const showPanel = panelOpen && helpAllowed && !preview && help !== null;
+  const formats = SAVE_FORMATS({
+    markdown: t("editor.formats.markdown"),
+    text: t("editor.formats.text"),
+  });
+
+  // A tab switch shows that document's caret, not the last one's.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new document only
+  useEffect(() => {
+    const element = textareaRef.current;
+    setSelection(
+      element ? { from: element.selectionStart, to: element.selectionEnd } : { from: 0, to: 0 },
+    );
+    setFailure(null);
+  }, [doc.id, doc.key]);
+
+  const readSelection = () => {
+    const element = textareaRef.current;
+    if (element) setSelection({ from: element.selectionStart, to: element.selectionEnd });
+  };
+
+  const attempt = async (work: () => Promise<unknown>) => {
+    setFailure(null);
+    try {
+      await work();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  const openLocal = () => attempt(() => session.openLocal(t("editor.formats.textAndMarkdown")));
+  const saveAsLocal = () =>
+    attempt(() => session.saveAsLocal(doc.id, formats, t("editor.defaultName")));
+  const canSave = doc.source.kind !== "scratch" && !readOnly && doc.status !== "saving";
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && !event.altKey && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      if (doc.source.kind === "scratch") void saveAsLocal();
+      else if (canSave) void session.save(doc.id);
+    } else if (mod && event.altKey && event.key.toLowerCase() === "k" && helpAllowed) {
+      event.preventDefault();
+      setPreview(false);
+      setPanelOpen((open) => !open);
+    }
+  };
+
+  const requestClose = (target: EditorDocument) => {
+    if (isDirty(target)) setClosing(target);
+    else session.close(target.id);
+  };
+
+  const words = countWords(doc.text);
+  const selected = Math.abs(selection.to - selection.from);
+  const number = (count: number) => count.toLocaleString(i18n.language);
+  const title = (item: EditorDocument) =>
+    item.id === SCRATCH_ID ? t("editor.scratch") : item.title;
+  const statusText =
+    doc.source.kind === "scratch"
+      ? null
+      : doc.status === "saving"
+        ? t("editor.status.saving")
+        : readOnly
+          ? t("editor.status.readOnly")
+          : isDirty(doc)
+            ? t("editor.status.unsaved")
+            : t("editor.status.saved");
+  const docError = doc.status === "error" ? doc.error : null;
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the shortcuts work anywhere in the editor
+    <div className={styles.root} onKeyDown={onKeyDown}>
+      <TabList
+        size="small"
+        selectedValue={doc.id}
+        onTabSelect={(_, data) => session.activate(String(data.value))}
+        aria-label={t("editor.tabsLabel")}
+      >
+        {session.docs.map((item) => (
+          <Tab key={item.id} value={item.id}>
+            {isDirty(item) ? `${title(item)} •` : title(item)}
+          </Tab>
+        ))}
+      </TabList>
+
+      <Toolbar aria-label={t("editor.toolbarLabel")} className={styles.toolbar} size="small">
+        <Menu>
+          <MenuTrigger disableButtonEnhancement>
+            <Button appearance="subtle" icon={<FolderOpenRegular />}>
+              {t("editor.open")}
+            </Button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItem onClick={() => void openLocal()}>{t("editor.openLocal")}</MenuItem>
+              <MenuItem onClick={() => setDialog("open")}>{t("editor.openPlatform")}</MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+        <Button
+          appearance="subtle"
+          icon={<SaveRegular />}
+          disabled={!canSave || !isDirty(doc)}
+          onClick={() => void session.save(doc.id)}
+          title={t("editor.saveShortcut")}
+        >
+          {t("editor.save")}
+        </Button>
+        <Menu>
+          <MenuTrigger disableButtonEnhancement>
+            <Button appearance="subtle">{t("editor.saveAs")}</Button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItem onClick={() => void saveAsLocal()}>{t("editor.saveAsLocal")}</MenuItem>
+              <MenuItem onClick={() => setDialog("save")}>{t("editor.saveAsPlatform")}</MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+        <ToolbarDivider />
+        <ToggleButton
+          appearance="subtle"
+          icon={<EyeRegular />}
+          checked={preview}
+          onClick={() => setPreview((on) => !on)}
+        >
+          {t("editor.preview")}
+        </ToggleButton>
+        {helpAllowed && (
+          <ToggleButton
+            appearance={showPanel ? "primary" : "subtle"}
+            icon={<SparkleRegular />}
+            checked={showPanel}
+            onClick={() => {
+              setPreview(false);
+              setPanelOpen((open) => !(open && !preview));
+            }}
+            title={t("editor.ai.shortcut")}
+          >
+            {t("editor.ai.title")}
+          </ToggleButton>
+        )}
+        <div className={styles.spacer} />
+        {doc.id !== SCRATCH_ID && (
+          <Button appearance="subtle" icon={<DismissRegular />} onClick={() => requestClose(doc)}>
+            {t("editor.close")}
+          </Button>
+        )}
+      </Toolbar>
+
+      <div className={styles.info}>
+        <Caption1>{sourceLine(t, doc)}</Caption1>
+        {statusText !== null && <Caption1 role="status">{statusText}</Caption1>}
+      </div>
+
+      {doc.status === "conflict" && (
+        <MessageBar intent="warning" role="alert">
+          <MessageBarBody>{t("editor.conflict.text")}</MessageBarBody>
+          <MessageBarActions>
+            <Button size="small" onClick={() => void session.save(doc.id, { overwrite: true })}>
+              {t("editor.conflict.overwrite")}
+            </Button>
+            {doc.source.kind === "platform" ? (
+              <Button size="small" onClick={() => void session.reload(doc.id)}>
+                {t("editor.conflict.reload")}
+              </Button>
+            ) : (
+              <Button size="small" onClick={() => void saveAsLocal()}>
+                {t("editor.conflict.saveAs")}
+              </Button>
+            )}
+          </MessageBarActions>
+        </MessageBar>
+      )}
+      {(docError !== null || failure !== null) && (
+        <MessageBar intent="error" role="alert">
+          <MessageBarBody>{documentErrorMessage(t, docError ?? failure)}</MessageBarBody>
+        </MessageBar>
+      )}
+
+      <div className={mergeClasses(styles.body, showPanel && styles.withPanel)}>
+        {preview ? (
+          <section className={styles.preview} aria-label={t("editor.previewLabel")}>
+            <MarkdownView markdown={doc.text} />
+          </section>
+        ) : (
+          <textarea
+            ref={textareaRef}
+            className={styles.text}
+            aria-label={t("editor.textLabel", { title: title(doc) })}
+            placeholder={doc.id === SCRATCH_ID ? t("editor.scratchPlaceholder") : undefined}
+            value={doc.text}
+            readOnly={readOnly}
+            spellCheck
+            lang={i18n.language}
+            onChange={(event) => {
+              session.setText(doc.id, event.target.value);
+              readSelection();
+            }}
+            onSelect={readSelection}
+          />
+        )}
+        {showPanel && help !== null && (
+          <AiPanel
+            writingHelp={help}
+            value={doc.text}
+            documentKey={doc.key}
+            selection={selection}
+            textarea={() => textareaRef.current}
+            onClose={() => {
+              setPanelOpen(false);
+              textareaRef.current?.focus();
+            }}
+          />
+        )}
+      </div>
+
+      <div className={styles.status}>
+        <Caption1>
+          {t("editor.stats", {
+            count: words,
+            words: number(words),
+            chars: number(doc.text.length),
+          })}
+        </Caption1>
+        {selected > 0 && (
+          <Caption1>{t("editor.selected", { count: selected, chars: number(selected) })}</Caption1>
+        )}
+      </div>
+
+      <FolderDialog
+        key={dialog ?? "closed"}
+        mode={dialog ?? "open"}
+        open={dialog !== null}
+        suggestedName={doc.id === SCRATCH_ID ? t("editor.defaultName") : doc.title}
+        onClose={() => setDialog(null)}
+        onOpenFile={(folder, path) => session.openPlatform(folder, path)}
+        onSave={(folder, path) => session.saveToFolder(doc.id, folder, path)}
+      />
+      <ConfirmDialog
+        open={closing !== null}
+        title={t("editor.closeConfirm.title")}
+        text={t("editor.closeConfirm.text", { title: closing ? title(closing) : "" })}
+        confirmLabel={t("editor.closeConfirm.confirm")}
+        onConfirm={() => {
+          if (closing) session.close(closing.id);
+          setClosing(null);
+        }}
+        onClose={() => setClosing(null)}
+      />
+    </div>
+  );
+}

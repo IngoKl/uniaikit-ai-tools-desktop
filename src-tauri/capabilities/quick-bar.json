@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "quick-bar",
-  "description": "The quick bar window (src-tauri/src/quick_bar.rs): it lists the person's tools, runs one and shows, copies or saves the result. It may read the app info and the access token (refresh included, single-flight in the core), open links in the browser, save a result through the core's dialog, listen to its own shown event and hide itself. The HTTP scope for the instance is added at runtime with the main window's (src-tauri/src/lib.rs). Nothing else: no sign-in or sign-out, no instance change, no local folders, no store, no timer, no dictation.",
+  "description": "The quick bar window (src-tauri/src/quick_bar.rs): it lists the person's tools, runs one and shows, copies or saves the result. It may read the app info and the access token (refresh included, single-flight in the core), open links in the browser, save a result through the core's dialog, listen to its own shown event, hide itself and read the clipboard's text (only while the person's setting allows it, never content a password manager marks secret). The HTTP scope for the instance is added at runtime with the main window's (src-tauri/src/lib.rs). Nothing else: no sign-in or sign-out, no instance change, no local folders, no store, no timer, no dictation.",
   "windows": ["quick-bar"],
   "permissions": [
     "core:event:allow-listen",
@@ -14,6 +14,7 @@
     "allow-open-external",
     "allow-save-choose",
     "allow-save-write",
-    "allow-save-reveal"
+    "allow-save-reveal",
+    "allow-quick-bar-clipboard"
   ]
 }

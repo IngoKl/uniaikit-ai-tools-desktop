@@ -121,6 +121,13 @@ pub trait Sink: Send + Sync {
     }
     /// The platform's quick bar switch for the person.
     fn quick_bar(&self, _offered: bool) {}
+    /// The platform's Nib switch for the person, for Nib's desktop window.
+    fn nib_pet(&self, _offered: bool) {}
+    /// Nib's equipped skin (`equipped_outfit`), for Nib's desktop window.
+    fn nib_skin(&self, _slug: Option<String>) {}
+    /// A tool run the person started finished (`route` opens its result);
+    /// Nib's desktop window cheers or looks puzzled.
+    fn pet_run_finished(&self, _succeeded: bool, _route: Option<String>) {}
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -178,9 +185,10 @@ pub fn targets() -> Vec<Box<dyn PollTarget>> {
         Box::new(InboxTarget),
         Box::new(DictationTarget),
         Box::new(crate::learning::LearningTarget),
-        Box::new(crate::activity::CreditsTarget),
+        Box::new(crate::activity::CreditsTarget::default()),
         Box::new(crate::activity::RunsTarget::default()),
         Box::new(crate::activity::QuickBarTarget),
+        Box::new(crate::activity::NibPetTarget),
     ]
 }
 
@@ -678,7 +686,7 @@ pub fn start(app: &AppHandle) {
 }
 
 /// Stops the poller and clears what it showed (sign-out): the count, the
-/// tray's balance and running jobs, the quick bar.
+/// tray's balance and running jobs, the quick bar, Nib's desktop window.
 pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     if let Some(poller) = app.try_state::<Poller>() {
         poller.stop();
@@ -687,6 +695,7 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     tray::set_credits(app, None);
     tray::set_running(app, None);
     crate::quick_bar::shutdown(app);
+    crate::nib_pet::shutdown(app);
 }
 
 /// A count the platform answered the UI (`inbox_set_unread`): taken while
@@ -700,6 +709,7 @@ pub fn report_unread<R: Runtime>(app: &AppHandle<R>, count: u32) {
 
 fn publish_unread<R: Runtime>(app: &AppHandle<R>, count: Option<u32>) {
     tray::set_unread(app, count);
+    crate::nib_pet::set_unread(app, count);
     if let Err(error) = app.emit_to(tray::MAIN_WINDOW, UNREAD_EVENT, Unread { count }) {
         log::warn!("cannot emit the unread count: {error}");
     }
@@ -758,6 +768,18 @@ impl Sink for CoreSink {
 
     fn quick_bar(&self, offered: bool) {
         crate::quick_bar::set_offered(&self.app, offered);
+    }
+
+    fn nib_pet(&self, offered: bool) {
+        crate::nib_pet::set_offered(&self.app, offered);
+    }
+
+    fn nib_skin(&self, slug: Option<String>) {
+        crate::nib_pet::set_skin(&self.app, slug.as_deref());
+    }
+
+    fn pet_run_finished(&self, succeeded: bool, route: Option<String>) {
+        crate::nib_pet::run_finished(&self.app, succeeded, route);
     }
 }
 
@@ -952,12 +974,18 @@ mod tests {
         (engine, store)
     }
 
+    /// A finished run as Nib's window hears of it: succeeded, its route.
+    type PetRun = (bool, Option<String>);
+
     #[derive(Clone, Default)]
     struct ActivitySink {
         toasts: Arc<Mutex<Vec<Toast>>>,
         running: Arc<Mutex<Vec<Option<String>>>>,
         credits: Arc<Mutex<Vec<Option<String>>>>,
         quick_bar: Arc<Mutex<Vec<bool>>>,
+        nib_pet: Arc<Mutex<Vec<bool>>>,
+        skins: Arc<Mutex<Vec<Option<String>>>>,
+        pet_runs: Arc<Mutex<Vec<PetRun>>>,
     }
 
     impl Sink for ActivitySink {
@@ -975,6 +1003,15 @@ mod tests {
         fn quick_bar(&self, offered: bool) {
             lock(&self.quick_bar).push(offered);
         }
+        fn nib_pet(&self, offered: bool) {
+            lock(&self.nib_pet).push(offered);
+        }
+        fn nib_skin(&self, slug: Option<String>) {
+            lock(&self.skins).push(slug);
+        }
+        fn pet_run_finished(&self, succeeded: bool, route: Option<String>) {
+            lock(&self.pet_runs).push((succeeded, route));
+        }
     }
 
     fn runs(list: &[(&str, &str, &str)]) -> String {
@@ -990,14 +1027,15 @@ mod tests {
     }
 
     const CONFIG_ACTIVITY: &str = r#"{"success": true, "features":
-        {"desktop_enabled": true, "credits": true, "quick_bar": true}}"#;
+        {"desktop_enabled": true, "credits": true, "quick_bar": true, "nib": true}}"#;
 
     fn activity_engine(dir: &TempDir, fetch: &FakeFetch, sink: &ActivitySink) -> Engine {
         let store = store_in(&dir.0);
         let targets: Vec<Box<dyn PollTarget>> = vec![
-            Box::new(crate::activity::CreditsTarget),
+            Box::new(crate::activity::CreditsTarget::default()),
             Box::new(crate::activity::RunsTarget::default()),
             Box::new(crate::activity::QuickBarTarget),
+            Box::new(crate::activity::NibPetTarget),
         ];
         Engine::new(Box::new(fetch.clone()), store, Box::new(sink.clone()), targets)
     }
@@ -1036,6 +1074,7 @@ mod tests {
         assert_eq!(toasts.len(), 1, "the chat turn does not toast: {toasts:?}");
         assert_eq!(toasts[0].title, "Fertig: Zusammenfassen");
         assert_eq!(toasts[0].action.as_deref(), Some("/history/r1"));
+        assert_eq!(*lock(&sink.pet_runs), [(true, Some("/history/r1".to_owned()))], "Nib cheers");
 
         engine.tick(start + MIN_INTERVAL * 4).await;
         assert_eq!(lock(&sink.toasts).len(), 1, "a run toasts once");
@@ -1060,7 +1099,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn switches_off_clear_the_balance_and_drop_the_quick_bar() {
+    async fn nibs_skin_is_read_only_while_the_desktop_window_is_on() -> AppResult<()> {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), ActivitySink::default());
+        let profile = r#"{"success": true, "nib": {"equipped_outfit": "cyber"}}"#;
+        fetch
+            .on("api/v1/me/", Ok((200, ME)))
+            .on("api/v1/client/config/", Ok((200, CONFIG_ACTIVITY)))
+            .on("api/v1/client/config/", Ok((200, CONFIG_ACTIVITY)))
+            .on("api/v1/runs/", Ok((200, &runs(&[]))))
+            .on("api/v1/runs/", Ok((200, &runs(&[]))))
+            .on("api/v1/assistants/nib/", Ok((200, profile)));
+        let mut engine = activity_engine(&dir, &fetch, &sink);
+        let start = Instant::now();
+
+        engine.tick(start).await;
+        assert!(lock(&sink.skins).is_empty(), "window off: no profile read");
+        assert!(!fetch.seen().iter().any(|path| path.starts_with("api/v1/assistants/nib/")));
+
+        let settings = store_in(&dir.0);
+        settings.bind_account(settings.epoch(), "7", "de");
+        settings.set(crate::nib_pet::SETTING_KEY, &true)?;
+        engine.tick(start + CONFIG_TTL).await;
+        assert_eq!(*lock(&sink.skins), [Some("cyber".to_owned())]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn switches_off_clear_the_balance_and_drop_the_quick_bar_and_nib() {
         let dir = TempDir::new();
         let (fetch, sink) = (FakeFetch::default(), ActivitySink::default());
         let me = r#"{"success": true, "user": {"id": "7", "locale": "en",
@@ -1079,6 +1145,41 @@ mod tests {
 
         assert_eq!(lock(&sink.credits).last(), Some(&None));
         assert_eq!(*lock(&sink.quick_bar), [true, false]);
+        assert_eq!(*lock(&sink.nib_pet), [true, false], "Nib off: its desktop window goes");
+    }
+
+    #[tokio::test]
+    async fn a_low_balance_toasts_once_until_it_recovers() {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), ActivitySink::default());
+        let me = |balance: &str, low: bool| {
+            format!(
+                r#"{{"success": true, "user": {{"id": "7", "locale": "de",
+                "credits": {{"balance": "{balance}", "low": {low}}}}}}}"#
+            )
+        };
+        // The first answer binds the account; the credits target reads the rest.
+        let answers = [("4.00", true), ("4.00", true), ("3.50", true), ("40", false), ("2", true)];
+        for (balance, low) in answers {
+            fetch.on("api/v1/me/", Ok((200, &me(balance, low))));
+        }
+        fetch.on("api/v1/client/config/", Ok((200, CONFIG_ACTIVITY)));
+        fetch.on("api/v1/runs/", Ok((200, &runs(&[]))));
+        let mut engine = activity_engine(&dir, &fetch, &sink);
+        let start = Instant::now();
+
+        engine.tick(start).await;
+        let toasts = lock(&sink.toasts).clone();
+        assert_eq!(toasts.len(), 1, "a first answer that is low warns: {toasts:?}");
+        assert_eq!(toasts[0].title, "Dein Guthaben wird knapp");
+        assert!(toasts[0].body.starts_with("Noch 4 Credits."), "{}", toasts[0].body);
+
+        engine.tick(start + crate::activity::CREDITS_INTERVAL).await;
+        assert_eq!(lock(&sink.toasts).len(), 1, "still low: no second toast");
+        engine.tick(start + crate::activity::CREDITS_INTERVAL * 2).await;
+        assert_eq!(lock(&sink.toasts).len(), 1, "recovered: no toast");
+        engine.tick(start + crate::activity::CREDITS_INTERVAL * 3).await;
+        assert_eq!(lock(&sink.toasts).len(), 2, "low again after recovering: warns again");
     }
 
     #[test]

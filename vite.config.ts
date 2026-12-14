@@ -44,6 +44,8 @@ export default defineConfig(({ mode }) => ({
         miniTimer: fileURLToPath(new URL("./mini-timer.html", import.meta.url)),
         // The quick bar: tools over any app, on a global shortcut.
         quickBar: fileURLToPath(new URL("./quick-bar.html", import.meta.url)),
+        // Nib on the desktop: the optional pet window.
+        nibPet: fileURLToPath(new URL("./nib-pet.html", import.meta.url)),
       },
     },
   },

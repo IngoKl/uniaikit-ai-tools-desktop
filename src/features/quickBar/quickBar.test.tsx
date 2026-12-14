@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp, renderQuickBar } from "@/test/renderApp";
+import { clipboardPreview } from "./QuickBar";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
 afterEach(() => mockServer.resetHandlers());
@@ -70,6 +71,69 @@ describe("Schnellleiste", () => {
     expect(hide).toHaveBeenCalledTimes(2);
   });
 
+  it("offers the clipboard's text to tools that take text and fills it in", async () => {
+    const user = userEvent.setup();
+    await renderQuickBar({ clipboard: "Der Bericht über die Projektwoche …" });
+
+    const offer = await screen.findByRole("region", { name: "Aus der Zwischenablage" });
+    expect(within(offer).getByText("„Der Bericht über die Projektwoche …“")).toBeVisible();
+    const list = screen.getByRole("listbox", { name: "Werkzeuge" });
+    await waitFor(() => expect(within(list).getAllByRole("option").length).toBeGreaterThan(0));
+    expect(
+      within(list).queryByRole("option", { name: /Alt-Text schreiben/ }),
+      "an image-only tool is not offered for text",
+    ).not.toBeInTheDocument();
+
+    await user.click(within(list).getByRole("option", { name: /Korrekturlesen/ }));
+
+    expect(await screen.findByRole("textbox", { name: "Text" })).toHaveValue(
+      "Der Bericht über die Projektwoche …",
+    );
+  });
+
+  it("leaves the clipboard out when the person says so, until it holds something new", async () => {
+    const user = userEvent.setup();
+    const { show, setClipboard } = await renderQuickBar({ clipboard: "Alter Text" });
+
+    const offer = await screen.findByRole("region", { name: "Aus der Zwischenablage" });
+    await user.click(within(offer).getByRole("button", { name: "Nicht verwenden" }));
+    expect(
+      screen.queryByRole("region", { name: "Aus der Zwischenablage" }),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: /Alt-Text schreiben/ }),
+      "every tool again",
+    ).toBeVisible();
+
+    show();
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    expect(screen.queryByRole("region", { name: "Aus der Zwischenablage" })).toBeNull();
+
+    setClipboard("Neuer Text");
+    show();
+    expect(await screen.findByText("„Neuer Text“")).toBeVisible();
+
+    await user.click(screen.getByRole("option", { name: /Korrekturlesen/ }));
+    expect(await screen.findByRole("textbox", { name: "Text" })).toHaveValue("Neuer Text");
+  });
+
+  it("starts with an empty form when the clipboard holds no text", async () => {
+    const user = userEvent.setup();
+    await renderQuickBar();
+
+    await user.click(await screen.findByRole("option", { name: /Korrekturlesen/ }));
+
+    expect(await screen.findByRole("textbox", { name: "Text" })).toHaveValue("");
+    expect(screen.queryByRole("region", { name: "Aus der Zwischenablage" })).toBeNull();
+  });
+
+  it("previews the clipboard on one line, cut off", () => {
+    expect(clipboardPreview("  Zeile 1\n\n\tZeile 2 ")).toBe("Zeile 1 Zeile 2");
+    const preview = clipboardPreview("a ".repeat(200));
+    expect(preview.endsWith("…")).toBe(true);
+    expect(preview.length).toBeLessThanOrEqual(161);
+  });
+
   it("points to the main window when nobody is signed in", async () => {
     await renderQuickBar({ signedIn: false });
 
@@ -120,6 +184,24 @@ describe("Einstellungen → Schnellleiste", () => {
       within(section).getByRole("switch", { name: "Schnellleiste mit Tastenkombination öffnen" }),
     );
     await waitFor(() => expect(combo).toBeDisabled());
+  });
+
+  it("turns the clipboard offer off", async () => {
+    const user = userEvent.setup();
+    const { storage } = await renderApp({ path: "/settings" });
+
+    const section = await screen.findByRole("region", { name: "Schnellleiste" });
+    const offer = within(section).getByRole("switch", {
+      name: "Text aus der Zwischenablage anbieten",
+    });
+    expect(offer).toBeChecked();
+
+    await user.click(offer);
+
+    await waitFor(() =>
+      expect(storage.getItem("uniaikit.mock.store.settings.quick_bar_clipboard")).toBe("false"),
+    );
+    expect(offer).not.toBeChecked();
   });
 
   it("is not shown when the platform does not offer the quick bar", async () => {

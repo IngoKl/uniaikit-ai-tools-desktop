@@ -17,7 +17,8 @@ use sha2::{Digest, Sha256};
 /// `allow-<name>` permission for each (underscores become dashes); a window
 /// may call a command only when one of its capabilities grants it
 /// (`capabilities/default.json` for `main`, a few for the mini timer and
-/// the quick bar; the overlay only its Stop and Abbrechen).
+/// the quick bar; the overlay only its Stop and Abbrechen; Nib's desktop
+/// window only its five).
 const COMMANDS: &[&str] = &[
     "app_info",
     "instance_probe",
@@ -31,6 +32,10 @@ const COMMANDS: &[&str] = &[
     "save_choose",
     "save_write",
     "save_reveal",
+    "document_open",
+    "document_save",
+    "document_save_as",
+    "document_close",
     "folder_add",
     "folder_list",
     "folder_remove",
@@ -56,6 +61,12 @@ const COMMANDS: &[&str] = &[
     "dictation_model_download",
     "dictation_model_cancel",
     "dictation_model_delete",
+    "quick_bar_clipboard",
+    "nib_pet_idle_seconds",
+    "nib_pet_status",
+    "nib_pet_open",
+    "nib_pet_step",
+    "nib_pet_hide",
 ];
 
 /// sherpa-onnx's prebuilt archive for x64 (`sherpa-onnx-sys` 2.0.4 fetches

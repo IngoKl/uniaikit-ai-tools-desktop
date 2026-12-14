@@ -62,6 +62,12 @@ export const queryKeys = {
   learningOverview: (thread: string) => ["learning", "overview", thread] as const,
   learningHistory: (thread: string) => ["learning", "history", thread] as const,
   learningSessions: ["learning", "sessions"] as const,
+  /** The tool behind the editor's „KI-Hilfe“ (`getWritingHelp`). */
+  writingHelp: ["editor", "writing-help"] as const,
+  /** Every query on the person's platform folders; invalidate after a save. */
+  folders: ["folders"] as const,
+  folderList: (query: string) => ["folders", "list", query] as const,
+  folderTree: (id: string) => ["folders", "tree", id] as const,
   /** Every App Builder query. */
   apps: ["apps"] as const,
   /** The apps, searched by `query` (empty: all). */

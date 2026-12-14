@@ -3,7 +3,9 @@
 //! platform switch. Three [`PollTarget`]s of the one poller (`poller.rs`):
 //!
 //! - [`CreditsTarget`] (`features.credits`): `GET /api/v1/me/` every minute,
-//!   the balance as a tooltip line and a menu line („Guthaben: 12,5 Credits“).
+//!   the balance as a tooltip line and a menu line („Guthaben: 12,5 Credits“),
+//!   and one toast each time the server reports it `low` (below the
+//!   operator's threshold, contract 1.3.0; absent reads as not low).
 //! - [`RunsTarget`] (`features.desktop_enabled`, so always while signed in):
 //!   the first page of `GET /api/v1/runs/`, every [`IDLE_INTERVAL`] and every
 //!   [`MIN_INTERVAL`] while something runs. The count goes to the tray („2
@@ -13,6 +15,10 @@
 //!   never toast: their answer shows where they were asked.
 //! - [`QuickBarTarget`] (`features.quick_bar`): asks nothing; the switch alone
 //!   registers or drops the quick bar's shortcut (`quick_bar.rs`).
+//! - [`NibPetTarget`] (`features.nib`): the switch lets Nib's desktop
+//!   window show (`nib_pet.rs`); while the person has that window on, it
+//!   also reads Nib's profile (`GET /api/v1/assistants/nib/`) for the
+//!   equipped skin, every [`CONFIG_TTL`].
 //!
 //! `Run` and `Me` mirror the contract's schemas (only the fields read);
 //! re-check them when `npm run contract:sync` changes those schemas.
@@ -66,8 +72,30 @@ pub fn credits_line(decimal: &str, english: bool) -> String {
     }
 }
 
-/// Keeps the balance in the tray while the credit system is on.
-pub struct CreditsTarget;
+/// The toast when the balance falls below the operator's threshold.
+pub fn low_credits_toast(decimal: &str, english: bool) -> Toast {
+    let amount = format_balance(decimal, english);
+    let (title, body) = if english {
+        (
+            "Your credits are running low".to_owned(),
+            format!(
+                "{amount} credits left. Use them sparingly or ask your administrators for more."
+            ),
+        )
+    } else {
+        ("Dein Guthaben wird knapp".to_owned(), format!("Noch {amount} Credits. Setze sie sparsam ein oder bitte die Administration um zusätzliche Credits."))
+    };
+    Toast { title, body, action: None }
+}
+
+/// Keeps the balance in the tray while the credit system is on and warns
+/// once when it turns low.
+#[derive(Default)]
+pub struct CreditsTarget {
+    /// Whether the last answer was `low`: the toast fires on the change to
+    /// low (or a first answer that is low), never again until it recovers.
+    low: Mutex<bool>,
+}
 
 impl CreditsTarget {
     async fn run(&self, ctx: &Ctx<'_>) -> Result<Outcome, PollError> {
@@ -83,10 +111,19 @@ impl CreditsTarget {
         #[derive(Deserialize)]
         struct Credits {
             balance: String,
+            #[serde(default)]
+            low: bool,
         }
         let reply = ctx.fetch.get("api/v1/me/").await?;
         let me: Me = json_reply(&reply)?;
-        let line = me.user.credits.map(|credits| credits_line(&credits.balance, ctx.english()));
+        let english = ctx.english();
+        let low = me.user.credits.as_ref().is_some_and(|credits| credits.low);
+        let was_low =
+            std::mem::replace(&mut *self.low.lock().unwrap_or_else(PoisonError::into_inner), low);
+        if let Some(credits) = me.user.credits.as_ref().filter(|_| low && !was_low) {
+            ctx.sink.toast(low_credits_toast(&credits.balance, english));
+        }
+        let line = me.user.credits.map(|credits| credits_line(&credits.balance, english));
         ctx.sink.credits(line);
         Ok(Outcome::Again(Some(CREDITS_INTERVAL)))
     }
@@ -102,6 +139,7 @@ impl PollTarget for CreditsTarget {
     }
 
     fn disabled(&self, sink: &dyn Sink) {
+        *self.low.lock().unwrap_or_else(PoisonError::into_inner) = false;
         sink.credits(None);
     }
 }
@@ -185,6 +223,8 @@ impl RunsTarget {
             for run in page.runs.iter().filter(|run| !run.running()) {
                 if let Some(name) = previous.get(&run.id) {
                     if let Some(toast) = finished_toast(&run.id, name, &run.status, english) {
+                        let succeeded = run.status == "succeeded";
+                        ctx.sink.pet_run_finished(succeeded, toast.action.clone());
                         ctx.sink.run_finished(toast);
                     }
                 }
@@ -239,6 +279,45 @@ impl PollTarget for QuickBarTarget {
 
     fn disabled(&self, sink: &dyn Sink) {
         sink.quick_bar(false);
+    }
+}
+
+/// Nib's profile, only the field read (`NibProfileEnvelope`).
+#[derive(Deserialize)]
+struct NibProfileReply {
+    nib: NibProfile,
+}
+
+#[derive(Deserialize)]
+struct NibProfile {
+    #[serde(default)]
+    equipped_outfit: Option<String>,
+}
+
+const NIB_PROFILE_PATH: &str = "api/v1/assistants/nib/";
+
+pub struct NibPetTarget;
+
+impl PollTarget for NibPetTarget {
+    fn feature(&self) -> &'static str {
+        "nib"
+    }
+
+    fn poll<'a>(&'a self, ctx: &'a Ctx<'a>) -> BoxFuture<'a, Result<Outcome, PollError>> {
+        Box::pin(async move {
+            ctx.sink.nib_pet(true);
+            // The skin matters only while the window is on.
+            if crate::nib_pet::enabled(ctx.store) {
+                let reply = ctx.fetch.get(NIB_PROFILE_PATH).await?;
+                let profile: NibProfileReply = json_reply(&reply)?;
+                ctx.sink.nib_skin(profile.nib.equipped_outfit);
+            }
+            Ok(Outcome::Again(Some(CONFIG_TTL)))
+        })
+    }
+
+    fn disabled(&self, sink: &dyn Sink) {
+        sink.nib_pet(false);
     }
 }
 

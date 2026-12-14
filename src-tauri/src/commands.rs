@@ -22,6 +22,7 @@ use crate::config;
 use crate::dictation::capture::Microphone;
 use crate::dictation::settings::DictationSettings;
 use crate::dictation::{Dictation, DictationState};
+use crate::documents::{self, Documents, OpenedDocument, SavedDocument};
 use crate::error::{AppError, AppResult};
 use crate::files::{self, SaveFormat, SaveTarget, SavedFile, Saves};
 use crate::folders::{self, Folders, LocalFolderGrant, LocalToolOutcome, LocalToolRequest};
@@ -212,6 +213,107 @@ pub fn save_reveal(app: AppHandle, saves: State<'_, Saves>, id: String) -> AppRe
     app.opener().reveal_item_in_dir(path).map_err(|e| AppError::Internal(e.to_string()))
 }
 
+// ---- The quick bar (`quick_bar.rs`) ---------------------------------------------
+// Only the quick bar's capability (`quick-bar`) grants this.
+
+/// The clipboard's text for the quick bar to offer, or `None` (setting off,
+/// no text, a password manager's secret). Read when the window asks.
+#[tauri::command]
+pub async fn quick_bar_clipboard(app: AppHandle) -> AppResult<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::quick_bar::clipboard_offer(app.try_state::<AppStore>().as_deref())
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+// ---- Text files the editor opens and saves back (`documents.rs`) ---------------
+
+/// Runs blocking file work off the main thread.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// Shows the open dialog and reads the chosen text file; `None` when the
+/// person cancels. `filter_label` names the text and Markdown filter.
+#[tauri::command]
+pub async fn document_open(
+    app: AppHandle,
+    filter_label: String,
+) -> AppResult<Option<OpenedDocument>> {
+    let dialog = file_dialog(&app).add_filter(&filter_label, &["md", "markdown", "txt"]);
+    let chosen = dialog_answer(|sender| {
+        dialog.pick_file(move |chosen| {
+            let _ = sender.send(chosen);
+        });
+    })
+    .await?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let path = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
+    let handle = app.clone();
+    blocking(move || handle.state::<Documents>().open(path).map(Some)).await
+}
+
+/// Writes the text back to the file behind `handle`. With `expected_stamp`
+/// a file that changed on disk since is not overwritten (`file_changed`).
+#[tauri::command]
+pub async fn document_save(
+    app: AppHandle,
+    handle: String,
+    text: String,
+    expected_stamp: Option<String>,
+) -> AppResult<SavedDocument> {
+    blocking(move || app.state::<Documents>().save(&handle, &text, expected_stamp.as_deref())).await
+}
+
+/// Shows the save dialog (which asks before it replaces a file) and writes
+/// the text there; `None` when the person cancels. `like` names the
+/// document whose line breaks the new file keeps.
+#[tauri::command]
+pub async fn document_save_as(
+    app: AppHandle,
+    suggested_name: String,
+    formats: Vec<SaveFormat>,
+    text: String,
+    like: Option<String>,
+) -> AppResult<Option<SavedDocument>> {
+    files::validate_formats(&formats)?;
+    documents::check_formats(&formats)?;
+    let first = formats.first().map(|f| f.extension.as_str()).unwrap_or_default();
+    let stem = files::sanitize_stem(&suggested_name, "Notizen");
+    let mut dialog = file_dialog(&app).set_file_name(format!("{stem}.{first}"));
+    for format in &formats {
+        dialog = dialog.add_filter(&format.label, &[format.extension.as_str()]);
+    }
+    let chosen = dialog_answer(|sender| {
+        dialog.save_file(move |chosen| {
+            let _ = sender.send(chosen);
+        });
+    })
+    .await?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let chosen = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
+    let (path, _) = files::resolve_choice(chosen.clone(), &formats);
+    // The dialog asked before replacing only the name it returned; a name the
+    // core changed (an extension added) is a file nobody confirmed.
+    let confirmed = path == chosen;
+    let handle = app.clone();
+    blocking(move || {
+        handle.state::<Documents>().save_as(path, &text, like.as_deref(), confirmed).map(Some)
+    })
+    .await
+}
+
+/// Forgets a document; later saves naming it are refused.
+#[tauri::command]
+pub async fn document_close(documents: State<'_, Documents>, handle: String) -> AppResult<()> {
+    documents.close(&handle)
+}
+
 /// Shows the folder dialog and keeps the chosen folder as a grant; `None`
 /// when the person cancels.
 #[tauri::command]
@@ -344,6 +446,10 @@ pub async fn store_set(app: AppHandle, key: String, value: serde_json::Value) ->
         // The mini timer follows its setting at once (`mini_timer.rs`).
         if key == crate::mini_timer::SETTING_KEY {
             crate::mini_timer::refresh(&app);
+        }
+        // So does Nib's desktop window (`nib_pet.rs`).
+        if [crate::nib_pet::SETTING_KEY, crate::nib_pet::WANDER_KEY].contains(&key.as_str()) {
+            crate::nib_pet::sync(&app);
         }
         // So does the quick bar's shortcut; a combo another app holds is
         // reported (`shortcut_taken`), the setting stays saved.
@@ -503,4 +609,44 @@ mod tests {
         assert!(!ok("ms-settings:privacy"));
         assert!(!ok("javascript:alert(1)"));
     }
+}
+
+// ------------------------------------------------------------ Nib's desktop window
+// `nib_pet.rs`; only that window's capability (`nib-pet`) grants these.
+
+/// Seconds since the mouse cursor last moved, for Nib's mood.
+#[tauri::command]
+pub fn nib_pet_idle_seconds(pet: State<'_, crate::nib_pet::NibPet>) -> u64 {
+    pet.idle_seconds()
+}
+
+/// What the pet shows besides its mood; then `nib-pet://status` on every change.
+#[tauri::command]
+pub fn nib_pet_status(pet: State<'_, crate::nib_pet::NibPet>) -> crate::nib_pet::PetStatus {
+    pet.status()
+}
+
+/// Shows the main window with Nib's chat, the inbox or the newest result;
+/// the core picks the route.
+#[tauri::command]
+pub fn nib_pet_open(
+    app: AppHandle,
+    pet: State<'_, crate::nib_pet::NibPet>,
+    target: crate::nib_pet::OpenTarget,
+) {
+    crate::notify::open(&app, Some(&pet.route(target)));
+}
+
+/// Moves the pet's window `dx` logical pixels along its row; `false` at the edge.
+#[tauri::command]
+pub fn nib_pet_step(app: AppHandle, dx: i32) -> AppResult<bool> {
+    crate::nib_pet::step(&app, dx)
+}
+
+/// „Ausblenden“: turns the setting off and closes the window.
+#[tauri::command]
+pub async fn nib_pet_hide(app: AppHandle) -> AppResult<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::nib_pet::hide(&app))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
 }

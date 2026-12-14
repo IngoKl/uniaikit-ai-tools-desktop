@@ -10,6 +10,7 @@ import type { LocalFolder, Message, ProposalCard, Run } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { appsHandlers } from "./apps";
 import { dictationHandlers } from "./dictation";
+import { editorHandlers, type WritingInput, writingFrames, writingTool } from "./editor";
 import {
   categories,
   chatAnswer,
@@ -138,6 +139,20 @@ function notFound(detail: string) {
   return HttpResponse.json({ success: false, error: "not_found", detail }, { status: 404 });
 }
 
+/**
+ * A JSON part of a multipart body. Tests build the body with jsdom's `Blob`,
+ * which MSW hands back as Node's `File`; neither is `instanceof` the other.
+ */
+async function jsonPart(part: FormDataEntryValue | null): Promise<Record<string, unknown>> {
+  if (part === null) return {};
+  const text = typeof part === "string" ? part : await part.text();
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
 function pageParam(url: URL, name: string, fallback: number): number {
   const value = Number.parseInt(url.searchParams.get(name) ?? "", 10);
   return Number.isNaN(value) || value < 0 ? fallback : value;
@@ -163,6 +178,8 @@ export function createHandlers(options: MockOptions = {}) {
     conversations.find((stored) => stored.conversation.id === id);
   // Local folders: the turns that use them, and the tool answers they wait for.
   const folderTurns = new Map<string, FolderTurn>();
+  // Runs of the editor's writing help, with what they were asked.
+  const writingRuns = new Map<string, WritingInput>();
   const toolAnswers = new Map<string, (form: FormData) => void>();
   const toolKey = (runId: string, callId: string) => `${runId}/${callId}`;
   const askDevice = (
@@ -345,6 +362,7 @@ export function createHandlers(options: MockOptions = {}) {
     ...learningHandlers(base, frameDelayMs),
     ...dictationHandlers(base, isAuthorized, unauthorized),
     ...appsHandlers(base, isAuthorized, unauthorized),
+    ...editorHandlers(base, isAuthorized, unauthorized),
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),
 
     http.get(`${base}/api/v1/me/`, ({ request }) =>
@@ -368,7 +386,8 @@ export function createHandlers(options: MockOptions = {}) {
       if (!isAuthorized(request)) return unauthorized();
       const form = await request.formData();
       const toolId = form.get("tool_id");
-      if (typeof toolId !== "string" || !tools.some((t) => t.id === toolId)) {
+      const known = tools.some((t) => t.id === toolId) || toolId === writingTool.id;
+      if (typeof toolId !== "string" || !known) {
         return notFound("Dieses Werkzeug gibt es nicht.");
       }
       const fields = form.get("fields");
@@ -376,9 +395,16 @@ export function createHandlers(options: MockOptions = {}) {
       const run: Run = {
         ...sampleRun(`run-${nextRunId++}`, toolId),
         input_filenames: files.map((file) => file.name),
-        rerun: { fields: fields instanceof Blob ? JSON.parse(await fields.text()) : {} },
+        rerun: { fields: await jsonPart(fields) },
       };
       runs.unshift(run);
+      if (toolId === writingTool.id) {
+        const text = form.get("text");
+        writingRuns.set(run.id, {
+          text: typeof text === "string" ? text : "",
+          fields: run.rerun?.fields ?? {},
+        });
+      }
       return HttpResponse.json(
         { success: true, run },
         { status: 202, headers: { Location: `/api/v1/runs/${run.id}/` } },
@@ -415,6 +441,24 @@ export function createHandlers(options: MockOptions = {}) {
       if (!isAuthorized(request)) return unauthorized();
       const run = findRun(String(params.runId));
       const folderTurn = folderTurns.get(String(params.runId));
+      const writing = writingRuns.get(String(params.runId));
+      if (run !== undefined && writing !== undefined) {
+        writingRuns.delete(run.id);
+        const frames = writingFrames(writing);
+        const result = frames.find(([type]) => type === "result")?.[1].result as Run["result"];
+        updateRun(run.id, {
+          status: "succeeded",
+          finished_at: new Date().toISOString(),
+          credits_charged: "0.50",
+          result: result ?? null,
+        });
+        return new HttpResponse(sseFrames(frames, frameDelayMs), {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache",
+          },
+        });
+      }
       if (run !== undefined && folderTurn !== undefined) {
         folderTurns.delete(run.id);
         return new HttpResponse(folderTurnStream(run, folderTurn), {

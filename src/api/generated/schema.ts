@@ -537,6 +537,116 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/writing-help/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The tool behind the editor's „KI-Hilfe“, its form and limits.
+     * @description The web's folder editor runs its „KI-Hilfe“ through one utility
+     *     (today the Schreibassistenz, `schreibassistenz-v1`); this names it,
+     *     so the app follows a change on the platform without an update.
+     *     The app starts it with `createRun` (`source: editor`), the selected
+     *     text as `text` and the values of `tool.fields` as `fields`, exactly
+     *     as the web panel posts them: the task (`aktion`, one of the
+     *     options of that field), `tonfall`, `anweisung`, up to
+     *     `context_chars` of the text before and after the selection
+     *     (`text_davor`, `text_danach`) and, for „Neuer Vorschlag“, the
+     *     previous suggestion (`bisheriger_vorschlag`). Role access,
+     *     deactivation, credits, masking and screening apply as on the web.
+     *     `writing_help` is null when the person may not use the tool.
+     *     Answers `403 editor_disabled` while `ClientConfig.features.editor`
+     *     is off.
+     */
+    get: operations["getWritingHelp"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folders/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The folders on the platform the person may open in the editor.
+     * @description The person's own folders and those shared with them or their team
+     *     or room, as the web's folder picker lists them, most recently
+     *     changed first. A personal assistant's private folder is left out.
+     *     Answers `403 editor_disabled` while `ClientConfig.features.editor`
+     *     is off.
+     */
+    get: operations["listFolders"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folders/{folder_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A folder and every entry in it (the tree, flat).
+     * @description Gated like `listFolders`; an unknown folder or one the person may not read is `404`.
+     */
+    get: operations["getFolder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folders/{folder_id}/files/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The text of one file of the folder.
+     * @description Only text files (`FolderEntry.kind` `text`); an image or an archive
+     *     answers `409 not_text`. Keep `updated_at` and send it back with the
+     *     save. Gated like `getFolder`.
+     */
+    get: operations["readFolderFile"];
+    /**
+     * Save the text of one file, or create it.
+     * @description Writes as the web's folder editor does: the save is kept as an
+     *     editor version where the folder keeps versions, and a linked folder
+     *     passes it on at its next sync. With `expected_updated_at` (the
+     *     value `readFolderFile` or the last save answered) a file that
+     *     changed since, or is gone, is not overwritten: `409 file_changed`.
+     *     Null or absent overwrites. `create_only` refuses an existing file
+     *     with `409 file_exists`. Needs edit rights on the folder
+     *     (`Folder.can_edit`), else `403 forbidden`.
+     */
+    put: operations["writeFolderFile"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/dictation/config/": {
     parameters: {
       query?: never;
@@ -1236,6 +1346,8 @@ export interface components {
         dictation_server?: boolean;
         /** @description Whether a dictation may be cleaned up by the platform's model (1.2.0). */
         dictation_cleanup?: boolean;
+        /** @description Whether the app offers the text editor with the person's folders on the platform (1.3.0). */
+        editor?: boolean;
       } & {
         [key: string]: boolean;
       };
@@ -1264,6 +1376,8 @@ export interface components {
         /** @description Null when the credit system is off. */
         credits: {
           balance: components["schemas"]["Decimal"];
+          /** @description The balance is below the operator's low-balance threshold (1.3.0). Absent from older servers: read absent as false. */
+          low?: boolean;
         } | null;
       };
       /** @description The device grant of a desktop token; null for API-key requests. */
@@ -1392,6 +1506,7 @@ export interface components {
        * @example tool_page
        * @example quick_bar
        * @example watched_folder
+       * @example editor
        */
       source?: string;
     };
@@ -1955,6 +2070,95 @@ export interface components {
          */
         builder_url?: string;
       };
+    WritingHelp: {
+      /** @description The tool „KI-Hilfe“ runs, with its form. Its `aktion` field's options are the tasks, its `tonfall` field's options the tones. */
+      tool: components["schemas"]["Tool"];
+      /** @description The most characters of selected text (or, for „Weiterschreiben“, of text before the caret) one request takes. */
+      max_selection_chars: number;
+      /** @description How much text before and after the selection to send as `text_davor` and `text_danach`. */
+      context_chars: number;
+      /**
+       * Format: uri
+       * @description The tool's page on the web, for „Mehr zur Schreibassistenz“.
+       */
+      info_url?: string | null;
+    };
+    WritingHelpEnvelope: components["schemas"]["Success"] & {
+      writing_help: components["schemas"]["WritingHelp"] | null;
+    };
+    Folder: {
+      id: string;
+      /** @description Written by a person; untrusted. */
+      name: string;
+      /** @description Who the folder belongs to: a person, a team or a room. */
+      owner_name: string;
+      /** @description Not the person's own folder. */
+      shared: boolean;
+      /** @description The person may save files in it. */
+      can_edit: boolean;
+      /** @description „KI-Hilfe“ may be offered on its files (false, e.g., in a room's folder for a guest). */
+      writing_help: boolean;
+      updated_at: components["schemas"]["Timestamp"];
+      /**
+       * Format: uri
+       * @description The folder in the web's folder editor.
+       */
+      web_url: string;
+    };
+    FolderPage: components["schemas"]["Success"] &
+      components["schemas"]["Page"] & {
+        folders: components["schemas"]["Folder"][];
+      };
+    FolderEntry: {
+      /** @description Relative, `/`-separated, e.g. `notes/plan.md`. Written by a person; untrusted. */
+      path: string;
+      /**
+       * @description Open set: `directory`, `text`, `image`, `archive`. A client opens only `text`; an unknown kind is shown and not opened.
+       * @example directory
+       * @example text
+       * @example image
+       * @example archive
+       */
+      kind: string;
+      /** @description Bytes; 0 for a directory. */
+      size: number;
+      updated_at: components["schemas"]["Timestamp"] | null;
+    };
+    FolderTree: components["schemas"]["Success"] & {
+      folder: components["schemas"]["Folder"];
+      /** @description Every directory and file, in path order. */
+      entries: components["schemas"]["FolderEntry"][];
+      /** @description The largest text file a save is taken with (UTF-8 bytes). */
+      max_file_bytes: number;
+    };
+    FolderFile: {
+      path: string;
+      /** @description The text (UTF-8). Written by a person or a model; untrusted. */
+      content: string;
+      /** @description Send back as `expected_updated_at` with the save. */
+      updated_at: components["schemas"]["Timestamp"] | null;
+    };
+    FolderFileEnvelope: components["schemas"]["Success"] & {
+      file: components["schemas"]["FolderFile"];
+    };
+    FolderFileWrite: {
+      content: string;
+      /** @description The `updated_at` the text was read with; refuses the save when the file changed since. */
+      expected_updated_at?: components["schemas"]["Timestamp"] | null;
+      /**
+       * @description Refuse an existing file (`409 file_exists`).
+       * @default false
+       */
+      create_only: boolean;
+    };
+    FolderFileSavedEnvelope: components["schemas"]["Success"] & {
+      file: {
+        path: string;
+        size: number;
+        created: boolean;
+        updated_at: components["schemas"]["Timestamp"] | null;
+      };
+    };
     DictationConfig: components["schemas"]["Success"] & {
       /** @description Local recognition is allowed; true whenever the route answers. */
       local: boolean;
@@ -2437,6 +2641,10 @@ export interface components {
     };
   };
   parameters: {
+    /** @description `Folder.id`. */
+    FolderId: string;
+    /** @description The file's path in the folder (`FolderEntry.path`). */
+    FolderPath: string;
     /** @description A memory's opaque `NibMemory.id`. */
     NibMemoryId: string;
     /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
@@ -3282,6 +3490,190 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getWritingHelp: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The writing help, or null. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WritingHelpEnvelope"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  listFolders: {
+    parameters: {
+      query?: {
+        /** @description Search in folder names; every word must occur. */
+        q?: string;
+        /** @description Page size. The server clamps it to its configured maximum. */
+        limit?: components["parameters"]["Limit"];
+        offset?: components["parameters"]["Offset"];
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of folders. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FolderPage"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getFolder: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Folder.id`. */
+        folder_id: components["parameters"]["FolderId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The folder and its entries. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FolderTree"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  readFolderFile: {
+    parameters: {
+      query: {
+        /** @description The file's path in the folder (`FolderEntry.path`). */
+        path: components["parameters"]["FolderPath"];
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Folder.id`. */
+        folder_id: components["parameters"]["FolderId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FolderFileEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The entry is not a text file (`error: not_text`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  writeFolderFile: {
+    parameters: {
+      query: {
+        /** @description The file's path in the folder (`FolderEntry.path`). */
+        path: components["parameters"]["FolderPath"];
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Folder.id`. */
+        folder_id: components["parameters"]["FolderId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FolderFileWrite"];
+      };
+    };
+    responses: {
+      /** @description The file as saved. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FolderFileSavedEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description `file_changed` (changed or deleted since it was read), `file_exists` (with `create_only`), `not_text` (an image or archive at that path) or `linked_read_only` (a folder linked for reading). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };

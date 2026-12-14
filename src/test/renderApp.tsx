@@ -72,8 +72,18 @@ export async function renderApp({
   return { ...result, router, services, storage, restart, saveFile, events };
 }
 
-/** The quick bar window against the mock platform; `hide` records Esc and the close button. */
-export async function renderQuickBar({ signedIn = true }: { signedIn?: boolean } = {}) {
+/**
+ * The quick bar window against the mock platform; `hide` records Esc and the
+ * close button, `clipboard` is what the core answers for the clipboard (change
+ * it with `setClipboard`, then `show`).
+ */
+export async function renderQuickBar({
+  signedIn = true,
+  clipboard = null,
+}: {
+  signedIn?: boolean;
+  clipboard?: string | null;
+} = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
   const { bridge } = testBridge();
@@ -82,8 +92,10 @@ export async function renderQuickBar({ signedIn = true }: { signedIn?: boolean }
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false } });
   const shown = new Set<() => void>();
+  let clipboardNow = clipboard;
   const quickBarWindow = {
     hide: vi.fn(() => Promise.resolve()),
+    clipboardText: vi.fn(() => Promise.resolve(clipboardNow)),
     onShown: (listener: () => void) => {
       shown.add(listener);
       return () => shown.delete(listener);
@@ -95,5 +107,8 @@ export async function renderQuickBar({ signedIn = true }: { signedIn?: boolean }
   const show = () => {
     for (const listener of shown) listener();
   };
-  return { ...result, services, hide: quickBarWindow.hide, show };
+  const setClipboard = (text: string | null) => {
+    clipboardNow = text;
+  };
+  return { ...result, services, hide: quickBarWindow.hide, show, setClipboard };
 }

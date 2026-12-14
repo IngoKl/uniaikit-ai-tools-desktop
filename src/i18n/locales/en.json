@@ -18,7 +18,8 @@
     "assistants": "Assistants",
     "nib": "Nib",
     "learning": "Learning companion",
-    "settings": "Settings"
+    "settings": "Settings",
+    "editor": "Text editor"
   },
   "auth": {
     "welcomeTitle": "Welcome to UniAiKit",
@@ -358,7 +359,12 @@
       "web": "Look and character",
       "webHint": "You change the skins and the character text (ghost.md) of {{name}} on the web.",
       "webHintCustom": "You have customised the character of {{name}}. You change the skins and the character text (ghost.md) on the web.",
-      "openInBrowser": "Open in browser"
+      "openInBrowser": "Open in browser",
+      "desktop": "On this PC",
+      "pet": "Nib on the desktop",
+      "petHint": "{{name}} sits in a small window above your other apps, gets sleepy when you are away for a while and opens the chat on a double-click. Applies to this PC only.",
+      "wander": "Nib walks around",
+      "wanderHint": "Now and then {{name}} takes a few steps back and forth. During a study session and while dictating, {{name}} stays put."
     },
     "memories": {
       "title": "Memories ({{count}})",
@@ -785,17 +791,148 @@
     "results": "Tools",
     "empty": "No tool found.",
     "hint": "Arrow keys select, Enter opens, Esc closes. A job keeps running when you close the quick bar.",
+    "clipboardTitle": "From the clipboard",
+    "clipboardHint": "Pick a tool that takes text: the text is filled in and only sent when you run it.",
+    "clipboardDismiss": "Don't use",
     "signedOut": "Sign in in the UniAiKit main window to use the quick bar.",
     "off": "The quick bar is not available to you on this platform.",
     "settingsHint": "Opens your tools with a keyboard shortcut over any app. You also find the result in History.",
     "settingsSwitch": "Open the quick bar with a keyboard shortcut",
     "shortcut": "Keyboard shortcut",
     "shortcutTaken": "Another app already uses this shortcut. Choose a different one.",
+    "clipboardSwitch": "Offer text from the clipboard",
+    "clipboardSettingsHint": "When it opens, the quick bar reads the text on the clipboard, on this PC only. It is sent only when you run a tool with it. Anything a password manager marks as secret is left out.",
     "keys": {
       "Ctrl": "Ctrl",
       "Alt": "Alt",
       "Shift": "Shift",
       "Space": "Space"
+    }
+  },
+  "nibPet": {
+    "chat": "Chat with Nib",
+    "hint": "Double-click: chat with Nib · Drag: move · Pet: stroke back and forth",
+    "hide": "Hide Nib",
+    "runDone": "Done! Click here for the result.",
+    "runFailed": "Hmm, that did not work. Click here for details.",
+    "newMessage": "You have a new message.",
+    "sessionDone": "Study session done. Take a break!",
+    "openInbox_one": "Open {{count}} unread message",
+    "openInbox_other": "Open {{count}} unread messages",
+    "listening": "Nib is listening",
+    "focus": "Study session, {{time}} left",
+    "focusPaused": "Study session paused",
+    "paused": "Paused"
+  },
+  "editor": {
+    "scratch": "Notepad",
+    "scratchPlaceholder": "Write or paste a text here. Select a passage and open „AI help“ to rework it.",
+    "defaultName": "Notes",
+    "tabsLabel": "Open documents",
+    "toolbarLabel": "Document",
+    "textLabel": "Text of {{title}}",
+    "open": "Open",
+    "openLocal": "File on this PC …",
+    "openPlatform": "From a folder on the platform …",
+    "save": "Save",
+    "saveShortcut": "Save (Ctrl+S)",
+    "saveAs": "Save as",
+    "saveAsLocal": "On this PC …",
+    "saveAsPlatform": "In a folder on the platform …",
+    "preview": "Preview",
+    "previewLabel": "Preview",
+    "close": "Close",
+    "stats_one": "{{words}} word · {{chars}} characters",
+    "stats_other": "{{words}} words · {{chars}} characters",
+    "selected_one": "{{chars}} character selected",
+    "selected_other": "{{chars}} characters selected",
+    "source": {
+      "scratch": "Notepad: stays only in the app until you save it.",
+      "local": "File on this PC",
+      "platform": "Folder „{{folder}}“ on the platform · {{path}}"
+    },
+    "status": {
+      "saved": "Saved",
+      "unsaved": "Not saved",
+      "saving": "Saving …",
+      "readOnly": "Read only"
+    },
+    "formats": {
+      "markdown": "Markdown",
+      "text": "Text",
+      "textAndMarkdown": "Text and Markdown"
+    },
+    "conflict": {
+      "text": "The file has changed in the meantime. Your version is not saved yet.",
+      "overwrite": "Save anyway",
+      "reload": "Reload",
+      "saveAs": "Save as a new file"
+    },
+    "closeConfirm": {
+      "title": "Unsaved changes",
+      "text": "„{{title}}“ has changes that are not saved yet. Close without saving?",
+      "confirm": "Close without saving"
+    },
+    "errors": {
+      "notText": "This file is not a text file. The editor opens Markdown and text files in UTF-8.",
+      "tooLarge": "The file is too large for the editor.",
+      "changed": "The file has changed in the meantime.",
+      "exists": "A file with this name already exists. Choose another name.",
+      "readFailed": "The file could not be read.",
+      "writeFailed": "The file could not be saved. It may be read-only or open in another program.",
+      "unknown": "This file is no longer open. Open it again or save it under a new name."
+    },
+    "folders": {
+      "openTitle": "Open a file from a folder",
+      "saveTitle": "Save in a folder",
+      "search": "Search folders",
+      "loading": "Loading …",
+      "none": "You have no folders on the platform yet.",
+      "noneWritable": "You have no folder you may save in.",
+      "listLabel": "Your folders",
+      "filesLabel": "Files in the folder",
+      "own": "Your folder",
+      "sharedBy": "Shared by {{name}}",
+      "readOnly": "read only",
+      "more": "Load more",
+      "empty": "This folder is empty.",
+      "fileName": "File name",
+      "fileNameHint": "Use „/“ to put the file in a subfolder, e.g. „Drafts/Plan.md“.",
+      "back": "Back",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "ai": {
+      "title": "AI help",
+      "shortcut": "AI help (Ctrl+Alt+K)",
+      "close": "Close AI help",
+      "targetSelection_one": "For the selected text ({{chars}} character)",
+      "targetSelection_other": "For the selected text ({{chars}} characters)",
+      "targetCaret": "Nothing selected: „Continue writing“ continues the text at the caret. Select a passage for the other tasks.",
+      "targetNone": "Select a passage to have it reworked.",
+      "targetTooLong": "The selection is too long. Select at most {{max}} characters.",
+      "tasksLegend": "Task",
+      "tone": "Tone",
+      "run": "Go",
+      "suggestion": "Suggestion",
+      "working": "Writing …",
+      "showChanges": "Show changes",
+      "aiNotice": "This result was generated by an AI and may contain errors.",
+      "replace": "Replace",
+      "insert": "Insert",
+      "applyShortcut": "Accept (Ctrl+Enter)",
+      "insertBelow": "Insert below",
+      "again": "New suggestion",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copying did not work.",
+      "discard": "Discard",
+      "stop": "Stop",
+      "nothing": "There is no text for the AI to work with.",
+      "changed": "The text has changed at this point. The suggestion no longer fits; you can copy it.",
+      "duplicate": "This request was just made. Choose „New suggestion“ for a different version.",
+      "whatIsSent": "The selected text is sent with a little of its surroundings.",
+      "more": "More: {{name}}"
     }
   }
 }

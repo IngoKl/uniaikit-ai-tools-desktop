@@ -12,6 +12,7 @@ mod auth;
 mod commands;
 mod config;
 mod dictation;
+mod documents;
 mod error;
 mod files;
 mod folders;
@@ -19,6 +20,7 @@ mod http;
 mod instance;
 mod learning;
 mod mini_timer;
+mod nib_pet;
 mod notify;
 mod poller;
 mod quick_bar;
@@ -60,7 +62,7 @@ pub fn run() {
         // position and visibility put it in odd places and showed it at start.
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&[dictation::overlay::OVERLAY_WINDOW])
+                .with_denylist(&[dictation::overlay::OVERLAY_WINDOW, nib_pet::PET_WINDOW])
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
@@ -121,11 +123,14 @@ pub fn run() {
             app.manage(poller::Poller::default());
             // The quick bar's shortcut follows the poller's switch and the settings.
             app.manage(quick_bar::QuickBar::default());
+            // Nib on the desktop follows `features.nib` and its setting.
+            app.manage(nib_pet::NibPet::default());
             // The planned Lerneinheit's toast, scheduled from the poller's overview reads.
             app.manage(learning::SessionReminder::default());
             notify::init(app.handle())?;
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
+            app.manage(documents::Documents::default());
             // Dictation (decision 0008): models are shared by every instance on this PC.
             let vad = path
                 .resolve("resources/silero_vad.onnx", tauri::path::BaseDirectory::Resource)
@@ -161,6 +166,10 @@ pub fn run() {
             commands::save_choose,
             commands::save_write,
             commands::save_reveal,
+            commands::document_open,
+            commands::document_save,
+            commands::document_save_as,
+            commands::document_close,
             commands::folder_add,
             commands::folder_list,
             commands::folder_remove,
@@ -186,6 +195,12 @@ pub fn run() {
             commands::dictation_model_download,
             commands::dictation_model_cancel,
             commands::dictation_model_delete,
+            commands::quick_bar_clipboard,
+            commands::nib_pet_idle_seconds,
+            commands::nib_pet_status,
+            commands::nib_pet_open,
+            commands::nib_pet_step,
+            commands::nib_pet_hide,
         ])
         .run(tauri::generate_context!())
         .expect("UniAiKit Desktop failed to start");

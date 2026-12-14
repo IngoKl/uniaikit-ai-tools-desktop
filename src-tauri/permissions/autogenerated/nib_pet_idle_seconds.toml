@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-pet-idle-seconds"
+description = "Enables the nib_pet_idle_seconds command without any pre-configured scope."
+commands.allow = ["nib_pet_idle_seconds"]
+
+[[permission]]
+identifier = "deny-nib-pet-idle-seconds"
+description = "Denies the nib_pet_idle_seconds command without any pre-configured scope."
+commands.deny = ["nib_pet_idle_seconds"]

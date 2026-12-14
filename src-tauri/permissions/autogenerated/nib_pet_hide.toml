@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-pet-hide"
+description = "Enables the nib_pet_hide command without any pre-configured scope."
+commands.allow = ["nib_pet_hide"]
+
+[[permission]]
+identifier = "deny-nib-pet-hide"
+description = "Denies the nib_pet_hide command without any pre-configured scope."
+commands.deny = ["nib_pet_hide"]

@@ -21,6 +21,7 @@ import {
 } from "./browserLocal";
 import type { DictationBridge } from "./dictation";
 import { createFakeDictation } from "./fakeDictation";
+import { createFakeDocuments, type FakeDocumentsOptions } from "./fakeDocuments";
 import { createFakeFolders, type FakeFolder } from "./fakeFolders";
 import { createFakeTimer } from "./fakeTimer";
 import { parseInstanceAddress } from "./instanceAddress";
@@ -50,6 +51,8 @@ export interface BrowserBridgeOptions {
    * browser has the API; `chooseFolder` turns it off.
    */
   realFolders?: boolean;
+  /** Stands in for the editor's open and save dialogs and the files on disk. */
+  documents?: FakeDocumentsOptions;
   /** Stands in for the core's Lerneinheit timer; defaults to `createFakeTimer` kept in `storage`. */
   timer?: TimerBridge;
   /** Stands in for dictation; defaults to an in-memory fake. */
@@ -204,6 +207,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
       },
       reveal: async () => {},
     },
+    documents: createFakeDocuments(options.documents),
     // The core posts a tool's answer itself; the stand-in does the same with the mock token.
     folders: useRealFolders
       ? createBrowserFolders(folderTransport)

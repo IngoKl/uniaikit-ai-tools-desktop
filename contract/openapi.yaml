@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 1.2.0
+  version: 1.3.0
   summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
   description: |
     Contract for the desktop client, UniAiKit Desktop (the separate
@@ -37,6 +37,25 @@ info:
       (`getDictationConfig`).
 
     A 1.1.0 client never reads the new switches, so it sees none of this.
+
+    **1.3.0** (additive) brings the text editor with its AI writing help
+    („KI-Hilfe“) to the desktop, behind `ClientConfig.features.editor`
+    (tag `editor`):
+    - `getWritingHelp`: which tool the editor's „KI-Hilfe“ runs (today the
+      Schreibassistenz), with its form, so its tasks and tones, and the
+      limits the web editor uses. The app runs that tool through
+      `createRun` like any other and hard-codes neither the tool nor its
+      tasks;
+    - the person's folders on the platform, as the web's folder editor
+      opens them: `listFolders`, `getFolder` (the tree), `readFolderFile`
+      and `writeFolderFile`, whose `expected_updated_at` refuses a save
+      over a file that changed since it was read (`409 file_changed`).
+
+    1.3.0 also adds `Me.user.credits.low`: whether the balance is below the
+    operator's low-balance threshold, so the app can warn without knowing
+    the threshold.
+
+    A 1.2.0 client never reads the new switch, so it sees none of this.
 
     ## Conventions
 
@@ -117,6 +136,8 @@ tags:
     description: The person's inbox („Nachrichten“) and the poller behind the app's notifications.
   - name: assistants
     description: The Lernbegleitung and Nib in the app.
+  - name: editor
+    description: The text editor, its AI writing help and the person's folders on the platform.
   - name: meta
     description: The contract itself.
 
@@ -886,6 +907,161 @@ paths:
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/writing-help/:
+    get:
+      tags: [editor]
+      operationId: getWritingHelp
+      summary: The tool behind the editor's „KI-Hilfe“, its form and limits.
+      description: |
+        The web's folder editor runs its „KI-Hilfe“ through one utility
+        (today the Schreibassistenz, `schreibassistenz-v1`); this names it,
+        so the app follows a change on the platform without an update.
+        The app starts it with `createRun` (`source: editor`), the selected
+        text as `text` and the values of `tool.fields` as `fields`, exactly
+        as the web panel posts them: the task (`aktion`, one of the
+        options of that field), `tonfall`, `anweisung`, up to
+        `context_chars` of the text before and after the selection
+        (`text_davor`, `text_danach`) and, for „Neuer Vorschlag“, the
+        previous suggestion (`bisheriger_vorschlag`). Role access,
+        deactivation, credits, masking and screening apply as on the web.
+        `writing_help` is null when the person may not use the tool.
+        Answers `403 editor_disabled` while `ClientConfig.features.editor`
+        is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The writing help, or null.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WritingHelpEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/folders/:
+    get:
+      tags: [editor]
+      operationId: listFolders
+      summary: The folders on the platform the person may open in the editor.
+      description: |
+        The person's own folders and those shared with them or their team
+        or room, as the web's folder picker lists them, most recently
+        changed first. A personal assistant's private folder is left out.
+        Answers `403 editor_disabled` while `ClientConfig.features.editor`
+        is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in folder names; every word must occur.
+          schema: { type: string, maxLength: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of folders.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/folders/{folder_id}/:
+    get:
+      tags: [editor]
+      operationId: getFolder
+      summary: A folder and every entry in it (the tree, flat).
+      description: Gated like `listFolders`; an unknown folder or one the person may not read is `404`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/FolderId"
+      responses:
+        "200":
+          description: The folder and its entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderTree" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/folders/{folder_id}/files/:
+    get:
+      tags: [editor]
+      operationId: readFolderFile
+      summary: The text of one file of the folder.
+      description: |
+        Only text files (`FolderEntry.kind` `text`); an image or an archive
+        answers `409 not_text`. Keep `updated_at` and send it back with the
+        save. Gated like `getFolder`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/FolderId"
+        - $ref: "#/components/parameters/FolderPath"
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderFileEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The entry is not a text file (`error: not_text`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    put:
+      tags: [editor]
+      operationId: writeFolderFile
+      summary: Save the text of one file, or create it.
+      description: |
+        Writes as the web's folder editor does: the save is kept as an
+        editor version where the folder keeps versions, and a linked folder
+        passes it on at its next sync. With `expected_updated_at` (the
+        value `readFolderFile` or the last save answered) a file that
+        changed since, or is gone, is not overwritten: `409 file_changed`.
+        Null or absent overwrites. `create_only` refuses an existing file
+        with `409 file_exists`. Needs edit rights on the folder
+        (`Folder.can_edit`), else `403 forbidden`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/FolderId"
+        - $ref: "#/components/parameters/FolderPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FolderFileWrite" }
+      responses:
+        "200":
+          description: The file as saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderFileSavedEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`file_changed` (changed or deleted since it was read), `file_exists` (with `create_only`), `not_text` (an image or archive at that path) or `linked_read_only` (a folder linked for reading)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/dictation/config/:
     get:
       tags: [dictation]
@@ -1575,6 +1751,18 @@ components:
       description: Short-lived access token from `/oauth/token`, bound to one device grant.
 
   parameters:
+    FolderId:
+      name: folder_id
+      in: path
+      required: true
+      description: "`Folder.id`."
+      schema: { type: string, maxLength: 64 }
+    FolderPath:
+      name: path
+      in: query
+      required: true
+      description: "The file's path in the folder (`FolderEntry.path`)."
+      schema: { type: string, minLength: 1, maxLength: 1024 }
     NibMemoryId:
       name: memory_id
       in: path
@@ -1988,6 +2176,11 @@ components:
                     type: boolean,
                     description: "Whether a dictation may be cleaned up by the platform's model (1.2.0).",
                   }
+                editor:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the text editor with the person's folders on the platform (1.3.0).",
+                  }
               additionalProperties: { type: boolean }
             upload:
               type: object
@@ -2032,6 +2225,9 @@ components:
                   required: [balance]
                   properties:
                     balance: { $ref: "#/components/schemas/Decimal" }
+                    low:
+                      type: boolean
+                      description: "The balance is below the operator's low-balance threshold (1.3.0). Absent from older servers: read absent as false."
             device:
               description: The device grant of a desktop token; null for API-key requests.
               oneOf:
@@ -2182,7 +2378,7 @@ components:
         source:
           type: string
           description: Where the run started, for statistics (open set).
-          examples: [tool_page, quick_bar, watched_folder]
+          examples: [tool_page, quick_bar, watched_folder, editor]
     Run:
       type: object
       required: [id, kind, status, created_at, events_url]
@@ -2775,6 +2971,131 @@ components:
               type: string
               format: uri
               description: "The App Builder on the web, where the person makes a new app."
+    # ---------------------------------------------------------------- editor
+    WritingHelp:
+      type: object
+      required: [tool, max_selection_chars, context_chars]
+      properties:
+        tool:
+          $ref: "#/components/schemas/Tool"
+          description: "The tool „KI-Hilfe“ runs, with its form. Its `aktion` field's options are the tasks, its `tonfall` field's options the tones."
+        max_selection_chars:
+          type: integer
+          minimum: 1
+          description: The most characters of selected text (or, for „Weiterschreiben“, of text before the caret) one request takes.
+        context_chars:
+          type: integer
+          minimum: 0
+          description: How much text before and after the selection to send as `text_davor` and `text_danach`.
+        info_url:
+          type: [string, "null"]
+          format: uri
+          description: "The tool's page on the web, for „Mehr zur Schreibassistenz“."
+    WritingHelpEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [writing_help]
+          properties:
+            writing_help:
+              oneOf:
+                - $ref: "#/components/schemas/WritingHelp"
+                - type: "null"
+    Folder:
+      type: object
+      required: [id, name, owner_name, shared, can_edit, writing_help, updated_at, web_url]
+      properties:
+        id: { type: string }
+        name: { type: string, description: Written by a person; untrusted. }
+        owner_name:
+          type: string
+          description: "Who the folder belongs to: a person, a team or a room."
+        shared: { type: boolean, description: "Not the person's own folder." }
+        can_edit: { type: boolean, description: The person may save files in it. }
+        writing_help:
+          type: boolean
+          description: "„KI-Hilfe“ may be offered on its files (false, e.g., in a room's folder for a guest)."
+        updated_at: { $ref: "#/components/schemas/Timestamp" }
+        web_url:
+          type: string
+          format: uri
+          description: The folder in the web's folder editor.
+    FolderPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [folders]
+          properties:
+            folders:
+              type: array
+              items: { $ref: "#/components/schemas/Folder" }
+    FolderEntry:
+      type: object
+      required: [path, kind, size, updated_at]
+      properties:
+        path:
+          type: string
+          description: "Relative, `/`-separated, e.g. `notes/plan.md`. Written by a person; untrusted."
+        kind:
+          type: string
+          description: "Open set: `directory`, `text`, `image`, `archive`. A client opens only `text`; an unknown kind is shown and not opened."
+          examples: [directory, text, image, archive]
+        size: { type: integer, minimum: 0, description: Bytes; 0 for a directory. }
+        updated_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+    FolderTree:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [folder, entries, max_file_bytes]
+          properties:
+            folder: { $ref: "#/components/schemas/Folder" }
+            entries:
+              type: array
+              description: Every directory and file, in path order.
+              items: { $ref: "#/components/schemas/FolderEntry" }
+            max_file_bytes:
+              type: integer
+              description: The largest text file a save is taken with (UTF-8 bytes).
+    FolderFile:
+      type: object
+      required: [path, content, updated_at]
+      properties:
+        path: { type: string }
+        content: { type: string, description: The text (UTF-8). Written by a person or a model; untrusted. }
+        updated_at:
+          oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }]
+          description: Send back as `expected_updated_at` with the save.
+    FolderFileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [file]
+          properties:
+            file: { $ref: "#/components/schemas/FolderFile" }
+    FolderFileWrite:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string }
+        expected_updated_at:
+          oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }]
+          description: The `updated_at` the text was read with; refuses the save when the file changed since.
+        create_only: { type: boolean, default: false, description: Refuse an existing file (`409 file_exists`). }
+    FolderFileSavedEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [file]
+          properties:
+            file:
+              type: object
+              required: [path, size, created, updated_at]
+              properties:
+                path: { type: string }
+                size: { type: integer, minimum: 0 }
+                created: { type: boolean }
+                updated_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
     DictationConfig:
       allOf:
         - $ref: "#/components/schemas/Success"

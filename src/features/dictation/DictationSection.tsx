@@ -25,6 +25,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { MicRegular, StopRegular } from "@fluentui/react-icons";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
@@ -77,13 +78,13 @@ const useStyles = makeStyles({
 const DEFAULT_MIC = "__default__";
 
 /** What „Automatisch“ will do on this PC, after the speed check (or before it). */
-function autoText(t: ReturnType<typeof useTranslation>["t"], state: DictationState): string {
+function autoText(t: TFunction, state: DictationState): string {
   if (!state.serverAvailable) return t("dictation.autoLocalOnly");
   if (state.benchmark === null) return t("dictation.autoPending");
   return isFastEnough(state.benchmark) ? t("dictation.autoFast") : t("dictation.autoSlow");
 }
 
-function statusText(t: ReturnType<typeof useTranslation>["t"], status: DictationStatus): string {
+function statusText(t: TFunction, status: DictationStatus): string {
   if (status.phase === "listening") return t("dictation.status.listening");
   if (status.phase === "recognizing")
     return status.route === "server"

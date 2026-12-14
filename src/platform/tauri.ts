@@ -19,7 +19,9 @@ import type {
   LearningTimerTick,
   LocalFolderGrant,
   LocalToolOutcome,
+  OpenedDocument,
   PlatformBridge,
+  SavedDocument,
   SavedFile,
   SaveTarget,
 } from "./bridge";
@@ -44,6 +46,10 @@ export const COMMANDS = {
   saveChoose: "save_choose",
   saveWrite: "save_write",
   saveReveal: "save_reveal",
+  documentOpen: "document_open",
+  documentSave: "document_save",
+  documentSaveAs: "document_save_as",
+  documentClose: "document_close",
   folderAdd: "folder_add",
   folderList: "folder_list",
   folderRemove: "folder_remove",
@@ -58,6 +64,14 @@ export const COMMANDS = {
   storeSet: "store_set",
   inboxUnreadCount: "inbox_unread_count",
   inboxSetUnread: "inbox_set_unread",
+  /** The quick bar's window only (`capabilities/quick-bar.json`, `src/platform/quickBar.ts`). */
+  quickBarClipboard: "quick_bar_clipboard",
+  /** Nib's desktop window only (`capabilities/nib-pet.json`, `src/platform/nibPet.ts`). */
+  nibPetIdleSeconds: "nib_pet_idle_seconds",
+  nibPetStatus: "nib_pet_status",
+  nibPetOpen: "nib_pet_open",
+  nibPetStep: "nib_pet_step",
+  nibPetHide: "nib_pet_hide",
 } as const;
 
 /** Events the core emits; keep in sync with `TICK_EVENT` / `STATE_EVENT` in `src-tauri/src/timer.rs`. */
@@ -119,6 +133,19 @@ export function createTauriBridge(): PlatformBridge {
           headers: { [SAVE_TOKEN_HEADER]: target.token },
         }),
       reveal: (file) => invoke<void>(COMMANDS.saveReveal, { id: file.id }),
+    },
+    documents: {
+      open: (filterLabel) => invoke<OpenedDocument | null>(COMMANDS.documentOpen, { filterLabel }),
+      save: (handle, text, expectedStamp) =>
+        invoke<SavedDocument>(COMMANDS.documentSave, { handle, text, expectedStamp }),
+      saveAs: (suggestedName, formats, text, like) =>
+        invoke<SavedDocument | null>(COMMANDS.documentSaveAs, {
+          suggestedName,
+          formats,
+          text,
+          like,
+        }),
+      close: (handle) => invoke<void>(COMMANDS.documentClose, { handle }),
     },
     // The core runs the tool and posts the answer itself: a read file's
     // bytes never pass through the web view.

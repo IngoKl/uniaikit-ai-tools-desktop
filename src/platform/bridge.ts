@@ -108,6 +108,57 @@ export interface FilesBridge {
   reveal(file: SavedFile): Promise<void>;
 }
 
+/** A text file the editor opened; the path stays in the native core. */
+export interface OpenedDocument {
+  /** Opaque; names the file in `save` and `close`. */
+  handle: string;
+  fileName: string;
+  /** The text, with LF line breaks whatever the file uses. */
+  text: string;
+  /** The file's state on disk when it was read; sent back with `save`. */
+  stamp: string;
+}
+
+/** A file after a save. */
+export interface SavedDocument {
+  handle: string;
+  fileName: string;
+  stamp: string;
+}
+
+/**
+ * Text files on this PC for the editor (decision 0012). The core shows the
+ * dialogs and keeps the paths; it writes only to a file the person opened
+ * or just chose in the save dialog, and keeps the file's line breaks and
+ * byte order mark. Errors: `not_text` (binary or not UTF-8),
+ * `document_too_large`, `file_changed` (the file on disk is no longer the
+ * one that was read, or is gone), `document_unknown`, `file_read_failed`,
+ * `file_write_failed`.
+ */
+export interface DocumentsBridge {
+  /** Shows the open dialog (Markdown and text); `null` when the person cancels. */
+  open(filterLabel: string): Promise<OpenedDocument | null>;
+  /**
+   * Writes the text back to the opened file. With `expectedStamp` a file
+   * that changed on disk since is not overwritten (`file_changed`); `null`
+   * overwrites it.
+   */
+  save(handle: string, text: string, expectedStamp: string | null): Promise<SavedDocument>;
+  /**
+   * Shows the save dialog (which asks before it replaces a file) and writes
+   * the text there; `null` when cancelled. `like` keeps that document's
+   * line breaks.
+   */
+  saveAs(
+    suggestedName: string,
+    formats: readonly SaveFormat[],
+    text: string,
+    like: string | null,
+  ): Promise<SavedDocument | null>;
+  /** Forgets a document. */
+  close(handle: string): Promise<void>;
+}
+
 /**
  * A folder on this PC the person granted to the KI-Chat. The path stays in
  * the native core; the UI and the platform know only `grant` and `label`.
@@ -254,6 +305,8 @@ export const STORE_KEYS = {
   quickBar: "settings.quick_bar",
   /** `string`, one of `QUICK_BAR_SHORTCUTS` (`quick_bar::SHORTCUT_KEY`). */
   quickBarShortcut: "settings.quick_bar_shortcut",
+  /** `boolean`, default on: the quick bar offers the clipboard's text (`quick_bar::CLIPBOARD_KEY`). */
+  quickBarClipboard: "settings.quick_bar_clipboard",
 } as const;
 
 /** What the core's background poller and toasts tell the UI. */
@@ -280,6 +333,8 @@ export interface PlatformBridge {
   readonly auth: AuthBridge;
   readonly instance: InstanceBridge;
   readonly files: FilesBridge;
+  /** Text files the editor opens and saves back. */
+  readonly documents: DocumentsBridge;
   readonly folders: FoldersBridge;
   /** The Lerneinheit timer of the Lernbegleitung. */
   readonly timer: TimerBridge;

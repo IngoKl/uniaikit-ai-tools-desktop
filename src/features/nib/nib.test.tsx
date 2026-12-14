@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { nibMock, resetNibMock } from "@/mocks/nib";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
+import { NIB_PET_KEY, NIB_PET_WANDER_KEY } from "./nib";
 import { TRANSCRIPT_KEY } from "./transcript";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
@@ -399,5 +400,32 @@ describe("Nib settings", () => {
     await user.click(dialogButton(await findDialog("Erinnerung löschen?"), "Löschen"));
     expect(await screen.findByText("„Unterrichtet Mathematik“ ist gelöscht.")).toBeVisible();
     expect(nibMock.memories.map((memory) => memory.id)).toEqual(["mem-2"]);
+  });
+
+  it("turns Nib on the desktop on and off for this PC", async () => {
+    const user = userEvent.setup();
+    const { services } = await renderApp({ path: "/nib?pane=settings" });
+
+    const pet = await screen.findByRole("switch", { name: "Nib auf dem Desktop" });
+    await waitFor(() => expect(pet).toBeEnabled());
+    expect(pet).not.toBeChecked();
+    expect(pet).toHaveAccessibleDescription(/Gilt nur für diesen PC/);
+
+    expect(screen.queryByRole("switch", { name: "Nib läuft herum" })).toBeNull();
+
+    await user.click(pet);
+    await waitFor(() => expect(pet).toBeChecked());
+    expect(await services.bridge.store.get(NIB_PET_KEY)).toBe(true);
+
+    // Walking is on until turned off.
+    const wander = await screen.findByRole("switch", { name: "Nib läuft herum" });
+    await waitFor(() => expect(wander).toBeChecked());
+    await user.click(wander);
+    await waitFor(() => expect(wander).not.toBeChecked());
+    expect(await services.bridge.store.get(NIB_PET_WANDER_KEY)).toBe(false);
+
+    await user.click(pet);
+    await waitFor(() => expect(pet).not.toBeChecked());
+    expect(await services.bridge.store.get(NIB_PET_KEY)).toBe(false);
   });
 });

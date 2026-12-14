@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { AppsView } from "@/features/apps/AppsView";
 import { ChatsView } from "@/features/chats/ChatsView";
 import { DictationSettingsView } from "@/features/dictation/DictationSettingsView";
+import { EditorView } from "@/features/editor/EditorView";
 import { HistoryView } from "@/features/history/HistoryView";
 import { RunDetailView } from "@/features/history/RunDetailView";
 import { InboxView } from "@/features/inbox/InboxView";
@@ -79,6 +80,11 @@ const toolRoute = createRoute({
     const { rerun } = toolRoute.useSearch();
     return <ToolPage toolId={toolId} rerunId={rerun} />;
   },
+});
+const editorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/editor",
+  component: EditorView,
 });
 const historyRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -152,6 +158,7 @@ const routeTree = rootRoute.addChildren([
   chatsRoute,
   toolsRoute,
   toolRoute,
+  editorRoute,
   historyRoute,
   runRoute,
   inboxRoute,

@@ -18,7 +18,8 @@
     "assistants": "Assistenten",
     "nib": "Nib",
     "learning": "Lernbegleitung",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "editor": "Texteditor"
   },
   "auth": {
     "welcomeTitle": "Willkommen bei UniAiKit",
@@ -358,7 +359,12 @@
       "web": "Aussehen und Charakter",
       "webHint": "Skins und den Charaktertext (ghost.md) von {{name}} änderst Du im Web.",
       "webHintCustom": "Du hast den Charakter von {{name}} angepasst. Skins und den Charaktertext (ghost.md) änderst Du im Web.",
-      "openInBrowser": "Im Browser öffnen"
+      "openInBrowser": "Im Browser öffnen",
+      "desktop": "Auf diesem PC",
+      "pet": "Nib auf dem Desktop",
+      "petHint": "{{name}} sitzt in einem kleinen Fenster über Deinen anderen Programmen, wird müde, wenn Du eine Weile nicht da bist, und öffnet per Doppelklick den Chat. Gilt nur für diesen PC.",
+      "wander": "Nib läuft herum",
+      "wanderHint": "Ab und zu läuft {{name}} ein paar Schritte hin und her. Während einer Lerneinheit und beim Diktieren bleibt {{name}} sitzen."
     },
     "memories": {
       "title": "Erinnerungen ({{count}})",
@@ -785,17 +791,148 @@
     "results": "Werkzeuge",
     "empty": "Kein Werkzeug gefunden.",
     "hint": "Pfeiltasten wählen, Eingabetaste öffnet, Esc schließt. Ein Auftrag läuft weiter, wenn Du die Schnellleiste schließt.",
+    "clipboardTitle": "Aus der Zwischenablage",
+    "clipboardHint": "Wähle ein Werkzeug, das Text nimmt: Der Text wird eingesetzt, gesendet wird erst beim Ausführen.",
+    "clipboardDismiss": "Nicht verwenden",
     "signedOut": "Melde Dich im Hauptfenster von UniAiKit an, um die Schnellleiste zu nutzen.",
     "off": "Die Schnellleiste steht Dir auf dieser Plattform nicht zur Verfügung.",
     "settingsHint": "Öffnet Deine Werkzeuge mit einer Tastenkombination über jedem Programm. Das Ergebnis findest Du auch im Verlauf.",
     "settingsSwitch": "Schnellleiste mit Tastenkombination öffnen",
     "shortcut": "Tastenkombination",
     "shortcutTaken": "Ein anderes Programm nutzt diese Tastenkombination schon. Wähle eine andere.",
+    "clipboardSwitch": "Text aus der Zwischenablage anbieten",
+    "clipboardSettingsHint": "Beim Öffnen liest die Schnellleiste den Text in der Zwischenablage, nur auf diesem PC. Gesendet wird er erst, wenn Du ein Werkzeug damit ausführst. Was ein Passwort-Manager als geheim markiert, bleibt außen vor.",
     "keys": {
       "Ctrl": "Strg",
       "Alt": "Alt",
       "Shift": "Umschalt",
       "Space": "Leertaste"
+    }
+  },
+  "nibPet": {
+    "chat": "Mit Nib chatten",
+    "hint": "Doppelklick: mit Nib chatten · Ziehen: verschieben · Streicheln: hin und her fahren",
+    "hide": "Nib ausblenden",
+    "runDone": "Fertig! Klick hier für das Ergebnis.",
+    "runFailed": "Hm, das hat nicht geklappt. Klick hier für Details.",
+    "newMessage": "Du hast eine neue Nachricht.",
+    "sessionDone": "Lerneinheit geschafft. Gönn Dir eine Pause!",
+    "openInbox_one": "{{count}} ungelesene Nachricht öffnen",
+    "openInbox_other": "{{count}} ungelesene Nachrichten öffnen",
+    "listening": "Nib hört zu",
+    "focus": "Lerneinheit, noch {{time}}",
+    "focusPaused": "Lerneinheit pausiert",
+    "paused": "Pause"
+  },
+  "editor": {
+    "scratch": "Notizblock",
+    "scratchPlaceholder": "Schreib oder füge hier einen Text ein. Markiere einen Abschnitt und öffne „KI-Hilfe“, um ihn zu überarbeiten.",
+    "defaultName": "Notizen",
+    "tabsLabel": "Offene Dokumente",
+    "toolbarLabel": "Dokument",
+    "textLabel": "Text von {{title}}",
+    "open": "Öffnen",
+    "openLocal": "Datei auf diesem PC …",
+    "openPlatform": "Aus einem Ordner auf der Plattform …",
+    "save": "Speichern",
+    "saveShortcut": "Speichern (Strg+S)",
+    "saveAs": "Speichern unter",
+    "saveAsLocal": "Auf diesem PC …",
+    "saveAsPlatform": "In einem Ordner auf der Plattform …",
+    "preview": "Vorschau",
+    "previewLabel": "Vorschau",
+    "close": "Schließen",
+    "stats_one": "{{words}} Wort · {{chars}} Zeichen",
+    "stats_other": "{{words}} Wörter · {{chars}} Zeichen",
+    "selected_one": "{{chars}} Zeichen markiert",
+    "selected_other": "{{chars}} Zeichen markiert",
+    "source": {
+      "scratch": "Notizblock: bleibt nur in der App, bis Du ihn speicherst.",
+      "local": "Datei auf diesem PC",
+      "platform": "Ordner „{{folder}}“ auf der Plattform · {{path}}"
+    },
+    "status": {
+      "saved": "Gespeichert",
+      "unsaved": "Nicht gespeichert",
+      "saving": "Wird gespeichert …",
+      "readOnly": "Nur lesen"
+    },
+    "formats": {
+      "markdown": "Markdown",
+      "text": "Text",
+      "textAndMarkdown": "Text und Markdown"
+    },
+    "conflict": {
+      "text": "Die Datei wurde inzwischen geändert. Deine Fassung ist noch nicht gespeichert.",
+      "overwrite": "Trotzdem speichern",
+      "reload": "Neu laden",
+      "saveAs": "Als neue Datei speichern"
+    },
+    "closeConfirm": {
+      "title": "Ungespeicherte Änderungen",
+      "text": "„{{title}}“ hat Änderungen, die noch nicht gespeichert sind. Ohne Speichern schließen?",
+      "confirm": "Ohne Speichern schließen"
+    },
+    "errors": {
+      "notText": "Diese Datei ist keine Textdatei. Der Editor öffnet Markdown- und Textdateien in UTF-8.",
+      "tooLarge": "Die Datei ist zu groß für den Editor.",
+      "changed": "Die Datei wurde inzwischen geändert.",
+      "exists": "Eine Datei mit diesem Namen gibt es schon. Wähle einen anderen Namen.",
+      "readFailed": "Die Datei ließ sich nicht lesen.",
+      "writeFailed": "Die Datei ließ sich nicht speichern. Vielleicht ist sie schreibgeschützt oder in einem anderen Programm geöffnet.",
+      "unknown": "Diese Datei ist nicht mehr geöffnet. Öffne sie neu oder speichere unter einem neuen Namen."
+    },
+    "folders": {
+      "openTitle": "Datei aus einem Ordner öffnen",
+      "saveTitle": "In einem Ordner speichern",
+      "search": "Ordner suchen",
+      "loading": "Wird geladen …",
+      "none": "Du hast noch keine Ordner auf der Plattform.",
+      "noneWritable": "Du hast keinen Ordner, in dem Du speichern darfst.",
+      "listLabel": "Deine Ordner",
+      "filesLabel": "Dateien im Ordner",
+      "own": "Dein Ordner",
+      "sharedBy": "Geteilt von {{name}}",
+      "readOnly": "nur lesen",
+      "more": "Weitere laden",
+      "empty": "Dieser Ordner ist leer.",
+      "fileName": "Dateiname",
+      "fileNameHint": "Mit „/“ legst Du die Datei in einen Unterordner, z. B. „Entwürfe/Plan.md“.",
+      "back": "Zurück",
+      "save": "Speichern",
+      "cancel": "Abbrechen"
+    },
+    "ai": {
+      "title": "KI-Hilfe",
+      "shortcut": "KI-Hilfe (Strg+Alt+K)",
+      "close": "KI-Hilfe schließen",
+      "targetSelection_one": "Für den markierten Text ({{chars}} Zeichen)",
+      "targetSelection_other": "Für den markierten Text ({{chars}} Zeichen)",
+      "targetCaret": "Nichts markiert: „Weiterschreiben“ setzt den Text an der Schreibmarke fort. Markiere einen Abschnitt für die anderen Aufgaben.",
+      "targetNone": "Markiere einen Abschnitt, um ihn bearbeiten zu lassen.",
+      "targetTooLong": "Die Markierung ist zu lang. Markiere höchstens {{max}} Zeichen.",
+      "tasksLegend": "Aufgabe",
+      "tone": "Tonfall",
+      "run": "Los",
+      "suggestion": "Vorschlag",
+      "working": "Wird geschrieben …",
+      "showChanges": "Änderungen zeigen",
+      "aiNotice": "Dieses Ergebnis wurde von einer KI erzeugt und kann Fehler enthalten.",
+      "replace": "Ersetzen",
+      "insert": "Einfügen",
+      "applyShortcut": "Übernehmen (Strg+Eingabe)",
+      "insertBelow": "Darunter einfügen",
+      "again": "Neuer Vorschlag",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren hat nicht geklappt.",
+      "discard": "Verwerfen",
+      "stop": "Stopp",
+      "nothing": "Es gibt keinen Text, mit dem die KI arbeiten könnte.",
+      "changed": "Der Text hat sich an dieser Stelle geändert. Der Vorschlag passt nicht mehr; Du kannst ihn kopieren.",
+      "duplicate": "Diese Anfrage wurde gerade schon gestellt. Wähle „Neuer Vorschlag“ für eine andere Fassung.",
+      "whatIsSent": "Gesendet wird der markierte Text mit etwas Umfeld.",
+      "more": "Mehr dazu: {{name}}"
     }
   }
 }

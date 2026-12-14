@@ -47,7 +47,7 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
   `npm run contract:sync` (committed HEAD only). Never edit it here and never
   hand-edit `src/api/generated/`. A change is proposed to the platform team
   as a diff against their file; once it is committed there, sync and fix
-  what the compiler finds. The contract is v1 (`1.2.0`): every operation
+  what the compiler finds. The contract is v1 (`1.3.0`): every operation
   has a server route, and within v1 it only grows additively (new paths,
   optional fields, open-set members), so older clients keep working.
 - **No business rules in the client.** Content, permissions and money are

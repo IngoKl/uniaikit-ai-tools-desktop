@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "nib-pet",
+  "description": "Nib's optional desktop window (src-tauri/src/nib_pet.rs), a toy: it listens to its status (nib-pet://status: counts, flags and a skin slug, emitted to this window by name; like every listening window it could also hear events emitted to main, which carry nothing sensitive, see .claude/rules/rust-core.md), reads that status and how long the mouse cursor has not moved, asks the core to open Nib's chat, the inbox or the newest result in the main window (the core picks the route), steps along its row (the core moves only this window, inside its work area), hides itself (which turns its setting off) and starts dragging its own window. Nothing else: no HTTP, no store, no tokens, no other command.",
+  "windows": ["nib-pet"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-nib-pet-idle-seconds",
+    "allow-nib-pet-status",
+    "allow-nib-pet-open",
+    "allow-nib-pet-step",
+    "allow-nib-pet-hide"
+  ]
+}

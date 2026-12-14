@@ -24,6 +24,7 @@ import {
   AppsRegular,
   BotSparkleRegular,
   ChatMultipleRegular,
+  DocumentEditRegular,
   HatGraduationRegular,
   HistoryRegular,
   HomeRegular,
@@ -41,6 +42,7 @@ import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useKiChatAvailable } from "@/features/chats/chats";
 import { useDictationActivation } from "@/features/dictation/useDictation";
+import { EditorSessionProvider } from "@/features/editor/session";
 import { useLearningName } from "@/features/learning/learning";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { fonts } from "./theme";
@@ -112,6 +114,7 @@ type NavKey =
   | "kiChat"
   | "chats"
   | "tools"
+  | "editor"
   | "apps"
   | "history"
   | "nib"
@@ -130,6 +133,7 @@ const NAV: NavItem[] = [
   { key: "kiChat", to: "/ki-chat", icon: <SparkleRegular /> },
   { key: "chats", to: "/chats", icon: <ChatMultipleRegular /> },
   { key: "tools", to: "/tools", icon: <WrenchRegular /> },
+  { key: "editor", to: "/editor", icon: <DocumentEditRegular /> },
   { key: "apps", to: "/apps", icon: <AppsRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
 ];
@@ -145,6 +149,7 @@ const ALL_NAV = [...NAV, ...ASSISTANTS, SETTINGS];
 const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
   inbox: "inbox",
   apps: "apps",
+  editor: "editor",
   chats: "chats",
   nib: "nib",
   learning: "learning_assistant",
@@ -272,7 +277,10 @@ export function AppShell() {
       </nav>
 
       <main className={mergeClasses(surface.surface, styles.main)}>
-        <Outlet />
+        {/* The editor's open documents outlive a switch to another view. */}
+        <EditorSessionProvider>
+          <Outlet />
+        </EditorSessionProvider>
       </main>
     </div>
   );

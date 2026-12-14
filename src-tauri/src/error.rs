@@ -41,6 +41,18 @@ pub enum AppError {
     SaveTargetUnknown,
     #[error("the file could not be written: {0}")]
     FileWriteFailed(String),
+    #[error("the file could not be read: {0}")]
+    FileReadFailed(String),
+    #[error("the document is unknown or was closed")]
+    DocumentUnknown,
+    #[error("the file changed on disk since it was read")]
+    FileChanged,
+    #[error("a file of that name already exists and was not confirmed")]
+    FileExists,
+    #[error("the file is not a UTF-8 text file")]
+    NotText,
+    #[error("the file is too large for the editor")]
+    DocumentTooLarge,
     #[error("this folder cannot be granted")]
     FolderNotAllowed,
     #[error("the local store is not available (no instance or not signed in)")]
@@ -75,6 +87,12 @@ impl AppError {
             Self::NoInstance => "no_instance",
             Self::SaveTargetUnknown => "save_target_unknown",
             Self::FileWriteFailed(_) => "file_write_failed",
+            Self::FileReadFailed(_) => "file_read_failed",
+            Self::DocumentUnknown => "document_unknown",
+            Self::FileChanged => "file_changed",
+            Self::FileExists => "file_exists",
+            Self::NotText => "not_text",
+            Self::DocumentTooLarge => "document_too_large",
             Self::FolderNotAllowed => "folder_not_allowed",
             Self::StoreUnavailable => "store_unavailable",
             Self::StoreFull => "store_full",

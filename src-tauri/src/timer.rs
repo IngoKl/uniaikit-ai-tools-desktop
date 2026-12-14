@@ -886,6 +886,7 @@ impl<R: Runtime> TimerSink for TauriSink<R> {
         let _ = self.app.emit_to(MAIN_WINDOW, STATE_EVENT, timer);
         mini_timer::sync(&self.app, timer);
         let _ = self.app.emit_to(mini_timer::MINI_WINDOW, STATE_EVENT, timer);
+        crate::nib_pet::set_timer(&self.app, timer);
         tray::set_timer_line(&self.app, timer.map(|t| tray_line(t.state, t.remaining_seconds)));
         if let Err(error) = self.update_menu(timer) {
             log::warn!("cannot update the tray menu: {error}");

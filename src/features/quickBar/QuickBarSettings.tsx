@@ -1,6 +1,9 @@
 /**
- * Einstellungen → Schnellleiste: the shortcut on or off and which combo.
- * Kept in the local store (`settings.quick_bar`, `settings.quick_bar_shortcut`);
+ * Einstellungen → Schnellleiste: the shortcut on or off, which combo, and
+ * whether the clipboard's text is offered. Kept in the local store
+ * (`settings.quick_bar`, `settings.quick_bar_shortcut`,
+ * `settings.quick_bar_clipboard`, which the core reads before it reads the
+ * clipboard);
  * the core registers the combo at once and says when another app holds it.
  * Shown only while the platform offers the quick bar.
  */
@@ -40,15 +43,23 @@ export function QuickBarSettings() {
   const config = useClientConfig();
   const enabled = useLocalSetting(STORE_KEYS.quickBar, parseOn);
   const shortcut = useLocalSetting(STORE_KEYS.quickBarShortcut, parseShortcut);
+  const clipboard = useLocalSetting(STORE_KEYS.quickBarClipboard, parseOn);
   if (config.data?.features.quick_bar !== true) return null;
 
   const on = enabled.query.data ?? true;
-  const failed = enabled.mutation.error ?? shortcut.mutation.error;
+  const failed = enabled.mutation.error ?? shortcut.mutation.error ?? clipboard.mutation.error;
   const busy =
     enabled.query.isPending ||
     enabled.mutation.isPending ||
     shortcut.query.isPending ||
-    shortcut.mutation.isPending;
+    shortcut.mutation.isPending ||
+    clipboard.query.isPending ||
+    clipboard.mutation.isPending;
+  const resetOthers = () => {
+    enabled.mutation.reset();
+    shortcut.mutation.reset();
+    clipboard.mutation.reset();
+  };
 
   return (
     <Surface compact aria-labelledby="settings-quick-bar">
@@ -63,7 +74,7 @@ export function QuickBarSettings() {
         // Stays focusable while loading or saving; input is ignored meanwhile.
         onChange={(_, data) => {
           if (busy) return;
-          shortcut.mutation.reset();
+          resetOthers();
           enabled.mutation.mutate(data.checked);
         }}
       />
@@ -73,7 +84,7 @@ export function QuickBarSettings() {
           disabled={!on}
           onChange={(_, data) => {
             if (busy) return;
-            enabled.mutation.reset();
+            resetOthers();
             shortcut.mutation.mutate(data.value as QuickBarShortcut);
           }}
         >
@@ -84,6 +95,20 @@ export function QuickBarSettings() {
           ))}
         </Select>
       </Field>
+      <Switch
+        label={t("quickBar.clipboardSwitch")}
+        aria-describedby="settings-quick-bar-clipboard-hint"
+        checked={clipboard.query.data ?? true}
+        disabled={!on}
+        onChange={(_, data) => {
+          if (busy) return;
+          resetOthers();
+          clipboard.mutation.mutate(data.checked);
+        }}
+      />
+      <Caption1 id="settings-quick-bar-clipboard-hint" className={styles.muted}>
+        {t("quickBar.clipboardSettingsHint")}
+      </Caption1>
       {failed && (
         <Text role="alert">
           {isBridgeError(failed) && failed.code === "shortcut_taken"

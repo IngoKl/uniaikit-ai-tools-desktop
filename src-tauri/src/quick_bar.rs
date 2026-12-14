@@ -15,8 +15,14 @@
 //! - Its web view gets the session and the instance's HTTP scope like the
 //!   main window (`lib.rs`), and from the commands only what a tool run
 //!   needs (capability `quick-bar`): app info, the access token, opening
-//!   links, saving a result. No folders, no store writes, no timer, no
-//!   dictation, no sign-in or sign-out.
+//!   links, saving a result, and the clipboard's text ([`clipboard_offer`]).
+//!   No folders, no store writes, no timer, no dictation, no sign-in or
+//!   sign-out.
+//! - The clipboard is read only when the window asks, which it does when it
+//!   is shown, and only while `settings.quick_bar_clipboard` is on (the
+//!   default). Text that a password manager marks as secret is never read
+//!   ([`SECRET_FORMATS`]). The text stays in the window until the person
+//!   runs a tool with it; nothing is sent on its own.
 
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +40,13 @@ pub const QUICK_BAR_WINDOW: &str = "quick-bar";
 pub const ENABLED_KEY: &str = "settings.quick_bar";
 /// `String` in the local store: one of [`SHORTCUTS`].
 pub const SHORTCUT_KEY: &str = "settings.quick_bar_shortcut";
+/// `bool` in the local store: offer the clipboard's text (default) or not.
+pub const CLIPBOARD_KEY: &str = "settings.quick_bar_clipboard";
+/// Clipboard formats with which an app marks its content as not for
+/// clipboard readers (password managers such as `KeePass` and Bitwarden set
+/// the first); while one is there, the quick bar offers nothing.
+pub const SECRET_FORMATS: [&str; 2] =
+    ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
 /// Emitted to the quick bar's window each time it is shown, so the view
 /// can put the focus into its search field. Carries nothing.
 pub const SHOWN_EVENT: &str = "quickbar://shown";
@@ -221,6 +234,45 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     window.emit_to(QUICK_BAR_WINDOW, SHOWN_EVENT, ())
 }
 
+/// The clipboard's text as the quick bar may offer it: `None` while the
+/// setting is off, when there is no text, only blanks or a secret, else
+/// cleaned like a dictation (`paste::sanitize`: no control characters,
+/// capped at `MAX_PASTE_CHARS`). Blocks briefly; call off the main thread.
+pub fn clipboard_offer(store: Option<&AppStore>) -> Option<String> {
+    if !store.is_some_and(|store| store.read::<bool>(CLIPBOARD_KEY).unwrap_or(true)) {
+        return None;
+    }
+    offer_from(read_clipboard_text())
+}
+
+/// What of the clipboard's text is offered.
+fn offer_from(text: Option<String>) -> Option<String> {
+    let text = crate::dictation::paste::sanitize(&text?);
+    (!text.trim().is_empty()).then_some(text)
+}
+
+/// The clipboard's text, unless a [`SECRET_FORMATS`] mark is there; both
+/// looked at while the clipboard is held open, so they belong together.
+#[cfg(windows)]
+fn read_clipboard_text() -> Option<String> {
+    use clipboard_win::{formats::Unicode, raw, Clipboard};
+    let _open = Clipboard::new_attempts(10).ok()?;
+    let secret = SECRET_FORMATS
+        .iter()
+        .filter_map(|name| raw::register_format(name))
+        .any(|format| raw::is_format_avail(format.get()));
+    if secret {
+        return None;
+    }
+    clipboard_win::get::<String, _>(Unicode).ok()
+}
+
+/// Other hosts (tests, `cargo check`): no secret marks to look for.
+#[cfg(not(windows))]
+fn read_clipboard_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
 /// Destroys the window (switch off, sign-out); on a blocking thread, as
 /// destroying waits for the main thread.
 fn close<R: Runtime>(app: &AppHandle<R>) {
@@ -273,6 +325,34 @@ mod tests {
             tray_label("Ctrl+Alt+Space", false),
             "Schnellleiste öffnen (Strg+Alt+Leertaste)"
         );
+    }
+
+    #[test]
+    fn the_clipboard_offer_is_cleaned_and_never_blank() {
+        assert_eq!(offer_from(None), None);
+        assert_eq!(offer_from(Some(" \r\n\t ".to_owned())), None, "blanks only");
+        assert_eq!(offer_from(Some("\u{7}\u{202E}".to_owned())), None, "hidden characters only");
+        assert_eq!(
+            offer_from(Some("Zeile 1\r\nZeile\u{0} 2".to_owned())).as_deref(),
+            Some("Zeile 1\nZeile 2")
+        );
+        let long = "a".repeat(crate::dictation::paste::MAX_PASTE_CHARS + 10);
+        assert_eq!(
+            offer_from(Some(long)).map(|text| text.chars().count()),
+            Some(crate::dictation::paste::MAX_PASTE_CHARS)
+        );
+    }
+
+    #[test]
+    fn the_clipboard_is_offered_by_default_and_the_setting_turns_it_off() -> AppResult<()> {
+        let dir = TempDir::new();
+        let store = store_in(&dir.0);
+        store.bind_account(store.epoch(), "alice", "de");
+        assert!(crate::store::web_may_access(CLIPBOARD_KEY), "the settings view writes it");
+        assert_eq!(clipboard_offer(None), None, "no store: nothing offered");
+        store.set(CLIPBOARD_KEY, &false)?;
+        assert_eq!(clipboard_offer(Some(&store)), None, "off: the clipboard is not read");
+        Ok(())
     }
 
     #[test]

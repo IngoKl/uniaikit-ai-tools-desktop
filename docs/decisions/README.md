@@ -17,3 +17,4 @@ never edited away.
 | [0009](0009-dictation-through-the-platform.md)       | Dictation through the platform, free-space check | Accepted |
 | [0010](0010-version-1-scope.md)                      | Version 1.0: the scope is closed                 | Accepted |
 | [0011](0011-overlay-controls-and-microphone-test.md) | Overlay with controls, microphone test           | Accepted |
+| [0012](0012-editor-saves-opened-files.md)            | The text editor saves the files it opened        | Accepted |

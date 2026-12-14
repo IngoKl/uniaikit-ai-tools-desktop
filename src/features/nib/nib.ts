@@ -11,6 +11,11 @@ import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { type NibMessage, readTranscript, storedTranscript, TRANSCRIPT_KEY } from "./transcript";
 
+/** `SETTING_KEY` in `src-tauri/src/nib_pet.rs`: Nib on the desktop, off unless turned on. */
+export const NIB_PET_KEY = "settings.nib_pet";
+/** `WANDER_KEY` in `src-tauri/src/nib_pet.rs`: whether Nib walks now and then, on unless turned off. */
+export const NIB_PET_WANDER_KEY = "settings.nib_pet_wander";
+
 export function useNibProfile() {
   const { api } = useServices();
   return useQuery({
@@ -129,4 +134,26 @@ export function useNibTranscript() {
     saveFailed,
     update,
   };
+}
+
+/**
+ * A switch of Nib on the desktop: a setting of this PC (local store,
+ * decision 0007); `fallback` while it was never set.
+ */
+export function useNibPetSetting(key: string, fallback: boolean) {
+  const { bridge } = useServices();
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.localStore(key);
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const stored = await bridge.store.get(key);
+      return typeof stored === "boolean" ? stored : fallback;
+    },
+  });
+  const mutation = useMutation({
+    mutationFn: (value: boolean) => bridge.store.set(key, value),
+    onSuccess: (_, value) => queryClient.setQueryData(queryKey, value),
+  });
+  return { on: query.data === true, ready: query.isSuccess, mutation };
 }
