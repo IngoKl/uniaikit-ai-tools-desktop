@@ -25,7 +25,7 @@ before clippy on a fresh checkout.
 | `lib.rs`            | Plugins, setup (instance → HTTP capability → `AuthManager` → `Folders`), close-to-tray, command list                  |
 | `commands.rs`       | Every command the web view may call, kept thin (check → call the module → `AppResult`); names mirror `COMMANDS`       |
 | `error.rs`          | `AppError` → `{code, message}`; `code` is stable and the UI branches on it                                            |
-| `http.rs`           | The core's own HTTP: `client()` (timeout, no redirects, https-only), `CLIENT_HEADER` + `CAPABILITIES`, `Authorized`   |
+| `http.rs`           | The core's own HTTP: `client()` (timeout, no redirects, https-only), `CLIENT_HEADER` + `CAPABILITIES`, `Authorized`, `Form` (the one multipart builder), `read_limited` (capped bodies) |
 | `config.rs`         | Address rules (`parse_platform_url`), `endpoint()`, optional build lock `UNIAIKIT_PLATFORM_URL`                       |
 | `instance.rs`       | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
 | `auth/`             | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
@@ -43,7 +43,7 @@ before clippy on a fresh checkout.
 | `folders/resolve.rs`| Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names)           |
 | `folders/tools/`    | The tools: `read.rs` (list, read, search, text for diffs), `write.rs` (`write_file`), `ops.rs` (move, copy, make, delete) |
 | `folders/execute.rs`| One `tool_request`: grant → optional download → tool on a blocking thread → answer posted                             |
-| `folders/upload.rs` | `postToolResult` (hand-built multipart) and `downloadToolContent` (same-instance URLs only, size-capped)              |
+| `folders/upload.rs` | `postToolResult` (multipart via `http::Form`) and `downloadToolContent` (same-instance URLs only, size-capped)        |
 
 ## Rules
 
@@ -99,6 +99,16 @@ before clippy on a fresh checkout.
   `emit_to(tray::MAIN_WINDOW, …)`, the overlay's with
   `emit_to(overlay::OVERLAY_WINDOW, …)`, the timer's also with
   `emit_to(mini_timer::MINI_WINDOW, …)`; never a bare `emit`.
+- `emit_to` addresses a window; it does **not** isolate events. Tauri 2
+  also delivers an event emitted to `main` to any web view whose script
+  listens with `{ target: "main" }`, so the overlay and the mini timer
+  (both granted `core:event:allow-listen`) could hear main's events. This
+  is a documented decision, not a gap to close with more `emit_to`. So:
+  **an event payload carries nothing sensitive**: no tokens, codes or URLs
+  with queries, no message or transcript text, no file content or paths,
+  no personal content. Sensitive data reaches the main window only as a
+  command's return value (commands are checked per window). An event says
+  that something changed; the UI asks for the details by command.
 - Dictation's platform settings are fetched by the core (`DictationTarget`,
   `dictation_refresh_config`), never taken from the web view; model URLs
   must pass `download::source_allowed`.

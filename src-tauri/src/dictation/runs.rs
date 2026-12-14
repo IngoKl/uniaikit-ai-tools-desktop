@@ -12,7 +12,12 @@
 //!
 //! The answer is the run's `result.markdown`. The stream is read until
 //! `done` and resumed with `?after=<last id>` when the server closes it
-//! early (its ~120 s limit). A run that outlives its budget is cancelled.
+//! early (its ~120 s limit; such a close is not a failure). Broken or
+//! refused connections are retried with a growing pause ([`backoff`]), at
+//! most [`MAX_RECONNECTS`] times. Once the core gives up on a run it has an
+//! id for (budget spent, too many failures, a refused stream, too many
+//! bytes), it asks the platform to cancel it, in the background with its
+//! own short timeout, so the dictation is not held up by it.
 
 use std::time::{Duration, Instant};
 
@@ -26,7 +31,7 @@ use super::pipeline::{BoxFuture, RemoteSpeech};
 use super::DictationCode;
 use crate::config;
 use crate::folders::upload::{is_plain_id, same_instance_url};
-use crate::http::{self, Authorized, Body, SendError};
+use crate::http::{self, Authorized, Body, Form, SendError};
 use crate::instance::Session as InstanceSession;
 
 /// `CreateRunForm.source`: where the run started, for the platform's statistics.
@@ -47,66 +52,17 @@ const MAX_RECONNECTS: u32 = 8;
 const MAX_STREAM_BYTES: usize = 8 * 1024 * 1024;
 /// The longest `Retry-After` the core waits for a stream.
 const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
+/// The pause after the first failed stream connection; doubled per failure.
+const BACKOFF_START: Duration = Duration::from_secs(1);
+/// The longest pause between two failed stream connections.
+const BACKOFF_MAX: Duration = Duration::from_secs(4);
+/// The `createRun` answer is one small run object; more is refused.
+const MAX_CREATE_BYTES: usize = 16 * 1024;
+/// How long the background cancel of an abandoned run may take.
+const CANCEL_TIMEOUT: Duration = Duration::from_secs(10);
 
 // ---------------------------------------------------------------------------
 // The request body.
-
-/// A `multipart/form-data` body, built by hand: the HTTP plugin's reqwest
-/// has no multipart feature enabled.
-pub struct Form {
-    boundary: String,
-    bytes: Vec<u8>,
-}
-
-impl Default for Form {
-    fn default() -> Self {
-        Self { boundary: format!("uniaikit-{:032x}", rand::random::<u128>()), bytes: Vec::new() }
-    }
-}
-
-impl Form {
-    fn part(&mut self, disposition: &str, content_type: Option<&str>, value: &[u8]) {
-        let head =
-            format!("--{}\r\nContent-Disposition: form-data; {disposition}\r\n", self.boundary);
-        self.bytes.extend_from_slice(head.as_bytes());
-        if let Some(content_type) = content_type {
-            self.bytes.extend_from_slice(format!("Content-Type: {content_type}\r\n").as_bytes());
-        }
-        self.bytes.extend_from_slice(b"\r\n");
-        self.bytes.extend_from_slice(value);
-        self.bytes.extend_from_slice(b"\r\n");
-    }
-
-    /// A plain field. `name` is one of ours (no quoting needed).
-    #[must_use]
-    pub fn text(mut self, name: &str, value: &str) -> Self {
-        self.part(&format!("name=\"{name}\""), None, value.as_bytes());
-        self
-    }
-
-    /// A JSON field (the contract encodes `fields` as `application/json`).
-    #[must_use]
-    pub fn json(mut self, name: &str, value: &Value) -> Self {
-        let bytes = serde_json::to_vec(value).unwrap_or_else(|_| b"{}".to_vec());
-        self.part(&format!("name=\"{name}\""), Some("application/json"), &bytes);
-        self
-    }
-
-    /// A file field. `filename` is one of ours (no quoting needed).
-    #[must_use]
-    pub fn file(mut self, name: &str, filename: &str, content_type: &str, bytes: &[u8]) -> Self {
-        self.part(&format!("name=\"{name}\"; filename=\"{filename}\""), Some(content_type), bytes);
-        self
-    }
-
-    pub fn finish(mut self) -> Body {
-        self.bytes.extend_from_slice(format!("--{}--\r\n", self.boundary).as_bytes());
-        Body {
-            content_type: format!("multipart/form-data; boundary={}", self.boundary),
-            bytes: self.bytes,
-        }
-    }
-}
 
 /// The run that recognises a recording.
 pub fn transcription_form(tool_id: &str, wav: &[u8]) -> Body {
@@ -247,6 +203,17 @@ fn retry_after(response: &reqwest::Response) -> Duration {
         .clamp(Duration::from_secs(1), MAX_RETRY_WAIT)
 }
 
+/// The pause before the next connection after `failures` failed ones in a
+/// row (1 s, 2 s, 4 s, then 4 s).
+fn backoff(failures: u32) -> Duration {
+    let doublings = failures.saturating_sub(1).min(8);
+    BACKOFF_START.saturating_mul(1 << doublings).min(BACKOFF_MAX)
+}
+
+/// A run's outcome as its stream told it (`Ok`), or the core gave up
+/// following it (`Err`, the run may still be working).
+type Followed = Result<Result<String, DictationCode>, DictationCode>;
+
 /// The platform's runs for one dictation, on the current instance.
 pub struct PlatformRuns {
     app: AppHandle,
@@ -277,18 +244,29 @@ impl PlatformRuns {
         let session = self.app.state::<InstanceSession>();
         let auth = session.auth().map_err(|_| DictationCode::NotConfigured)?;
         let create = Authorized { http: &self.create_http, auth, client_header: &self.header };
+        // A timed-out create leaves no id to cancel: the id is in the answer.
         let run = tokio::time::timeout(budget, self.create(&create, &body))
             .await
             .map_err(|_| DictationCode::ServerFailed)??;
         drop(body);
         let stream = Authorized { http: &self.stream_http, auth, client_header: &self.header };
         let left = budget.saturating_sub(started.elapsed());
-        if let Ok(outcome) = tokio::time::timeout(left, self.follow(&stream, &run)).await {
-            return outcome;
+        let code = match tokio::time::timeout(left, self.follow(&stream, &run)).await {
+            Ok(Ok(outcome)) => return outcome,
+            Ok(Err(code)) => {
+                log::info!("a dictation run's events could not be followed; cancelling it");
+                code
+            }
+            Err(_) => {
+                log::info!("a dictation run took too long; cancelling it");
+                DictationCode::ServerFailed
+            }
+        };
+        // Signed out: there is no token to cancel with.
+        if code != DictationCode::NotConfigured {
+            self.cancel_in_background(&run.id);
         }
-        log::info!("a dictation run took too long; cancelling it");
-        self.cancel(&create, &run.id).await;
-        Err(DictationCode::ServerFailed)
+        Err(code)
     }
 
     /// `POST /api/v1/runs/` → the run's id and events URL.
@@ -309,7 +287,10 @@ impl PlatformRuns {
             log::warn!("a dictation run was refused: {status}");
             return Err(DictationCode::ServerFailed);
         }
-        let bytes = response.bytes().await.map_err(|_| DictationCode::ServerFailed)?;
+        let mut response = response;
+        let bytes = http::read_limited(&mut response, MAX_CREATE_BYTES)
+            .await
+            .ok_or(DictationCode::ServerFailed)?;
         let run = serde_json::from_slice::<RunEnvelope>(&bytes)
             .map_err(|_| DictationCode::ServerFailed)?
             .run;
@@ -320,23 +301,22 @@ impl PlatformRuns {
     }
 
     /// Reads the run's events until its outcome, resuming after a close.
-    async fn follow(
-        &self,
-        client: &Authorized<'_>,
-        run: &CreatedRun,
-    ) -> Result<String, DictationCode> {
+    async fn follow(&self, client: &Authorized<'_>, run: &CreatedRun) -> Followed {
         // The token goes only to the instance's own origin and base path.
         let events =
             same_instance_url(&self.base, &run.events_url).ok_or(DictationCode::ServerFailed)?;
         let mut tracker = RunTracker::default();
         let mut last_id: Option<String> = None;
         let mut received = 0usize;
-        let mut attempts = 0u32;
+        // Failed connections in a row (a clean close after data is none).
+        let mut failures = 0u32;
         loop {
-            if attempts > MAX_RECONNECTS {
+            if failures > MAX_RECONNECTS {
                 return Err(DictationCode::ServerFailed);
             }
-            attempts += 1;
+            if failures > 0 {
+                tokio::time::sleep(backoff(failures)).await;
+            }
             let mut url = events.clone();
             if let Some(id) = last_id.as_deref().filter(|id| id.bytes().all(|b| b.is_ascii_digit()))
             {
@@ -346,12 +326,15 @@ impl PlatformRuns {
                 Ok(response) => response,
                 Err(SendError::SignedOut) => return Err(DictationCode::NotConfigured),
                 Err(_) => {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    failures += 1;
                     continue;
                 }
             };
             if response.status() == StatusCode::TOO_MANY_REQUESTS {
-                tokio::time::sleep(retry_after(&response)).await;
+                failures += 1;
+                // The server's wait instead of the backoff, never shorter.
+                let wait = retry_after(&response).saturating_sub(backoff(failures));
+                tokio::time::sleep(wait).await;
                 continue;
             }
             if !response.status().is_success() {
@@ -359,33 +342,62 @@ impl PlatformRuns {
                 return Err(DictationCode::ServerFailed);
             }
             let mut parser = SseParser::default();
-            // A broken connection ends this read; the loop resumes it.
-            while let Ok(Some(chunk)) = response.chunk().await {
-                received += chunk.len();
-                if received > MAX_STREAM_BYTES {
-                    return Err(DictationCode::ServerFailed);
-                }
-                for frame in parser.feed(&chunk) {
-                    if frame.id.is_some() {
-                        last_id.clone_from(&frame.id);
+            let mut got_bytes = false;
+            let closed_cleanly = loop {
+                match response.chunk().await {
+                    Ok(Some(chunk)) => {
+                        got_bytes |= !chunk.is_empty();
+                        received += chunk.len();
+                        if received > MAX_STREAM_BYTES {
+                            return Err(DictationCode::ServerFailed);
+                        }
+                        for frame in parser.feed(&chunk) {
+                            if frame.id.is_some() {
+                                last_id.clone_from(&frame.id);
+                            }
+                            if let Some(outcome) = tracker.apply(&frame) {
+                                return Ok(outcome);
+                            }
+                        }
                     }
-                    if let Some(outcome) = tracker.apply(&frame) {
-                        return outcome;
-                    }
+                    Ok(None) => break true,
+                    // A broken connection: resumed after a pause.
+                    Err(_) => break false,
                 }
+            };
+            // The server's normal close (after ~120 s, keepalives on the way)
+            // is resumed at once; an empty or broken one counts as a failure.
+            if closed_cleanly && got_bytes {
+                failures = 0;
+            } else {
+                failures += 1;
             }
         }
     }
 
-    /// Asks the platform to stop a run nobody waits for any more.
-    async fn cancel(&self, client: &Authorized<'_>, run_id: &str) {
+    /// Asks the platform to stop a run nobody waits for any more: in the
+    /// background, with its own short timeout, so the dictation goes on.
+    fn cancel_in_background(&self, run_id: &str) {
         let Some(url) = config::endpoint(&self.base, &format!("api/v1/runs/{run_id}/cancel/"))
         else {
             return;
         };
-        if let Err(error) = client.send(Method::POST, &url, None).await {
-            log::info!("a dictation run could not be cancelled: {}", error.code());
-        }
+        let app = self.app.clone();
+        let http = self.create_http.clone();
+        let header = self.header.clone();
+        tauri::async_runtime::spawn(async move {
+            let session = app.state::<InstanceSession>();
+            let Ok(auth) = session.auth() else { return };
+            let client = Authorized { http: &http, auth, client_header: &header };
+            match tokio::time::timeout(CANCEL_TIMEOUT, client.send(Method::POST, &url, None)).await
+            {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    log::info!("a dictation run could not be cancelled: {}", error.code());
+                }
+                Err(_) => log::info!("cancelling a dictation run timed out"),
+            }
+        });
     }
 }
 
@@ -445,6 +457,15 @@ mod tests {
         let text = body_text(&body);
         assert!(text.contains("name=\"text\"\r\n\r\näh hallo\r\n"));
         assert!(!text.contains("filename="), "no file, no audio");
+    }
+
+    #[test]
+    fn failed_connections_back_off_up_to_four_seconds() {
+        let waits: Vec<u64> = (1..=6).map(|n| backoff(n).as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 4, 4, 4]);
+        assert_eq!(backoff(u32::MAX), BACKOFF_MAX, "no overflow");
+        let worst: Duration = (1..=MAX_RECONNECTS).map(backoff).sum();
+        assert!(worst < CLEANUP_BUDGET, "the retries fit the shorter budget");
     }
 
     #[test]

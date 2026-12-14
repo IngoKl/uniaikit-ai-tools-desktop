@@ -20,19 +20,27 @@ import {
   EditRegular,
   SettingsRegular,
 } from "@fluentui/react-icons";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AssistantTurnRequest, NibProfile } from "@/api/types";
+import { useServices } from "@/app/services";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { ActivityList } from "@/features/assistants/ActivityList";
-import type { CardActivity, CardProposal } from "@/features/assistants/answer";
+import {
+  announcementText,
+  type CardActivity,
+  type CardProposal,
+} from "@/features/assistants/answer";
 import { ProposalCard } from "@/features/assistants/ProposalCard";
 import { QuickReplies } from "@/features/assistants/QuickReplies";
 import { useRewardToasts } from "@/features/assistants/RewardToasts";
 import { SuggestionCards } from "@/features/assistants/SuggestionCards";
 import {
+  postAssistantTurn,
   type TurnOutcome,
   turnProgressText,
   useAssistantTurn,
@@ -40,7 +48,6 @@ import {
 import { Composer } from "@/features/chats/Composer";
 import { QuestionView } from "@/features/chats/MessageView";
 import { runErrorMessage } from "@/lib/errorMessage";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { useNibTranscript } from "./nib";
 import {
   answerMessage,
@@ -96,16 +103,6 @@ const useStyles = makeStyles({
   live: visuallyHidden,
 });
 
-/** Markdown without its marks, for the screen reader's announcement. */
-function plainText(markdown: string): string {
-  return markdown
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`#>|~]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function AnswerView({
   message,
   name,
@@ -129,7 +126,13 @@ function AnswerView({
       {message.content.trim() !== "" && <MarkdownView markdown={message.content} />}
       <ActivityList activities={message.activities} onChange={onActivity} />
       {message.proposals.map((proposal) => (
-        <ProposalCard key={proposal.id} proposal={proposal} onChange={onProposal} disabled={busy} />
+        <ProposalCard
+          key={proposal.id}
+          proposal={proposal}
+          onChange={onProposal}
+          disabled={busy}
+          headingLevel={2}
+        />
       ))}
       <SuggestionCards suggestions={message.suggestions} />
     </article>
@@ -157,7 +160,21 @@ export function NibChat({
   const pendingQuestion = useRef<string | null>(null);
   const welcomed = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const startOverId = useId();
   const stickToEnd = useRef(true);
+
+  /**
+   * Moves focus to the composer, unless the person has moved on: a welcome
+   * that arrives while they are elsewhere (the navigation, another window)
+   * leaves focus where it is.
+   */
+  const focusComposer = useCallback((onlyIfOurs: boolean) => {
+    const active = document.activeElement;
+    const ours =
+      active === null || active === document.body || rootRef.current?.contains(active) === true;
+    if (!onlyIfOurs || ours) setFocusKey((key) => key + 1);
+  }, []);
 
   const onFinished = useCallback(
     (outcome: TurnOutcome, body: AssistantTurnRequest) => {
@@ -169,9 +186,11 @@ export function NibChat({
         setNotices(outcome.answer.notices);
         rewards.show(outcome.answer.rewards);
         setAnnouncement(
-          answer === null ? "" : t("nib.announceAnswer", { name, text: plainText(answer.content) }),
+          answer === null
+            ? ""
+            : t("nib.announceAnswer", { name, text: announcementText(answer.content) }),
         );
-        setFocusKey((key) => key + 1);
+        focusComposer(true);
         return;
       }
       const reason = runErrorMessage(t, { code: outcome.code, message: outcome.message });
@@ -187,12 +206,17 @@ export function NibChat({
         ),
       );
       setAnnouncement(t("nib.notSent", { reason }));
-      setFocusKey((key) => key + 1);
+      focusComposer(true);
     },
-    [update, rewards, t, name],
+    [update, rewards, t, name, focusComposer],
   );
 
-  const turn = useAssistantTurn("nib", onFinished);
+  const { api } = useServices();
+  const turn = useAssistantTurn(
+    (body: AssistantTurnRequest, signal: AbortSignal) =>
+      postAssistantTurn(api, "nib", body, signal),
+    onFinished,
+  );
   const busy = turn.busy;
 
   const begin = useCallback(() => {
@@ -228,6 +252,9 @@ export function NibChat({
       return next;
     });
     setText("");
+    // The button that sent it (a quick reply, „Erneut senden“) goes away
+    // while the turn runs: focus waits in the composer.
+    setFocusKey((key) => key + 1);
     // As the web: the history includes the question; the server drops the repeat.
     void turn.send({ kind: "message", message, conversation: historyOf(next) });
   };
@@ -264,6 +291,7 @@ export function NibChat({
       actions={
         <div className={styles.actions}>
           <Button
+            id={startOverId}
             icon={<ArrowResetRegular />}
             disabledFocusable={busy || messages === null || messages.length === 0}
             onClick={() => setConfirmingStartOver(true)}
@@ -282,7 +310,12 @@ export function NibChat({
     return (
       <div className={styles.root}>
         {header}
-        <Spinner label={t("app.loading")} />
+        {transcript.loadFailed ? (
+          // What is stored is unknown: no welcome, nothing written, until it is read.
+          <ErrorState error={transcript.loadError} onRetry={transcript.retry} />
+        ) : (
+          <Spinner label={t("app.loading")} />
+        )}
       </div>
     );
   }
@@ -350,7 +383,7 @@ export function NibChat({
   };
 
   return (
-    <div className={styles.root}>
+    <div ref={rootRef} className={styles.root}>
       {header}
       {rewards.toaster}
       <div
@@ -426,6 +459,7 @@ export function NibChat({
         title={t("nib.startOverTitle")}
         text={t("nib.startOverText")}
         confirmLabel={t("nib.startOver")}
+        returnFocusTo={() => document.getElementById(startOverId)}
         onConfirm={startOver}
         onClose={() => setConfirmingStartOver(false)}
       />

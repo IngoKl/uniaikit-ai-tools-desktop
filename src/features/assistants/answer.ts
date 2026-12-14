@@ -5,9 +5,11 @@
  *
  * Everything in it is untrusted: Markdown goes only through `MarkdownView`,
  * the rest is shown as plain text. The set of fields is open; what this
- * client does not know is dropped, never an error. The same checks run on
- * a transcript read back from the local store, so a value the store kept
- * from an older version cannot break the view.
+ * client does not know is dropped, never an error. Server answers go through
+ * the server readers, which read contract fields only; cards read back from
+ * the local store go through the stored-card readers, so a value the store
+ * kept from an older version cannot break the view. Links are opened only on
+ * the instance (`instancePageUrl`, `instanceLink`), checked where they open.
  */
 import type { AssistantResult } from "@/api/types";
 
@@ -137,16 +139,75 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const strings = (value: unknown): string[] =>
   list(value).filter((item): item is string => typeof item === "string" && item.trim() !== "");
 
-/** Only addresses a browser may open: http(s). */
+/**
+ * Backslashes and control characters (tab, newline, …) anywhere in an
+ * address: the URL parser drops or rewrites them, so `/\\host` or
+ * `/\t/host` would turn a path into another host.
+ */
+function hasUnsafeUrlChars(value: string): boolean {
+  return [...value].some((char) => {
+    const code = char.charCodeAt(0);
+    return char === "\\" || code < 0x20 || code === 0x7f;
+  });
+}
+
+/** Only addresses a browser may open: http(s), nothing the parser would rewrite. */
 export function safeLink(value: unknown): string | null {
   const raw = textOrNull(value);
-  if (raw === null) return null;
+  if (raw === null || hasUnsafeUrlChars(raw)) return null;
   try {
     const url = new URL(raw);
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
   } catch {
     return null;
   }
+}
+
+/** The instance's address as a URL whose path ends in `/`; `null` if unreadable. */
+function instanceBase(platformUrl: string): URL | null {
+  try {
+    const base = new URL(platformUrl);
+    if (!base.pathname.endsWith("/")) base.pathname = `${base.pathname}/`;
+    base.search = "";
+    base.hash = "";
+    return base;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A page on the instance, from a path the server sent (`full_url`). The path
+ * is read under the instance's base path (an instance at `/kit` and a path
+ * `/tools/x/` give `/kit/tools/x/`; a path that already starts with `/kit/`
+ * is kept). After resolving, the address must have the instance's origin and
+ * lie under its base path; anything else is `null`.
+ */
+export function instancePageUrl(path: unknown, platformUrl: string): string | null {
+  const raw = textOrNull(path);
+  const base = instanceBase(platformUrl);
+  if (raw === null || base === null || hasUnsafeUrlChars(raw)) return null;
+  if (!raw.startsWith("/") || raw.startsWith("//")) return null;
+  const relative = raw.startsWith(base.pathname) ? raw : `.${raw}`;
+  try {
+    const url = new URL(relative, base);
+    return url.origin === base.origin && url.pathname.startsWith(base.pathname)
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A link the platform produced (a proposal's outcome, an activity): only an
+ * http(s) address on the instance's own origin is opened; others are `null`.
+ */
+export function instanceLink(link: unknown, platformUrl: string): string | null {
+  const safe = safeLink(link);
+  const base = instanceBase(platformUrl);
+  if (safe === null || base === null) return null;
+  return new URL(safe).origin === base.origin ? safe : null;
 }
 
 function initialState(status: unknown): ProposalState {
@@ -203,15 +264,10 @@ function readOutcome(raw: unknown): ProposalOutcome | null {
   };
 }
 
-/**
- * A proposal from the wire (`AssistantProposal`) or from the store (a
- * {@link CardProposal}). A stored `sending` is a view left mid-request: the
- * server's claim makes a second decision safe, so the card offers it again.
- */
-export function readProposal(raw: unknown): CardProposal | null {
-  if (!isObject(raw) || typeof raw.id !== "string" || raw.id === "") return null;
-  const known = PROPOSAL_STATES.find((state) => state === raw.state);
-  const state = known === undefined ? initialState(raw.status) : known;
+type ProposalContent = Omit<CardProposal, "state" | "values" | "selected" | "outcome" | "notice">;
+
+/** The fields server proposals and stored cards share. */
+function readContent(raw: Json & { id: string }): ProposalContent {
   const rows = Array.isArray(raw.rows)
     ? raw.rows.flatMap((row) =>
         isObject(row) && typeof row.key === "string"
@@ -219,18 +275,10 @@ export function readProposal(raw: unknown): CardProposal | null {
           : [],
       )
     : null;
-  const selected = Array.isArray(raw.selected)
-    ? strings(raw.selected)
-    : (rows ?? []).map((row) => row.key);
   const before =
     isObject(raw.before) && typeof raw.before.field === "string"
       ? { field: raw.before.field, value: text(raw.before.value) }
       : null;
-  const values = isObject(raw.values)
-    ? { ...raw.values }
-    : isObject(raw.params)
-      ? { ...raw.params }
-      : {};
   return {
     id: raw.id,
     action: text(raw.action),
@@ -238,21 +286,79 @@ export function readProposal(raw: unknown): CardProposal | null {
     summary: text(raw.summary),
     destructive: raw.destructive === true,
     slow: raw.slow === true,
-    state: state === "sending" ? "pending" : state,
     fields: list(raw.fields).flatMap((field) => {
       const read = readField(field);
       return read === null ? [] : [read];
     }),
-    values,
     rows,
-    selected,
     before,
+  };
+}
+
+const hasId = (raw: unknown): raw is Json & { id: string } =>
+  isObject(raw) && typeof raw.id === "string" && raw.id !== "";
+
+/**
+ * A proposal from the server (`AssistantProposal`): only contract fields are
+ * read. `status` gives the state, `params` the values; fields the app keeps
+ * for itself (`state`, `outcome`, `values`, `selected`, `notice`) are ignored,
+ * so a proposal cannot arrive already applied with a link of its choosing.
+ */
+export function readServerProposal(raw: unknown): CardProposal | null {
+  if (!hasId(raw)) return null;
+  const content = readContent(raw);
+  return {
+    ...content,
+    state: initialState(raw.status),
+    values: isObject(raw.params) ? { ...raw.params } : {},
+    selected: (content.rows ?? []).map((row) => row.key),
+    outcome: null,
+    notice: "",
+  };
+}
+
+/**
+ * A card read back from the local store (a {@link CardProposal}). A stored
+ * `sending` is a view left mid-request: the server's claim makes a second
+ * decision safe, so the card offers it again.
+ */
+export function readProposal(raw: unknown): CardProposal | null {
+  if (!hasId(raw)) return null;
+  const content = readContent(raw);
+  const known = PROPOSAL_STATES.find((state) => state === raw.state);
+  const state = known === undefined ? initialState(raw.status) : known;
+  const values = isObject(raw.values)
+    ? { ...raw.values }
+    : isObject(raw.params)
+      ? { ...raw.params }
+      : {};
+  return {
+    ...content,
+    state: state === "sending" ? "pending" : state,
+    values,
+    selected: Array.isArray(raw.selected)
+      ? strings(raw.selected)
+      : (content.rows ?? []).map((row) => row.key),
     outcome: readOutcome(raw.outcome),
     notice: text(raw.notice),
   };
 }
 
-/** An activity from the wire (`AssistantActivity`) or from the store. */
+/** An activity from the server (`AssistantActivity`): contract fields only. */
+export function readServerActivity(raw: unknown): CardActivity | null {
+  if (!hasId(raw)) return null;
+  return {
+    id: raw.id,
+    action: text(raw.action),
+    state: text(raw.state) || "applied",
+    summary: text(raw.summary),
+    link: safeLink(raw.link),
+    undoUntil: textOrNull(raw.undo_until),
+    notice: "",
+  };
+}
+
+/** An activity read back from the local store. */
 export function readActivity(raw: unknown): CardActivity | null {
   if (!isObject(raw) || typeof raw.id !== "string" || raw.id === "") return null;
   return {
@@ -277,8 +383,10 @@ export function readSuggestion(raw: unknown): Suggestion | null {
     name,
     description: text(raw.description),
     icon: textOrNull(raw.icon),
-    // Only a path on the instance; the app adds the instance's address.
-    webPath: path.startsWith("/") && !path.startsWith("//") ? path : null,
+    // Only a path on the instance; `instancePageUrl` adds the instance's
+    // address and checks the result before anything opens it.
+    webPath:
+      path.startsWith("/") && !path.startsWith("//") && !hasUnsafeUrlChars(path) ? path : null,
   };
 }
 
@@ -298,10 +406,12 @@ function present<T>(items: (T | null)[]): T[] {
   return items.filter((item): item is T => item !== null);
 }
 
+/** Stored cards (local store). */
 export function readProposals(value: unknown): CardProposal[] {
   return present(list(value).map(readProposal));
 }
 
+/** Stored activities (local store). */
 export function readActivities(value: unknown): CardActivity[] {
   return present(list(value).map(readActivity));
 }
@@ -326,8 +436,8 @@ export function readAnswer(
   return {
     response: typeof raw.response === "string" ? raw.response : markdown,
     signature: textOrNull(raw.signature),
-    proposals: readProposals(raw.proposals),
-    activities: readActivities(raw.activities),
+    proposals: present(list(raw.proposals).map(readServerProposal)),
+    activities: present(list(raw.activities).map(readServerActivity)),
     suggestions: readSuggestions(raw.suggestions),
     quickReplies: readQuickReplies(raw.quick_replies),
     notices: strings(raw.notices),
@@ -347,4 +457,14 @@ export function canUndo(undoUntil: string | null, now: number): boolean {
 /** Whether a card can still be decided. */
 export function isDecidable(proposal: CardProposal): boolean {
   return proposal.state === "pending" || proposal.state === "failed";
+}
+
+/** Markdown without its marks, for a screen reader's announcement of an answer. */
+export function announcementText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>|~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }

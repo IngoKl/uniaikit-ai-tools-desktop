@@ -1949,6 +1949,11 @@ export interface components {
     AppPage: components["schemas"]["Success"] &
       components["schemas"]["Page"] & {
         apps: components["schemas"]["App"][];
+        /**
+         * Format: uri
+         * @description The App Builder on the web, where the person makes a new app.
+         */
+        builder_url?: string;
       };
     DictationConfig: components["schemas"]["Success"] & {
       /** @description Local recognition is allowed; true whenever the route answers. */

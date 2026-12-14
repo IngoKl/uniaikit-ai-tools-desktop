@@ -59,16 +59,56 @@ function useMiniTimerSetting() {
   return { on: query.data === true, ready: query.isSuccess, mutation };
 }
 
+/** A small card: a heading, not a landmark of its own. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const styles = useStyles();
-  const id = useId();
   return (
-    <Surface compact aria-labelledby={id}>
-      <h2 id={id} className={styles.title}>
-        {title}
-      </h2>
+    <Surface as="div" compact>
+      <h2 className={styles.title}>{title}</h2>
       {children}
     </Surface>
+  );
+}
+
+/**
+ * A switch with its hint (`aria-describedby`). While a change is saved
+ * (`pending`) it stays enabled, so keyboard focus stays on it, and ignores
+ * input; `disabled` is for a switch that cannot be used at all.
+ */
+function SettingSwitch({
+  label,
+  hint,
+  checked,
+  pending,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  pending: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const styles = useStyles();
+  const hintId = useId();
+  return (
+    <div className={styles.group}>
+      <Switch
+        label={label}
+        checked={checked}
+        disabled={disabled}
+        {...(hint !== undefined && { "aria-describedby": hintId })}
+        onChange={(_, data) => {
+          if (!pending) onChange(data.checked);
+        }}
+      />
+      {hint !== undefined && (
+        <Caption1 id={hintId} className={styles.muted}>
+          {hint}
+        </Caption1>
+      )}
+    </div>
   );
 }
 
@@ -98,15 +138,13 @@ export function LearningSettings({
   };
   const switchOn = (name: SwitchName) => state.switches[name] === true;
   const toggle = (name: SwitchName, label: string, hint?: string) => (
-    <div className={styles.group}>
-      <Switch
-        label={label}
-        checked={switchOn(name)}
-        disabled={update.isPending}
-        onChange={(_, data) => void change({ [name]: data.checked })}
-      />
-      {hint !== undefined && <Caption1 className={styles.muted}>{hint}</Caption1>}
-    </div>
+    <SettingSwitch
+      label={label}
+      {...(hint !== undefined && { hint })}
+      checked={switchOn(name)}
+      pending={update.isPending}
+      onChange={(checked) => void change({ [name]: checked })}
+    />
   );
   const rhythmLabel = (rhythm: string) => {
     switch (rhythm) {
@@ -124,15 +162,13 @@ export function LearningSettings({
   return (
     <div className={styles.root}>
       <Section title={t("learning.settings.general")}>
-        <div className={styles.group}>
-          <Switch
-            label={t("learning.settings.paused", { name: title })}
-            checked={state.paused}
-            disabled={update.isPending}
-            onChange={(_, data) => void change({ paused: data.checked })}
-          />
-          <Caption1 className={styles.muted}>{t("learning.settings.pausedHint")}</Caption1>
-        </div>
+        <SettingSwitch
+          label={t("learning.settings.paused", { name: title })}
+          hint={t("learning.settings.pausedHint")}
+          checked={state.paused}
+          pending={update.isPending}
+          onChange={(checked) => void change({ paused: checked })}
+        />
       </Section>
 
       {state.site.checkins !== false && (
@@ -144,8 +180,10 @@ export function LearningSettings({
             <RadioGroup
               aria-labelledby={rhythmId}
               value={state.checkin_rhythm}
-              disabled={update.isPending}
-              onChange={(_, data) => void change({ checkin_rhythm: data.value })}
+              // Stays usable while saving (focus stays put); input waits.
+              onChange={(_, data) => {
+                if (!update.isPending) void change({ checkin_rhythm: data.value });
+              }}
             >
               {state.checkin_rhythms.map((rhythm) => (
                 <Radio key={rhythm} value={rhythm} label={rhythmLabel(rhythm)} />
@@ -170,18 +208,17 @@ export function LearningSettings({
       )}
 
       <Section title={t("learning.settings.thisPc")}>
-        <div className={styles.group}>
-          <Switch
-            label={t("learning.settings.miniTimer")}
-            checked={mini.on}
-            disabled={!mini.ready || mini.mutation.isPending}
-            onChange={(_, data) => mini.mutation.mutate(data.checked)}
-          />
-          <Caption1 className={styles.muted}>{t("learning.settings.miniTimerHint")}</Caption1>
-          {mini.mutation.isError && (
-            <Text role="alert">{localStoreErrorMessage(t, mini.mutation.error)}</Text>
-          )}
-        </div>
+        <SettingSwitch
+          label={t("learning.settings.miniTimer")}
+          hint={t("learning.settings.miniTimerHint")}
+          checked={mini.on}
+          disabled={!mini.ready}
+          pending={mini.mutation.isPending}
+          onChange={(checked) => mini.mutation.mutate(checked)}
+        />
+        {mini.mutation.isError && (
+          <Text role="alert">{localStoreErrorMessage(t, mini.mutation.error)}</Text>
+        )}
       </Section>
 
       {failed !== null && (

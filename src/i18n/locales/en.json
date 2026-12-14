@@ -300,7 +300,8 @@
       "after": "New:",
       "rows": "Entries",
       "confirmTitle": "Really run this?",
-      "confirmText": "Really run “{{title}}”? {{summary}}"
+      "confirmText": "Really run “{{title}}”? {{summary}}",
+      "irreversible": "This can’t be undone."
     },
     "activities": "Done",
     "quickReplies": "Quick replies",
@@ -364,7 +365,7 @@
       "title": "Memories ({{count}})",
       "full": "The memory is full. Nothing new can be learnt until you delete old memories (archived ones too).",
       "empty": "No memories yet. They are made while you use the platform.",
-      "emptyOff": "No memories yet. Switch on “Memories” above if Nib should remember what matters to you.",
+      "emptyOff": "No memories yet. Switch on “Memories” above if {{name}} should remember what matters to you.",
       "expires": "expires: {{date}}",
       "confirm": "Confirm",
       "confirmLabel": "Confirm, still current: {{title}}",
@@ -373,9 +374,9 @@
       "deleteTitle": "Delete memory?",
       "deleteText": "Really delete the memory “{{title}}”?",
       "deleteAll": "Delete all memories",
-      "deleteAllHint": "Removes all memories (archive included). Nib, its character and your settings stay.",
+      "deleteAllHint": "Removes all memories (archive included). {{name}}, its character and your settings stay.",
       "deleteAllTitle": "Delete all memories?",
-      "deleteAllText": "Nib stays active, but all memories (archive included) are removed for good.",
+      "deleteAllText": "{{name}} stays active, but all memories (archive included) are removed for good.",
       "confirmed": "“{{title}}” is confirmed.",
       "deleted": "“{{title}}” is deleted.",
       "deletedAll_one": "{{count}} memory deleted.",
@@ -401,7 +402,7 @@
     "emptyUnread": "You have read everything.",
     "emptyFilter": "There are no messages in this filter.",
     "more": "Load more",
-    "openUnread": "Unread: {{subject}}, from {{sender}}, {{date}}",
+    "openUnread": "{{subject}}, from {{sender}}, {{date}}, unread",
     "openRead": "{{subject}}, from {{sender}}, {{date}}",
     "deleteOne": "Delete “{{subject}}”",
     "back": "Back to messages",
@@ -505,7 +506,8 @@
       "messages": "Messages",
       "you": "You",
       "message": "Message to {{name}}",
-      "send": "Send"
+      "send": "Send",
+      "announceAnswer": "{{name}}: {{text}}"
     },
     "checkins": {
       "title": "Check-ins",
@@ -526,6 +528,7 @@
       "sessionToday": "Planned study session, today",
       "sessionLine": "{{label}}: {{start}}–{{end}} ({{minutes}} min)",
       "sessionUnnamed": "Study session",
+      "startPlanned": "Start study session: {{label}}",
       "onboarding": "Get to know your learning companion: a few questions so it can support you better.",
       "onboardingOpen": "Open in the browser",
       "projects": "Projects",
@@ -631,7 +634,8 @@
     "emptyText": "In the App Builder on the website you build apps for your teaching. As soon as you build one or someone shares one with you, it shows up here.",
     "openBuilder": "Open the App Builder in the browser",
     "loadMore": "Load more apps",
-    "loadingMore": "Loading more apps …"
+    "loadingMore": "Loading more apps …",
+    "disabled": "Apps are turned off on {{platform}}."
   },
   "dictation": {
     "title": "Dictation",

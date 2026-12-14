@@ -33,7 +33,14 @@ export function useRewardToasts() {
               </ToastTitle>
               {reward.description !== null && <ToastBody>{reward.description}</ToastBody>}
             </Toast>,
-            { intent: "success", politeness: "polite", timeout: 6000 },
+            {
+              intent: "success",
+              politeness: "polite",
+              timeout: 6000,
+              // Time to read it (WCAG 2.2.1): the clock stops while it is hovered or the app is in the background.
+              pauseOnHover: true,
+              pauseOnWindowBlur: true,
+            },
           );
         if (index === 0) toast();
         else setTimeout(toast, index * STAGGER_MS);

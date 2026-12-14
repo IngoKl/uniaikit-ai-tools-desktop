@@ -99,7 +99,7 @@ const foldersRoute = createRoute({
   path: "/folders",
   component: FoldersView,
 });
-// Placeholders until contract 1.2.0 is synced (inbox, apps, assistants).
+// The contract 1.2.0 views: inbox, apps, assistants (Nib, Lernbegleitung).
 const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inbox",

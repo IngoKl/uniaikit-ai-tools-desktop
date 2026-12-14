@@ -1,15 +1,15 @@
 /**
- * One turn of an assistant (`startAssistantTurn`, contract 1.2.0): the
- * request that answers 202 with an `assistant_turn` run, then its stream
+ * One turn of an assistant (`startAssistantTurn`, or the Lernbegleitung's
+ * `startCheckin`; contract 1.2.0): the request that answers 202 with an
+ * `assistant_turn` run, then its stream
  * (`status` with `phase` `thinking`/`reading`, `activity`, `result` or
  * `error`, `done`). No `delta`: the answer arrives whole. Shared by Nib and
  * the Lernbegleitung; the caller keeps the transcript.
  */
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef } from "react";
-import { unwrap } from "@/api/client";
-import type { AssistantTurnRequest } from "@/api/types";
-import { useServices } from "@/app/services";
+import { type ApiClient, unwrap } from "@/api/client";
+import type { AssistantResult, AssistantTurnRequest, Run } from "@/api/types";
 import { isRunActive, type RunState } from "@/runs/runState";
 import { useStreamedRun } from "@/runs/useStreamedRun";
 import { type AssistantAnswer, readAnswer } from "./answer";
@@ -33,48 +33,60 @@ export function turnOutcome(state: RunState): TurnOutcome | null {
     : { kind: "failed", code: error.code, message: error.message };
 }
 
-/**
- * Starts turns of `assistantKey` (open set: `nib`, `learning_assistant`).
- * `onFinished` is called once per turn with how it ended; not when the view
- * is left while the turn runs.
- */
-export function useAssistantTurn(
+/** `startAssistantTurn` for `assistantKey` (open set: `nib`, `learning_assistant`): the run. */
+export async function postAssistantTurn(
+  api: ApiClient,
   assistantKey: string,
-  onFinished: (outcome: TurnOutcome, body: AssistantTurnRequest) => void,
+  body: AssistantTurnRequest,
+  signal: AbortSignal,
+): Promise<Run> {
+  const answer = await unwrap(
+    api.POST("/api/v1/assistants/{assistant_key}/turns/", {
+      params: {
+        path: { assistant_key: assistantKey },
+        header: { "Idempotency-Key": crypto.randomUUID() },
+      },
+      body,
+      signal,
+    }),
+  );
+  return answer.run;
+}
+
+/**
+ * Starts turns: `begin` sends the request for `input` (it differs per
+ * assistant: a turn, a check-in) and answers the run. `onFinished` is
+ * called once per turn with how it ended, the input it was started with and
+ * the raw `result.assistant` (for fields the shared reader leaves out); not
+ * when the view is left while the turn runs.
+ */
+export function useAssistantTurn<Input>(
+  begin: (input: Input, signal: AbortSignal) => Promise<Run>,
+  onFinished: (outcome: TurnOutcome, input: Input, assistant: AssistantResult | undefined) => void,
 ) {
-  const { api } = useServices();
   const run = useStreamedRun();
-  const bodyRef = useRef<AssistantTurnRequest | null>(null);
+  const inputRef = useRef<{ input: Input } | null>(null);
+  const beginRef = useRef(begin);
+  beginRef.current = begin;
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
 
   const outcome = turnOutcome(run.state);
+  const assistant = run.state.result?.assistant;
   useEffect(() => {
-    const body = bodyRef.current;
-    if (outcome === null || body === null) return;
-    bodyRef.current = null;
-    onFinishedRef.current(outcome, body);
-  }, [outcome]);
+    const started = inputRef.current;
+    if (outcome === null || started === null) return;
+    inputRef.current = null;
+    onFinishedRef.current(outcome, started.input, assistant);
+  }, [outcome, assistant]);
 
   const { start } = run;
   const send = useCallback(
-    (body: AssistantTurnRequest) => {
-      bodyRef.current = body;
-      return start(async (signal) => {
-        const answer = await unwrap(
-          api.POST("/api/v1/assistants/{assistant_key}/turns/", {
-            params: {
-              path: { assistant_key: assistantKey },
-              header: { "Idempotency-Key": crypto.randomUUID() },
-            },
-            body,
-            signal,
-          }),
-        );
-        return answer.run;
-      });
+    (input: Input) => {
+      inputRef.current = { input };
+      return start((signal) => beginRef.current(input, signal));
     },
-    [api, assistantKey, start],
+    [start],
   );
 
   return {
@@ -82,6 +94,7 @@ export function useAssistantTurn(
     busy: isRunActive(run.state.phase),
     send,
     cancel: run.cancel,
+    reset: run.reset,
   };
 }
 

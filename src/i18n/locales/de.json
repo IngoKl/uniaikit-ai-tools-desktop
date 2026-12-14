@@ -300,7 +300,8 @@
       "after": "Neu:",
       "rows": "Einträge",
       "confirmTitle": "Wirklich ausführen?",
-      "confirmText": "„{{title}}“ wirklich ausführen? {{summary}}"
+      "confirmText": "„{{title}}“ wirklich ausführen? {{summary}}",
+      "irreversible": "Lässt sich nicht rückgängig machen."
     },
     "activities": "Erledigt",
     "quickReplies": "Schnellantworten",
@@ -364,7 +365,7 @@
       "title": "Erinnerungen ({{count}})",
       "full": "Das Gedächtnis ist voll. Es kann nichts Neues mehr gelernt werden, bis Du alte Erinnerungen (auch archivierte) löschst.",
       "empty": "Noch keine Erinnerungen. Sie entstehen, während Du die Plattform nutzt.",
-      "emptyOff": "Noch keine Erinnerungen. Schalte oben „Erinnerungen“ ein, wenn sich Nib merken soll, was für Dich wichtig ist.",
+      "emptyOff": "Noch keine Erinnerungen. Schalte oben „Erinnerungen“ ein, wenn sich {{name}} merken soll, was für Dich wichtig ist.",
       "expires": "läuft ab: {{date}}",
       "confirm": "Bestätigen",
       "confirmLabel": "Bestätigen, noch aktuell: {{title}}",
@@ -373,9 +374,9 @@
       "deleteTitle": "Erinnerung löschen?",
       "deleteText": "Die Erinnerung „{{title}}“ wirklich löschen?",
       "deleteAll": "Alle Erinnerungen löschen",
-      "deleteAllHint": "Entfernt alle Erinnerungen (inklusive Archiv). Nib, der Charakter und Deine Einstellungen bleiben erhalten.",
+      "deleteAllHint": "Entfernt alle Erinnerungen (inklusive Archiv). {{name}}, der Charakter und Deine Einstellungen bleiben erhalten.",
       "deleteAllTitle": "Alle Erinnerungen löschen?",
-      "deleteAllText": "Nib bleibt aktiv, aber alle Erinnerungen (inklusive Archiv) werden unwiderruflich entfernt.",
+      "deleteAllText": "{{name}} bleibt aktiv, aber alle Erinnerungen (inklusive Archiv) werden unwiderruflich entfernt.",
       "confirmed": "„{{title}}“ ist bestätigt.",
       "deleted": "„{{title}}“ ist gelöscht.",
       "deletedAll_one": "{{count}} Erinnerung gelöscht.",
@@ -401,7 +402,7 @@
     "emptyUnread": "Du hast alles gelesen.",
     "emptyFilter": "In diesem Filter sind keine Nachrichten.",
     "more": "Weitere laden",
-    "openUnread": "Ungelesen: {{subject}}, von {{sender}}, {{date}}",
+    "openUnread": "{{subject}}, von {{sender}}, {{date}}, ungelesen",
     "openRead": "{{subject}}, von {{sender}}, {{date}}",
     "deleteOne": "„{{subject}}“ löschen",
     "back": "Zurück zu den Nachrichten",
@@ -505,7 +506,8 @@
       "messages": "Nachrichten",
       "you": "Du",
       "message": "Nachricht an {{name}}",
-      "send": "Senden"
+      "send": "Senden",
+      "announceAnswer": "{{name}}: {{text}}"
     },
     "checkins": {
       "title": "Check-ins",
@@ -526,6 +528,7 @@
       "sessionToday": "Geplante Lerneinheit, heute",
       "sessionLine": "{{label}}: {{start}}–{{end}} ({{minutes}} Min.)",
       "sessionUnnamed": "Lerneinheit",
+      "startPlanned": "Lerneinheit starten: {{label}}",
       "onboarding": "Lerne die Lernbegleitung kennen: ein paar Fragen, damit sie Dich besser unterstützt.",
       "onboardingOpen": "Im Browser öffnen",
       "projects": "Projekte",
@@ -631,7 +634,8 @@
     "emptyText": "Im App-Builder auf der Website baust Du Apps für Deinen Unterricht. Sobald Du eine baust oder jemand eine mit Dir teilt, erscheint sie hier.",
     "openBuilder": "App-Builder im Browser öffnen",
     "loadMore": "Weitere Apps laden",
-    "loadingMore": "Lade weitere Apps …"
+    "loadingMore": "Lade weitere Apps …",
+    "disabled": "Apps sind auf {{platform}} ausgeschaltet."
   },
   "dictation": {
     "title": "Diktieren",

@@ -16,7 +16,7 @@ import {
 } from "@fluentui/react-components";
 import { OpenRegular } from "@fluentui/react-icons";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useId } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   LearningAssistantState,
@@ -71,14 +71,12 @@ function useDay() {
   };
 }
 
+/** A small card of the panel: a heading, not a landmark of its own. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const styles = useStyles();
-  const id = useId();
   return (
-    <Surface compact aria-labelledby={id}>
-      <h2 id={id} className={styles.title}>
-        {title}
-      </h2>
+    <Surface as="div" compact>
+      <h2 className={styles.title}>{title}</h2>
       {children}
     </Surface>
   );
@@ -164,7 +162,7 @@ function NowCard({
         <>
           <Body1>{t("learning.checkins.due")}</Body1>
           <div className={styles.actions}>
-            <Button appearance="primary" disabled={busy} onClick={onCheckin}>
+            <Button appearance="primary" disabledFocusable={busy} onClick={onCheckin}>
               {t("learning.checkins.startDue")}
             </Button>
           </div>
@@ -186,7 +184,12 @@ function NowCard({
             <div className={styles.actions}>
               <Button
                 appearance="primary"
-                disabled={busy}
+                // While a turn runs the opener could not follow the clock: wait.
+                disabledFocusable={busy}
+                // Apart from the timer card's „Lerneinheit starten“.
+                aria-label={t("learning.panel.startPlanned", {
+                  label: session.label || t("learning.panel.sessionUnnamed"),
+                })}
                 onClick={() => onStartPlanned(plannedRequest(session))}
               >
                 {t("learningTimer.start")}
@@ -253,13 +256,13 @@ function CheckinsCard({
       {!checkins.can_start && <Body1>{t("learning.checkins.off")}</Body1>}
       <div className={styles.actions}>
         {checkins.due && (
-          <Button appearance="primary" disabled={busy} onClick={() => onCheckin()}>
+          <Button appearance="primary" disabledFocusable={busy} onClick={() => onCheckin()}>
             {t("learning.checkins.startDue")}
           </Button>
         )}
         {checkins.can_start &&
           checkins.kinds.map((kind) => (
-            <Button key={kind} disabled={busy} onClick={() => onCheckin(kind)}>
+            <Button key={kind} disabledFocusable={busy} onClick={() => onCheckin(kind)}>
               {kindLabel(kind)}
             </Button>
           ))}

@@ -2771,6 +2771,10 @@ components:
             apps:
               type: array
               items: { $ref: "#/components/schemas/App" }
+            builder_url:
+              type: string
+              format: uri
+              description: "The App Builder on the web, where the person makes a new app."
     DictationConfig:
       allOf:
         - $ref: "#/components/schemas/Success"

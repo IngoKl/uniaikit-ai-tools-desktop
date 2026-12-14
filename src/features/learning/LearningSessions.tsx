@@ -4,7 +4,6 @@
  * points are the learner's own text, shown as plain text.
  */
 import { Body1, Caption1, makeStyles, Spinner, tokens } from "@fluentui/react-components";
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { StudySession, StudySessions } from "@/api/types";
 
@@ -12,9 +11,11 @@ type StudyTotals = StudySessions["totals"]["week"];
 
 import { ErrorState } from "@/components/ErrorState";
 import { Surface } from "@/components/Surface";
+import { visuallyHidden } from "@/components/visuallyHidden";
 import { useStudySessions } from "./learning";
 
 const useStyles = makeStyles({
+  srOnly: visuallyHidden,
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
   totals: {
     display: "grid",
@@ -103,7 +104,6 @@ export function LearningSessions() {
   const styles = useStyles();
   const { t } = useTranslation();
   const sessions = useStudySessions();
-  const listId = useId();
   if (sessions.isPending) return <Spinner label={t("app.loading")} />;
   if (sessions.isError) {
     return <ErrorState error={sessions.error} onRetry={() => void sessions.refetch()} />;
@@ -111,16 +111,15 @@ export function LearningSessions() {
   const { totals } = sessions.data;
   return (
     <div className={styles.root}>
-      <Surface compact aria-label={t("learning.sessions.totals")}>
+      <Surface as="div" compact>
+        <h2 className={styles.srOnly}>{t("learning.sessions.totals")}</h2>
         <dl className={styles.totals}>
           <Total label={t("learning.sessions.week")} totals={totals.week} />
           <Total label={t("learning.sessions.recent")} totals={totals.recent} />
         </dl>
       </Surface>
-      <Surface compact aria-labelledby={listId}>
-        <h2 id={listId} className={styles.title}>
-          {t("learning.sessions.title")}
-        </h2>
+      <Surface as="div" compact>
+        <h2 className={styles.title}>{t("learning.sessions.title")}</h2>
         {sessions.data.sessions.length === 0 ? (
           <Body1 className={styles.muted}>{t("learning.sessions.empty")}</Body1>
         ) : (

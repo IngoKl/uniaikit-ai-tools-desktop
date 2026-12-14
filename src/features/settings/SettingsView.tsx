@@ -79,8 +79,11 @@ export function SettingsView() {
           label={t("settings.notifications")}
           aria-describedby="settings-notifications-hint"
           checked={notifications.query.data ?? true}
-          disabled={notifications.query.isPending || notifications.mutation.isPending}
-          onChange={(_, data) => notifications.mutation.mutate(data.checked)}
+          // Stays focusable while loading or saving; input is ignored meanwhile.
+          onChange={(_, data) => {
+            if (notifications.query.isPending || notifications.mutation.isPending) return;
+            notifications.mutation.mutate(data.checked);
+          }}
         />
         <Caption1 id="settings-notifications-hint" className={styles.muted}>
           {t("settings.notificationsHint")}

@@ -9,6 +9,8 @@ import {
   Body1,
   Button,
   Caption1,
+  MessageBar,
+  MessageBarBody,
   makeStyles,
   mergeClasses,
   SearchBox,
@@ -19,20 +21,15 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { AppsRegular, OpenRegular } from "@fluentui/react-icons";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { BuilderApp } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
-import {
-  APPS_SEARCH_DELAY_MS,
-  appBuilderUrl,
-  type BuilderApp,
-  useApps,
-  useDebounced,
-} from "./apps";
+import { APPS_SEARCH_DELAY_MS, useApps, useDebounced } from "./apps";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
@@ -88,18 +85,22 @@ function AppCard({ app, onOpen }: { app: BuilderApp; onOpen: (app: BuilderApp) =
   const styles = useStyles();
   const surface = useSurfaceStyles();
   const { t } = useTranslation();
+  const nameId = `app-${app.id}-name`;
   const descriptionId = `app-${app.id}-description`;
   const metaId = `app-${app.id}-meta`;
+  // The name names the button; description, owner and badges describe it, so
+  // each is read once.
   return (
     <li className={styles.item}>
       <button
         type="button"
         className={mergeClasses(surface.surface, surface.compact, styles.card)}
+        aria-labelledby={nameId}
         aria-describedby={`${descriptionId} ${metaId}`}
         onClick={() => onOpen(app)}
       >
         <span className={styles.head}>
-          <Subtitle2 as="span" className={styles.name}>
+          <Subtitle2 as="span" id={nameId} className={styles.name}>
             {app.name}
           </Subtitle2>
           <OpenRegular className={styles.open} aria-hidden />
@@ -126,22 +127,56 @@ function AppCard({ app, onOpen }: { app: BuilderApp; onOpen: (app: BuilderApp) =
 }
 
 export function AppsView() {
+  const { t } = useTranslation();
+  const config = useClientConfig();
+  if (config.isSuccess && config.data.features.apps !== true) {
+    return (
+      <MessageBar intent="info">
+        <MessageBarBody>
+          {t("apps.disabled", { platform: config.data.platform_name })}
+        </MessageBarBody>
+      </MessageBar>
+    );
+  }
+  return <AppList />;
+}
+
+function AppList() {
   const styles = useStyles();
   const surface = useSurfaceStyles();
   const { t } = useTranslation();
-  const { bridge, appInfo } = useServices();
-  const config = useClientConfig();
+  const { bridge } = useServices();
   const [query, setQuery] = useState("");
   const search = useDebounced(query, APPS_SEARCH_DELAY_MS);
   const list = useApps(search);
   const [openError, setOpenError] = useState<unknown>(null);
   const apps = list.data?.pages.flatMap((page) => page.apps) ?? [];
-  const webUrl = config.data?.web_url ?? appInfo.platformUrl;
+  // Only the server knows where the App Builder lives; without it, no button.
+  const builderUrl = list.data?.pages[0]?.builder_url;
   const searching = search.trim() !== "";
+  const gridRef = useRef<HTMLUListElement>(null);
+  // After „Weitere Apps laden“, focus moves to the first new card.
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (focusIndex === null || apps.length <= focusIndex) return;
+    gridRef.current
+      ?.querySelectorAll<HTMLButtonElement>(":scope > li > button")
+      [focusIndex]?.focus();
+    setFocusIndex(null);
+  }, [focusIndex, apps.length]);
 
   const open = (url: string) => {
     setOpenError(null);
     bridge.openExternal(url).catch(setOpenError);
+  };
+
+  const loadMore = () => {
+    if (list.isFetchingNextPage) return;
+    const firstNew = apps.length;
+    void list.fetchNextPage().then((result) => {
+      if (!result.isError) setFocusIndex(firstNew);
+    });
   };
 
   return (
@@ -171,13 +206,11 @@ export function AppsView() {
             <AppsRegular className={styles.emptyIcon} aria-hidden />
             <Subtitle2 id="apps-empty">{t("apps.emptyTitle")}</Subtitle2>
             <Body1>{t("apps.emptyText")}</Body1>
-            <Button
-              appearance="primary"
-              icon={<OpenRegular />}
-              onClick={() => open(appBuilderUrl(webUrl))}
-            >
-              {t("apps.openBuilder")}
-            </Button>
+            {builderUrl !== undefined && (
+              <Button appearance="primary" icon={<OpenRegular />} onClick={() => open(builderUrl)}>
+                {t("apps.openBuilder")}
+              </Button>
+            )}
           </section>
         )
       ) : (
@@ -185,16 +218,17 @@ export function AppsView() {
           <Text role="status" className={styles.muted}>
             {t("apps.count", { count: list.data?.pages[0]?.total ?? apps.length })}
           </Text>
-          <ul className={styles.grid} aria-label={t("apps.listLabel")}>
+          <ul ref={gridRef} className={styles.grid} aria-label={t("apps.listLabel")}>
             {apps.map((app) => (
               <AppCard key={app.id} app={app} onOpen={(chosen) => open(chosen.web_url)} />
             ))}
           </ul>
+          {list.isFetchNextPageError && <ErrorState error={list.error} onRetry={loadMore} />}
           {list.hasNextPage && (
             <Button
-              disabled={list.isFetchingNextPage}
+              disabledFocusable={list.isFetchingNextPage}
               className={styles.more}
-              onClick={() => void list.fetchNextPage()}
+              onClick={loadMore}
             >
               {list.isFetchingNextPage ? t("apps.loadingMore") : t("apps.loadMore")}
             </Button>

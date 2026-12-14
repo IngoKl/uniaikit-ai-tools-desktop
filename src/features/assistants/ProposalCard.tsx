@@ -14,12 +14,6 @@ import {
   Button,
   Caption1,
   Checkbox,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
   Field,
   Input,
   makeStyles,
@@ -30,11 +24,23 @@ import {
   Textarea,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowUndoRegular, CheckmarkCircleRegular, OpenRegular } from "@fluentui/react-icons";
+import {
+  ArrowUndoRegular,
+  CheckmarkCircleRegular,
+  OpenRegular,
+  WarningRegular,
+} from "@fluentui/react-icons";
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
-import { type CardProposal, canUndo, isDecidable, type ProposalField } from "./answer";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import {
+  type CardProposal,
+  canUndo,
+  instanceLink,
+  isDecidable,
+  type ProposalField,
+} from "./answer";
 import { afterDecision, afterUndo, approvalBody, useDecideProposal } from "./decisions";
 import { useUndoClock } from "./useUndoClock";
 
@@ -53,6 +59,12 @@ export const useCardStyles = makeStyles({
     borderLeft: `${tokens.strokeWidthThickest} solid ${tokens.colorPaletteRedBorder2}`,
   },
   title: { margin: 0 },
+  irreversible: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+    color: tokens.colorPaletteRedForeground1,
+  },
   summary: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
   form: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalS },
   rows: {
@@ -159,18 +171,22 @@ export function ProposalCard({
   proposal,
   onChange,
   disabled = false,
+  headingLevel = 3,
 }: {
   proposal: CardProposal;
   onChange: (next: CardProposal) => void;
   /** A turn is running: deciding waits. */
   disabled?: boolean;
+  /** The title's heading level, one below the heading the card sits under. */
+  headingLevel?: 2 | 3 | 4;
 }) {
   const styles = useCardStyles();
   const { t } = useTranslation();
-  const { bridge } = useServices();
+  const { bridge, appInfo } = useServices();
   const decide = useDecideProposal();
   const titleId = useId();
   const outcomeRef = useRef<HTMLDivElement>(null);
+  const approveId = useId();
   const [confirming, setConfirming] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [focusOutcome, setFocusOutcome] = useState(false);
@@ -232,7 +248,11 @@ export function ProposalCard({
       undone: t("assistants.proposal.undone"),
       closed: t("assistants.proposal.closed"),
     }[proposal.state];
-    const link = proposal.state === "applied" ? (proposal.outcome?.link ?? null) : null;
+    // Platform-produced: opened only on the instance.
+    const link =
+      proposal.state === "applied"
+        ? instanceLink(proposal.outcome?.link, appInfo.platformUrl)
+        : null;
     const undoable =
       proposal.state === "applied" && canUndo(proposal.outcome?.undoUntil ?? null, now);
     return (
@@ -286,9 +306,15 @@ export function ProposalCard({
       aria-labelledby={titleId}
       aria-busy={sending}
     >
-      <Subtitle2 as="h3" id={titleId} className={styles.title}>
+      <Subtitle2 as={`h${headingLevel}`} id={titleId} className={styles.title}>
         {title}
       </Subtitle2>
+      {proposal.destructive && (
+        <Caption1 className={styles.irreversible}>
+          <WarningRegular aria-hidden />
+          {t("assistants.proposal.irreversible")}
+        </Caption1>
+      )}
       {proposal.summary !== "" && <Body1 className={styles.summary}>{proposal.summary}</Body1>}
       {proposal.before !== null && (
         <Body1>
@@ -350,6 +376,7 @@ export function ProposalCard({
         )}
         <div className={styles.actions}>
           <Button
+            id={approveId}
             type="submit"
             appearance="primary"
             disabledFocusable={!editable || sending}
@@ -366,28 +393,16 @@ export function ProposalCard({
           </Button>
         </div>
       </form>
-      <Dialog open={confirming} onOpenChange={(_, data) => setConfirming(data.open)}>
-        <DialogSurface>
-          <DialogBody>
-            <DialogTitle>{t("assistants.proposal.confirmTitle")}</DialogTitle>
-            <DialogContent>
-              {t("assistants.proposal.confirmText", { title, summary: proposal.summary })}
-            </DialogContent>
-            <DialogActions>
-              <Button
-                appearance="primary"
-                onClick={() => {
-                  setConfirming(false);
-                  void send("approve");
-                }}
-              >
-                {t("assistants.proposal.approve")}
-              </Button>
-              <Button onClick={() => setConfirming(false)}>{t("assistants.cancel")}</Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+      <ConfirmDialog
+        open={confirming}
+        title={t("assistants.proposal.confirmTitle")}
+        text={t("assistants.proposal.confirmText", { title, summary: proposal.summary })}
+        confirmLabel={t("assistants.proposal.approve")}
+        // After „Ausführen“ the card folds into its outcome line.
+        returnFocusTo={() => document.getElementById(approveId) ?? outcomeRef.current}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => void send("approve")}
+      />
     </article>
   );
 }

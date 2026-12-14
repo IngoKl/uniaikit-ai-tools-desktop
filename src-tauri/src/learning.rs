@@ -22,8 +22,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
+use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::dictation::paste::is_hidden_control;
 use crate::notify::{self, Toast};
 use crate::poller::{json_reply, BoxFuture, Ctx, Outcome, PollError, PollTarget};
 use crate::store::AppStore;
@@ -122,12 +124,26 @@ pub fn next_session(body: &[u8]) -> Result<Option<PlannedSession>, PollError> {
     }))
 }
 
+/// The label as a toast may show it: whitespace runs as one space, no
+/// control characters or bidi overrides (`paste::is_hidden_control`), at
+/// most [`LABEL_MAX_CHARS`] characters.
 fn clean_label(raw: &str) -> String {
-    raw.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(LABEL_MAX_CHARS).collect()
+    raw.split_whitespace()
+        .map(|word| word.chars().filter(|&c| !is_hidden_control(c)).collect::<String>())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(LABEL_MAX_CHARS)
+        .collect()
 }
 
+/// The years a planned session may lie in.
+const YEARS: std::ops::RangeInclusive<i64> = 1970..=9999;
+
 /// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's
-/// `days_from_civil`).
+/// `days_from_civil`). Callers keep `year` in [`YEARS`], so nothing here
+/// comes near overflowing.
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
@@ -138,23 +154,25 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn number(text: &str) -> Option<i64> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+/// A field of ASCII digits, at most `max_len` of them (so it always fits).
+fn number(text: &str, max_len: usize) -> Option<i64> {
+    if text.is_empty() || text.len() > max_len || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     text.parse().ok()
 }
 
 /// An RFC 3339 timestamp (`2026-12-14T09:30:00+01:00`, `…Z`, with or without
-/// fractions) as Unix milliseconds; `None` for anything else or a time
-/// before 1970.
+/// fractions) as Unix milliseconds; `None` for anything else, a year outside
+/// 1970–9999 or a time before 1970. The arithmetic is checked: no input
+/// panics or wraps.
 pub fn parse_timestamp(raw: &str) -> Option<u64> {
     let raw = raw.trim();
     let (date, rest) = raw.split_once(['T', 't', ' '])?;
     let mut parts = date.splitn(3, '-');
     let (year, month, day) =
-        (number(parts.next()?)?, number(parts.next()?)?, number(parts.next()?)?);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        (number(parts.next()?, 4)?, number(parts.next()?, 2)?, number(parts.next()?, 2)?);
+    if !YEARS.contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
     // The offset: `Z`, or `+hh:mm` / `-hh:mm` after the time.
@@ -165,7 +183,7 @@ pub fn parse_timestamp(raw: &str) -> Option<u64> {
         let (time, offset) = rest.split_at(at);
         let sign = if offset.starts_with('-') { -1 } else { 1 };
         let (hours, minutes) = offset[1..].split_once(':')?;
-        let (hours, minutes) = (number(hours)?, number(minutes)?);
+        let (hours, minutes) = (number(hours, 2)?, number(minutes, 2)?);
         if hours > 23 || minutes > 59 {
             return None;
         }
@@ -174,19 +192,25 @@ pub fn parse_timestamp(raw: &str) -> Option<u64> {
     let (clock, fraction) = time.split_once('.').unwrap_or((time, ""));
     let mut clock = clock.splitn(3, ':');
     let (hour, minute, second) =
-        (number(clock.next()?)?, number(clock.next()?)?, number(clock.next()?)?);
+        (number(clock.next()?, 2)?, number(clock.next()?, 2)?, number(clock.next()?, 2)?);
     if hour > 23 || minute > 59 || second > 60 {
         return None;
     }
     let millis = if fraction.is_empty() {
         0
     } else {
+        // Beyond milliseconds the digits are only checked, not used.
+        if !fraction.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
         let digits: String = fraction.chars().take(3).collect();
-        number(&format!("{digits:0<3}"))?
+        number(&format!("{digits:0<3}"), 3)?
     };
-    let days = days_from_civil(year, month, day);
-    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second - offset_minutes * 60;
-    u64::try_from(seconds * 1000 + millis).ok()
+    let seconds = days_from_civil(year, month, day)
+        .checked_mul(86_400)?
+        .checked_add(hour * 3600 + minute * 60 + second)?
+        .checked_sub(offset_minutes.checked_mul(60)?)?;
+    u64::try_from(seconds.checked_mul(1000)?.checked_add(millis)?).ok()
 }
 
 /// How long to wait for `next`'s start, `None` when there is nothing to
@@ -232,6 +256,9 @@ struct ReminderState {
     generation: u64,
     /// The session last toasted.
     fired: Option<(u64, String)>,
+    /// The task waiting for the current session's start; aborted when it is
+    /// replaced, so at most one sleeps.
+    task: Option<JoinHandle<()>>,
 }
 
 /// Managed state: at most one toast waiting for its session's start.
@@ -250,32 +277,48 @@ impl SessionReminder {
         epoch: u64,
         next: Option<PlannedSession>,
     ) {
-        let (generation, wait) = {
-            let mut state = lock(&self.state);
-            state.generation += 1;
-            (state.generation, wait_for(next.as_ref(), state.fired.as_ref(), now_ms()))
-        };
-        let (Some(wait), Some(session)) = (wait, next) else { return };
-        let reminder = self.clone();
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(wait).await;
-            {
-                let mut state = lock(&reminder.state);
-                if state.generation != generation {
+        self.reschedule(next, now_ms(), |generation, wait, session| {
+            let reminder = self.clone();
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(wait).await;
+                {
+                    let mut state = lock(&reminder.state);
+                    if state.generation != generation {
+                        return;
+                    }
+                    state.fired = Some(session.key());
+                }
+                let Some(store) = app.try_state::<AppStore>() else { return };
+                if store.epoch() != epoch || !store.is_bound() {
                     return;
                 }
-                state.fired = Some(session.key());
-            }
-            let Some(store) = app.try_state::<AppStore>() else { return };
-            if store.epoch() != epoch || !store.is_bound() {
-                return;
-            }
-            let english = store.account().is_some_and(|a| a.locale.starts_with("en"));
-            if let Err(error) = notify::notify(&app, &toast_for(&session, english)) {
-                log::warn!("cannot raise the session's toast: {error}");
-            }
+                let english = store.account().is_some_and(|a| a.locale.starts_with("en"));
+                if let Err(error) = notify::notify(&app, &toast_for(&session, english)) {
+                    log::warn!("cannot raise the session's toast: {error}");
+                }
+            })
         });
+    }
+
+    /// Aborts the waiting task, if any, and starts one for `next` when
+    /// there is something to wait for. `start` gets the new generation,
+    /// the wait and the session; it runs under the lock (the task takes the
+    /// lock only after its sleep), so the next call finds its handle.
+    fn reschedule(
+        &self,
+        next: Option<PlannedSession>,
+        now_ms: u64,
+        start: impl FnOnce(u64, Duration, PlannedSession) -> JoinHandle<()>,
+    ) {
+        let mut state = lock(&self.state);
+        state.generation = state.generation.wrapping_add(1);
+        if let Some(task) = state.task.take() {
+            task.abort();
+        }
+        let wait = wait_for(next.as_ref(), state.fired.as_ref(), now_ms);
+        let (Some(wait), Some(session)) = (wait, next) else { return };
+        state.task = Some(start(state.generation, wait, session));
     }
 }
 
@@ -333,6 +376,7 @@ mod tests {
     use crate::folders::tests::TempDir;
     use crate::poller::{Fetch, FetchError, Reply, Sink};
     use crate::store::tests::store_in;
+    use tokio::sync::oneshot::error::TryRecvError;
 
     const T: &str = "2026-12-14T09:30:00Z";
     const T_MS: u64 = 1_797_240_600_000;
@@ -357,6 +401,64 @@ mod tests {
             assert_eq!(parse_timestamp(bad), None, "{bad:?}");
         }
         assert_eq!(parse_timestamp("1969-12-31T23:59:59Z"), None);
+    }
+
+    #[test]
+    fn timestamps_outside_1970_to_9999_are_refused_without_overflow() {
+        assert_eq!(parse_timestamp("9999-12-31T23:59:59.999Z"), Some(253_402_300_799_999));
+        assert_eq!(parse_timestamp("9999-12-31T23:59:59-23:59"), Some(253_402_387_139_000));
+        assert_eq!(parse_timestamp("1970-01-01T00:30:00+01:00"), None, "before 1970 in UTC");
+        assert_eq!(parse_timestamp("1970-01-01T00:00:00.001Z"), Some(1));
+        for bad in [
+            "0000-01-01T00:00:00Z",
+            "1969-12-31T23:59:59Z",
+            "10000-01-01T00:00:00Z",
+            "99999999999-01-01T00:00:00Z",
+            "9223372036854775807-12-31T23:59:59Z",
+            "99999999999999999999-01-01T00:00:00Z",
+            "2026-012-14T09:30:00Z",
+            "2026-12-14T09:30:00+0001:00",
+            "2026-12-14T0000009:30:00Z",
+            "2026-12-14T09:30:00.12a4Z",
+        ] {
+            assert_eq!(parse_timestamp(bad), None, "{bad:?}");
+        }
+        assert_eq!(parse_timestamp("2026-12-14T09:30:00.123456789Z"), Some(T_MS + 123));
+    }
+
+    #[test]
+    fn labels_lose_controls_and_bidi_overrides_and_are_clipped() {
+        assert_eq!(clean_label("Kap\u{0}itel\u{7}  3\r\n"), "Kapitel 3");
+        assert_eq!(clean_label("\u{202E}gnp.exe\u{202C} \u{2066}x\u{2069}"), "gnp.exe x");
+        assert_eq!(clean_label("\u{1b}[31m rot"), "[31m rot");
+        assert_eq!(clean_label("\u{202E}"), "");
+        assert_eq!(clean_label(&"ä".repeat(200)).chars().count(), LABEL_MAX_CHARS);
+    }
+
+    #[tokio::test]
+    async fn a_reschedule_aborts_the_waiting_task() {
+        let reminder = SessionReminder::default();
+        let next = session("Kapitel 3", T_MS);
+        // A stand-in task that only waits; its sender drops when it is aborted.
+        let start = |gone: tokio::sync::oneshot::Sender<()>| {
+            move |_generation: u64, wait: Duration, _session: PlannedSession| {
+                JoinHandle::Tokio(tokio::spawn(async move {
+                    let _gone = gone;
+                    tokio::time::sleep(wait).await;
+                }))
+            }
+        };
+        let (first_tx, first_rx) = tokio::sync::oneshot::channel();
+        reminder.reschedule(Some(next.clone()), T_MS - 3_600_000, start(first_tx));
+        let (second_tx, mut second_rx) = tokio::sync::oneshot::channel();
+        reminder.reschedule(Some(next), T_MS - 3_600_000, start(second_tx));
+        assert!(first_rx.await.is_err(), "the first task was aborted");
+        assert!(second_rx.try_recv().is_err_and(|e| e == TryRecvError::Empty), "the second waits");
+
+        // Turned off (or nothing planned): the waiting one stops, none starts.
+        reminder.reschedule(None, T_MS, |_, _, _| unreachable!("nothing to wait for"));
+        assert!(second_rx.await.is_err(), "the second task was aborted");
+        assert!(lock(&reminder.state).task.is_none());
     }
 
     fn session(label: &str, starts_at_ms: u64) -> PlannedSession {

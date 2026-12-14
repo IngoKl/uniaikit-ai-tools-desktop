@@ -101,3 +101,7 @@ export type InboxTarget = Schemas["InboxTarget"];
 export type InboxKind = Schemas["InboxKind"];
 export type InboxPage = Schemas["InboxPage"];
 export type InboxSummary = Schemas["InboxSummary"];
+
+// The App Builder's apps (contract 1.2.0, tag `apps`).
+export type BuilderApp = Schemas["App"];
+export type AppPage = Schemas["AppPage"];

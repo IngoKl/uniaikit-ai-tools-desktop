@@ -14,7 +14,9 @@
 //! `timer://state` (emitted to this window by name, as to `main`) and the
 //! commands `timer_state`, `timer_pause`, `timer_resume` and `timer_stop`,
 //! which run the core's one timer exactly as the card and the tray do. No
-//! HTTP, no store, no other command, no window control.
+//! HTTP, no store, no other command, no window control. (Its listen
+//! permission could also hear events emitted to `main`; they carry nothing
+//! sensitive, see `.claude/rules/rust-core.md`.)
 
 use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder};
 
@@ -85,6 +87,12 @@ fn close<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// Opens or closes the window for `timer`. Called on every change of the
 /// timer (with the timer's lock held, so changes keep their order) and when
 /// the setting changes. Failures are logged: the timer works without it.
+///
+/// Never call this (nor `TimerSink::changed`, which calls it) on the main
+/// thread: building or destroying a window waits for the main thread's
+/// event loop, so it would dead-lock there, and with the timer's lock held
+/// it would also stall every other timer call. Timer commands and the tray
+/// items run the timer on `spawn_blocking` for that reason.
 pub fn sync<R: Runtime>(app: &AppHandle<R>, timer: Option<&TimerSnapshot>) {
     let on = app.try_state::<AppStore>().is_some_and(|store| enabled(&store));
     let result = if wanted(on, timer) { open(app) } else { close(app) };

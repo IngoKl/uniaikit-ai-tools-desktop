@@ -20,7 +20,7 @@ import {
 } from "@fluentui/react-components";
 import { ArrowClockwiseRegular, OpenRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isApiError } from "@/api/errors";
 import type { LearningAssistantState } from "@/api/types";
@@ -122,6 +122,9 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
   const navigate = useNavigate();
   const state = useLearningState();
   const title = learningTitle(state.data, t("nav.learning"));
+  const tabsId = useId();
+  const tabId = (value: LearningPane) => `${tabsId}-tab-${value}`;
+  const panelId = `${tabsId}-panel`;
   const show = (next: unknown) => {
     if (next !== "chat" && next !== "sessions" && next !== "settings") return;
     void navigate({ to: "/lernen", search: next === "chat" ? {} : { pane: next } });
@@ -165,14 +168,23 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
         onTabSelect={(_, tab) => show(tab.value)}
         aria-label={t("learning.panes", { name: title })}
       >
-        <Tab value="chat">{t("learning.pane.chat")}</Tab>
-        <Tab value="sessions">{t("learning.pane.sessions")}</Tab>
-        <Tab value="settings">{t("learning.pane.settings")}</Tab>
+        {(["chat", "sessions", "settings"] as const).map((value) => (
+          <Tab
+            key={value}
+            value={value}
+            id={tabId(value)}
+            {...(value === pane && { "aria-controls": panelId })}
+          >
+            {t(`learning.pane.${value}`)}
+          </Tab>
+        ))}
       </TabList>
       <StateBanners state={data} title={title} />
-      {pane === "chat" && <LearningHome state={data} title={title} />}
-      {pane === "sessions" && <LearningSessions />}
-      {pane === "settings" && <LearningSettings state={data} title={title} />}
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(pane)}>
+        {pane === "chat" && <LearningHome state={data} title={title} />}
+        {pane === "sessions" && <LearningSessions />}
+        {pane === "settings" && <LearningSettings state={data} title={title} />}
+      </div>
     </div>
   );
 }

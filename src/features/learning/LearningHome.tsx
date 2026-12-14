@@ -39,6 +39,7 @@ import { visuallyHidden } from "@/components/visuallyHidden";
 import { ActivityList } from "@/features/assistants/ActivityList";
 import {
   type AssistantAnswer,
+  announcementText,
   type CardActivity,
   type CardProposal,
   readActivities,
@@ -48,13 +49,19 @@ import { ProposalCard } from "@/features/assistants/ProposalCard";
 import { QuickReplies } from "@/features/assistants/QuickReplies";
 import { useRewardToasts } from "@/features/assistants/RewardToasts";
 import { SuggestionCards } from "@/features/assistants/SuggestionCards";
-import { type TurnOutcome, turnProgressText } from "@/features/assistants/useAssistantTurn";
+import {
+  type TurnOutcome,
+  turnProgressText,
+  useAssistantTurn,
+} from "@/features/assistants/useAssistantTurn";
 import type { StartTimer } from "@/platform/bridge";
 import { LearningPanel } from "./LearningPanel";
 import {
+  beginLearningTurn,
   checkinStart,
   GENERAL_THREAD,
   historyMessages,
+  type LearningTurnInput,
   learningRunErrorMessage,
   newTurnId,
   pulseCard,
@@ -64,7 +71,6 @@ import {
   useLogStudySession,
 } from "./learning";
 import { applyPageMoves, type SessionLogEntry, timerForTurn, useLearningTimer } from "./timer";
-import { type LearningTurnInput, useLearningTurn } from "./useLearningTurn";
 
 const NARROW = "@media (max-width: 900px)";
 
@@ -151,6 +157,7 @@ function AnswerExtras({
           proposal={cards[proposal.id] ?? proposal}
           onChange={onCard}
           disabled={busy}
+          headingLevel={2}
         />
       ))}
       <ActivityList
@@ -177,9 +184,12 @@ function AnswerExtras({
 export function LearningHome({ state, title }: { state: LearningAssistantState; title: string }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { bridge } = useServices();
+  const { api, bridge } = useServices();
   const queryClient = useQueryClient();
   const composerId = useId();
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const logRef = useRef<HTMLOListElement>(null);
+  const [announcement, setAnnouncement] = useState("");
   const [thread, setThread] = useState<string>(GENERAL_THREAD);
   const controls = useLearningTimer(bridge.timer);
   const history = useLearningHistory(thread, true);
@@ -201,6 +211,11 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
   timerRef.current = controls.timer;
 
   const sendRef = useRef<(input: LearningTurnInput) => void>(() => {});
+  /**
+   * A button that starts a turn (a quick reply, a chip, „Gespräch beginnen“,
+   * a check-in) goes away or waits while it runs: focus waits in the composer.
+   */
+  const focusComposer = () => composerRef.current?.focus();
 
   const sendMessage = useCallback((text: string, at: string) => {
     const timer = timerForTurn(timerRef.current);
@@ -244,6 +259,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
       awaitingOpener.current && input.kind === "checkin" && input.body.kind === "session";
     awaitingOpener.current = false;
     if (outcome.kind !== "answered") {
+      setAnnouncement("");
       setPendingText(null);
       // Refused before it ran: the learner's words go back into the composer.
       if (input.kind === "message" && outcome.kind === "refused") {
@@ -256,6 +272,20 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
     const messageId = typeof assistant?.message_id === "string" ? assistant.message_id : null;
     if (messageId !== null) setLatest({ messageId, answer: outcome.answer });
     rewards.show(outcome.answer.rewards);
+    // The answer and its notices, for screen readers (as Nib does).
+    setAnnouncement(
+      [
+        outcome.answer.response.trim() === ""
+          ? ""
+          : t("learning.chat.announceAnswer", {
+              name: title,
+              text: announcementText(outcome.answer.response),
+            }),
+        ...outcome.answer.notices,
+      ]
+        .filter((part) => part !== "")
+        .join(" "),
+    );
     // The moves stand in `page_moves` and at the top level of the answer.
     const moves: unknown = assistant?.page_moves ?? assistant;
     void queryClient.invalidateQueries({ queryKey: queryKeys.learning });
@@ -290,10 +320,16 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
     }
   };
 
-  const turn = useLearningTurn((outcome, input, assistant) => {
-    void finished(outcome, input, assistant);
-  });
-  sendRef.current = (input) => void turn.send(input);
+  const turn = useAssistantTurn(
+    (input: LearningTurnInput, signal: AbortSignal) => beginLearningTurn(api, input, signal),
+    (outcome, input, assistant) => {
+      void finished(outcome, input, assistant);
+    },
+  );
+  sendRef.current = (input) => {
+    setAnnouncement("");
+    void turn.send(input);
+  };
 
   const messages = historyMessages(history.data);
   const storedIds = new Set(messages.map((message) => message.id));
@@ -326,6 +362,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
     if (text === "" || disabled) return;
     setDraft("");
     sendMessage(text, thread);
+    focusComposer();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -345,8 +382,10 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
     awaitingOpener.current = true;
     startCheckin(thread, "session", request.minutes);
   };
-  /** „Lerneinheit starten“ for a planned session („Jetzt dran“). */
+  /** „Lerneinheit starten“ for a planned session („Jetzt dran“); waits while a turn runs. */
   const startPlanned = async (request: StartTimer) => {
+    if (turn.busy || !state.active) return;
+    focusComposer();
     try {
       await controls.start(request);
     } catch {
@@ -382,7 +421,10 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
           acts={acts}
           onCard={onCard}
           onActivity={onActivity}
-          onReply={(text) => sendMessage(text, thread)}
+          onReply={(text) => {
+            sendMessage(text, thread);
+            focusComposer();
+          }}
         />
       </li>
     );
@@ -417,8 +459,12 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         {history.hasNextPage && (
           <Button
             appearance="subtle"
-            disabled={history.isFetchingNextPage}
-            onClick={() => void history.fetchNextPage()}
+            disabledFocusable={history.isFetchingNextPage}
+            onClick={async () => {
+              const result = await history.fetchNextPage();
+              // The button goes once everything is read: focus moves to the messages.
+              if (!result.hasNextPage) logRef.current?.focus();
+            }}
           >
             {t("learning.chat.older")}
           </Button>
@@ -430,8 +476,9 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
             <div>
               <Button
                 appearance="primary"
-                disabled={disabled}
+                disabledFocusable={disabled}
                 onClick={() => {
+                  focusComposer();
                   setNotice(null);
                   setPendingText(null);
                   liveThread.current = thread;
@@ -447,7 +494,12 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
           </div>
         )}
 
-        <ol className={styles.log} aria-label={t("learning.chat.messages")}>
+        <ol
+          ref={logRef}
+          tabIndex={-1}
+          className={styles.log}
+          aria-label={t("learning.chat.messages")}
+        >
           {messages.map(renderMessage)}
           {live && pendingText !== null && (
             <li className={styles.user}>
@@ -469,7 +521,10 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
                   acts={acts}
                   onCard={onCard}
                   onActivity={onActivity}
-                  onReply={(text) => sendMessage(text, thread)}
+                  onReply={(text) => {
+                    sendMessage(text, thread);
+                    focusComposer();
+                  }}
                 />
               )}
             </li>
@@ -486,8 +541,11 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
                 <Button
                   key={word.key}
                   shape="circular"
-                  disabled={disabled}
-                  onClick={() => sendMessage(word.says, thread)}
+                  disabledFocusable={disabled}
+                  onClick={() => {
+                    sendMessage(word.says, thread);
+                    focusComposer();
+                  }}
                 >
                   {word.word}
                 </Button>
@@ -504,7 +562,14 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
                 : t("learning.checkins.due")}
             </Body1>
             <div>
-              <Button appearance="primary" disabled={disabled} onClick={() => startCheckin(thread)}>
+              <Button
+                appearance="primary"
+                disabledFocusable={disabled}
+                onClick={() => {
+                  startCheckin(thread);
+                  focusComposer();
+                }}
+              >
                 {t("learning.checkins.startDue")}
               </Button>
             </div>
@@ -512,7 +577,11 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         )}
 
         <div role="status" className={mergeClasses(progress === null && styles.srOnly)}>
-          {progress !== null && <Caption1 className={styles.muted}>{progress}</Caption1>}
+          {progress !== null ? (
+            <Caption1 className={styles.muted}>{progress}</Caption1>
+          ) : (
+            announcement
+          )}
         </div>
         {notice !== null && (
           <MessageBar intent="error" role="alert">
@@ -529,6 +598,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         >
           <Field label={t("learning.chat.message", { name: title })}>
             <Textarea
+              textarea={{ ref: composerRef }}
               id={composerId}
               value={draft}
               resize="vertical"
@@ -542,7 +612,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
               type="submit"
               appearance="primary"
               icon={<SendRegular />}
-              disabled={disabled || draft.trim() === ""}
+              disabledFocusable={disabled || draft.trim() === ""}
             >
               {t("learning.chat.send")}
             </Button>
@@ -556,7 +626,10 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         thread={thread}
         controls={controls}
         busy={disabled}
-        onCheckin={(kind) => startCheckin(thread, kind)}
+        onCheckin={(kind) => {
+          startCheckin(thread, kind);
+          focusComposer();
+        }}
         onStartPlanned={(request) => void startPlanned(request)}
         onTimerStarted={onTimerStarted}
         onLog={onLog}

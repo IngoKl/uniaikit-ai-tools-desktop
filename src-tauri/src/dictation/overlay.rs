@@ -6,7 +6,10 @@
 //! `SW_SHOWNOACTIVATE`), ignores the mouse (click-through) and has no
 //! taskbar entry. Its web view may only listen to events (capability
 //! `dictation-overlay`) and is granted no app command; the core emits
-//! [`OVERLAY_EVENT`] to it alone and every app-wide event to `main` alone.
+//! [`OVERLAY_EVENT`] to it by name and every app-wide event to `main`.
+//! That addresses, it does not isolate: a listener for target `main` here
+//! would hear main's events too, so no event payload carries anything
+//! sensitive (`.claude/rules/rust-core.md`, decision 0008).
 
 use serde::Serialize;
 use tauri::{

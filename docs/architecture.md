@@ -2,7 +2,7 @@
 
 Audience: contributors and maintainers
 Status: current
-Last verified: 2026-12-13
+Last verified: 2026-12-14
 
 UniAiKit Desktop is a thin client. The platform decides about content,
 permissions and money; the app renders what the platform sends and does only
@@ -52,9 +52,9 @@ repo owns it (`rest_api/openapi/v1.yaml`, served at `GET /api/v1/openapi.yaml`);
 `npm run contract:sync` copies the committed version here and regenerates the
 TypeScript types, so a contract change shows up as compile errors wherever the
 client must follow. CI fails when the generated file is stale
-(`npm run contract:check`). The contract is frozen at v1 (`1.0.0`): every
-operation has a server route, and within v1 it only grows where an open set
-allows. Changes are proposed to the platform team as diffs against
+(`npm run contract:check`). The contract is v1, at `1.2.0`: every
+operation has a server route, and within v1 it only grows additively (new
+paths, optional fields, open-set members). Changes are proposed to the platform team as diffs against
 their file.
 
 Key rules from the contract:
@@ -89,17 +89,42 @@ instance. Switching signs out and restarts the app. See decision 0006.
 
 ## UI layers (`src/`)
 
-| Layer         | Responsibility                                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `api/`        | Generated types, `createHttp` (headers, 401 → single-flight refresh → retry), `ApiError`, `readRunEvents` (SSE with resume) |
-| `platform/`   | `PlatformBridge`: Tauri implementation and a browser implementation for dev and tests                                       |
-| `app/`        | Composition: services context, query client, router, shell, theme (web app look, decision 0005), bundled fonts              |
-| `runs/`       | `runReducer` folds events into `RunState`; `useStreamedRun` follows any run (tool runs via `useToolRun`, chat turns)        |
-| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, `PageHeader`, `Surface`, `ToolIcon`                 |
-| `features/`   | One folder per view: start, chats, tools, history, folders, settings                                                        |
+| Layer         | Responsibility                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `api/`        | Generated types, `createHttp` (headers, 401 → single-flight refresh → retry), `ApiError`, `readRunEvents` (SSE with resume)                                        |
+| `platform/`   | `PlatformBridge`: Tauri implementation and a browser implementation for dev and tests                                                                              |
+| `app/`        | Composition: services context, query client, router, shell, theme (web app look, decision 0005), bundled fonts                                                     |
+| `runs/`       | `runReducer` folds events into `RunState`; `useStreamedRun` follows any run (tool runs via `useToolRun`, chat turns)                                               |
+| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, `PageHeader`, `Surface`, `ToolIcon`                                                        |
+| `features/`   | One folder per view: start, chats, tools, history, folders, inbox, apps, nib, learning, dictation, settings; `assistants/` is shared by Nib and the Lernbegleitung |
 
 Server state lives in TanStack Query (keys in `app/queryClient.ts`); local
 UI state stays in components. Nothing is persisted in the web view.
+
+Besides the main window there are two small pages with their own windows:
+the dictation overlay (`overlay.html`) and the Lernbegleitung's mini timer
+(`mini-timer.html`, `features/learning/timer/MiniTimer.tsx`), which shows
+the core's timer and may only pause, resume and stop it.
+
+The contract 1.2.0 views, each hidden when its `ClientConfig.features`
+switch is off:
+
+- **Nachrichten** (`features/inbox/`, `/inbox?m=<message>`): the inbox as on
+  the web. Opening a message marks it read; every write answers the unread
+  count, which goes to the core for tray and badge at once (a list answer
+  only when no newer count was reported). A message's `target` opens in the
+  app where it can (`targetRoute`), else its `link_url` in the browser.
+- **Apps** (`features/apps/`): the App Builder's apps; a click opens an
+  app's `web_url` in the browser, nothing of it runs here. The App Builder
+  itself is linked only when the server sends `builder_url`.
+- **Nib** (`features/nib/`, `/nib`, `?pane=settings`) and the
+  **Lernbegleitung** (`features/learning/`, `/lernen`, `?pane=sessions` or
+  `settings`): chats with an assistant. A turn is an `assistant_turn` run
+  whose answer arrives whole (`assistants/useAssistantTurn.ts`); answers,
+  proposal cards, activities and suggestions are read field by field as
+  untrusted data (`assistants/answer.ts`). The Lernbegleitung's Lerneinheit
+  timer runs in the native core (`timer.rs`), so it keeps going with the
+  window closed.
 
 Chats keep their state in the address (`/chats?c=<conversation>`, or
 `?bot=<chatbot>` for a chat not stored yet). A new chat is created with its
@@ -134,6 +159,8 @@ period, and a retry in the open view reuses it.
 | `notify.rs`     | Windows toasts from Rust only, with the core's or the platform's texts (honours „Benachrichtigungen“); a click opens the toast's in-app route                |
 | `poller.rs`     | One background task while signed in: feature switches, then `GET /api/v1/inbox/summary/` at `poll_seconds` and `GET /api/v1/dictation/config/` for dictation |
 | `learning.rs`   | The Lernbegleitung's planned session: the poller reads its state and overview every 5 minutes; one toast at the next session's start                         |
+| `timer.rs`      | The Lerneinheit timer (running, paused, done); keeps going with the window closed; its events go to the views                                                |
+| `mini_timer.rs` | The optional always-on-top mini timer window while a timer runs or is paused (off by default)                                                                |
 | `dictation/`    | Push-to-talk (decision 0008): button, microphone, sherpa-onnx engine, models, paste, overlay window                                                          |
 
 The main window's web view gets an HTTP permission scoped to the platform

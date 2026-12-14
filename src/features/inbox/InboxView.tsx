@@ -3,12 +3,6 @@ import {
   Body1Strong,
   Button,
   Caption1,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
   MessageBar,
   MessageBarBody,
   makeStyles,
@@ -34,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import type { InboxKind, InboxMessage } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
@@ -102,14 +97,28 @@ const useStyles = makeStyles({
   date: { flexShrink: 0, color: tokens.colorNeutralForeground3 },
   detail: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
   back: { alignSelf: "flex-start" },
+  heading: { margin: 0 },
+  status: { alignSelf: "flex-start" },
   actions: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
   more: { alignSelf: "center" },
 });
+
+/**
+ * Where focus goes once the list shows: the row of a message (back from it;
+ * the status line when it is gone), or the row at a position (after a delete
+ * or „Weitere laden“; `skipId` is the deleted row, which may still be shown;
+ * `waitForRow` waits for rows that are still loading).
+ */
+type FocusRequest =
+  | { kind: "message"; id: string }
+  | { kind: "index"; index: number; skipId?: string; waitForRow?: boolean };
 
 /** Nachrichten: the person's inbox, as on the web (contract 1.2.0, tag `inbox`). */
 export function InboxView({ messageId }: { messageId?: string | undefined }) {
   const { t } = useTranslation();
   const config = useClientConfig();
+  // List and message share this route, so the request survives the switch.
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   if (config.isSuccess && config.data.features.inbox !== true) {
     return (
       <MessageBar intent="info">
@@ -119,20 +128,71 @@ export function InboxView({ messageId }: { messageId?: string | undefined }) {
       </MessageBar>
     );
   }
-  return messageId === undefined ? <InboxList /> : <MessageDetail id={messageId} />;
+  return messageId === undefined ? (
+    <InboxList focusRequest={focusRequest} onFocusRequest={setFocusRequest} />
+  ) : (
+    <MessageDetail id={messageId} onLeave={(id) => setFocusRequest({ kind: "message", id })} />
+  );
 }
 
-function InboxList() {
+function InboxList({
+  focusRequest,
+  onFocusRequest,
+}: {
+  focusRequest: FocusRequest | null;
+  onFocusRequest: (request: FocusRequest | null) => void;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const [filter, setFilter] = useState<InboxFilter>({ kind: null, unread: false });
   const list = useInboxList(filter);
   const markAll = useMarkAllRead();
+  const remove = useDeleteMessage();
   const [deleting, setDeleting] = useState<InboxMessage | null>(null);
   const first = list.data?.pages[0];
-  const messages = list.data?.pages.flatMap((page) => page.messages) ?? [];
+  const messages = useMemo(
+    () => list.data?.pages.flatMap((page) => page.messages) ?? [],
+    [list.data],
+  );
   const unreadCount = first?.unread_count ?? 0;
   const kinds = first?.kinds ?? [];
+  const listRef = useRef<HTMLUListElement>(null);
+  const statusRef = useRef<HTMLSpanElement>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns as rows render, for a row still loading
+  useEffect(() => {
+    if (focusRequest === null || list.isPending) return;
+    const rows = Array.from(listRef.current?.children ?? []).filter(
+      (row): row is HTMLElement => row instanceof HTMLElement,
+    );
+    let row: HTMLElement | undefined;
+    if (focusRequest.kind === "message") {
+      row = rows.find((candidate) => candidate.dataset.messageId === focusRequest.id);
+    } else {
+      const kept = rows.filter((candidate) => candidate.dataset.messageId !== focusRequest.skipId);
+      if (focusRequest.waitForRow === true && kept[focusRequest.index] === undefined) return;
+      row = kept[focusRequest.index] ?? kept.at(-1);
+    }
+    (row?.querySelector("button") ?? statusRef.current)?.focus();
+    onFocusRequest(null);
+  }, [focusRequest, list.isPending, messages, onFocusRequest]);
+
+  const loadMore = () => {
+    if (list.isFetchingNextPage) return;
+    const firstNew = messages.length;
+    void list.fetchNextPage().then((result) => {
+      if (!result.isError) onFocusRequest({ kind: "index", index: firstNew, waitForRow: true });
+    });
+  };
+
+  const confirmDelete = () => {
+    const target = deleting;
+    if (target === null) return;
+    const index = messages.findIndex((message) => message.id === target.id);
+    remove.mutate(target.id, {
+      onSuccess: () => onFocusRequest({ kind: "index", index, skipId: target.id }),
+    });
+  };
 
   return (
     <div className={styles.root}>
@@ -150,17 +210,20 @@ function InboxList() {
         }
       />
       {first && (
-        <Caption1 role="status" className={styles.muted}>
-          {unreadCount === 0
-            ? t("inbox.noneUnread")
-            : t("inbox.unreadCount", { count: unreadCount })}
-        </Caption1>
+        <span ref={statusRef} role="status" tabIndex={-1} className={styles.status}>
+          <Caption1 className={styles.muted}>
+            {unreadCount === 0
+              ? t("inbox.noneUnread")
+              : t("inbox.unreadCount", { count: unreadCount })}
+          </Caption1>
+        </span>
       )}
       {markAll.isError && <Text role="alert">{errorMessage(t, markAll.error)}</Text>}
+      {remove.isError && <Text role="alert">{errorMessage(t, remove.error)}</Text>}
       <KindFilter kinds={kinds} filter={filter} onChange={setFilter} />
       {list.isPending ? (
         <Spinner label={t("app.loading")} />
-      ) : list.isError ? (
+      ) : list.isError && !list.isFetchNextPageError ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : messages.length === 0 ? (
         <Body1>
@@ -172,23 +235,35 @@ function InboxList() {
         </Body1>
       ) : (
         <>
-          <ul className={styles.list} aria-label={t("inbox.listLabel")}>
+          <ul ref={listRef} className={styles.list} aria-label={t("inbox.listLabel")}>
             {messages.map((message) => (
-              <MessageRow key={message.id} message={message} onDelete={setDeleting} />
+              <MessageRow
+                key={message.id}
+                message={message}
+                onDelete={(chosen) => {
+                  remove.reset();
+                  setDeleting(chosen);
+                }}
+              />
             ))}
           </ul>
+          {list.isFetchNextPageError && <ErrorState error={list.error} onRetry={loadMore} />}
           {list.hasNextPage && (
             <Button
               className={styles.more}
-              disabled={list.isFetchingNextPage}
-              onClick={() => void list.fetchNextPage()}
+              disabledFocusable={list.isFetchingNextPage}
+              onClick={loadMore}
             >
               {list.isFetchingNextPage ? t("app.loading") : t("inbox.more")}
             </Button>
           )}
         </>
       )}
-      <DeleteDialog message={deleting} onClose={() => setDeleting(null)} />
+      <DeleteDialog
+        message={deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
@@ -253,7 +328,7 @@ function MessageRow({
   const navigate = useNavigate();
   const date = formatShortDate(message.created_at, i18n.language);
   return (
-    <li className={mergeClasses(styles.row, styles.listRow)}>
+    <li className={mergeClasses(styles.row, styles.listRow)} data-message-id={message.id}>
       <Button
         appearance="transparent"
         className={styles.open}
@@ -287,7 +362,7 @@ function MessageRow({
   );
 }
 
-function MessageDetail({ id }: { id: string }) {
+function MessageDetail({ id, onLeave }: { id: string; onLeave: (id: string) => void }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -296,7 +371,9 @@ function MessageDetail({ id }: { id: string }) {
   const config = useClientConfig();
   const query = useInboxMessage(id);
   const setRead = useSetRead();
+  const remove = useDeleteMessage();
   const [deleting, setDeleting] = useState<InboxMessage | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [openError, setOpenError] = useState<unknown>(null);
   const message = query.data?.message;
   const wantsTools = message?.target?.type === "tool";
@@ -306,17 +383,27 @@ function MessageDetail({ id }: { id: string }) {
     [catalog.data],
   );
 
-  // Opening marks it read (the GET changes nothing); once per message.
+  // Opening marks it read (the GET changes nothing); once per message, and
+  // only as it is first seen, so „Als ungelesen markieren“ is not undone.
   const marked = useRef<string | null>(null);
   const { mutate: markRead } = setRead;
   useEffect(() => {
-    if (message && !message.is_read && marked.current !== message.id) {
-      marked.current = message.id;
-      markRead({ id: message.id, isRead: true });
-    }
+    if (message === undefined || marked.current === message.id) return;
+    marked.current = message.id;
+    if (!message.is_read) markRead({ id: message.id, isRead: true });
   }, [message, markRead]);
 
-  const back = () => void navigate({ to: "/inbox" });
+  // The subject is the page's heading; focus starts there once it shows.
+  const shownId = query.data?.message.id;
+  useEffect(() => {
+    if (shownId !== undefined) headingRef.current?.focus();
+  }, [shownId]);
+
+  // Back in the list, focus goes to this message's row.
+  const back = () => {
+    onLeave(id);
+    void navigate({ to: "/inbox" });
+  };
 
   if (query.isPending) return <Spinner label={t("app.loading")} />;
   if (query.isError) {
@@ -354,9 +441,9 @@ function MessageDetail({ id }: { id: string }) {
         {t("inbox.back")}
       </Button>
       <article className={styles.detail} aria-labelledby="inbox-subject">
-        <Subtitle1 as="h2" id="inbox-subject">
-          {shown.subject}
-        </Subtitle1>
+        <h1 id="inbox-subject" ref={headingRef} tabIndex={-1} className={styles.heading}>
+          <Subtitle1>{shown.subject}</Subtitle1>
+        </h1>
         <Caption1 className={styles.muted}>
           {t("inbox.from", {
             sender: shown.sender.name,
@@ -377,7 +464,7 @@ function MessageDetail({ id }: { id: string }) {
           )}
           <Button
             icon={<MailUnreadRegular />}
-            disabled={!shown.is_read || setRead.isPending}
+            disabledFocusable={!shown.is_read || setRead.isPending}
             onClick={() => setRead.mutate({ id: shown.id, isRead: false }, { onSuccess: back })}
           >
             {t("inbox.markUnread")}
@@ -388,66 +475,52 @@ function MessageDetail({ id }: { id: string }) {
           >
             {t("inbox.openWeb")}
           </Button>
-          <Button icon={<DeleteRegular />} onClick={() => setDeleting(shown)}>
+          <Button
+            icon={<DeleteRegular />}
+            onClick={() => {
+              remove.reset();
+              setDeleting(shown);
+            }}
+          >
             {t("inbox.delete")}
           </Button>
         </div>
         {setRead.isError && <Text role="alert">{errorMessage(t, setRead.error)}</Text>}
+        {remove.isError && <Text role="alert">{errorMessage(t, remove.error)}</Text>}
         {openError !== null && <Text role="alert">{t("inbox.openFailed")}</Text>}
       </article>
-      <DeleteDialog message={deleting} onClose={() => setDeleting(null)} onDeleted={back} />
+      <DeleteDialog
+        message={deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => remove.mutate(shown.id, { onSuccess: back })}
+      />
     </div>
   );
 }
 
+/** Asks before a delete; the shared dialog brings focus back to the opener. */
 function DeleteDialog({
   message,
   onClose,
-  onDeleted,
+  onConfirm,
 }: {
   message: InboxMessage | null;
   onClose: () => void;
-  onDeleted?: () => void;
+  onConfirm: () => void;
 }) {
   const { t } = useTranslation();
-  const remove = useDeleteMessage();
-  const close = () => {
-    remove.reset();
-    onClose();
-  };
+  // The subject stays while the dialog fades out.
+  const subject = useRef("");
+  if (message !== null) subject.current = message.subject;
   return (
-    <Dialog
+    <ConfirmDialog
       open={message !== null}
-      modalType="alert"
-      onOpenChange={(_, data) => (data.open ? undefined : close())}
-    >
-      <DialogSurface>
-        <DialogBody>
-          <DialogTitle>{t("inbox.deleteTitle")}</DialogTitle>
-          <DialogContent>
-            {t("inbox.deleteConfirm", { subject: message?.subject ?? "" })}
-            {remove.isError && <Text role="alert">{errorMessage(t, remove.error)}</Text>}
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={close}>{t("inbox.cancel")}</Button>
-            <Button
-              appearance="primary"
-              disabled={remove.isPending}
-              onClick={() => {
-                if (message === null) return;
-                remove.mutate(message.id, {
-                  onSuccess: () => {
-                    close();
-                    onDeleted?.();
-                  },
-                });
-              }}
-            >
-              {t("inbox.delete")}
-            </Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+      title={t("inbox.deleteTitle")}
+      text={t("inbox.deleteConfirm", { subject: subject.current })}
+      confirmLabel={t("inbox.delete")}
+      cancelLabel={t("inbox.cancel")}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
   );
 }

@@ -2,7 +2,8 @@
  * Data for Nachrichten (contract 1.2.0, tag `inbox`): the list, one
  * message, and the writes (read/unread, delete, „Alle gelesen“). Every
  * write answers the unread count; it goes to the native core at once, so
- * tray and badge do not wait for the next poll.
+ * tray and badge do not wait for the next poll. A list answer reports its
+ * count too, unless a newer count was already reported (see `takeTicket`).
  */
 import {
   type InfiniteData,
@@ -26,8 +27,35 @@ export interface InboxFilter {
   unread: boolean;
 }
 
+/**
+ * Counts reach the core in the order their state was read, not the order
+ * answers arrive: a list request takes its ticket when it starts, a write when
+ * its answer arrives. A list refetch that started before a mark-read and
+ * answers after it carries an older ticket, and its stale count is dropped.
+ * Kept per bridge, so every instance and every test starts afresh.
+ */
+const tickets = new WeakMap<PlatformBridge, { issued: number; reported: number }>();
+
+function ticketState(bridge: PlatformBridge) {
+  let state = tickets.get(bridge);
+  if (state === undefined) {
+    state = { issued: 0, reported: 0 };
+    tickets.set(bridge, state);
+  }
+  return state;
+}
+
+function takeTicket(bridge: PlatformBridge): number {
+  const state = ticketState(bridge);
+  state.issued += 1;
+  return state.issued;
+}
+
 /** Tells the core the count the platform answered; a failure only delays the badge. */
-function reportUnread(bridge: PlatformBridge, count: number): void {
+function reportUnread(bridge: PlatformBridge, count: number, ticket = takeTicket(bridge)): void {
+  const state = ticketState(bridge);
+  if (ticket <= state.reported) return;
+  state.reported = ticket;
   void bridge.events.setUnreadCount(count).catch(() => {});
 }
 
@@ -38,6 +66,7 @@ export function useInboxList(filter: InboxFilter) {
     queryKey: queryKeys.inboxPage(filter.kind, filter.unread, INBOX_PAGE_SIZE),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
+      const ticket = takeTicket(bridge);
       const page = await unwrap(
         api.GET("/api/v1/inbox/", {
           params: {
@@ -50,7 +79,7 @@ export function useInboxList(filter: InboxFilter) {
           },
         }),
       );
-      reportUnread(bridge, page.unread_count);
+      reportUnread(bridge, page.unread_count, ticket);
       return page;
     },
     getNextPageParam: (last) => {

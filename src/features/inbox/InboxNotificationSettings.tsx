@@ -81,7 +81,14 @@ export function InboxNotificationSettings({ notificationsOn }: { notificationsOn
   const webUrl = config.data?.web_url ?? appInfo.platformUrl;
   const failed = toasts.mutation.error ?? muted.mutation.error;
 
+  // While a value is loading or saving, the controls stay focusable and
+  // ignore input: disabling them would drop the keyboard focus.
+  const toggleToasts = (on: boolean) => {
+    if (toasts.query.isPending || toasts.mutation.isPending) return;
+    toasts.mutation.mutate(on);
+  };
   const toggleKind = (kind: string, on: boolean) => {
+    if (muted.query.isPending || muted.mutation.isPending) return;
     const rest = mutedKinds.filter((id) => id !== kind);
     muted.mutation.mutate(on ? rest : [...rest, kind]);
   };
@@ -92,8 +99,8 @@ export function InboxNotificationSettings({ notificationsOn }: { notificationsOn
         label={t("inbox.settings.toasts")}
         aria-describedby="inbox-toasts-hint"
         checked={notificationsOn && toastsOn}
-        disabled={!notificationsOn || toasts.query.isPending || toasts.mutation.isPending}
-        onChange={(_, data) => toasts.mutation.mutate(data.checked)}
+        disabled={!notificationsOn}
+        onChange={(_, data) => toggleToasts(data.checked)}
       />
       <Caption1 id="inbox-toasts-hint" className={styles.muted}>
         {notificationsOn ? t("inbox.settings.toastsHint") : t("inbox.settings.offHint")}
@@ -108,9 +115,7 @@ export function InboxNotificationSettings({ notificationsOn }: { notificationsOn
               key={kind.id}
               label={kind.label}
               checked={!mutedKinds.includes(kind.id)}
-              disabled={
-                !notificationsOn || !toastsOn || muted.query.isPending || muted.mutation.isPending
-              }
+              disabled={!notificationsOn || !toastsOn}
               onChange={(_, data) => toggleKind(kind.id, data.checked === true)}
             />
           ))}

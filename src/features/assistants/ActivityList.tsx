@@ -8,7 +8,7 @@ import { ArrowUndoRegular, CheckmarkCircleRegular, OpenRegular } from "@fluentui
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
-import { type CardActivity, canUndo } from "./answer";
+import { type CardActivity, canUndo, instanceLink } from "./answer";
 import { afterUndo, useDecideProposal } from "./decisions";
 import { useCardStyles } from "./ProposalCard";
 import { useUndoClock } from "./useUndoClock";
@@ -33,13 +33,15 @@ function ActivityItem({
 }) {
   const styles = useCardStyles();
   const { t } = useTranslation();
-  const { bridge } = useServices();
+  const { bridge, appInfo } = useServices();
   const decide = useDecideProposal();
   const [undoing, setUndoing] = useState(false);
   const statusRef = useRef<HTMLDivElement>(null);
   const now = useUndoClock(activity.undoUntil);
   const undone = activity.state === "undone";
   const undoable = !undone && canUndo(activity.undoUntil, now);
+  // Platform-produced: opened only on the instance.
+  const link = instanceLink(activity.link, appInfo.platformUrl);
 
   const undo = async () => {
     setUndoing(true);
@@ -69,14 +71,14 @@ function ActivityItem({
           {undone && ` – ${t("assistants.proposal.undone")}`}
         </Body1>
       </div>
-      {(activity.link !== null || undoable) && (
+      {(link !== null || undoable) && (
         <div className={styles.actions}>
-          {activity.link !== null && (
+          {link !== null && (
             <Button
               size="small"
               appearance="subtle"
               icon={<OpenRegular />}
-              onClick={() => activity.link !== null && void bridge.openExternal(activity.link)}
+              onClick={() => void bridge.openExternal(link)}
             >
               {t("assistants.proposal.open")}
             </Button>

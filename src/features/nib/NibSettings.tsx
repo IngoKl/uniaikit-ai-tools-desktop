@@ -29,11 +29,11 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { NibMemory, NibProfile, NibSettingsUpdate } from "@/api/types";
 import { useServices } from "@/app/services";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
 import { errorMessage } from "@/lib/errorMessage";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { useNibMemories, useNibMemoryActions, useUpdateNibSettings } from "./nib";
 
 const useStyles = makeStyles({
@@ -77,16 +77,23 @@ const useStyles = makeStyles({
   excerpt: { overflowWrap: "anywhere" },
 });
 
+/**
+ * A switch with its hint. While a change is saved (`pending`) it stays
+ * enabled, so keyboard focus stays on it, and ignores input; `disabled` is
+ * for a switch that does not apply at all.
+ */
 function SettingSwitch({
   label,
   checked,
-  disabled,
+  disabled = false,
+  pending,
   hint,
   onChange,
 }: {
   label: string;
   checked: boolean;
-  disabled: boolean;
+  disabled?: boolean;
+  pending: boolean;
   hint: ReactNode;
   onChange: (checked: boolean) => void;
 }) {
@@ -99,7 +106,9 @@ function SettingSwitch({
         checked={checked}
         disabled={disabled}
         aria-describedby={hintId}
-        onChange={(_, data) => onChange(data.checked)}
+        onChange={(_, data) => {
+          if (!pending) onChange(data.checked);
+        }}
       />
       <div id={hintId}>{hint}</div>
     </div>
@@ -156,7 +165,7 @@ function ToneSection({ profile }: { profile: NibProfile }) {
   );
 
   return (
-    <Surface compact aria-labelledby="nib-tone">
+    <Surface as="div" compact>
       <Subtitle2 as="h2" id="nib-tone">
         {t("nib.settings.tone")}
       </Subtitle2>
@@ -258,7 +267,7 @@ function MemoryItem({
   );
 }
 
-function MemoriesSection({ profile }: { profile: NibProfile }) {
+function MemoriesSection({ profile, name }: { profile: NibProfile; name: string }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const memories = useNibMemories();
@@ -269,10 +278,12 @@ function MemoriesSection({ profile }: { profile: NibProfile }) {
   const busy = actions.confirm.isPending || actions.remove.isPending || actions.removeAll.isPending;
   const failed = [actions.confirm, actions.remove, actions.removeAll].find((m) => m.isError);
   const list = memories.data?.memories ?? [];
+  // Where focus goes when the deleted memory's button is gone.
+  const focusHeading = () => document.getElementById("nib-memories");
 
   return (
-    <Surface compact aria-labelledby="nib-memories">
-      <Subtitle2 as="h2" id="nib-memories">
+    <Surface as="div" compact>
+      <Subtitle2 as="h2" id="nib-memories" tabIndex={-1}>
         {t("nib.memories.title", { count: memories.data?.total ?? list.length })}
       </Subtitle2>
       {memories.isPending && <Spinner size="small" label={t("app.loading")} />}
@@ -286,7 +297,7 @@ function MemoriesSection({ profile }: { profile: NibProfile }) {
       )}
       {memories.data !== undefined && list.length === 0 && (
         <Body1 className={styles.muted}>
-          {profile.memory_enabled ? t("nib.memories.empty") : t("nib.memories.emptyOff")}
+          {profile.memory_enabled ? t("nib.memories.empty") : t("nib.memories.emptyOff", { name })}
         </Body1>
       )}
       {list.length > 0 && (
@@ -302,7 +313,7 @@ function MemoriesSection({ profile }: { profile: NibProfile }) {
               {t("nib.memories.deleteAll")}
             </Button>
             <Caption1 id="nib-delete-all-hint" className={styles.muted}>
-              {t("nib.memories.deleteAllHint")}
+              {t("nib.memories.deleteAllHint", { name })}
             </Caption1>
           </div>
           <ul className={styles.list} aria-labelledby="nib-memories">
@@ -335,6 +346,7 @@ function MemoriesSection({ profile }: { profile: NibProfile }) {
         title={t("nib.memories.deleteTitle")}
         text={t("nib.memories.deleteText", { title: deleting?.title ?? "" })}
         confirmLabel={t("nib.memories.delete")}
+        returnFocusTo={focusHeading}
         onConfirm={() => {
           const memory = deleting;
           if (memory === null) return;
@@ -347,8 +359,9 @@ function MemoriesSection({ profile }: { profile: NibProfile }) {
       <ConfirmDialog
         open={deletingAll}
         title={t("nib.memories.deleteAllTitle")}
-        text={t("nib.memories.deleteAllText")}
+        text={t("nib.memories.deleteAllText", { name })}
         confirmLabel={t("nib.memories.deleteAll")}
+        returnFocusTo={focusHeading}
         onConfirm={() =>
           actions.removeAll.mutate(undefined, {
             onSuccess: (answer) => setDone(t("nib.memories.deletedAll", { count: answer.deleted })),
@@ -383,14 +396,14 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
         }
       />
 
-      <Surface compact aria-labelledby="nib-activation">
+      <Surface as="div" compact>
         <Subtitle2 as="h2" id="nib-activation">
           {t("nib.settings.activation")}
         </Subtitle2>
         <SettingSwitch
           label={t("nib.settings.enabled", { name })}
           checked={profile.enabled}
-          disabled={update.isPending}
+          pending={update.isPending}
           onChange={(checked) => change({ nib_enabled: checked })}
           hint={
             <Caption1 className={styles.muted}>
@@ -405,7 +418,8 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
           <SettingSwitch
             label={t("nib.settings.memory")}
             checked={memoryOn}
-            disabled={update.isPending || !profile.enabled}
+            disabled={!profile.enabled}
+            pending={update.isPending}
             onChange={(checked) => change({ memory_enabled: checked })}
             hint={
               <>
@@ -432,7 +446,8 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
           <SettingSwitch
             label={t("nib.settings.autoArchive")}
             checked={profile.memory_auto_archive_enabled}
-            disabled={update.isPending || !profile.enabled}
+            disabled={!profile.enabled}
+            pending={update.isPending}
             onChange={(checked) => change({ memory_auto_archive_enabled: checked })}
             hint={
               <Caption1 className={styles.muted}>
@@ -453,7 +468,7 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
 
       {profile.enabled && <ToneSection profile={profile} />}
 
-      <Surface compact aria-labelledby="nib-web">
+      <Surface as="div" compact>
         <Subtitle2 as="h2" id="nib-web">
           {t("nib.settings.web")}
         </Subtitle2>
@@ -472,7 +487,7 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
         </Button>
       </Surface>
 
-      <MemoriesSection profile={profile} />
+      <MemoriesSection profile={profile} name={name} />
     </div>
   );
 }

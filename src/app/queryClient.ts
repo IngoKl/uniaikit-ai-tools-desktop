@@ -62,4 +62,8 @@ export const queryKeys = {
   learningOverview: (thread: string) => ["learning", "overview", thread] as const,
   learningHistory: (thread: string) => ["learning", "history", thread] as const,
   learningSessions: ["learning", "sessions"] as const,
+  /** Every App Builder query. */
+  apps: ["apps"] as const,
+  /** The apps, searched by `query` (empty: all). */
+  appList: (query: string) => ["apps", "list", query] as const,
 };

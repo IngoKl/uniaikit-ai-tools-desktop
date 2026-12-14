@@ -21,11 +21,11 @@
 //!   their kind off ([`InboxToastFilter`]); the count is kept either way.
 //!   The UI reports counts the platform answered it ([`report_unread`]).
 //!
-//! The inbox and dictation routes are contract 1.2.0, not yet in the synced
-//! `contract/openapi.yaml`: [`InboxSummary`] and
+//! The inbox and dictation routes are contract 1.2.0 (in the synced
+//! `contract/openapi.yaml`): [`InboxSummary`] and
 //! [`DictationConfig`](crate::dictation::catalog::DictationConfig) mirror
-//! the platform's working-tree schemas and must be re-checked after
-//! `npm run contract:sync`.
+//! its `InboxSummary` and `DictationConfig` schemas, only the fields read;
+//! re-check them when a `npm run contract:sync` changes those schemas.
 
 use std::future::Future;
 use std::pin::Pin;

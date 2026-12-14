@@ -76,7 +76,9 @@ export function useNibMemoryActions() {
 /**
  * The transcript: read once from the local store, then kept in the view and
  * written back after every change. A failed write costs only persistence;
- * `saveFailed` says so.
+ * `saveFailed` says so. A failed read is different: what is stored is
+ * unknown, so nothing is written (it would overwrite the stored
+ * conversation) and `messages` stays `null` until `retry` succeeds.
  */
 export function useNibTranscript() {
   const { bridge } = useServices();
@@ -89,17 +91,20 @@ export function useNibTranscript() {
   const [messages, setMessages] = useState<NibMessage[] | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const latest = useRef<NibMessage[]>([]);
+  const loaded = useRef(false);
 
   useEffect(() => {
     if (messages === null && stored.data !== undefined) {
       latest.current = stored.data;
+      loaded.current = true;
       setMessages(stored.data);
     }
   }, [messages, stored.data]);
 
-  /** Changes the transcript; `change` gets the newest messages. */
+  /** Changes the transcript; `change` gets the newest messages. Ignored until it was read. */
   const update = useCallback(
     (change: (current: NibMessage[]) => NibMessage[]) => {
+      if (!loaded.current) return;
       const next = change(latest.current);
       latest.current = next;
       setMessages(next);
@@ -111,10 +116,16 @@ export function useNibTranscript() {
     [bridge],
   );
 
+  const { refetch } = stored;
+  const retry = useCallback(() => void refetch(), [refetch]);
+
   return {
-    /** `null` until the store answered. */
-    messages: stored.isError ? (messages ?? []) : messages,
-    loadFailed: stored.isError,
+    /** `null` until the store answered, and while reading it failed. */
+    messages,
+    loadFailed: messages === null && stored.isError,
+    loadError: stored.error,
+    retrying: stored.isFetching,
+    retry,
     saveFailed,
     update,
   };

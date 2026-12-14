@@ -61,8 +61,15 @@ describe("the Lernbegleitung", () => {
     expect(await screen.findByText("Antwort 3")).toBeVisible();
 
     const panel = screen.getByRole("complementary", { name: "Überblick" });
-    const now = await within(panel).findByRole("region", { name: "Jetzt dran" });
+    // Small cards are headed, not landmarks of their own.
+    const nowHeading = await within(panel).findByRole("heading", { name: "Jetzt dran" });
+    expect(within(panel).queryByRole("region", { name: "Jetzt dran" })).toBeNull();
+    const now = nowHeading.parentElement as HTMLElement;
     expect(within(now).getByText(/Kapitel 3 lesen/)).toBeVisible();
+    // Apart from the timer card's „Lerneinheit starten“: named with its label.
+    expect(
+      within(now).getByRole("button", { name: "Lerneinheit starten: Kapitel 3 lesen" }),
+    ).toBeVisible();
     expect(within(panel).getByRole("radio", { name: "25 Min." })).toBeChecked();
     expect(within(panel).getByText("Hausarbeit Soziologie")).toBeVisible();
     expect(within(panel).getByText("Klausur Statistik")).toBeVisible();
@@ -81,8 +88,18 @@ describe("the Lernbegleitung", () => {
 
     await user.type(composer, "Bitte einen Timer");
     await user.click(screen.getByRole("button", { name: "Senden" }));
+    // Sent with the button: focus goes back to the composer.
+    expect(composer).toHaveFocus();
 
     expect(await screen.findByText(/Los geht’s/)).toBeVisible();
+    // The answer is announced (as Nib does).
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("status")
+          .some((status) => status.textContent?.includes("Lumi: Los geht’s: 25 Minuten")),
+      ).toBe(true),
+    );
     const panel = screen.getByRole("complementary", { name: "Überblick" });
     expect(await within(panel).findByRole("timer")).toHaveTextContent(/^2[45]:\d\d$/);
     expect(within(panel).getByText("Kapitel 3")).toBeVisible();
@@ -171,9 +188,12 @@ describe("the Lernbegleitung", () => {
   it("lists the logged Lerneinheiten with their totals", async () => {
     await renderApp({ path: "/lernen?pane=sessions" });
     expect(await screen.findByRole("tab", { name: "Lerneinheiten", selected: true })).toBeVisible();
-    const totals = await screen.findByRole("region", { name: "Summen" });
+    expect(screen.getByRole("tabpanel", { name: "Lerneinheiten" })).toBeVisible();
+    const totals = (await screen.findByRole("heading", { name: "Summen" }))
+      .parentElement as HTMLElement;
     expect(within(totals).getByText("Diese Woche")).toBeVisible();
-    const list = screen.getByRole("region", { name: "Deine Lerneinheiten" });
+    const list = screen.getByRole("heading", { name: "Deine Lerneinheiten" })
+      .parentElement as HTMLElement;
     expect(within(list).getByText("Kapitel 2 lesen")).toBeVisible();
     expect(within(list).getByText("Begriffe geklärt")).toBeVisible();
     expect(within(list).getAllByText(/25 Minuten/).length).toBeGreaterThan(0);
@@ -183,7 +203,11 @@ describe("the Lernbegleitung", () => {
     const user = userEvent.setup();
     await renderApp({ path: "/lernen?pane=settings" });
     const pause = await screen.findByRole("switch", { name: "Lumi pausieren" });
+    expect(pause).toHaveAccessibleDescription(/Während der Pause gibt es keine Check-ins/);
     await user.click(pause);
+    // Saving keeps the switch usable, so focus stays on it.
+    expect(pause).toBeEnabled();
+    expect(pause).toHaveFocus();
     expect(
       await screen.findByText("Lumi ist pausiert: Check-ins und Erinnerungen ruhen."),
     ).toBeVisible();

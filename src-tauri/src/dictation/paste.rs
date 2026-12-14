@@ -37,6 +37,12 @@ fn is_bidi_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// A character no shown or pasted text keeps: a control character or a
+/// bidi override (also used for toast texts, `learning.rs`).
+pub fn is_hidden_control(c: char) -> bool {
+    c.is_control() || is_bidi_control(c)
+}
+
 /// The text as it may be pasted (and sent to the cleanup): line ends as
 /// `\n`, no control characters but `\n` and `\t`, no bidi overrides, at
 /// most [`MAX_PASTE_CHARS`] characters.
@@ -44,7 +50,7 @@ pub fn sanitize(text: &str) -> String {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     normalized
         .chars()
-        .filter(|&c| c == '\n' || c == '\t' || !(c.is_control() || is_bidi_control(c)))
+        .filter(|&c| c == '\n' || c == '\t' || !is_hidden_control(c))
         .take(MAX_PASTE_CHARS)
         .collect()
 }

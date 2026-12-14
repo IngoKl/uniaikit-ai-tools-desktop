@@ -11,7 +11,7 @@ import type { Tool } from "@/api/types";
 import { useServices } from "@/app/services";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { useToolCatalog } from "@/features/tools/catalog";
-import type { Suggestion } from "./answer";
+import { instancePageUrl, type Suggestion } from "./answer";
 
 const useStyles = makeStyles({
   list: {
@@ -59,8 +59,11 @@ export function SuggestionCards({ suggestions }: { suggestions: readonly Suggest
     <ul className={styles.list} aria-label={t("assistants.suggestions")}>
       {suggestions.map((suggestion) => {
         const tool = toolOf(suggestion);
-        const webPath = suggestion.webPath;
-        if (tool === undefined && webPath === null) return null;
+        const webUrl =
+          suggestion.webPath === null
+            ? null
+            : instancePageUrl(suggestion.webPath, appInfo.platformUrl);
+        if (tool === undefined && webUrl === null) return null;
         const icon =
           tool?.icon ??
           (suggestion.icon ? { kind: "emoji" as const, value: suggestion.icon } : null);
@@ -86,10 +89,7 @@ export function SuggestionCards({ suggestions }: { suggestions: readonly Suggest
                 size="small"
                 icon={<OpenRegular />}
                 aria-label={t("assistants.openToolWeb", { name: suggestion.name })}
-                onClick={() =>
-                  webPath !== null &&
-                  void bridge.openExternal(new URL(webPath, `${appInfo.platformUrl}/`).toString())
-                }
+                onClick={() => webUrl !== null && void bridge.openExternal(webUrl)}
               >
                 {t("assistants.openWeb")}
               </Button>

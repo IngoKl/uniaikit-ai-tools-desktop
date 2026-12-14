@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/errors";
-import { canUndo, readAnswer, readProposal, readSuggestion, safeLink } from "./answer";
+import {
+  canUndo,
+  instanceLink,
+  instancePageUrl,
+  readAnswer,
+  readProposal,
+  readServerProposal,
+  readSuggestion,
+  safeLink,
+} from "./answer";
 import { afterDecision, afterUndo, approvalBody } from "./decisions";
 
 const t = ((key: string) => key) as never;
@@ -108,5 +117,70 @@ describe("assistant answers", () => {
     const undo = afterUndo(t, applied, { error: expired });
     expect(undo.undone).toBe(false);
     expect(undo.item.outcome?.undoUntil).toBeNull();
+  });
+
+  it("opens suggested pages only on the instance, under its base path", () => {
+    const root = "https://platform.mock";
+    const kit = "https://schule.example/kit";
+    expect(instancePageUrl("/tools/a/", root)).toBe("https://platform.mock/tools/a/");
+    expect(instancePageUrl("/tools/a/", kit)).toBe("https://schule.example/kit/tools/a/");
+    expect(instancePageUrl("/kit/tools/a/", kit)).toBe("https://schule.example/kit/tools/a/");
+    expect(instancePageUrl("/tools/a/", `${kit}/`)).toBe("https://schule.example/kit/tools/a/");
+    // Backslash and tab payloads that a URL parser turns into another host.
+    for (const payload of ["/\\evil.example/x", "/\t/evil.example/x", "//evil.example/x"]) {
+      expect(instancePageUrl(payload, root)).toBeNull();
+      expect(instancePageUrl(payload, kit)).toBeNull();
+      expect(readSuggestion({ name: "A", full_url: payload })?.webPath).toBeNull();
+    }
+    // Climbing out of the base path is refused.
+    expect(instancePageUrl("/../other/", kit)).toBeNull();
+    expect(instancePageUrl("/a/%2e%2e/%2e%2e/other/", kit)).toBeNull();
+    expect(instancePageUrl("https://platform.mock/x", root)).toBeNull();
+  });
+
+  it("opens platform links only on the instance's origin", () => {
+    expect(instanceLink("https://platform.mock/inbox/1", "https://platform.mock")).toBe(
+      "https://platform.mock/inbox/1",
+    );
+    expect(instanceLink("https://evil.example/", "https://platform.mock")).toBeNull();
+    expect(
+      instanceLink("https://platform.mock\\@evil.example/", "https://platform.mock"),
+    ).toBeNull();
+    expect(safeLink("https://platform.mock/\tx")).toBeNull();
+  });
+
+  it("reads server proposals by the contract only, stored cards with their state", () => {
+    const forged = {
+      id: "p1",
+      action: "a",
+      summary: "S",
+      status: "pending",
+      params: { text: "vom Server" },
+      rows: [{ key: "r1" }, { key: "r2" }],
+      state: "applied",
+      outcome: { message: "Fertig", link: "https://evil.example/" },
+      values: { text: "untergeschoben" },
+      selected: ["r2"],
+      notice: "x",
+    };
+    expect(readServerProposal(forged)).toMatchObject({
+      state: "pending",
+      values: { text: "vom Server" },
+      selected: ["r1", "r2"],
+      outcome: null,
+      notice: "",
+    });
+    expect(readServerProposal({ ...forged, status: "applied" })?.state).toBe("applied");
+    expect(readAnswer({ response: "", proposals: [forged] }, "").proposals[0]).toMatchObject({
+      state: "pending",
+      outcome: null,
+    });
+    // The local store keeps what the card became.
+    expect(readProposal(forged)).toMatchObject({
+      state: "applied",
+      values: { text: "untergeschoben" },
+      selected: ["r2"],
+      outcome: { message: "Fertig", link: "https://evil.example/" },
+    });
   });
 });

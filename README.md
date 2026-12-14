@@ -10,13 +10,17 @@ or money stays on the platform behind one versioned API.
 
 **Status:** sign-in, instance choice, the main window, Werkzeuge
 (server-driven forms, streaming results), Verlauf, Als Datei speichern,
-Chats (platform and custom chatbots, streaming answers, attachments) and the
+Chats (platform and custom chatbots, streaming answers, attachments), the
 KI-Chat with local folders (the KI-Chat runs on the platform and asks the app
 to list, read, search, write, move and copy files in folders the person
 granted; changes are confirmed on an approval card, or run unasked in
-„Automatisch“) are built, against the platform's `rest_api/` and a mock.
-Open: quick bar, watched folders, toasts, updater, code signing. The
-contract is v1, at `1.1.0`.
+„Automatisch“), Nachrichten (inbox with unread count in tray and badge),
+Nib, the Lernbegleitung (with the Lerneinheit timer and an optional mini
+timer window), Apps (the App Builder's apps, opened in the browser),
+dictation (push-to-talk; recognition on the PC or on the platform, and an
+optional text cleanup on the platform) and Windows toasts are built,
+against the platform's `rest_api/` and a mock. Open: quick bar, watched
+folders, updater, code signing. The contract is v1, at `1.2.0`.
 
 ## Stack
 

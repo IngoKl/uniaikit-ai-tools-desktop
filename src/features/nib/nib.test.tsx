@@ -69,6 +69,13 @@ describe("Nib", () => {
       expect(stored.messages).toHaveLength(1);
       expect(stored.messages[0]).toMatchObject({ role: "assistant", signature: "sig-welcome-1" });
     });
+
+    // A quick reply goes away while its turn runs: focus waits in the composer.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Erzähl mir von Dir" }));
+    expect(composer()).toHaveFocus();
+    await waitFor(() => expect(answers()).toHaveLength(2));
+    expect(composer()).toHaveFocus();
   });
 
   it("sends a turn with the signed history and shows the answer's cards", async () => {
@@ -121,6 +128,8 @@ describe("Nib", () => {
     await sendMessage(user, "Leg mir eine Notiz an");
 
     const card = screen.getByRole("article", { name: "Notiz an Dich" });
+    // One level below the page's h1.
+    expect(within(card).getByRole("heading", { level: 2, name: "Notiz an Dich" })).toBeVisible();
     const field = within(card).getByRole("textbox", { name: /Text der Notiz/ });
     expect(field).toHaveValue("Werkzeug „Zusammenfassung“ ausprobieren.");
     await user.clear(field);
@@ -208,6 +217,35 @@ describe("Nib", () => {
     expect(screen.queryByText(/Nicht gesendet/)).not.toBeInTheDocument();
     // The unsent copy is not part of the history.
     expect(nibMock.turns[1]?.conversation?.filter((m) => m.role === "user")).toHaveLength(1);
+  });
+
+  it("neither greets nor writes while the stored transcript cannot be read", async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    const read = Storage.prototype.getItem;
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (failing && key.endsWith(TRANSCRIPT_KEY)) throw new Error("store unavailable");
+      return read.call(this, key);
+    });
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      await renderApp({ path: "/nib" });
+      const alert = await screen.findByRole("alert");
+      expect(nibMock.turns).toHaveLength(0);
+      expect(screen.queryByRole("textbox", { name: "Nachricht an Nib" })).not.toBeInTheDocument();
+      expect(setItem.mock.calls.some(([key]) => key.endsWith(TRANSCRIPT_KEY))).toBe(false);
+
+      failing = false;
+      await user.click(within(alert).getByRole("button", { name: "Erneut versuchen" }));
+      await waitFor(() => expect(answers()[0]).toHaveTextContent(/Schön, dass Du da bist/));
+      expect(nibMock.turns).toEqual([{ kind: "welcome" }]);
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
   });
 
   it("shows the server's sentence when Nib is not offered in the app", async () => {

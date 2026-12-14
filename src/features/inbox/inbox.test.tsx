@@ -27,7 +27,7 @@ describe("Nachrichten", () => {
     expect(items).toHaveLength(6);
     expect(
       within(items[0] as HTMLElement).getByRole("button", {
-        name: /^Ungelesen: Deine Zusammenfassung ist fertig, von System/,
+        name: /^Deine Zusammenfassung ist fertig, von System, .+, ungelesen$/,
       }),
     ).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("3 ungelesene Nachrichten");
@@ -53,7 +53,7 @@ describe("Nachrichten", () => {
     await user.click(screen.getByRole("button", { name: "Nur ungelesene" }));
     await waitFor(async () => expect(await rows()).toHaveLength(1));
     expect(
-      screen.getByRole("button", { name: /^Ungelesen: Zeit für Deine Lerneinheit/ }),
+      screen.getByRole("button", { name: /^Zeit für Deine Lerneinheit, .+, ungelesen$/ }),
     ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Alle" }));
@@ -68,9 +68,13 @@ describe("Nachrichten", () => {
     });
     const { events } = await renderApp({ path: "/inbox" });
 
-    await user.click(await screen.findByRole("button", { name: /^Ungelesen: Wartung am Samstag/ }));
+    await user.click(
+      await screen.findByRole("button", { name: /^Wartung am Samstag, .+, ungelesen$/ }),
+    );
 
-    expect(await screen.findByRole("heading", { name: "Wartung am Samstag" })).toBeVisible();
+    // The subject is the page's heading, and focus starts there.
+    const heading = await screen.findByRole("heading", { level: 1, name: "Wartung am Samstag" });
+    await waitFor(() => expect(heading).toHaveFocus());
     // The body is Markdown, rendered as untrusted text: its link goes through the bridge.
     expect(screen.getByRole("link", { name: "Mehr dazu" })).toBeVisible();
     await waitFor(async () => expect(await events.unreadCount()).toBe(2));
@@ -78,8 +82,70 @@ describe("Nachrichten", () => {
     mockServer.events.removeAllListeners();
 
     await user.click(screen.getByRole("button", { name: "Zurück zu den Nachrichten" }));
-    expect(await screen.findByRole("button", { name: /^Wartung am Samstag/ })).toBeVisible();
+    // Back in the list, focus is on the row of the message just left.
+    const row = await screen.findByRole("button", {
+      name: /^Wartung am Samstag, von [^,]+, [^,]+$/,
+    });
+    await waitFor(() => expect(row).toHaveFocus());
     expect(screen.getByRole("status")).toHaveTextContent("2 ungelesene Nachrichten");
+  });
+
+  it("marks a message unread and focuses its row in the list", async () => {
+    const user = userEvent.setup();
+    const { events } = await renderApp({ path: "/inbox?m=m-4" });
+
+    await screen.findByRole("heading", { level: 1, name: "Rückfrage zu Sitzung 4" });
+    await user.click(screen.getByRole("button", { name: "Als ungelesen markieren" }));
+
+    const row = await screen.findByRole("button", {
+      name: /^Rückfrage zu Sitzung 4, .+, ungelesen$/,
+    });
+    await waitFor(() => expect(row).toHaveFocus());
+    await waitFor(async () => expect(await events.unreadCount()).toBe(4));
+  });
+
+  it("keeps a newer count when an older list answer arrives late", async () => {
+    const user = userEvent.setup();
+    const { events } = await renderApp({ path: "/inbox" });
+    await list();
+    await waitFor(async () => expect(await events.unreadCount()).toBe(3));
+
+    // The next list request is held and then answers what the server read
+    // before the mark-read below: three unread.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let answered = false;
+    mockServer.use(
+      http.get(
+        `${MOCK_PLATFORM_URL}/api/v1/inbox/`,
+        async () => {
+          await held;
+          answered = true;
+          return HttpResponse.json({
+            success: true,
+            total: 0,
+            count: 0,
+            limit: 20,
+            offset: 0,
+            messages: [],
+            unread_count: 3,
+            kinds: [],
+          });
+        },
+        { once: true },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Nur ungelesene" }));
+    // The previous list stays while the filter loads; opening marks read.
+    await user.click(screen.getByRole("button", { name: /^Wartung am Samstag, .+, ungelesen$/ }));
+    await waitFor(async () => expect(await events.unreadCount()).toBe(2));
+
+    release();
+    await waitFor(() => expect(answered).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await events.unreadCount()).toBe(2);
   });
 
   it("marks everything read", async () => {
@@ -93,7 +159,7 @@ describe("Nachrichten", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Keine ungelesenen Nachrichten"),
     );
     expect(screen.getByRole("button", { name: "Alle gelesen" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: /^Ungelesen:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /, ungelesen$/ })).not.toBeInTheDocument();
     expect(await events.unreadCount()).toBe(0);
   });
 
@@ -104,7 +170,8 @@ describe("Nachrichten", () => {
     await renderApp({ path: "/inbox" });
     await list();
 
-    await user.click(screen.getByRole("button", { name: "„Willkommen bei UniAiKit“ löschen" }));
+    const opener = screen.getByRole("button", { name: "„Willkommen bei UniAiKit“ löschen" });
+    await user.click(opener);
     const dialog = await screen.findByRole("alertdialog", {
       name: "Nachricht löschen?",
       hidden: true,
@@ -115,6 +182,7 @@ describe("Nachrichten", () => {
       expect(screen.queryByRole("alertdialog", { hidden: true })).not.toBeInTheDocument(),
     );
     expect(await rows()).toHaveLength(6);
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("deletes a message after confirming", async () => {
@@ -122,7 +190,7 @@ describe("Nachrichten", () => {
     await renderApp({ path: "/inbox" });
     await list();
 
-    await user.click(screen.getByRole("button", { name: "„Willkommen bei UniAiKit“ löschen" }));
+    await user.click(screen.getByRole("button", { name: "„Rückfrage zu Sitzung 4“ löschen" }));
     const dialog = await screen.findByRole("alertdialog", {
       name: "Nachricht löschen?",
       hidden: true,
@@ -131,8 +199,14 @@ describe("Nachrichten", () => {
 
     await waitFor(async () => expect(await rows()).toHaveLength(5));
     expect(
-      screen.queryByRole("button", { name: /Willkommen bei UniAiKit/ }),
+      screen.queryByRole("button", { name: /Rückfrage zu Sitzung 4/ }),
     ).not.toBeInTheDocument();
+    // The row is gone; focus moves on to the next row.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Wartung am Samstag, .+, ungelesen$/, hidden: true }),
+      ).toHaveFocus(),
+    );
   });
 
   it("deletes from the message and goes back to the list", async () => {
@@ -141,10 +215,12 @@ describe("Nachrichten", () => {
 
     await screen.findByRole("heading", { name: "Rückfrage zu Sitzung 4" });
     await user.click(screen.getByRole("button", { name: "Löschen" }));
-    const dialog = await screen.findByRole("alertdialog");
-    await user.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    const dialog = await screen.findByRole("alertdialog", { hidden: true });
+    await user.click(within(dialog).getByRole("button", { name: "Löschen", hidden: true }));
 
     await waitFor(async () => expect(await rows()).toHaveLength(5));
+    // Its row is gone, so focus lands on the status line.
+    await waitFor(() => expect(screen.getByRole("status", { hidden: true })).toHaveFocus());
   });
 
   it("opens a tool target inside the app", async () => {
@@ -233,6 +309,31 @@ describe("Benachrichtigungen für Nachrichten", () => {
       expect(await services.bridge.store.get(STORE_KEYS.inboxToasts)).toBe(false),
     );
     expect(screen.getByRole("checkbox", { name: "Aufgaben" })).toBeDisabled();
+  });
+
+  it("keeps the switch focusable while it saves and ignores input meanwhile", async () => {
+    const user = userEvent.setup();
+    const { services } = await renderApp({ path: "/settings" });
+    const toasts = await screen.findByRole("switch", {
+      name: "Bei neuen Nachrichten benachrichtigen",
+    });
+    await waitFor(() => expect(toasts).toBeChecked());
+    let finish = () => {};
+    const set = vi.spyOn(services.bridge.store, "set").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+
+    await user.click(toasts);
+    expect(toasts).toBeEnabled();
+    expect(toasts).toHaveFocus();
+    await user.click(toasts);
+    expect(set).toHaveBeenCalledTimes(1);
+
+    finish();
+    await waitFor(() => expect(toasts).not.toBeChecked());
   });
 
   it("links to the web's e-mail settings", async () => {

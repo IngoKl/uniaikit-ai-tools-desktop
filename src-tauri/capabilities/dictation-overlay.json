@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "dictation-overlay",
-  "description": "The dictation overlay pill (decision 0008): it may only listen to events, and the core sends it only its own (dictation:overlay, emitted to this window alone; app-wide events go to main only). No app command (none is granted here, and app commands are checked against capabilities), no HTTP, no window control.",
+  "description": "The dictation overlay pill (decision 0008): it may only listen to events. The core emits to it only its own event (dictation:overlay, emitted to this window by name), but emit_to does not isolate: Tauri 2 also delivers events emitted to main to this window if it listens with target main, so no event payload may carry anything sensitive (rule in .claude/rules/rust-core.md). No app command (none is granted here, and app commands are checked against capabilities), no HTTP, no window control.",
   "windows": ["dictation-overlay"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

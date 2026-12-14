@@ -6,30 +6,19 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { unwrap } from "@/api/client";
-import type { ApiPaths } from "@/api/types";
+import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
-
-/** One page of `listApps`. */
-export type AppPage =
-  ApiPaths["/api/v1/apps/"]["get"]["responses"]["200"]["content"]["application/json"];
-/** One app of the App Builder. */
-export type BuilderApp = AppPage["apps"][number];
 
 export const APPS_PAGE_SIZE = 30;
 /** Typing pauses this long before the search goes to the server. */
 export const APPS_SEARCH_DELAY_MS = 300;
-
-export const appsKeys = {
-  all: ["apps"] as const,
-  list: (query: string) => ["apps", "list", query] as const,
-};
 
 /** The apps, page by page; `query` searches names and descriptions on the server. */
 export function useApps(query: string) {
   const { api } = useServices();
   const q = query.trim().slice(0, 200);
   return useInfiniteQuery({
-    queryKey: appsKeys.list(q),
+    queryKey: queryKeys.appList(q),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/api/v1/apps/", {
@@ -53,9 +42,4 @@ export function useDebounced<T>(value: T, delayMs: number): T {
     return () => clearTimeout(timer);
   }, [value, delayMs]);
   return debounced;
-}
-
-/** The App Builder on the web („Meine Apps“), under the platform's web address. */
-export function appBuilderUrl(webUrl: string): string {
-  return `${webUrl.replace(/\/+$/, "")}/workshop/apps/`;
 }

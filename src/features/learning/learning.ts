@@ -13,22 +13,55 @@ import {
 } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useRef } from "react";
-import { unwrap } from "@/api/client";
+import { type ApiClient, unwrap } from "@/api/client";
 import { isApiError } from "@/api/errors";
 import type {
+  AssistantTurnRequest,
+  CheckinRequest,
   LearningAssistantState,
   LearningMessagePage,
   LearningSettingsUpdate,
   LogStudySessionRequest,
+  Run,
 } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
+import { postAssistantTurn } from "@/features/assistants/useAssistantTurn";
 import { errorMessage } from "@/lib/errorMessage";
 
 /** The assistant's key in `startAssistantTurn`. */
 export const LEARNING_KEY = "learning_assistant";
 /** The general conversation's `thread`. */
 export const GENERAL_THREAD = "";
+
+/** What a turn was, for the caller's follow-ups (a carried message, a pressed check-in). */
+export type LearningTurnInput =
+  | { kind: "message"; body: AssistantTurnRequest & { message: string; thread: string } }
+  | { kind: "welcome"; body: AssistantTurnRequest & { thread: string } }
+  | { kind: "checkin"; body: CheckinRequest & { thread: string } };
+
+/**
+ * The request of a Lernbegleitung turn: a message or welcome
+ * (`startAssistantTurn` with `client_turn_id`, `thread` and the timer) or a
+ * check-in / Lerneinheit opener (`startCheckin`). Both answer 202 with an
+ * `assistant_turn` run; `useAssistantTurn` streams it. The transcript stays
+ * on the server: once a turn ended, the caller reads the history again.
+ */
+export async function beginLearningTurn(
+  api: ApiClient,
+  input: LearningTurnInput,
+  signal: AbortSignal,
+): Promise<Run> {
+  if (input.kind !== "checkin") return postAssistantTurn(api, LEARNING_KEY, input.body, signal);
+  const answer = await unwrap(
+    api.POST("/api/v1/assistants/learning_assistant/checkins/", {
+      params: { header: { "Idempotency-Key": crypto.randomUUID() } },
+      body: input.body,
+      signal,
+    }),
+  );
+  return answer.run;
+}
 
 export function useLearningState(enabled = true) {
   const { api } = useServices();
@@ -140,25 +173,32 @@ export function useUpdateLearningSettings() {
 }
 
 /**
+ * The client's wording for the codes the contract names, for a refused
+ * request and for a failed run alike (one table, so both say the same).
+ */
+const ERROR_KEYS = {
+  nothing_due: "learning.errors.nothingDue",
+  checkins_off: "learning.errors.checkinsOff",
+  learning_assistant_disabled: "learning.errors.disabled",
+  thread_closed: "learning.errors.threadClosed",
+  turn_in_progress: "learning.errors.turnInProgress",
+  folder_refused: "learning.errors.folderRefused",
+  rate_limited: "learning.errors.capReached",
+  network_error: "errors.network",
+} as const;
+
+function errorKey(code: string) {
+  return Object.hasOwn(ERROR_KEYS, code) ? ERROR_KEYS[code as keyof typeof ERROR_KEYS] : null;
+}
+
+/**
  * The sentence for a refused Lernbegleitung request. The server's `detail`
  * wins; the codes the contract names get the client's wording otherwise.
  */
 export function learningErrorMessage(t: TFunction, error: unknown): string {
   if (isApiError(error) && error.detail === "") {
-    switch (error.code) {
-      case "nothing_due":
-        return t("learning.errors.nothingDue");
-      case "checkins_off":
-        return t("learning.errors.checkinsOff");
-      case "learning_assistant_disabled":
-        return t("learning.errors.disabled");
-      case "thread_closed":
-        return t("learning.errors.threadClosed");
-      case "turn_in_progress":
-        return t("learning.errors.turnInProgress");
-      case "folder_refused":
-        return t("learning.errors.folderRefused");
-    }
+    const key = errorKey(error.code);
+    if (key !== null) return t(key);
     if (error.isRateLimited) return t("learning.errors.capReached");
   }
   return errorMessage(t, error);
@@ -167,22 +207,8 @@ export function learningErrorMessage(t: TFunction, error: unknown): string {
 /** The same, for a run's or a refusal's `{code, message}`. */
 export function learningRunErrorMessage(t: TFunction, code: string, message: string): string {
   if (message !== "") return message;
-  switch (code) {
-    case "nothing_due":
-      return t("learning.errors.nothingDue");
-    case "checkins_off":
-      return t("learning.errors.checkinsOff");
-    case "rate_limited":
-      return t("learning.errors.capReached");
-    case "thread_closed":
-      return t("learning.errors.threadClosed");
-    case "turn_in_progress":
-      return t("learning.errors.turnInProgress");
-    case "network_error":
-      return t("errors.network");
-    default:
-      return t("errors.generic");
-  }
+  const key = errorKey(code);
+  return key === null ? t("errors.generic") : t(key);
 }
 
 // ---- Page moves (an open set of objects; every field checked) ------------

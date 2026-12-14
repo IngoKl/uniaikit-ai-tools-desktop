@@ -5,8 +5,8 @@
 //! Both go through [`Authorized`] (bearer token, client header, one retry
 //! after a 401). A `content_url` must lie on the instance's own origin and
 //! under its base path, so the token never goes elsewhere.
-//! The multipart body is built here: the HTTP plugin's reqwest has no
-//! multipart feature enabled.
+//! The multipart body is built with [`Form`] (the HTTP plugin's reqwest
+//! has no multipart feature enabled).
 
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ use url::Url;
 use super::tools::{ToolOutput, MAX_DOWNLOAD_BYTES};
 use super::{ToolCode, ToolError};
 use crate::config;
-use crate::http::{Authorized, Body};
+use crate::http::{self, Authorized, Body, Form};
 
 /// How long one answer or download may take.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -41,6 +41,8 @@ pub fn is_plain_id(value: &str) -> bool {
 pub type UploadCode = String;
 
 const UPLOAD_FAILED: &str = "upload_failed";
+/// An error answer is a small JSON object; more is not read.
+const MAX_ERROR_BYTES: usize = 16 * 1024;
 
 /// Posts the answer to a call (`postToolResult`).
 pub async fn post_result(
@@ -64,10 +66,9 @@ pub async fn post_result(
         return Ok(());
     }
     let status = response.status();
-    let code = response
-        .bytes()
+    let mut response = response;
+    let code = http::read_limited(&mut response, MAX_ERROR_BYTES)
         .await
-        .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned))
         .filter(|code| is_plain_id(code))
@@ -131,52 +132,23 @@ pub fn same_instance_url(base: &Url, content_url: &str) -> Option<Url> {
     (same_origin && url.path().starts_with(root.path()) && url.username().is_empty()).then_some(url)
 }
 
-/// One form field's header line: the name and, for a file, its name.
-fn disposition(name: &str, filename: Option<&str>) -> String {
-    let clean = |value: &str| -> String {
-        value.chars().map(|c| if matches!(c, '"' | '\\' | '\r' | '\n') { '_' } else { c }).collect()
-    };
-    match filename {
-        Some(file) => format!("form-data; name=\"{name}\"; filename=\"{}\"", clean(file)),
-        None => format!("form-data; name=\"{name}\""),
-    }
-}
-
 /// The `ToolResultForm` as a `multipart/form-data` body.
 pub fn multipart_body(call_id: &str, answer: &Answer) -> Body {
-    let boundary = format!("uniaikit-{:032x}", rand::random::<u128>());
-    let mut body = Vec::new();
-    let mut part =
-        |name: &str, filename: Option<&str>, content_type: Option<&str>, value: &[u8]| {
-            body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-            body.extend_from_slice(
-                format!("Content-Disposition: {}\r\n", disposition(name, filename)).as_bytes(),
-            );
-            if let Some(content_type) = content_type {
-                body.extend_from_slice(format!("Content-Type: {content_type}\r\n").as_bytes());
-            }
-            body.extend_from_slice(b"\r\n");
-            body.extend_from_slice(value);
-            body.extend_from_slice(b"\r\n");
-        };
-    part("call_id", None, None, call_id.as_bytes());
-    match answer {
+    let form = Form::default().text("call_id", call_id);
+    let form = match answer {
         Answer::Ok(output) => {
-            part("outcome", None, None, b"ok");
-            let json = serde_json::to_vec(&output.result).unwrap_or_else(|_| b"{}".to_vec());
-            part("result", None, Some("application/json"), &json);
-            if let Some((name, bytes)) = &output.file {
-                part("file", Some(name), Some("application/octet-stream"), bytes);
+            let form = form.text("outcome", "ok").json("result", &output.result);
+            match &output.file {
+                Some((name, bytes)) => form.file("file", name, "application/octet-stream", bytes),
+                None => form,
             }
         }
-        Answer::Error(error) => {
-            part("outcome", None, None, b"error");
-            part("error_code", None, None, error.code.as_str().as_bytes());
-            part("error_message", None, None, error.message.as_bytes());
-        }
-    }
-    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-    Body { content_type: format!("multipart/form-data; boundary={boundary}"), bytes: body }
+        Answer::Error(error) => form
+            .text("outcome", "error")
+            .text("error_code", error.code.as_str())
+            .text("error_message", &error.message),
+    };
+    form.finish()
 }
 
 #[cfg(test)]

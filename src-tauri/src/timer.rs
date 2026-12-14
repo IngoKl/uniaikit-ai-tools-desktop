@@ -880,6 +880,8 @@ impl<R: Runtime> TimerSink for TauriSink<R> {
         }
     }
 
+    // Never on the main thread: `mini_timer::sync` builds or destroys a
+    // window, which waits for the main thread, while the timer's lock is held.
     fn changed(&self, timer: Option<&TimerSnapshot>) {
         let _ = self.app.emit_to(MAIN_WINDOW, STATE_EVENT, timer);
         mini_timer::sync(&self.app, timer);

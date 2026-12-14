@@ -1,11 +1,13 @@
 /**
  * Mock of `listApps` (contract 1.2.0): the person's own apps (a draft
  * among them), then apps shared with them; `q` matches every word in the
- * name or description; paged like the other lists. Spread into
+ * name or description; paged like the other lists; every page names the
+ * App Builder on the web (`builder_url`). Spread into
  * `createHandlers` (`handlers.ts`).
  */
 import { HttpResponse, http } from "msw";
-import type { BuilderApp } from "@/features/apps/apps";
+import type { BuilderApp } from "@/api/types";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
 
 export const builderApps: BuilderApp[] = [
   {
@@ -75,6 +77,7 @@ export function appsHandlers(
         limit,
         offset,
         apps,
+        builder_url: `${MOCK_PLATFORM_URL}/workshop/apps/`,
       });
     }),
   ];
