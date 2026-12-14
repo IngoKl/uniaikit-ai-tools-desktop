@@ -11,6 +11,7 @@ import { App, InstanceSetupApp } from "@/app/App";
 import { createQueryClient } from "@/app/queryClient";
 import { createAppRouter } from "@/app/router";
 import { createServices } from "@/app/services";
+import { QuickBarApp } from "@/features/quickBar/QuickBarApp";
 import { createI18n } from "@/i18n";
 import { createHandlers } from "@/mocks/handlers";
 import type { SaveFormat } from "@/platform/bridge";
@@ -69,4 +70,30 @@ export async function renderApp({
 
   const result = render(<App services={services} queryClient={queryClient} router={router} />);
   return { ...result, router, services, storage, restart, saveFile, events };
+}
+
+/** The quick bar window against the mock platform; `hide` records Esc and the close button. */
+export async function renderQuickBar({ signedIn = true }: { signedIn?: boolean } = {}) {
+  window.sessionStorage.clear();
+  storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
+  const { bridge } = testBridge();
+  if (signedIn) await bridge.auth.signIn();
+  const services = await createServices(bridge, await createI18n("de"));
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const shown = new Set<() => void>();
+  const quickBarWindow = {
+    hide: vi.fn(() => Promise.resolve()),
+    onShown: (listener: () => void) => {
+      shown.add(listener);
+      return () => shown.delete(listener);
+    },
+  };
+  const result = render(
+    <QuickBarApp services={services} queryClient={queryClient} window={quickBarWindow} />,
+  );
+  const show = () => {
+    for (const listener of shown) listener();
+  };
+  return { ...result, services, hide: quickBarWindow.hide, show };
 }

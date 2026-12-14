@@ -13,10 +13,11 @@
 //!   [`MIN_INTERVAL`]). Errors back off exponentially; a 429 waits at least
 //!   its `Retry-After`; without a network it backs off to [`OFFLINE_MAX`]
 //!   and so pauses until the network is back.
-//! - Targets: [`InboxTarget`] (`GET /api/v1/inbox/summary/`) and
+//! - Targets: [`InboxTarget`] (`GET /api/v1/inbox/summary/`),
 //!   [`DictationTarget`] (`GET /api/v1/dictation/config/`, handed to
-//!   [`Dictation`]), and `learning::LearningTarget` (the Lernbegleitung's
-//!   state and overview: the planned session's toast).
+//!   [`Dictation`]), `learning::LearningTarget` (the Lernbegleitung's
+//!   state and overview: the planned session's toast), and in
+//!   `activity.rs` the balance, the running jobs and the quick bar's switch.
 //! - New inbox messages toast unless the person turned inbox toasts or
 //!   their kind off ([`InboxToastFilter`]); the count is kept either way.
 //!   The UI reports counts the platform answered it ([`report_unread`]).
@@ -110,6 +111,16 @@ pub trait Sink: Send + Sync {
     /// The Lernbegleitung's next planned session (`None`: nothing to
     /// remind of), fetched in the store's `epoch`; see `learning.rs`.
     fn planned_session(&self, _epoch: u64, _session: Option<crate::learning::PlannedSession>) {}
+    /// The tray's balance line (`None`: credits off or signed out); see `activity.rs`.
+    fn credits(&self, _line: Option<String>) {}
+    /// The tray's running-jobs line (`None`: nothing runs).
+    fn running(&self, _line: Option<String>) {}
+    /// A tool run finished; the app's sink drops it while a window has the focus.
+    fn run_finished(&self, toast: Toast) {
+        self.toast(toast);
+    }
+    /// The platform's quick bar switch for the person.
+    fn quick_bar(&self, _offered: bool) {}
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -147,7 +158,7 @@ pub struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// The person's language for the core's own texts.
-    fn english(&self) -> bool {
+    pub fn english(&self) -> bool {
         self.store.account().is_some_and(|a| a.locale.starts_with("en"))
     }
 }
@@ -167,6 +178,9 @@ pub fn targets() -> Vec<Box<dyn PollTarget>> {
         Box::new(InboxTarget),
         Box::new(DictationTarget),
         Box::new(crate::learning::LearningTarget),
+        Box::new(crate::activity::CreditsTarget),
+        Box::new(crate::activity::RunsTarget::default()),
+        Box::new(crate::activity::QuickBarTarget),
     ]
 }
 
@@ -663,12 +677,16 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// Stops the poller and clears the count everywhere (sign-out).
+/// Stops the poller and clears what it showed (sign-out): the count, the
+/// tray's balance and running jobs, the quick bar.
 pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     if let Some(poller) = app.try_state::<Poller>() {
         poller.stop();
     }
     publish_unread(app, None);
+    tray::set_credits(app, None);
+    tray::set_running(app, None);
+    crate::quick_bar::shutdown(app);
 }
 
 /// A count the platform answered the UI (`inbox_set_unread`): taken while
@@ -717,6 +735,29 @@ impl Sink for CoreSink {
         if let Some(reminder) = self.app.try_state::<crate::learning::SessionReminder>() {
             reminder.schedule(&self.app, epoch, session);
         }
+    }
+
+    fn credits(&self, line: Option<String>) {
+        tray::set_credits(&self.app, line);
+    }
+
+    fn running(&self, line: Option<String>) {
+        tray::set_running(&self.app, line);
+    }
+
+    fn run_finished(&self, toast: Toast) {
+        // The person is looking at the app: the result shows there.
+        let watching =
+            [tray::MAIN_WINDOW, crate::quick_bar::QUICK_BAR_WINDOW].into_iter().any(|label| {
+                self.app.get_webview_window(label).is_some_and(|w| w.is_focused().unwrap_or(false))
+            });
+        if !watching {
+            self.toast(toast);
+        }
+    }
+
+    fn quick_bar(&self, offered: bool) {
+        crate::quick_bar::set_offered(&self.app, offered);
     }
 }
 
@@ -909,6 +950,135 @@ mod tests {
         let engine =
             Engine::new(Box::new(fetch.clone()), store.clone(), Box::new(sink.clone()), targets());
         (engine, store)
+    }
+
+    #[derive(Clone, Default)]
+    struct ActivitySink {
+        toasts: Arc<Mutex<Vec<Toast>>>,
+        running: Arc<Mutex<Vec<Option<String>>>>,
+        credits: Arc<Mutex<Vec<Option<String>>>>,
+        quick_bar: Arc<Mutex<Vec<bool>>>,
+    }
+
+    impl Sink for ActivitySink {
+        fn toast(&self, toast: Toast) {
+            lock(&self.toasts).push(toast);
+        }
+        fn unread(&self, _count: Option<u32>) {}
+        fn dictation_config(&self, _epoch: u64, _config: Option<DictationConfig>) {}
+        fn credits(&self, line: Option<String>) {
+            lock(&self.credits).push(line);
+        }
+        fn running(&self, line: Option<String>) {
+            lock(&self.running).push(line);
+        }
+        fn quick_bar(&self, offered: bool) {
+            lock(&self.quick_bar).push(offered);
+        }
+    }
+
+    fn runs(list: &[(&str, &str, &str)]) -> String {
+        let runs: Vec<_> = list
+            .iter()
+            .map(|(id, kind, status)| {
+                serde_json::json!({"id": id, "kind": kind, "status": status,
+                    "tool": {"id": "t", "name": "Zusammenfassen"},
+                    "created_at": "2026-12-13T10:00:00Z", "events_url": "x"})
+            })
+            .collect();
+        serde_json::json!({"success": true, "runs": runs, "count": runs.len()}).to_string()
+    }
+
+    const CONFIG_ACTIVITY: &str = r#"{"success": true, "features":
+        {"desktop_enabled": true, "credits": true, "quick_bar": true}}"#;
+
+    fn activity_engine(dir: &TempDir, fetch: &FakeFetch, sink: &ActivitySink) -> Engine {
+        let store = store_in(&dir.0);
+        let targets: Vec<Box<dyn PollTarget>> = vec![
+            Box::new(crate::activity::CreditsTarget),
+            Box::new(crate::activity::RunsTarget::default()),
+            Box::new(crate::activity::QuickBarTarget),
+        ];
+        Engine::new(Box::new(fetch.clone()), store, Box::new(sink.clone()), targets)
+    }
+
+    #[tokio::test]
+    async fn running_jobs_are_counted_and_a_finished_tool_run_toasts_once() {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), ActivitySink::default());
+        let me = r#"{"success": true, "user": {"id": "7", "locale": "de",
+            "credits": {"balance": "12.50"}}}"#;
+        fetch
+            .on("api/v1/me/", Ok((200, me)))
+            .on("api/v1/client/config/", Ok((200, CONFIG_ACTIVITY)));
+        // Already running at the first look: noted, and r0 never toasts.
+        fetch.on(
+            "api/v1/runs/",
+            Ok((200, &runs(&[("r1", "tool", "running"), ("c1", "chat_turn", "running")]))),
+        );
+        fetch.on(
+            "api/v1/runs/",
+            Ok((200, &runs(&[("r1", "tool", "succeeded"), ("c1", "chat_turn", "succeeded")]))),
+        );
+        let mut engine = activity_engine(&dir, &fetch, &sink);
+        let start = Instant::now();
+
+        let first = engine.tick(start).await;
+        assert_eq!(first, Step::Sleep(MIN_INTERVAL), "polled often while jobs run");
+        assert_eq!(*lock(&sink.running), [Some("2 Aufträge laufen".to_owned())]);
+        assert_eq!(*lock(&sink.credits), [Some("Guthaben: 12,5 Credits".to_owned())]);
+        assert_eq!(*lock(&sink.quick_bar), [true]);
+        assert!(lock(&sink.toasts).is_empty());
+
+        engine.tick(start + MIN_INTERVAL).await;
+        assert_eq!(lock(&sink.running).last(), Some(&None));
+        let toasts = lock(&sink.toasts).clone();
+        assert_eq!(toasts.len(), 1, "the chat turn does not toast: {toasts:?}");
+        assert_eq!(toasts[0].title, "Fertig: Zusammenfassen");
+        assert_eq!(toasts[0].action.as_deref(), Some("/history/r1"));
+
+        engine.tick(start + MIN_INTERVAL * 4).await;
+        assert_eq!(lock(&sink.toasts).len(), 1, "a run toasts once");
+    }
+
+    #[tokio::test]
+    async fn runs_finished_before_the_first_look_never_toast() {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), ActivitySink::default());
+        fetch
+            .on("api/v1/me/", Ok((200, ME)))
+            .on("api/v1/client/config/", Ok((200, CONFIG_ACTIVITY)));
+        fetch.on("api/v1/runs/", Ok((200, &runs(&[("r1", "tool", "failed")]))));
+        let mut engine = activity_engine(&dir, &fetch, &sink);
+
+        let step = engine.tick(Instant::now()).await;
+
+        assert!(lock(&sink.toasts).is_empty());
+        assert_eq!(*lock(&sink.running), [None]);
+        assert_eq!(*lock(&sink.credits), [None], "no wallet: no balance line");
+        assert_eq!(step, Step::Sleep(crate::activity::IDLE_INTERVAL));
+    }
+
+    #[tokio::test]
+    async fn switches_off_clear_the_balance_and_drop_the_quick_bar() {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), ActivitySink::default());
+        let me = r#"{"success": true, "user": {"id": "7", "locale": "en",
+            "credits": {"balance": "3.00"}}}"#;
+        let off = r#"{"success": true, "features": {"desktop_enabled": true}}"#;
+        fetch.on("api/v1/me/", Ok((200, me)));
+        fetch.on("api/v1/client/config/", Ok((200, CONFIG_ACTIVITY)));
+        fetch.on("api/v1/client/config/", Ok((200, off)));
+        fetch.on("api/v1/runs/", Ok((200, &runs(&[]))));
+        let mut engine = activity_engine(&dir, &fetch, &sink);
+        let start = Instant::now();
+
+        engine.tick(start).await;
+        assert_eq!(*lock(&sink.credits), [Some("Balance: 3 credits".to_owned())]);
+        engine.tick(start + CONFIG_TTL).await;
+
+        assert_eq!(lock(&sink.credits).last(), Some(&None));
+        assert_eq!(*lock(&sink.quick_bar), [true, false]);
     }
 
     #[test]

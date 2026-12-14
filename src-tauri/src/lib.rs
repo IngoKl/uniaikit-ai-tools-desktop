@@ -1,12 +1,13 @@
 //! UniAiKit Desktop: the thin native core.
 //!
 //! It does only what must happen on the PC (docs/architecture.md, „What lives where“):
-//! sign-in and token storage, the window and tray, saving result files,
-//! local folders for the KI-Chat, and (later milestones) hotkeys and the
-//! folder watcher. Everything the person sees is the
+//! sign-in and token storage, the windows and tray, saving result files,
+//! local folders for the KI-Chat, the quick bar's shortcut, dictation and
+//! the background poller. Everything the person sees is the
 //! TypeScript UI in `src/`; everything that decides about content,
 //! permissions or money is on the platform.
 
+mod activity;
 mod auth;
 mod commands;
 mod config;
@@ -20,6 +21,7 @@ mod learning;
 mod mini_timer;
 mod notify;
 mod poller;
+mod quick_bar;
 mod store;
 mod timer;
 mod tray;
@@ -28,16 +30,19 @@ use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, WindowEvent};
 use url::Url;
 
-/// Lets the web view's HTTP plugin reach exactly the chosen instance. Added
-/// at startup; switching instance restarts the app, so the scope never
-/// covers two instances.
+/// Lets the web views of the main window and the quick bar reach exactly
+/// the chosen instance through the HTTP plugin. Added at startup; switching
+/// instance restarts the app, so the scope never covers two instances.
 fn platform_http_capability(platform: &Url) -> CapabilityBuilder {
     let base = config::base_string(platform);
-    CapabilityBuilder::new("platform-http").window(tray::MAIN_WINDOW).permission_scoped(
-        "http:default",
-        vec![serde_json::json!({ "url": format!("{base}/*") })],
-        Vec::<serde_json::Value>::new(),
-    )
+    CapabilityBuilder::new("platform-http")
+        .window(tray::MAIN_WINDOW)
+        .window(quick_bar::QUICK_BAR_WINDOW)
+        .permission_scoped(
+            "http:default",
+            vec![serde_json::json!({ "url": format!("{base}/*") })],
+            Vec::<serde_json::Value>::new(),
+        )
 }
 
 /// Builds and runs the app.
@@ -108,6 +113,8 @@ pub fn run() {
             app.manage(store);
             app.manage(notify::Notifier::default());
             app.manage(poller::Poller::default());
+            // The quick bar's shortcut follows the poller's switch and the settings.
+            app.manage(quick_bar::QuickBar::default());
             // The planned Lerneinheit's toast, scheduled from the poller's overview reads.
             app.manage(learning::SessionReminder::default());
             notify::init(app.handle())?;
@@ -126,10 +133,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps the app in the tray. A setting to turn this off
-            // follows with the settings view.
+            // Closing the main window keeps the app in the tray („Beenden“ in the
+            // tray quits); closing the quick bar hides it, so a run keeps going.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == tray::MAIN_WINDOW {
+                if [tray::MAIN_WINDOW, quick_bar::QUICK_BAR_WINDOW].contains(&window.label()) {
                     api.prevent_close();
                     let _ = window.hide();
                 }

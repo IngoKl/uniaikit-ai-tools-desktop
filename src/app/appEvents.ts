@@ -42,6 +42,28 @@ export function useNavigateEvents(): void {
   );
 }
 
+/**
+ * A value of the local store with its default; `parse` drops a malformed
+ * one. After a failed write the value is read again: the core may have
+ * kept it and refused only what follows from it (`shortcut_taken`).
+ */
+export function useLocalSetting<T>(key: string, parse: (raw: unknown) => T) {
+  const { bridge } = useServices();
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.localStore(key);
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => parse(await bridge.store.get(key)),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const mutation = useMutation({
+    mutationFn: (value: T) => bridge.store.set(key, value),
+    onSuccess: (_, value) => queryClient.setQueryData(queryKey, value),
+    onError: () => void queryClient.invalidateQueries({ queryKey }),
+  });
+  return { query, mutation };
+}
+
 /** Whether Windows toasts are on (the local switch „Benachrichtigungen“; default on). */
 export function useNotificationsSetting() {
   const { bridge } = useServices();

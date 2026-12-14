@@ -250,6 +250,10 @@ export const STORE_KEYS = {
   inboxToasts: "settings.inbox_toasts",
   /** `string[]`: inbox kinds whose new messages raise no toast (`keys::INBOX_MUTED_KINDS`). */
   inboxMutedKinds: "settings.inbox_muted_kinds",
+  /** `boolean`, default on: the quick bar's shortcut (`quick_bar::ENABLED_KEY`). */
+  quickBar: "settings.quick_bar",
+  /** `string`, one of `QUICK_BAR_SHORTCUTS` (`quick_bar::SHORTCUT_KEY`). */
+  quickBarShortcut: "settings.quick_bar_shortcut",
 } as const;
 
 /** What the core's background poller and toasts tell the UI. */

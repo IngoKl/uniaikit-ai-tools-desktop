@@ -1,0 +1,286 @@
+//! What the tray shows besides the inbox: the credit balance and the jobs
+//! that are running, plus a toast when a job finishes. And the quick bar's
+//! platform switch. Three [`PollTarget`]s of the one poller (`poller.rs`):
+//!
+//! - [`CreditsTarget`] (`features.credits`): `GET /api/v1/me/` every minute,
+//!   the balance as a tooltip line and a menu line („Guthaben: 12,5 Credits“).
+//! - [`RunsTarget`] (`features.desktop_enabled`, so always while signed in):
+//!   the first page of `GET /api/v1/runs/`, every [`IDLE_INTERVAL`] and every
+//!   [`MIN_INTERVAL`] while something runs. The count goes to the tray („2
+//!   Aufträge laufen“, which opens Verlauf). A tool run seen running and
+//!   then finished toasts („Fertig: Zusammenfassen“), unless one of the
+//!   app's windows has the focus. Chat and assistant turns are counted but
+//!   never toast: their answer shows where they were asked.
+//! - [`QuickBarTarget`] (`features.quick_bar`): asks nothing; the switch alone
+//!   registers or drops the quick bar's shortcut (`quick_bar.rs`).
+//!
+//! `Run` and `Me` mirror the contract's schemas (only the fields read);
+//! re-check them when `npm run contract:sync` changes those schemas.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::notify::Toast;
+use crate::poller::{
+    json_reply, BoxFuture, Ctx, Outcome, PollError, PollTarget, Sink, CONFIG_TTL, MIN_INTERVAL,
+};
+
+/// How often the runs are read while nothing runs.
+pub const IDLE_INTERVAL: Duration = Duration::from_secs(30);
+/// How often the balance is read.
+pub const CREDITS_INTERVAL: Duration = Duration::from_secs(60);
+/// The newest runs looked at; older ones are not „running“ any more in practice.
+const RUNS_PATH: &str = "api/v1/runs/?limit=20";
+/// `RunStatus` values that end a run; any other (open set) counts as running.
+const FINISHED: [&str; 3] = ["succeeded", "failed", "cancelled"];
+
+// ---------------------------------------------------------------------------
+// Credits.
+
+/// The balance as the person reads it: `"12.50"` → „12,5“ (German) or
+/// „12.5“ (English); trailing zeros dropped.
+pub fn format_balance(decimal: &str, english: bool) -> String {
+    let trimmed = if decimal.contains('.') {
+        decimal.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        decimal
+    };
+    let trimmed = if trimmed.is_empty() || trimmed == "-" { "0" } else { trimmed };
+    if english {
+        trimmed.to_owned()
+    } else {
+        trimmed.replace('.', ",")
+    }
+}
+
+/// The tray line for a balance.
+pub fn credits_line(decimal: &str, english: bool) -> String {
+    let amount = format_balance(decimal, english);
+    if english {
+        format!("Balance: {amount} credits")
+    } else {
+        format!("Guthaben: {amount} Credits")
+    }
+}
+
+/// Keeps the balance in the tray while the credit system is on.
+pub struct CreditsTarget;
+
+impl CreditsTarget {
+    async fn run(&self, ctx: &Ctx<'_>) -> Result<Outcome, PollError> {
+        #[derive(Deserialize)]
+        struct Me {
+            user: User,
+        }
+        #[derive(Deserialize)]
+        struct User {
+            #[serde(default)]
+            credits: Option<Credits>,
+        }
+        #[derive(Deserialize)]
+        struct Credits {
+            balance: String,
+        }
+        let reply = ctx.fetch.get("api/v1/me/").await?;
+        let me: Me = json_reply(&reply)?;
+        let line = me.user.credits.map(|credits| credits_line(&credits.balance, ctx.english()));
+        ctx.sink.credits(line);
+        Ok(Outcome::Again(Some(CREDITS_INTERVAL)))
+    }
+}
+
+impl PollTarget for CreditsTarget {
+    fn feature(&self) -> &'static str {
+        "credits"
+    }
+
+    fn poll<'a>(&'a self, ctx: &'a Ctx<'a>) -> BoxFuture<'a, Result<Outcome, PollError>> {
+        Box::pin(self.run(ctx))
+    }
+
+    fn disabled(&self, sink: &dyn Sink) {
+        sink.credits(None);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Running jobs.
+
+#[derive(Debug, Deserialize)]
+struct RunPage {
+    #[serde(default)]
+    runs: Vec<Run>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Run {
+    id: String,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    tool: Option<RunTool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RunTool {
+    #[serde(default)]
+    name: String,
+}
+
+impl Run {
+    fn running(&self) -> bool {
+        !FINISHED.contains(&self.status.as_str())
+    }
+}
+
+/// The tray line for `count` running jobs; `None` when nothing runs.
+pub fn running_line(count: usize, english: bool) -> Option<String> {
+    match (count, english) {
+        (0, _) => None,
+        (1, false) => Some("1 Auftrag läuft".to_owned()),
+        (1, true) => Some("1 job running".to_owned()),
+        (n, false) => Some(format!("{n} Aufträge laufen")),
+        (n, true) => Some(format!("{n} jobs running")),
+    }
+}
+
+/// The toast for a tool run that finished; `None` for a cancelled one
+/// (the person cancelled it themselves).
+fn finished_toast(id: &str, tool: &str, status: &str, english: bool) -> Option<Toast> {
+    let tool = if tool.trim().is_empty() { "UniAiKit" } else { tool.trim() };
+    let (title, body) = match (status, english) {
+        ("succeeded", false) => (format!("Fertig: {tool}"), "Das Ergebnis liegt im Verlauf."),
+        ("succeeded", true) => (format!("Done: {tool}"), "The result is in your history."),
+        ("failed", false) => (format!("Fehlgeschlagen: {tool}"), "Mehr dazu im Verlauf."),
+        ("failed", true) => (format!("Failed: {tool}"), "See your history for details."),
+        _ => return None,
+    };
+    let id: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
+    Some(Toast { title, body: body.to_owned(), action: Some(format!("/history/{id}")) })
+}
+
+/// Counts running jobs and announces finished tool runs.
+#[derive(Default)]
+pub struct RunsTarget {
+    /// Tool runs seen running, by id, with their tool's name. `None` before
+    /// the first answer: what is already running then is noted, never toasted.
+    watched: Mutex<Option<HashMap<String, String>>>,
+}
+
+impl RunsTarget {
+    async fn run(&self, ctx: &Ctx<'_>) -> Result<Outcome, PollError> {
+        let reply = ctx.fetch.get(RUNS_PATH).await?;
+        let page: RunPage = json_reply(&reply)?;
+        let english = ctx.english();
+        let running = page.runs.iter().filter(|run| run.running()).count();
+        ctx.sink.running(running_line(running, english));
+
+        let mut watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(previous) = watched.as_ref() {
+            for run in page.runs.iter().filter(|run| !run.running()) {
+                if let Some(name) = previous.get(&run.id) {
+                    if let Some(toast) = finished_toast(&run.id, name, &run.status, english) {
+                        ctx.sink.run_finished(toast);
+                    }
+                }
+            }
+        }
+        *watched = Some(
+            page.runs
+                .iter()
+                .filter(|run| run.kind == "tool" && run.running())
+                .map(|run| {
+                    (run.id.clone(), run.tool.as_ref().map(|t| t.name.clone()).unwrap_or_default())
+                })
+                .collect(),
+        );
+        let next = if running > 0 { MIN_INTERVAL } else { IDLE_INTERVAL };
+        Ok(Outcome::Again(Some(next)))
+    }
+}
+
+impl PollTarget for RunsTarget {
+    fn feature(&self) -> &'static str {
+        "desktop_enabled"
+    }
+
+    fn poll<'a>(&'a self, ctx: &'a Ctx<'a>) -> BoxFuture<'a, Result<Outcome, PollError>> {
+        Box::pin(self.run(ctx))
+    }
+
+    fn disabled(&self, sink: &dyn Sink) {
+        *self.watched.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        sink.running(None);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The quick bar's switch.
+
+/// Reports `features.quick_bar`; the shortcut follows it (`quick_bar.rs`).
+pub struct QuickBarTarget;
+
+impl PollTarget for QuickBarTarget {
+    fn feature(&self) -> &'static str {
+        "quick_bar"
+    }
+
+    fn poll<'a>(&'a self, ctx: &'a Ctx<'a>) -> BoxFuture<'a, Result<Outcome, PollError>> {
+        Box::pin(async move {
+            ctx.sink.quick_bar(true);
+            Ok(Outcome::Again(Some(CONFIG_TTL)))
+        })
+    }
+
+    fn disabled(&self, sink: &dyn Sink) {
+        sink.quick_bar(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn balances_read_like_numbers() {
+        assert_eq!(format_balance("42.00", false), "42");
+        assert_eq!(format_balance("12.50", false), "12,5");
+        assert_eq!(format_balance("12.50", true), "12.5");
+        assert_eq!(format_balance("0.00", false), "0");
+        assert_eq!(format_balance("7", false), "7");
+        assert_eq!(format_balance("-3.10", false), "-3,1");
+        assert_eq!(credits_line("12.50", false), "Guthaben: 12,5 Credits");
+        assert_eq!(credits_line("1.00", true), "Balance: 1 credits");
+    }
+
+    #[test]
+    fn running_lines_count_jobs() {
+        assert_eq!(running_line(0, false), None);
+        assert_eq!(running_line(1, false).as_deref(), Some("1 Auftrag läuft"));
+        assert_eq!(running_line(3, false).as_deref(), Some("3 Aufträge laufen"));
+        assert_eq!(running_line(2, true).as_deref(), Some("2 jobs running"));
+    }
+
+    #[test]
+    fn finished_runs_toast_with_a_link_to_their_history() {
+        let done = finished_toast("r1", "Zusammenfassen", "succeeded", false);
+        assert_eq!(
+            done,
+            Some(Toast {
+                title: "Fertig: Zusammenfassen".into(),
+                body: "Das Ergebnis liegt im Verlauf.".into(),
+                action: Some("/history/r1".into()),
+            })
+        );
+        let failed = finished_toast("a/b", "", "failed", true);
+        assert_eq!(failed.as_ref().map(|t| t.title.as_str()), Some("Failed: UniAiKit"));
+        assert_eq!(failed.and_then(|t| t.action).as_deref(), Some("/history/a%2Fb"));
+        assert_eq!(finished_toast("r1", "X", "cancelled", false), None);
+        assert_eq!(finished_toast("r1", "X", "frozen", false), None, "unknown: no toast");
+    }
+}

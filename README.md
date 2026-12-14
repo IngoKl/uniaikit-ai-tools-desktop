@@ -1,8 +1,8 @@
 # UniAiKit Desktop
 
 The Windows app for UniAiKit: platform tools and chats on local files, with a
-main window, a quick bar and watched folders. Everything that needs rules, AI
-or money stays on the platform behind one versioned API.
+main window, a quick bar and a tray. Everything that needs rules, AI or money
+stays on the platform behind one versioned API.
 
 - API contract: [contract/openapi.yaml](contract/openapi.yaml), synced from the platform repo
 - Architecture: [docs/architecture.md](docs/architecture.md)
@@ -18,9 +18,12 @@ granted; changes are confirmed on an approval card, or run unasked in
 Nib, the Lernbegleitung (with the Lerneinheit timer and an optional mini
 timer window), Apps (the App Builder's apps, opened in the browser),
 dictation (push-to-talk; recognition on the PC or on the platform, and an
-optional text cleanup on the platform) and Windows toasts are built,
-against the platform's `rest_api/` and a mock. Open: quick bar, watched
-folders, updater, code signing. The contract is v1, at `1.2.0`.
+optional text cleanup on the platform), the quick bar (a global shortcut
+opens tools over any app), the tray (unread count, credit balance, running
+jobs, a toast when a job finishes) and Windows toasts are built, against the
+platform's `rest_api/` and a mock. Version 1.0 closes the scope (decision
+0010); watched folders are not part of it. Open for the release: code
+signing and a self-updater. The contract is v1, at `1.2.0`.
 
 ## Stack
 

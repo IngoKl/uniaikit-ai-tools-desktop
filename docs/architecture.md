@@ -89,22 +89,29 @@ instance. Switching signs out and restarts the app. See decision 0006.
 
 ## UI layers (`src/`)
 
-| Layer         | Responsibility                                                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `api/`        | Generated types, `createHttp` (headers, 401 → single-flight refresh → retry), `ApiError`, `readRunEvents` (SSE with resume)                                        |
-| `platform/`   | `PlatformBridge`: Tauri implementation and a browser implementation for dev and tests                                                                              |
-| `app/`        | Composition: services context, query client, router, shell, theme (web app look, decision 0005), bundled fonts                                                     |
-| `runs/`       | `runReducer` folds events into `RunState`; `useStreamedRun` follows any run (tool runs via `useToolRun`, chat turns)                                               |
-| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, `PageHeader`, `Surface`, `ToolIcon`                                                        |
-| `features/`   | One folder per view: start, chats, tools, history, folders, inbox, apps, nib, learning, dictation, settings; `assistants/` is shared by Nib and the Lernbegleitung |
+| Layer         | Responsibility                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`        | Generated types, `createHttp` (headers, 401 → single-flight refresh → retry), `ApiError`, `readRunEvents` (SSE with resume)                                         |
+| `platform/`   | `PlatformBridge`: Tauri implementation and a browser implementation for dev and tests                                                                               |
+| `app/`        | Composition: services context, query client, router, shell, theme (web app look, decision 0005), bundled fonts                                                      |
+| `runs/`       | `runReducer` folds events into `RunState`; `useStreamedRun` follows any run (tool runs via `useToolRun`, chat turns)                                                |
+| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, `PageHeader`, `Surface`, `ToolIcon`                                                         |
+| `features/`   | One folder per view: start, chats, tools, history, inbox, apps, nib, learning, dictation, quickBar, settings; `assistants/` is shared by Nib and the Lernbegleitung |
 
 Server state lives in TanStack Query (keys in `app/queryClient.ts`); local
 UI state stays in components. Nothing is persisted in the web view.
 
-Besides the main window there are two small pages with their own windows:
-the dictation overlay (`overlay.html`) and the Lernbegleitung's mini timer
+Besides the main window there are three small pages with their own windows:
+the dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
 (`mini-timer.html`, `features/learning/timer/MiniTimer.tsx`), which shows
-the core's timer and may only pause, resume and stop it.
+the core's timer and may only pause, resume and stop it, and the quick bar
+(`quick-bar.html`, `features/quickBar/`). The quick bar is the main
+window's tool page in small: a global shortcut (Einstellungen →
+Schnellleiste) shows it over any app; the person types to find a tool, runs
+it (`source: quick_bar`) and copies or saves the result. Esc hides it and a
+run keeps going. It has the session and the instance's HTTP scope, but of
+the commands only what a run needs (capability `quick-bar`); it never signs
+in, and without a session it points to the main window.
 
 The contract 1.2.0 views, each hidden when its `ClientConfig.features`
 switch is off:
@@ -144,24 +151,26 @@ period, and a retry in the open view reuses it.
 
 ## Native core (`src-tauri/`)
 
-| Module          | Responsibility                                                                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth/`         | Browser sign-in (PKCE S256, loopback redirect on `127.0.0.1`), token exchange, refresh with rotation, revoke                                                 |
-| `auth/store.rs` | Refresh token in Windows Credential Manager (`keyring`), one entry per instance                                                                              |
-| `commands.rs`   | The command surface the UI may call; thin, delegates to the modules below                                                                                    |
-| `config.rs`     | Address rules, optional build-time lock (`UNIAIKIT_PLATFORM_URL`)                                                                                            |
-| `files.rs`      | Saving results: the save dialog hands out a one-time token; writes never overwrite                                                                           |
-| `folders/`      | Local folders for the KI-Chat: grants, path checks, the folder tools, answering the platform                                                                 |
-| `http.rs`       | The core's own HTTP: one client recipe (no redirects), the client header, authorised requests with one retry                                                 |
-| `instance.rs`   | The chosen instance: address check, `instance.json`, session state                                                                                           |
-| `tray.rs`       | Tray icon; closing the window hides to tray; the unread count („Nachrichten (3)“) in tooltip and menu                                                        |
-| `store.rs`      | Local app data per instance and account, wiped on sign-out and instance switch (decision 0007)                                                               |
-| `notify.rs`     | Windows toasts from Rust only, with the core's or the platform's texts (honours „Benachrichtigungen“); a click opens the toast's in-app route                |
-| `poller.rs`     | One background task while signed in: feature switches, then `GET /api/v1/inbox/summary/` at `poll_seconds` and `GET /api/v1/dictation/config/` for dictation |
-| `learning.rs`   | The Lernbegleitung's planned session: the poller reads its state and overview every 5 minutes; one toast at the next session's start                         |
-| `timer.rs`      | The Lerneinheit timer (running, paused, done); keeps going with the window closed; its events go to the views                                                |
-| `mini_timer.rs` | The optional always-on-top mini timer window while a timer runs or is paused (off by default)                                                                |
-| `dictation/`    | Push-to-talk (decision 0008): button, microphone, sherpa-onnx engine, models, paste, overlay window                                                          |
+| Module          | Responsibility                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth/`         | Browser sign-in (PKCE S256, loopback redirect on `127.0.0.1`), token exchange, refresh with rotation, revoke                                                                               |
+| `auth/store.rs` | Refresh token in Windows Credential Manager (`keyring`), one entry per instance                                                                                                            |
+| `commands.rs`   | The command surface the UI may call; thin, delegates to the modules below                                                                                                                  |
+| `config.rs`     | Address rules, optional build-time lock (`UNIAIKIT_PLATFORM_URL`)                                                                                                                          |
+| `files.rs`      | Saving results: the save dialog hands out a one-time token; writes never overwrite                                                                                                         |
+| `folders/`      | Local folders for the KI-Chat: grants, path checks, the folder tools, answering the platform                                                                                               |
+| `http.rs`       | The core's own HTTP: one client recipe (no redirects), the client header, authorised requests with one retry                                                                               |
+| `instance.rs`   | The chosen instance: address check, `instance.json`, session state                                                                                                                         |
+| `tray.rs`       | Tray icon; closing the window hides to tray; the unread count, the balance and the running jobs in tooltip and menu; „Schnellleiste öffnen“                                                |
+| `activity.rs`   | Poll targets for the tray: the balance (`/me`, while `credits` is on), the running jobs (`/runs/`, toast when a tool run finishes), the quick bar's switch                                 |
+| `quick_bar.rs`  | The quick bar: its global shortcut (`settings.quick_bar*`), its window (built once, then shown and hidden)                                                                                 |
+| `store.rs`      | Local app data per instance and account, wiped on sign-out and instance switch (decision 0007)                                                                                             |
+| `notify.rs`     | Windows toasts from Rust only, with the core's or the platform's texts (honours „Benachrichtigungen“); a click opens the toast's in-app route                                              |
+| `poller.rs`     | One background task while signed in: feature switches, then `GET /api/v1/inbox/summary/` at `poll_seconds`, `GET /api/v1/dictation/config/` for dictation and the targets in `activity.rs` |
+| `learning.rs`   | The Lernbegleitung's planned session: the poller reads its state and overview every 5 minutes; one toast at the next session's start                                                       |
+| `timer.rs`      | The Lerneinheit timer (running, paused, done); keeps going with the window closed; its events go to the views                                                                              |
+| `mini_timer.rs` | The optional always-on-top mini timer window while a timer runs or is paused (off by default)                                                                                              |
+| `dictation/`    | Push-to-talk (decision 0008): button, microphone, sherpa-onnx engine, models, paste, overlay window                                                                                        |
 
 The main window's web view gets an HTTP permission scoped to the platform
 URL at runtime (`lib.rs`), plus `core:default`, `window-state:default` and

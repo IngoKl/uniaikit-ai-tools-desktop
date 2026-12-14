@@ -1,7 +1,7 @@
 /**
  * The tool form, rendered from the server's schema.
  *
- * Shared by the tool page and (milestone 4) the quick bar, so both behave the
+ * Shared by the tool page and the quick bar, so both behave the
  * same. It owns only the draft; running is the caller's job via `onRun`.
  */
 import {

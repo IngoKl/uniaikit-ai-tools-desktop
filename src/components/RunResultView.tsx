@@ -1,7 +1,7 @@
 /**
  * The result of a run while it streams and after it ends.
  *
- * Shared by the tool page and (milestone 4) the quick bar. Progress is
+ * Shared by the tool page and the quick bar. Progress is
  * announced politely to screen readers; the streamed text itself is not, so
  * Narrator is not flooded with every chunk.
  */

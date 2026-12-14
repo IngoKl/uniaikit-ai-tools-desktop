@@ -6,8 +6,8 @@ paths:
 # The native core (`src-tauri/`)
 
 Does only what must happen on the PC: sign-in and tokens, the chosen
-instance, window and tray, saving files, local folders for the KI-Chat,
-(later) hotkeys and the folder watcher.
+instance, windows and tray, saving files, local folders for the KI-Chat,
+the quick bar's shortcut, dictation and the background poller.
 
 ```bash
 npm run rust:fmt     # cargo fmt --check
@@ -30,10 +30,12 @@ before clippy on a fresh checkout.
 | `instance.rs`       | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
 | `auth/`             | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
 | `files.rs`          | „Als Datei speichern“: save dialog → one-time token → write; never overwrites (`create_new`, numbered names)          |
-| `tray.rs`           | Tray menu; closing the main window hides it; `set_unread` (tooltip + „Nachrichten (n)“ entry)                         |
+| `tray.rs`           | Tray menu; closing the main window hides it; entries that come and go (`set_unread`, `set_running`, `set_credits`, `set_quick_bar`) with tooltip lines |
+| `activity.rs`       | `CreditsTarget` (`/me`), `RunsTarget` (`/runs/`; toast when a tool run finishes unfocused), `QuickBarTarget` (the switch) |
+| `quick_bar.rs`      | The quick bar: shortcut from `settings.quick_bar*` while offered (`shortcut_taken`), window built once then shown/hidden, destroyed on sign-out; capability `quick-bar` |
 | `store.rs`          | Local app data (decision 0007): `<instance>/store/<account>/<key>.json`, atomic, capped (bytes and keys); web view only `WEB_NAMESPACES`; `epoch` guards `bind_account` against a wipe in between |
 | `notify.rs`         | `notify::notify` raises every toast (honours `settings.notifications`); clicks emit `app://navigate` to `main`; no web-facing command |
-| `poller.rs`         | One single-flight task (`Poller`): binds the store (`/me`, epoch-checked), reads switches, runs `PollTarget`s with backoff (`InboxTarget`, `DictationTarget`) |
+| `poller.rs`         | One single-flight task (`Poller`): binds the store (`/me`, epoch-checked), reads switches, runs `PollTarget`s with backoff (`InboxTarget`, `DictationTarget`, `LearningTarget`, and the three in `activity.rs`) |
 | `timer.rs`          | The Lerneinheit timer (`Timers`): state machine on an injectable `Clock`, kept as `timer.learning` in the store; `timer://tick`/`timer://state`, tray line + items, toast at 0 |
 | `mini_timer.rs`     | The optional always-on-top mini timer window (`settings.learning_mini_timer`, off by default): opened/closed on every timer change and by `store_set` of its key; capability `learning-timer` |
 | `learning.rs`       | `LearningTarget` (state + overview every 5 min while `learning_assistant` is on) and `SessionReminder`: one toast at the next planned session's `starts_at`, rescheduled on every read |
@@ -95,7 +97,10 @@ before clippy on a fresh checkout.
   grants the generated `allow-<command>` permissions to `main` only. The
   overlay may only listen; the mini timer window (`capabilities/learning-timer.json`)
   may listen and call `timer_state`/`timer_pause`/`timer_resume`/`timer_stop`,
-  nothing else. App-wide events go out with
+  nothing else. The quick bar (`capabilities/quick-bar.json`) may listen, hide
+  itself and call `app_info`, the token commands but sign-in/out,
+  `open_external` and the three `save_*` commands; it shares the runtime
+  HTTP scope with `main` (`platform_http_capability`). App-wide events go out with
   `emit_to(tray::MAIN_WINDOW, …)`, the overlay's with
   `emit_to(overlay::OVERLAY_WINDOW, …)`, the timer's also with
   `emit_to(mini_timer::MINI_WINDOW, …)`; never a bare `emit`.

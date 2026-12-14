@@ -12,7 +12,6 @@
     "chats": "Chats",
     "tools": "Tools",
     "history": "History",
-    "folders": "Folders",
     "inbox": "Messages",
     "inboxUnread": "Messages, {{count}} unread",
     "apps": "Apps",
@@ -382,9 +381,6 @@
       "deletedAll_one": "{{count}} memory deleted.",
       "deletedAll_other": "{{count}} memories deleted."
     }
-  },
-  "placeholder": {
-    "comingSoon": "This view arrives in a later milestone."
   },
   "inbox": {
     "title": "Messages",
@@ -758,6 +754,28 @@
       "server_failed": "Recognition by UniAiKit did not work. Check your internet connection and try again.",
       "insufficient_credits": "Your credits are not enough for recognition by UniAiKit.",
       "dictation_not_configured": "Sign in so your settings can be saved."
+    }
+  },
+  "quickBar": {
+    "title": "Quick bar",
+    "close": "Close quick bar",
+    "back": "Back to search",
+    "search": "Search tools …",
+    "searchLabel": "Search tools",
+    "results": "Tools",
+    "empty": "No tool found.",
+    "hint": "Arrow keys select, Enter opens, Esc closes. A job keeps running when you close the quick bar.",
+    "signedOut": "Sign in in the UniAiKit main window to use the quick bar.",
+    "off": "The quick bar is not available to you on this platform.",
+    "settingsHint": "Opens your tools with a keyboard shortcut over any app. You also find the result in History.",
+    "settingsSwitch": "Open the quick bar with a keyboard shortcut",
+    "shortcut": "Keyboard shortcut",
+    "shortcutTaken": "Another app already uses this shortcut. Choose a different one.",
+    "keys": {
+      "Ctrl": "Ctrl",
+      "Alt": "Alt",
+      "Shift": "Shift",
+      "Space": "Space"
     }
   }
 }

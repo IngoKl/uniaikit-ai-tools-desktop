@@ -12,7 +12,6 @@
     "chats": "Chats",
     "tools": "Werkzeuge",
     "history": "Verlauf",
-    "folders": "Ordner",
     "inbox": "Nachrichten",
     "inboxUnread": "Nachrichten, {{count}} ungelesen",
     "apps": "Apps",
@@ -382,9 +381,6 @@
       "deletedAll_one": "{{count}} Erinnerung gelöscht.",
       "deletedAll_other": "{{count}} Erinnerungen gelöscht."
     }
-  },
-  "placeholder": {
-    "comingSoon": "Diese Ansicht folgt in einem späteren Meilenstein."
   },
   "inbox": {
     "title": "Nachrichten",
@@ -758,6 +754,28 @@
       "server_failed": "Die Erkennung durch UniAiKit hat nicht geklappt. Prüfe Deine Internetverbindung und versuche es noch einmal.",
       "insufficient_credits": "Dein Guthaben reicht für die Erkennung durch UniAiKit nicht aus.",
       "dictation_not_configured": "Melde Dich an, damit Deine Einstellungen gespeichert werden können."
+    }
+  },
+  "quickBar": {
+    "title": "Schnellleiste",
+    "close": "Schnellleiste schließen",
+    "back": "Zurück zur Suche",
+    "search": "Werkzeug suchen …",
+    "searchLabel": "Werkzeug suchen",
+    "results": "Werkzeuge",
+    "empty": "Kein Werkzeug gefunden.",
+    "hint": "Pfeiltasten wählen, Eingabetaste öffnet, Esc schließt. Ein Auftrag läuft weiter, wenn Du die Schnellleiste schließt.",
+    "signedOut": "Melde Dich im Hauptfenster von UniAiKit an, um die Schnellleiste zu nutzen.",
+    "off": "Die Schnellleiste steht Dir auf dieser Plattform nicht zur Verfügung.",
+    "settingsHint": "Öffnet Deine Werkzeuge mit einer Tastenkombination über jedem Programm. Das Ergebnis findest Du auch im Verlauf.",
+    "settingsSwitch": "Schnellleiste mit Tastenkombination öffnen",
+    "shortcut": "Tastenkombination",
+    "shortcutTaken": "Ein anderes Programm nutzt diese Tastenkombination schon. Wähle eine andere.",
+    "keys": {
+      "Ctrl": "Strg",
+      "Alt": "Alt",
+      "Shift": "Umschalt",
+      "Space": "Leertaste"
     }
   }
 }

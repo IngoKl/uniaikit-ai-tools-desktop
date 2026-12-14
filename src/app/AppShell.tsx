@@ -24,7 +24,6 @@ import {
   AppsRegular,
   BotSparkleRegular,
   ChatMultipleRegular,
-  FolderRegular,
   HatGraduationRegular,
   HistoryRegular,
   HomeRegular,
@@ -115,7 +114,6 @@ type NavKey =
   | "tools"
   | "apps"
   | "history"
-  | "folders"
   | "nib"
   | "learning"
   | "settings";
@@ -134,7 +132,6 @@ const NAV: NavItem[] = [
   { key: "tools", to: "/tools", icon: <WrenchRegular /> },
   { key: "apps", to: "/apps", icon: <AppsRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
-  { key: "folders", to: "/folders", icon: <FolderRegular /> },
 ];
 /** The second group, „Assistenten“: each entry only while its switch is on. */
 const ASSISTANTS: NavItem[] = [

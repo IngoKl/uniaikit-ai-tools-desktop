@@ -20,6 +20,7 @@ import { Surface } from "@/components/Surface";
 import { InboxNotificationSettings } from "@/features/inbox/InboxNotificationSettings";
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
 import { NibSettingsLink } from "@/features/nib/NibSettingsLink";
+import { QuickBarSettings } from "@/features/quickBar/QuickBarSettings";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
@@ -95,6 +96,7 @@ export function SettingsView() {
           <InboxNotificationSettings notificationsOn={notifications.query.data ?? true} />
         )}
       </Surface>
+      <QuickBarSettings />
       <Surface compact aria-labelledby="settings-dictation">
         <Subtitle2 id="settings-dictation">{t("dictation.title")}</Subtitle2>
         <Caption1 id="settings-dictation-hint" className={styles.muted}>

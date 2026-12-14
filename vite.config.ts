@@ -42,6 +42,8 @@ export default defineConfig(({ mode }) => ({
         overlay: fileURLToPath(new URL("./overlay.html", import.meta.url)),
         // The Lernbegleitung's optional mini timer window.
         miniTimer: fileURLToPath(new URL("./mini-timer.html", import.meta.url)),
+        // The quick bar: tools over any app, on a global shortcut.
+        quickBar: fileURLToPath(new URL("./quick-bar.html", import.meta.url)),
       },
     },
   },

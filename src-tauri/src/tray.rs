@@ -1,5 +1,6 @@
-//! The tray icon. Milestone 2 keeps it small:
-//! open the window and quit. Credits and running jobs follow in milestone 4.
+//! The tray icon: open the window, the quick bar and quit; the unread
+//! count, the credit balance and the running jobs in the tooltip and as
+//! menu entries (from the poller: `poller.rs`, `activity.rs`).
 
 use std::sync::{Mutex, PoisonError};
 
@@ -21,10 +22,56 @@ pub struct TrayStatus {
     timer: Mutex<Option<String>>,
     /// „Nachrichten (3)“ while the inbox is on (`poller`).
     inbox: Mutex<Option<String>>,
+    /// „Guthaben: 12,5 Credits“ while the credit system is on (`activity`).
+    credits: Mutex<Option<String>>,
+    /// „2 Aufträge laufen“ while something runs (`activity`).
+    running: Mutex<Option<String>>,
 }
 
-/// Menu id of the inbox entry; it exists only while the inbox is on.
+/// Menu ids of the entries that come and go; top to bottom as listed.
 const INBOX_ITEM: &str = "inbox";
+const RUNNING_ITEM: &str = "running";
+const CREDITS_ITEM: &str = "credits";
+const QUICK_BAR_ITEM: &str = "quick_bar";
+const OPEN_ITEM: &str = "open";
+/// The route „n Aufträge laufen“ opens.
+const HISTORY_ROUTE: &str = "/history";
+
+/// One of the entries that come and go, with its tooltip line.
+#[derive(Clone, Copy)]
+enum Entry {
+    Inbox,
+    Running,
+    Credits,
+    QuickBar,
+}
+
+impl Entry {
+    const ORDER: [Self; 4] = [Self::Inbox, Self::Running, Self::Credits, Self::QuickBar];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Inbox => INBOX_ITEM,
+            Self::Running => RUNNING_ITEM,
+            Self::Credits => CREDITS_ITEM,
+            Self::QuickBar => QUICK_BAR_ITEM,
+        }
+    }
+
+    /// The balance is information, not an action.
+    fn enabled(self) -> bool {
+        !matches!(self, Self::Credits)
+    }
+
+    fn line(self, status: &TrayStatus) -> Option<&Mutex<Option<String>>> {
+        match self {
+            Self::Inbox => Some(&status.inbox),
+            Self::Running => Some(&status.running),
+            Self::Credits => Some(&status.credits),
+            Self::QuickBar => None,
+        }
+    }
+}
 
 /// The inbox entry's text: „Nachrichten“, with the unread count when there is one.
 pub fn inbox_label(count: u32) -> String {
@@ -36,7 +83,7 @@ pub fn inbox_label(count: u32) -> String {
 }
 
 fn compose_tooltip(status: &TrayStatus) -> String {
-    let lines = [&status.timer, &status.inbox]
+    let lines = [&status.timer, &status.inbox, &status.running, &status.credits]
         .into_iter()
         .filter_map(|line| line.lock().unwrap_or_else(PoisonError::into_inner).clone());
     std::iter::once(BASE_TOOLTIP.to_owned()).chain(lines).collect::<Vec<_>>().join("\n")
@@ -51,30 +98,64 @@ fn refresh_tooltip<R: Runtime>(app: &AppHandle<R>, status: &TrayStatus) {
 /// Shows the unread count in the tooltip and the menu („Nachrichten (3)“,
 /// which opens the inbox); `None` removes both (inbox off, signed out).
 pub fn set_unread<R: Runtime>(app: &AppHandle<R>, count: Option<u32>) {
+    set_entry(app, Entry::Inbox, count.map(inbox_label));
+}
+
+/// The balance line („Guthaben: 12,5 Credits“); `None` removes it.
+pub fn set_credits<R: Runtime>(app: &AppHandle<R>, line: Option<String>) {
+    set_entry(app, Entry::Credits, line);
+}
+
+/// The running jobs („2 Aufträge laufen“, which opens Verlauf); `None` removes it.
+pub fn set_running<R: Runtime>(app: &AppHandle<R>, line: Option<String>) {
+    set_entry(app, Entry::Running, line);
+}
+
+/// „Schnellleiste öffnen“ while the quick bar is offered.
+pub fn set_quick_bar<R: Runtime>(app: &AppHandle<R>, label: Option<String>) {
+    set_entry(app, Entry::QuickBar, label);
+}
+
+/// Sets an entry's tooltip line and menu item; `None` removes both.
+fn set_entry<R: Runtime>(app: &AppHandle<R>, entry: Entry, text: Option<String>) {
     let Some(status) = app.try_state::<TrayStatus>() else { return };
-    let line = count.map(inbox_label);
-    {
-        let mut inbox = status.inbox.lock().unwrap_or_else(PoisonError::into_inner);
-        if *inbox == line {
-            return;
+    if let Some(line) = entry.line(&status) {
+        {
+            let mut current = line.lock().unwrap_or_else(PoisonError::into_inner);
+            if *current == text {
+                return;
+            }
+            current.clone_from(&text);
         }
-        inbox.clone_from(&line);
+        refresh_tooltip(app, &status);
     }
-    refresh_tooltip(app, &status);
     let Some(menu) = app.try_state::<TrayMenu<R>>() else { return };
-    let existing = menu.0.get(INBOX_ITEM);
-    match (line, existing) {
+    let existing = menu.0.get(entry.id());
+    match (text, existing) {
         (Some(text), Some(item)) => {
             if let Some(item) = item.as_menuitem() {
                 let _ = item.set_text(text);
             }
         }
-        (Some(text), None) => match MenuItem::with_id(app, INBOX_ITEM, text, true, None::<&str>) {
-            Ok(item) => {
-                let _ = menu.0.insert(&item, 0);
+        (Some(text), None) => {
+            match MenuItem::with_id(app, entry.id(), text, entry.enabled(), None::<&str>) {
+                Ok(item) => {
+                    // Right above the next entry that is there, else above
+                    // „UniAiKit öffnen“; the timer's items stay on top.
+                    let items = menu.0.items().unwrap_or_default();
+                    let index_of = |id: &str| items.iter().position(|i| i.id().as_ref() == id);
+                    let position = Entry::ORDER
+                        .iter()
+                        .skip_while(|other| other.id() != entry.id())
+                        .skip(1)
+                        .find_map(|other| index_of(other.id()))
+                        .or_else(|| index_of(OPEN_ITEM))
+                        .unwrap_or(0);
+                    let _ = menu.0.insert(&item, position);
+                }
+                Err(error) => log::warn!("cannot add a tray entry: {error}"),
             }
-            Err(error) => log::warn!("cannot add the inbox entry to the tray: {error}"),
-        },
+        }
         (None, Some(item)) => {
             let _ = menu.0.remove(&item);
         }
@@ -104,7 +185,7 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "UniAiKit öffnen", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, OPEN_ITEM, "UniAiKit öffnen", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
@@ -113,9 +194,12 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_main_window(app),
+            OPEN_ITEM => show_main_window(app),
             "quit" => app.exit(0),
             INBOX_ITEM => crate::notify::open(app, Some(crate::poller::INBOX_ROUTE)),
+            RUNNING_ITEM => crate::notify::open(app, Some(HISTORY_ROUTE)),
+            QUICK_BAR_ITEM => crate::quick_bar::show(app),
+            CREDITS_ITEM => {}
             other => crate::timer::on_tray_menu(app, other),
         })
         .on_tray_icon_event(|tray, event| {

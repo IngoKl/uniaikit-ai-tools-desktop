@@ -16,7 +16,8 @@ use sha2::{Digest, Sha256};
 /// Every `#[tauri::command]` in `src/commands.rs`. Tauri generates an
 /// `allow-<name>` permission for each (underscores become dashes); a window
 /// may call a command only when one of its capabilities grants it
-/// (`capabilities/default.json` for `main`; the overlay gets none).
+/// (`capabilities/default.json` for `main`, a few for the mini timer and
+/// the quick bar; the overlay gets none).
 const COMMANDS: &[&str] = &[
     "app_info",
     "instance_probe",

@@ -15,3 +15,4 @@ never edited away.
 | [0007](0007-local-app-data.md)                 | Local app data per instance and account          | Accepted |
 | [0008](0008-local-speech-engine.md)            | Dictation with a local speech engine             | Accepted |
 | [0009](0009-dictation-through-the-platform.md) | Dictation through the platform, free-space check | Accepted |
+| [0010](0010-version-1-scope.md)                | Version 1.0: the scope is closed                 | Accepted |

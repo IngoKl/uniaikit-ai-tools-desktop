@@ -13,7 +13,6 @@ import { ErrorState } from "@/components/ErrorState";
 import { AppsView } from "@/features/apps/AppsView";
 import { ChatsView } from "@/features/chats/ChatsView";
 import { DictationSettingsView } from "@/features/dictation/DictationSettingsView";
-import { FoldersView } from "@/features/folders/FoldersView";
 import { HistoryView } from "@/features/history/HistoryView";
 import { RunDetailView } from "@/features/history/RunDetailView";
 import { InboxView } from "@/features/inbox/InboxView";
@@ -94,11 +93,6 @@ const runRoute = createRoute({
     return <RunDetailView runId={runId} />;
   },
 });
-const foldersRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/folders",
-  component: FoldersView,
-});
 // The contract 1.2.0 views: inbox, apps, assistants (Nib, Lernbegleitung).
 const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -160,7 +154,6 @@ const routeTree = rootRoute.addChildren([
   toolRoute,
   historyRoute,
   runRoute,
-  foldersRoute,
   inboxRoute,
   appsRoute,
   nibRoute,

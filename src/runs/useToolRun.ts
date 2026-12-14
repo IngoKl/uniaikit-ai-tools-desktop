@@ -7,7 +7,7 @@ import { unwrap } from "@/api/client";
 import { useServices } from "@/app/services";
 import { useStreamedRun } from "./useStreamedRun";
 
-export type RunSource = "tool_page" | "quick_bar" | "watched_folder";
+export type RunSource = "tool_page" | "quick_bar";
 
 export interface ToolRunInput {
   toolId: string;

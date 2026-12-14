@@ -17,8 +17,8 @@ import type {
 export const clientConfig: ClientConfig = {
   success: true,
   platform_name: "UniAiKit (Mock)",
-  min_client_version: "0.1.0",
-  latest_client_version: "0.1.0",
+  min_client_version: "1.0.0",
+  latest_client_version: "1.0.0",
   default_locale: "de",
   features: {
     desktop_enabled: true,

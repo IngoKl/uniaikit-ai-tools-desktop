@@ -47,6 +47,8 @@ pub enum AppError {
     StoreUnavailable,
     #[error("the local store is full")]
     StoreFull,
+    #[error("another app holds this shortcut")]
+    ShortcutTaken,
     #[error("internal error: {0}")]
     Internal(String),
     /// Dictation (decision 0008); `code` comes from `dictation::DictationCode`.
@@ -76,6 +78,7 @@ impl AppError {
             Self::FolderNotAllowed => "folder_not_allowed",
             Self::StoreUnavailable => "store_unavailable",
             Self::StoreFull => "store_full",
+            Self::ShortcutTaken => "shortcut_taken",
             Self::Internal(_) => "internal_error",
             Self::Dictation { code, .. } => code,
         }

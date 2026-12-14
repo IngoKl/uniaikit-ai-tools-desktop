@@ -51,7 +51,7 @@ export function InstanceSetupApp({ bridge, i18n }: { bridge: PlatformBridge; i18
 }
 
 /** Light or dark as Windows says, in the deployment's colour. */
-function ThemeRoot({ children }: { children: ReactNode }) {
+export function ThemeRoot({ children }: { children: ReactNode }) {
   const dark = usePrefersDark();
   const config = useClientConfig();
   const primary = primaryFromConfig(config.data);

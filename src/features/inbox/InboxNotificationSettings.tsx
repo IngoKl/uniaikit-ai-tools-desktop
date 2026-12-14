@@ -14,9 +14,8 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { GlobeRegular } from "@fluentui/react-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { queryKeys } from "@/app/queryClient";
+import { useLocalSetting } from "@/app/appEvents";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
@@ -39,23 +38,6 @@ const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
   action: { alignSelf: "flex-start" },
 });
-
-/** A value of the local store with its default; `parse` drops a malformed one. */
-function useLocalSetting<T>(key: string, parse: (raw: unknown) => T) {
-  const { bridge } = useServices();
-  const queryClient = useQueryClient();
-  const queryKey = queryKeys.localStore(key);
-  const query = useQuery({
-    queryKey,
-    queryFn: async () => parse(await bridge.store.get(key)),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const mutation = useMutation({
-    mutationFn: (value: T) => bridge.store.set(key, value),
-    onSuccess: (_, value) => queryClient.setQueryData(queryKey, value),
-  });
-  return { query, mutation };
-}
 
 const parseOn = (raw: unknown) => raw !== false;
 const parseKinds = (raw: unknown): string[] =>

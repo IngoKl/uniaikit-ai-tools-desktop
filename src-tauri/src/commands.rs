@@ -345,6 +345,11 @@ pub async fn store_set(app: AppHandle, key: String, value: serde_json::Value) ->
         if key == crate::mini_timer::SETTING_KEY {
             crate::mini_timer::refresh(&app);
         }
+        // So does the quick bar's shortcut; a combo another app holds is
+        // reported (`shortcut_taken`), the setting stays saved.
+        if [crate::quick_bar::ENABLED_KEY, crate::quick_bar::SHORTCUT_KEY].contains(&key.as_str()) {
+            crate::quick_bar::sync(&app)?;
+        }
         Ok(())
     })
     .await
