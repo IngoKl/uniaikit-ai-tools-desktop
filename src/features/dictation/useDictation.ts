@@ -5,7 +5,7 @@
  * UI only reads the result and names models by id.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServices } from "@/app/services";
 import type {
   DictationModelProgress,
@@ -58,13 +58,94 @@ export function useDictationState() {
   return useQuery({ queryKey: dictationKeys.state, queryFn: () => bridge.dictation.state() });
 }
 
+/** How often the microphone list is read again while the settings are open. */
+export const MICROPHONES_REFRESH_MS = 3000;
+
+/**
+ * The microphones, read again every few seconds and when the window gets
+ * the focus, so a headset or audio interface plugged in (or pulled out)
+ * shows up without reopening the settings. Windows sends the core no
+ * notice it could pass on; reading the list is cheap.
+ */
 export function useMicrophones(enabled: boolean) {
   const { bridge } = useServices();
   return useQuery({
     queryKey: dictationKeys.microphones,
     queryFn: () => bridge.dictation.microphones(),
     enabled,
+    refetchInterval: MICROPHONES_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: "always",
   });
+}
+
+export interface MicTest {
+  active: boolean;
+  /** 0..1 while active. */
+  level: number;
+  /** Why the test could not start, if it could not. */
+  error: unknown;
+  set(active: boolean): void;
+}
+
+/**
+ * The microphone test: the core opens the chosen microphone and reports
+ * only its level. It ends when asked, when the view closes or the window
+ * is hidden, when a dictation starts and by itself after a minute.
+ */
+export function useMicTest(): MicTest {
+  const { bridge } = useServices();
+  const [active, setActive] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [error, setError] = useState<unknown>(null);
+  const running = useRef(false);
+
+  useEffect(
+    () =>
+      bridge.dictation.onMicLevel((meter) => {
+        if (!running.current) return;
+        if (meter.active) {
+          setLevel(meter.level);
+        } else {
+          running.current = false;
+          setActive(false);
+          setLevel(0);
+        }
+      }),
+    [bridge],
+  );
+
+  const set = useCallback(
+    (next: boolean) => {
+      setError(null);
+      running.current = next;
+      setActive(next);
+      setLevel(0);
+      bridge.dictation.micTest(next).catch((reason: unknown) => {
+        if (!next) return;
+        running.current = false;
+        setActive(false);
+        setError(reason);
+      });
+    },
+    [bridge],
+  );
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && running.current) set(false);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (running.current) {
+        running.current = false;
+        void bridge.dictation.micTest(false).catch(() => {});
+      }
+    };
+  }, [bridge, set]);
+
+  return { active, level, error, set };
 }
 
 /** Saves settings; the core answers with the new state. */

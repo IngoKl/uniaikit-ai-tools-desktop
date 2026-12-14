@@ -56,7 +56,13 @@ pub fn run() {
     tauri::Builder::default()
         // Must be registered first: a second start only focuses the first.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // The overlay places itself each time it shows; restoring its saved
+        // position and visibility put it in odd places and showed it at start.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[dictation::overlay::OVERLAY_WINDOW])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
@@ -174,6 +180,9 @@ pub fn run() {
             commands::dictation_set_settings,
             commands::dictation_capture,
             commands::dictation_microphones,
+            commands::dictation_mic_test,
+            commands::dictation_overlay_stop,
+            commands::dictation_overlay_cancel,
             commands::dictation_model_download,
             commands::dictation_model_cancel,
             commands::dictation_model_delete,

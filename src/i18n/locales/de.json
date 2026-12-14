@@ -661,12 +661,28 @@
     "input": "Aufnahme",
     "microphone": "Mikrofon",
     "defaultMicrophone": "Standardmikrofon von Windows",
+    "microphoneHint": "Neu angeschlossene Mikrofone und Audio-Interfaces erscheinen hier von selbst.",
+    "microphoneMissing": "Das gewählte Mikrofon ist gerade nicht angeschlossen. Bis es wieder da ist, nimmt die App das Standardmikrofon von Windows.",
+    "micTest": "Mikrofon testen",
+    "micTestStop": "Test beenden",
+    "micLevel": "Eingangspegel",
+    "micTestRunning": "Sprich etwas: Bewegt sich der Balken, kommt Dein Mikrofon an. Es wird nichts aufgenommen; der Test endet nach einer Minute.",
     "language": "Sprache",
     "languageHint": "Das Sprachmodell auf diesem Computer erkennt Deutsch und Englisch selbst.",
     "languages": {
       "auto": "Automatisch erkennen",
       "de": "Deutsch",
       "en": "Englisch"
+    },
+    "overlayPosition": "Anzeige beim Diktieren",
+    "overlayPositionHint": "Wo „Hört zu …“ auf dem Bildschirm erscheint, auf dem Bildschirm mit dem Mauszeiger.",
+    "overlayPositions": {
+      "bottom_center": "Unten in der Mitte",
+      "bottom_left": "Unten links",
+      "bottom_right": "Unten rechts",
+      "top_center": "Oben in der Mitte",
+      "top_left": "Oben links",
+      "top_right": "Oben rechts"
     },
     "engine": "Erkennung",
     "engineLocal": "Auf diesem Computer",
@@ -715,14 +731,17 @@
       "blocked": "Dieses Fenster nimmt keine Eingaben an. Der Text liegt in der Zwischenablage.",
       "failed": "Der Text konnte nicht eingefügt werden.",
       "empty": "Es wurde nichts erkannt. Sprich etwas lauter oder näher am Mikrofon.",
-      "too_short": "Zu kurz gedrückt; es wurde nichts aufgenommen."
+      "too_short": "Zu kurz gedrückt; es wurde nichts aufgenommen.",
+      "cancelled": "Abgebrochen; es wurde nichts eingefügt."
     },
     "overlay": {
       "listening": "Hört zu …",
       "recognizing": "Wird erkannt …",
       "recognizingServer": "Wird von UniAiKit erkannt …",
       "cleaning": "Wird geglättet …",
-      "endsIn": "Noch {{seconds}} Sekunden …"
+      "endsIn": "Noch {{seconds}} Sekunden …",
+      "stop": "Beenden und einfügen",
+      "cancel": "Abbrechen, nichts einfügen"
     },
     "keys": {
       "ctrl": "Strg",
@@ -740,6 +759,7 @@
       "shortcut_reserved": "Diese Kombination nutzt Windows selbst. Wähle eine andere.",
       "shortcut_taken": "Diese Kombination nutzt schon ein anderes Programm. Wähle eine andere.",
       "microphone_unavailable": "Das Mikrofon lässt sich nicht öffnen. Prüfe, ob es angeschlossen ist und Apps darauf zugreifen dürfen.",
+      "microphone_busy": "Gerade läuft ein Diktat. Teste das Mikrofon, wenn es fertig ist.",
       "model_unknown": "Dieses Sprachmodell bietet Deine UniAiKit nicht mehr an.",
       "model_not_installed": "Lade zuerst ein Sprachmodell herunter.",
       "model_busy": "Das Modell wird gerade heruntergeladen. Warte einen Moment.",

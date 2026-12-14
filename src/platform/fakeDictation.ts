@@ -17,6 +17,7 @@ import {
   type DictationState,
   type DictationStatus,
   isUsableModel,
+  type MicLevel,
   type Microphone,
 } from "./dictation";
 import { checkBinding } from "./dictationBinding";
@@ -31,6 +32,8 @@ export interface FakeDictationOptions {
   benchmark?: DictationBenchmark | null;
   /** Free bytes on the models' volume; too few answers `not_enough_disk_space`. */
   freeBytes?: number;
+  /** Milliseconds between test meter levels; 0: none on a timer (tests use `emitMicLevel`). */
+  levelMs?: number;
 }
 
 export interface FakeDictation extends DictationBridge {
@@ -41,6 +44,10 @@ export interface FakeDictation extends DictationBridge {
    * signed out) and announces the new state, as the core's poller does.
    */
   setPlatformConfig(config: DictationConfig | null): void;
+  /** Plays a meter level of the microphone test, as the core does while it runs. */
+  emitMicLevel(level: MicLevel): void;
+  /** Whether the microphone test runs. */
+  micTesting(): boolean;
 }
 
 const SAMPLE_MICROPHONES: Microphone[] = [
@@ -71,6 +78,21 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
   const statusListeners = new Set<(status: DictationStatus) => void>();
   const modelListeners = new Set<(progress: DictationModelProgress) => void>();
   const stateListeners = new Set<(state: DictationState) => void>();
+  const micLevelListeners = new Set<(level: MicLevel) => void>();
+  const levelMs = options.levelMs ?? 60;
+  let micTimer: ReturnType<typeof setInterval> | undefined;
+  let micTesting = false;
+  const emitMicLevel = (level: MicLevel) => {
+    for (const listener of micLevelListeners) listener(level);
+  };
+  const stopMicTest = () => {
+    if (micTimer !== undefined) clearInterval(micTimer);
+    micTimer = undefined;
+    if (micTesting) {
+      micTesting = false;
+      emitMicLevel({ level: 0, active: false });
+    }
+  };
 
   const models = (): DictationModelStatus[] =>
     (config?.models ?? []).filter(isUsableModel).map((model) => {
@@ -142,6 +164,25 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
       capturing = active;
     },
     microphones: async () => options.microphones ?? SAMPLE_MICROPHONES,
+    micTest: async (active) => {
+      if (!active) {
+        stopMicTest();
+        return;
+      }
+      if (config === null) throw bridgeError("dictation_not_configured");
+      micTesting = true;
+      if (levelMs > 0 && micTimer === undefined) {
+        // Something like speech: a wobbling level.
+        micTimer = setInterval(
+          () => emitMicLevel({ level: 0.2 + Math.random() * 0.6, active: true }),
+          levelMs,
+        );
+      }
+    },
+    onMicLevel: (listener) => {
+      micLevelListeners.add(listener);
+      return () => micLevelListeners.delete(listener);
+    },
     downloadModel: async (id) => {
       const model = catalogModel(id);
       if (progress.has(id)) throw bridgeError("model_busy");
@@ -199,8 +240,12 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
       return () => stateListeners.delete(listener);
     },
     simulate: (status) => {
+      // A dictation takes the microphone from the test, as in the core.
+      if (status.phase === "listening") stopMicTest();
       for (const listener of statusListeners) listener(status);
     },
+    emitMicLevel,
+    micTesting: () => micTesting,
     setPlatformConfig: (next) => {
       config = next;
       const current = state();

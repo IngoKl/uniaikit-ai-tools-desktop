@@ -95,6 +95,7 @@ const DICTATION_CODES = [
   "shortcut_reserved",
   "shortcut_taken",
   "microphone_unavailable",
+  "microphone_busy",
   "model_unknown",
   "model_not_installed",
   "model_busy",

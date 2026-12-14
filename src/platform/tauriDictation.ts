@@ -13,6 +13,7 @@ import type {
   DictationModelProgress,
   DictationState,
   DictationStatus,
+  MicLevel,
   Microphone,
 } from "./dictation";
 
@@ -22,6 +23,7 @@ export const DICTATION_COMMANDS = {
   setSettings: "dictation_set_settings",
   capture: "dictation_capture",
   microphones: "dictation_microphones",
+  micTest: "dictation_mic_test",
   modelDownload: "dictation_model_download",
   modelCancel: "dictation_model_cancel",
   modelDelete: "dictation_model_delete",
@@ -31,6 +33,7 @@ export const DICTATION_EVENTS = {
   status: "dictation:status",
   model: "dictation:model",
   state: "dictation:state",
+  micLevel: "dictation:mic-level",
   /** To the overlay window only. */
   overlay: "dictation:overlay",
 } as const;
@@ -67,6 +70,8 @@ export function createTauriDictation(): DictationBridge {
     setSettings: (settings) => invoke<DictationState>(DICTATION_COMMANDS.setSettings, { settings }),
     capture: (active) => invoke<void>(DICTATION_COMMANDS.capture, { active }),
     microphones: () => invoke<Microphone[]>(DICTATION_COMMANDS.microphones),
+    micTest: (active) => invoke<void>(DICTATION_COMMANDS.micTest, { active }),
+    onMicLevel: (listener) => subscribeEvent<MicLevel>(DICTATION_EVENTS.micLevel, listener),
     downloadModel: (id) => invoke<void>(DICTATION_COMMANDS.modelDownload, { id }),
     cancelDownload: (id) => invoke<void>(DICTATION_COMMANDS.modelCancel, { id }),
     deleteModel: (id) => invoke<void>(DICTATION_COMMANDS.modelDelete, { id }),

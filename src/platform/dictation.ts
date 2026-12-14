@@ -46,6 +46,23 @@ export const COPILOT_SHORTCUT = "Shift+Super+F23";
 export type DictationTriggerMode = "hold" | "toggle";
 export type DictationEngineMode = "local" | "server" | "auto";
 export type DictationLanguage = "auto" | "de" | "en";
+/** Where the „Hört zu …“ pill sits (`OverlayPosition` in the core). */
+export type OverlayPosition =
+  | "bottom_center"
+  | "bottom_left"
+  | "bottom_right"
+  | "top_center"
+  | "top_left"
+  | "top_right";
+
+export const OVERLAY_POSITIONS: readonly OverlayPosition[] = [
+  "bottom_center",
+  "bottom_left",
+  "bottom_right",
+  "top_center",
+  "top_left",
+  "top_right",
+];
 
 export interface DictationSettings {
   enabled: boolean;
@@ -63,6 +80,8 @@ export interface DictationSettings {
    * tidies (watched only while the platform offers the cleanup).
    */
   cleanupBinding: DictationBinding | null;
+  /** Where the overlay pill sits on the screen. */
+  overlayPosition: OverlayPosition;
 }
 
 export type DictationModelState = "not_installed" | "downloading" | "installing" | "installed";
@@ -108,7 +127,10 @@ export interface DictationStatus {
   phase: "listening" | "recognizing" | "cleaning" | "idle" | (string & {});
   /** While `recognizing`: `server` when the recording is being sent to the platform. */
   route?: "local" | "server";
-  /** Open set: `pasted`, `focus_changed`, `blocked`, `failed`, `empty`, `too_short`, `error`. */
+  /**
+   * Open set: `pasted`, `focus_changed`, `blocked`, `failed`, `empty`,
+   * `too_short`, `cancelled` (Abbrechen in the overlay), `error`.
+   */
   outcome?: string;
   /** The error code with `outcome: "error"`. */
   code?: string;
@@ -123,9 +145,24 @@ export interface DictationModelProgress {
   code?: string;
 }
 
+/** The microphone test's meter (event `dictation:mic-level`); no audio. */
+export interface MicLevel {
+  /** 0..1. */
+  level: number;
+  /** `false` once the test stopped (by itself after a minute, by a dictation, on request). */
+  active: boolean;
+}
+
 /** What the overlay pill shows (event `dictation:overlay`). */
 export type OverlayState =
-  | { phase: "listening"; level: number; secondsLeft?: number; lang?: string }
+  | {
+      phase: "listening";
+      level: number;
+      /** Whole seconds since the recording started. */
+      elapsed?: number;
+      secondsLeft?: number;
+      lang?: string;
+    }
   | { phase: "recognizing"; lang?: string }
   /** The recording is being sent to the platform and recognised there. */
   | { phase: "recognizing_remote"; lang?: string }
@@ -146,6 +183,13 @@ export interface DictationBridge {
   /** The capture field opened or closed: the current button rests meanwhile. */
   capture(active: boolean): Promise<void>;
   microphones(): Promise<Microphone[]>;
+  /**
+   * Starts or stops the test of the chosen microphone; levels come through
+   * `onMicLevel`. Refused while a dictation records (`microphone_busy`).
+   */
+  micTest(active: boolean): Promise<void>;
+  /** Returns the unsubscribe. */
+  onMicLevel(listener: (level: MicLevel) => void): () => void;
   /** Resolves once the model is downloaded, verified and unpacked. */
   downloadModel(id: string): Promise<void>;
   cancelDownload(id: string): Promise<void>;
@@ -168,6 +212,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   modelId: null,
   cleanup: false,
   cleanupBinding: null,
+  overlayPosition: "bottom_center",
 };
 
 /** `MAX_REAL_TIME_FACTOR` in `src-tauri/src/dictation/engine.rs`: Automatisch stays local up to it. */

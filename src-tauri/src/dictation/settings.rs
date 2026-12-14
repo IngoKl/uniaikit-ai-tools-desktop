@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::binding::{Binding, TriggerMode};
 use super::engine::Benchmark;
+use super::overlay::OverlayPosition;
 use super::pipeline::EngineMode;
 use super::DictationCode;
 use crate::error::AppResult;
@@ -48,6 +49,8 @@ pub struct DictationSettings {
     /// An optional second button „Diktieren + glätten“: dictates and always
     /// tidies (watched only while the platform offers the cleanup).
     pub cleanup_binding: Option<Binding>,
+    /// Where the „Hört zu …“ pill sits on the screen.
+    pub overlay_position: OverlayPosition,
 }
 
 impl DictationSettings {
@@ -164,6 +167,15 @@ mod tests {
         let parsed: DictationSettings =
             serde_json::from_value(serde_json::json!({"enabled": true})).unwrap_or_default();
         assert_eq!(parsed.cleanup_binding, None, "absent in older settings");
+        assert_eq!(
+            parsed.overlay_position,
+            OverlayPosition::BottomCenter,
+            "absent in older settings"
+        );
+        let top: DictationSettings =
+            serde_json::from_value(serde_json::json!({"overlayPosition": "top_right"}))
+                .unwrap_or_default();
+        assert_eq!(top.overlay_position, OverlayPosition::TopRight);
     }
 
     #[test]

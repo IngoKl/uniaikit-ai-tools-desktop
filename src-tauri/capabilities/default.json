@@ -37,6 +37,7 @@
     "allow-dictation-set-settings",
     "allow-dictation-capture",
     "allow-dictation-microphones",
+    "allow-dictation-mic-test",
     "allow-dictation-model-download",
     "allow-dictation-model-cancel",
     "allow-dictation-model-delete"

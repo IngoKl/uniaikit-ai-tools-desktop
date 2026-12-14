@@ -39,7 +39,7 @@ before clippy on a fresh checkout.
 | `timer.rs`          | The Lerneinheit timer (`Timers`): state machine on an injectable `Clock`, kept as `timer.learning` in the store; `timer://tick`/`timer://state`, tray line + items, toast at 0 |
 | `mini_timer.rs`     | The optional always-on-top mini timer window (`settings.learning_mini_timer`, off by default): opened/closed on every timer change and by `store_set` of its key; capability `learning-timer` |
 | `learning.rs`       | `LearningTarget` (state + overview every 5 min while `learning_assistant` is on) and `SessionReminder`: one toast at the next planned session's `starts_at`, rescheduled on every read |
-| `dictation/`        | Push-to-talk (decision 0008): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay`, `pipeline` (local/server/auto), `runs` (the platform's recognition and cleanup runs, decision 0009), `settings` (`dictation.*` keys) |
+| `dictation/`        | Push-to-talk (decision 0008): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay` (pill with Stopp/Abbrechen, placed per `overlayPosition`, not tracked by window-state; the mic test lives in `mod.rs`), `pipeline` (local/server/auto), `runs` (the platform's recognition and cleanup runs, decision 0009), `settings` (`dictation.*` keys) |
 | `folders/`          | Local folders (contract 1.1.0): `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state                  |
 | `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders                                               |
 | `folders/resolve.rs`| Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names)           |
@@ -94,8 +94,11 @@ before clippy on a fresh checkout.
   `PollTarget` in `poller.rs`, never a second loop or a second refresh.
 - App commands are checked against capabilities: `build.rs` lists every
   command in the app manifest (`COMMANDS`), and `capabilities/default.json`
-  grants the generated `allow-<command>` permissions to `main` only. The
-  overlay may only listen; the mini timer window (`capabilities/learning-timer.json`)
+  grants the generated `allow-<command>` permissions to `main` (all but the
+  overlay's two). The overlay (`capabilities/dictation-overlay.json`) may
+  listen and call `dictation_overlay_stop`/`dictation_overlay_cancel`,
+  nothing else, and is on the window-state plugin's denylist (decision
+  0011); the mini timer window (`capabilities/learning-timer.json`)
   may listen and call `timer_state`/`timer_pause`/`timer_resume`/`timer_stop`,
   nothing else. The quick bar (`capabilities/quick-bar.json`) may listen, hide
   itself and call `app_info`, the token commands but sign-in/out,

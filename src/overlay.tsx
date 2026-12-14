@@ -8,7 +8,7 @@ import { I18nextProvider } from "react-i18next";
 import { createThemes, usePrefersDark } from "@/app/theme";
 import { OverlayPill, useOverlayState } from "@/features/dictation/OverlayPill";
 import { createI18n, isLocale } from "@/i18n";
-import { listenOverlayState } from "@/platform/overlay";
+import { cancelRecording, listenOverlayState, stopRecording } from "@/platform/overlay";
 
 const THEMES = createThemes(null);
 
@@ -23,7 +23,7 @@ function Overlay({ i18n }: { i18n: i18n }) {
   const state = useOverlayState(listenOverlayState, onLanguage);
   return (
     <FluentProvider theme={dark ? THEMES.dark : THEMES.light} style={{ background: "transparent" }}>
-      <OverlayPill state={state} />
+      <OverlayPill state={state} onStop={stopRecording} onCancel={cancelRecording} />
     </FluentProvider>
   );
 }

@@ -73,8 +73,12 @@ pub const MODEL_EVENT: &str = "dictation:model";
 /// Emitted to the main window with the new [`DictationState`] whenever the
 /// platform's settings change (fetched by the core, or cleared on sign-out).
 pub const STATE_EVENT: &str = "dictation:state";
+/// Emitted to the main window during the microphone test: [`MicLevel`].
+pub const MIC_LEVEL_EVENT: &str = "dictation:mic-level";
 /// The warning before the cap shows this many seconds ahead.
 const WARN_BEFORE_END: u32 = 10;
+/// The microphone test stops by itself after this long.
+const MIC_TEST_SECONDS: u64 = 60;
 
 /// Why dictation failed; the UI words each code (`dictationErrorMessage`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +87,8 @@ pub enum DictationCode {
     ShortcutReserved,
     ShortcutTaken,
     MicrophoneUnavailable,
+    /// A dictation is recording; the microphone test waits.
+    MicrophoneBusy,
     ModelUnknown,
     ModelNotInstalled,
     ModelBusy,
@@ -109,6 +115,7 @@ impl DictationCode {
             Self::ShortcutReserved => "shortcut_reserved",
             Self::ShortcutTaken => "shortcut_taken",
             Self::MicrophoneUnavailable => "microphone_unavailable",
+            Self::MicrophoneBusy => "microphone_busy",
             Self::ModelUnknown => "model_unknown",
             Self::ModelNotInstalled => "model_not_installed",
             Self::ModelBusy => "model_busy",
@@ -149,6 +156,24 @@ pub struct Status {
     pub outcome: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<&'static str>,
+}
+
+/// The microphone test's meter (no audio: the test keeps none).
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MicLevel {
+    /// 0..1.
+    pub level: f32,
+    /// `false` once the test stopped (by itself, by a dictation or on request).
+    pub active: bool,
+}
+
+/// The running microphone test.
+#[derive(Default)]
+struct MicTest {
+    recording: Option<Recording>,
+    /// Counts tests, so a late stop timer leaves a newer one alone.
+    id: u64,
 }
 
 /// A download step, for the main window.
@@ -211,6 +236,7 @@ struct Inner {
     session: Mutex<Session>,
     /// The capture field („Taste festlegen“) is open: the button is not watched.
     capturing: Mutex<bool>,
+    mic_test: Mutex<MicTest>,
     started: Instant,
 }
 
@@ -276,6 +302,7 @@ impl Dictation {
             settings: Mutex::new(DictationSettings::default()),
             session: Mutex::new(Session::default()),
             capturing: Mutex::new(false),
+            mic_test: Mutex::new(MicTest::default()),
             started: Instant::now(),
         }))
     }
@@ -377,10 +404,7 @@ impl Dictation {
         if self.is_active() {
             // Create the overlay now, outside any event handler (window
             // creation there can dead-lock on Windows).
-            overlay::show(app, OverlayState::Hidden, lang(app));
-            if let Some(window) = app.get_webview_window(overlay::OVERLAY_WINDOW) {
-                let _ = window.hide();
-            }
+            overlay::prepare(app);
         }
         if let Err(code) = self.apply(app) {
             log::info!("the dictation button is not active: {}", code.as_str());
@@ -439,15 +463,20 @@ impl Dictation {
         let new = new.validated()?;
         let store = store(app).ok_or(DictationCode::NotConfigured)?;
         let old = std::mem::replace(&mut *lock(&self.0.settings), new.clone());
+        let microphone_changed = old.microphone != new.microphone;
         if let Err(code) = self.apply(app) {
             *lock(&self.0.settings) = old;
             let _ = self.apply(app);
             return Err(code.into());
         }
         if new.enabled && self.config().is_some() {
-            overlay::show(app, OverlayState::Hidden, lang(app));
+            overlay::prepare(app);
         }
         SettingsStore::save(&store, &new)?;
+        if microphone_changed && lock(&self.0.mic_test).recording.is_some() {
+            // The test follows the newly chosen microphone.
+            self.start_mic_test(app)?;
+        }
         Ok(self.state(app))
     }
 
@@ -462,6 +491,101 @@ impl Dictation {
 
     pub fn microphones() -> Vec<Microphone> {
         capture::microphones()
+    }
+
+    /// Starts (`true`) or stops the microphone test on the chosen
+    /// microphone: only its level goes to the main window, as
+    /// [`MIC_LEVEL_EVENT`]; no audio is kept. Stops by itself after
+    /// [`MIC_TEST_SECONDS`] and when a dictation starts. Blocks while the
+    /// microphone opens (call it off the main thread).
+    pub fn mic_test(&self, app: &AppHandle, active: bool) -> Result<(), DictationCode> {
+        if active {
+            self.start_mic_test(app)
+        } else {
+            self.stop_mic_test(app);
+            Ok(())
+        }
+    }
+
+    fn start_mic_test(&self, app: &AppHandle) -> Result<(), DictationCode> {
+        if self.config().is_none() {
+            return Err(DictationCode::NotConfigured);
+        }
+        if lock(&self.0.session).recording.is_some() {
+            return Err(DictationCode::MicrophoneBusy);
+        }
+        // A test on the previous microphone ends quietly; this one replaces it.
+        let previous = lock(&self.0.mic_test).recording.take();
+        drop(previous);
+        let handle = app.clone();
+        let on_level = Box::new(move |level: f32| {
+            let meter = MicLevel { level, active: true };
+            let _ = handle.emit_to(tray::MAIN_WINDOW, MIC_LEVEL_EVENT, meter);
+        });
+        // `max_seconds` 0: the capture keeps no audio at all, only the meter runs.
+        let recording = Recording::start(self.settings().microphone, 0, on_level)?;
+        let id = {
+            let mut test = lock(&self.0.mic_test);
+            test.id += 1;
+            test.recording = Some(recording);
+            test.id
+        };
+        let this = self.clone();
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(MIC_TEST_SECONDS)).await;
+            if lock(&this.0.mic_test).id == id {
+                this.stop_mic_test(&handle);
+            }
+        });
+        Ok(())
+    }
+
+    fn stop_mic_test(&self, app: &AppHandle) {
+        let recording = lock(&self.0.mic_test).recording.take();
+        if let Some(recording) = recording {
+            drop(recording);
+            let meter = MicLevel { level: 0.0, active: false };
+            let _ = app.emit_to(tray::MAIN_WINDOW, MIC_LEVEL_EVENT, meter);
+        }
+    }
+
+    /// „Stopp“ in the overlay: ends the recording and recognises it, as
+    /// letting go of the button would.
+    pub fn overlay_stop(&self, app: &AppHandle) {
+        {
+            let mut session = lock(&self.0.session);
+            if session.recording.is_none() {
+                return;
+            }
+            session.logic.reset();
+        }
+        self.stop(app, None);
+    }
+
+    /// „Abbrechen“ in the overlay: drops the recording unheard.
+    pub fn overlay_cancel(&self, app: &AppHandle) {
+        let recording = {
+            let mut session = lock(&self.0.session);
+            let recording = session.recording.take();
+            if recording.is_some() {
+                session.logic.reset();
+                session.window = None;
+            }
+            recording
+        };
+        let Some(recording) = recording else { return };
+        drop(recording);
+        self.overlay(app, OverlayState::Hidden);
+        Self::emit_status(
+            app,
+            &Status { phase: "idle", route: None, outcome: Some("cancelled"), code: None },
+        );
+    }
+
+    /// Shows the overlay in `state`, worded and placed as the person chose.
+    fn overlay(&self, app: &AppHandle, state: OverlayState) {
+        overlay::show(app, state, lang(app), self.settings().overlay_position);
     }
 
     fn catalog_model(&self, id: &str) -> Result<CatalogModel, DictationCode> {
@@ -567,12 +691,20 @@ impl Dictation {
         let started = Instant::now();
         let handle = app.clone();
         let language = lang(app);
+        let position = settings.overlay_position;
         let on_level = Box::new(move |level: f32| {
             let elapsed = u32::try_from(started.elapsed().as_secs()).unwrap_or(u32::MAX);
             let left = max_seconds.saturating_sub(elapsed);
             let seconds_left = (left <= WARN_BEFORE_END).then_some(left);
-            overlay::show(&handle, OverlayState::Listening { level, seconds_left }, language);
+            overlay::show(
+                &handle,
+                OverlayState::Listening { level, elapsed, seconds_left },
+                language,
+                position,
+            );
         });
+        // Dictation wins over a running microphone test.
+        self.stop_mic_test(app);
         match Recording::start(settings.microphone.clone(), max_seconds, on_level) {
             Ok(recording) => {
                 let id = {
@@ -582,10 +714,9 @@ impl Dictation {
                     session.window = window;
                     session.id
                 };
-                overlay::show(
+                self.overlay(
                     app,
-                    OverlayState::Listening { level: 0.0, seconds_left: None },
-                    lang(app),
+                    OverlayState::Listening { level: 0.0, elapsed: 0, seconds_left: None },
                 );
                 Self::emit_status(
                     app,
@@ -613,7 +744,7 @@ impl Dictation {
     fn discard(&self, app: &AppHandle) {
         let recording = lock(&self.0.session).recording.take();
         drop(recording);
-        overlay::show(app, OverlayState::Hidden, lang(app));
+        self.overlay(app, OverlayState::Hidden);
         Self::emit_status(
             app,
             &Status { phase: "idle", route: None, outcome: Some("too_short"), code: None },
@@ -622,7 +753,7 @@ impl Dictation {
 
     fn fail(&self, app: &AppHandle, code: DictationCode) {
         lock(&self.0.session).busy = false;
-        overlay::show(app, OverlayState::Hidden, lang(app));
+        self.overlay(app, OverlayState::Hidden);
         Self::emit_status(
             app,
             &Status {
@@ -650,7 +781,7 @@ impl Dictation {
             session.busy = true;
             (recording, session.window.take(), session.source)
         };
-        overlay::show(app, OverlayState::Recognizing, lang(app));
+        self.overlay(app, OverlayState::Recognizing);
         Self::emit_status(
             app,
             &Status { phase: "recognizing", route: None, outcome: None, code: None },
@@ -662,7 +793,7 @@ impl Dictation {
             lock(&this.0.session).busy = false;
             match outcome {
                 Ok(outcome) => {
-                    overlay::show(&handle, OverlayState::Hidden, lang(&handle));
+                    this.overlay(&handle, OverlayState::Hidden);
                     Self::emit_status(
                         &handle,
                         &Status { phase: "idle", route: None, outcome: Some(outcome), code: None },
@@ -755,7 +886,7 @@ impl Dictation {
             (Route::Local, Some(dir)) => self.0.worker.transcribe(dir, samples).await,
             (Route::Server, _) => {
                 // Said plainly: the recording now leaves the PC.
-                overlay::show(app, OverlayState::RecognizingRemote, lang(app));
+                self.overlay(app, OverlayState::RecognizingRemote);
                 Self::emit_status(
                     app,
                     &Status {
@@ -783,7 +914,7 @@ impl Dictation {
             return text;
         }
         let Ok(remote) = PlatformRuns::new(app) else { return text };
-        overlay::show(app, OverlayState::Cleaning, lang(app));
+        self.overlay(app, OverlayState::Cleaning);
         Self::emit_status(
             app,
             &Status { phase: "cleaning", route: None, outcome: None, code: None },
@@ -796,9 +927,10 @@ impl Dictation {
     /// `dictation_set_settings` or poll) can arm push-to-talk again until
     /// the next sign-in brings new settings.
     pub fn shutdown(&self, app: &AppHandle) {
+        self.stop_mic_test(app);
         self.forget();
         self.0.hotkeys.deactivate(app);
-        overlay::show(app, OverlayState::Hidden, lang(app));
+        self.overlay(app, OverlayState::Hidden);
         let _ = app.emit_to(tray::MAIN_WINDOW, STATE_EVENT, self.state(app));
     }
 }

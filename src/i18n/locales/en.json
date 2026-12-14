@@ -661,12 +661,28 @@
     "input": "Recording",
     "microphone": "Microphone",
     "defaultMicrophone": "Windows default microphone",
+    "microphoneHint": "Newly connected microphones and audio interfaces show up here by themselves.",
+    "microphoneMissing": "The chosen microphone is not connected right now. Until it is back, the app uses the Windows default microphone.",
+    "micTest": "Test microphone",
+    "micTestStop": "Stop test",
+    "micLevel": "Input level",
+    "micTestRunning": "Say something: if the bar moves, your microphone is coming through. Nothing is recorded; the test ends after one minute.",
     "language": "Language",
     "languageHint": "The speech model on this computer recognises German and English by itself.",
     "languages": {
       "auto": "Detect automatically",
       "de": "German",
       "en": "English"
+    },
+    "overlayPosition": "Indicator while dictating",
+    "overlayPositionHint": "Where “Listening …” appears, on the screen with the mouse pointer.",
+    "overlayPositions": {
+      "bottom_center": "Bottom centre",
+      "bottom_left": "Bottom left",
+      "bottom_right": "Bottom right",
+      "top_center": "Top centre",
+      "top_left": "Top left",
+      "top_right": "Top right"
     },
     "engine": "Recognition",
     "engineLocal": "On this computer",
@@ -715,14 +731,17 @@
       "blocked": "This window does not accept input. The text is on the clipboard.",
       "failed": "The text could not be pasted.",
       "empty": "Nothing was recognised. Speak a little louder or closer to the microphone.",
-      "too_short": "Pressed too briefly; nothing was recorded."
+      "too_short": "Pressed too briefly; nothing was recorded.",
+      "cancelled": "Cancelled; nothing was pasted."
     },
     "overlay": {
       "listening": "Listening …",
       "recognizing": "Recognising …",
       "recognizingServer": "Recognised by UniAiKit …",
       "cleaning": "Tidying …",
-      "endsIn": "{{seconds}} seconds left …"
+      "endsIn": "{{seconds}} seconds left …",
+      "stop": "Stop and paste",
+      "cancel": "Cancel, paste nothing"
     },
     "keys": {
       "ctrl": "Ctrl",
@@ -740,6 +759,7 @@
       "shortcut_reserved": "Windows uses this combination itself. Choose another one.",
       "shortcut_taken": "Another program already uses this combination. Choose another one.",
       "microphone_unavailable": "The microphone cannot be opened. Check that it is connected and that apps may use it.",
+      "microphone_busy": "A dictation is running. Test the microphone once it is done.",
       "model_unknown": "Your UniAiKit no longer offers this speech model.",
       "model_not_installed": "Download a speech model first.",
       "model_busy": "The model is being downloaded. Wait a moment.",

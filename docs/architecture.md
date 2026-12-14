@@ -176,8 +176,9 @@ The main window's web view gets an HTTP permission scoped to the platform
 URL at runtime (`lib.rs`), plus `core:default`, `window-state:default` and
 the `allow-<command>` permission of every app command
 (`capabilities/default.json`; `build.rs` lists the commands in the app
-manifest, so Tauri checks them per window). The dictation overlay may only
-listen to events and calls no command. The Lernbegleitung's optional mini
+manifest, so Tauri checks them per window). The dictation overlay listens
+to its events and may call only `dictation_overlay_stop` and
+`dictation_overlay_cancel` (decision 0011). The Lernbegleitung's optional mini
 timer window (`mini_timer.rs`, capability `learning-timer`) listens to the
 timer's events and may call only `timer_state`, `timer_pause`,
 `timer_resume` and `timer_stop`. The core emits app events to the

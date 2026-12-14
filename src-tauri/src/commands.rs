@@ -424,6 +424,45 @@ pub async fn dictation_microphones() -> AppResult<Vec<Microphone>> {
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 
+/// Starts (`active`) or stops the microphone test on the chosen
+/// microphone; its level comes as `dictation:mic-level` events, no audio
+/// is kept. Refused while a dictation records (`microphone_busy`).
+#[tauri::command]
+pub async fn dictation_mic_test(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+    active: bool,
+) -> AppResult<()> {
+    let dictation = dictation.inner().clone();
+    // Opening the microphone blocks for up to a few seconds.
+    tauri::async_runtime::spawn_blocking(move || dictation.mic_test(&app, active))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+        .map_err(AppError::from)
+}
+
+/// „Stopp“ in the overlay pill (the only window granted it): ends the
+/// recording and recognises it. Does nothing when nothing records.
+#[tauri::command]
+pub async fn dictation_overlay_stop(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+) -> AppResult<()> {
+    dictation.overlay_stop(&app);
+    Ok(())
+}
+
+/// „Abbrechen“ in the overlay pill (the only window granted it): drops
+/// the recording unheard. Does nothing when nothing records.
+#[tauri::command]
+pub async fn dictation_overlay_cancel(
+    app: AppHandle,
+    dictation: State<'_, Dictation>,
+) -> AppResult<()> {
+    dictation.overlay_cancel(&app);
+    Ok(())
+}
+
 /// Downloads, verifies and unpacks a catalog model; progress comes as
 /// `dictation:model` events. Resolves when it is installed.
 #[tauri::command]

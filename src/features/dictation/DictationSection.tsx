@@ -1,17 +1,21 @@
 /**
  * Einstellungen › Diktieren: on/off, the dictation button, hold or toggle,
- * microphone, language, where speech is recognised, the models, the
+ * microphone (with a level test), language, where the „Hört zu …“ pill
+ * sits, where speech is recognised, the models, the
  * optional cleanup and a field to try it out.
  */
 import {
   Body1,
+  Button,
   Caption1,
   Dropdown,
   Field,
   MessageBar,
   MessageBarBody,
   makeStyles,
+  mergeClasses,
   Option,
+  ProgressBar,
   Radio,
   RadioGroup,
   Subtitle2,
@@ -20,6 +24,7 @@ import {
   Textarea,
   tokens,
 } from "@fluentui/react-components";
+import { MicRegular, StopRegular } from "@fluentui/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
@@ -34,10 +39,17 @@ import {
   type DictationStatus,
   type DictationTriggerMode,
   isFastEnough,
+  OVERLAY_POSITIONS,
+  type OverlayPosition,
 } from "@/platform/dictation";
 import { BindingField, bindingLabel } from "./BindingField";
 import { ModelList } from "./ModelList";
-import { useDictationStatus, useMicrophones, useSaveDictationSettings } from "./useDictation";
+import {
+  useDictationStatus,
+  useMicrophones,
+  useMicTest,
+  useSaveDictationSettings,
+} from "./useDictation";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
@@ -51,6 +63,15 @@ const useStyles = makeStyles({
     gap: tokens.spacingVerticalXS,
   },
   legend: { padding: 0, marginBottom: tokens.spacingVerticalXS },
+  micTest: {
+    display: "grid",
+    gridTemplateColumns: "auto 1fr",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: tokens.spacingVerticalXS,
+  },
+  meter: { minWidth: "120px" },
+  meterHint: { gridColumn: "1 / -1" },
 });
 
 const DEFAULT_MIC = "__default__";
@@ -78,6 +99,7 @@ function statusText(t: ReturnType<typeof useTranslation>["t"], status: Dictation
     case "failed":
     case "empty":
     case "too_short":
+    case "cancelled":
       return t(`dictation.status.${status.outcome}`);
     default:
       return "";
@@ -94,6 +116,7 @@ export function DictationSection({ state }: DictationSectionProps) {
   const save = useSaveDictationSettings();
   const status = useDictationStatus();
   const microphones = useMicrophones(state.configured);
+  const micTest = useMicTest();
   const [capturing, setCapturing] = useState(false);
   const [capturingSecond, setCapturingSecond] = useState(false);
   const { settings } = state;
@@ -125,6 +148,12 @@ export function DictationSection({ state }: DictationSectionProps) {
     micValue === DEFAULT_MIC
       ? t("dictation.defaultMicrophone")
       : (micOptions.find((m) => m.id === micValue)?.name ?? t("dictation.defaultMicrophone"));
+  // The chosen microphone is unplugged: the core falls back to the default one.
+  const micMissing =
+    settings.microphone !== null &&
+    microphones.isSuccess &&
+    !micOptions.some((m) => m.id === settings.microphone);
+  const micTestError = micTest.error !== null ? dictationErrorMessage(t, micTest.error) : undefined;
 
   return (
     <div className={styles.root}>
@@ -205,7 +234,10 @@ export function DictationSection({ state }: DictationSectionProps) {
 
       <Surface compact aria-labelledby="dictation-input">
         <Subtitle2 id="dictation-input">{t("dictation.input")}</Subtitle2>
-        <Field label={t("dictation.microphone")}>
+        <Field
+          label={t("dictation.microphone")}
+          hint={micMissing ? t("dictation.microphoneMissing") : t("dictation.microphoneHint")}
+        >
           <Dropdown
             value={micLabel}
             selectedOptions={[micValue]}
@@ -223,6 +255,31 @@ export function DictationSection({ state }: DictationSectionProps) {
             ))}
           </Dropdown>
         </Field>
+        <div className={styles.micTest}>
+          <Button
+            icon={micTest.active ? <StopRegular /> : <MicRegular />}
+            aria-pressed={micTest.active}
+            disabled={!state.configured}
+            onClick={() => micTest.set(!micTest.active)}
+          >
+            {micTest.active ? t("dictation.micTestStop") : t("dictation.micTest")}
+          </Button>
+          <ProgressBar
+            className={styles.meter}
+            aria-label={t("dictation.micLevel")}
+            value={micTest.active ? micTest.level : 0}
+            max={1}
+            thickness="large"
+          />
+          <Caption1 className={mergeClasses(styles.muted, styles.meterHint)} role="status">
+            {micTest.active ? t("dictation.micTestRunning") : ""}
+          </Caption1>
+          {micTestError !== undefined && (
+            <Text className={styles.meterHint} role="alert">
+              {micTestError}
+            </Text>
+          )}
+        </div>
         <Field label={t("dictation.language")} hint={t("dictation.languageHint")}>
           <Dropdown
             value={t(`dictation.languages.${settings.language}`)}
@@ -234,6 +291,21 @@ export function DictationSection({ state }: DictationSectionProps) {
             {(["auto", "de", "en"] as const).map((language) => (
               <Option key={language} value={language}>
                 {t(`dictation.languages.${language}`)}
+              </Option>
+            ))}
+          </Dropdown>
+        </Field>
+        <Field label={t("dictation.overlayPosition")} hint={t("dictation.overlayPositionHint")}>
+          <Dropdown
+            value={t(`dictation.overlayPositions.${settings.overlayPosition}`)}
+            selectedOptions={[settings.overlayPosition]}
+            onOptionSelect={(_, data) =>
+              update({ overlayPosition: (data.optionValue ?? "bottom_center") as OverlayPosition })
+            }
+          >
+            {OVERLAY_POSITIONS.map((position) => (
+              <Option key={position} value={position}>
+                {t(`dictation.overlayPositions.${position}`)}
               </Option>
             ))}
           </Dropdown>

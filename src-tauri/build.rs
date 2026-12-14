@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 /// `allow-<name>` permission for each (underscores become dashes); a window
 /// may call a command only when one of its capabilities grants it
 /// (`capabilities/default.json` for `main`, a few for the mini timer and
-/// the quick bar; the overlay gets none).
+/// the quick bar; the overlay only its Stop and Abbrechen).
 const COMMANDS: &[&str] = &[
     "app_info",
     "instance_probe",
@@ -50,6 +50,9 @@ const COMMANDS: &[&str] = &[
     "dictation_set_settings",
     "dictation_capture",
     "dictation_microphones",
+    "dictation_mic_test",
+    "dictation_overlay_stop",
+    "dictation_overlay_cancel",
     "dictation_model_download",
     "dictation_model_cancel",
     "dictation_model_delete",

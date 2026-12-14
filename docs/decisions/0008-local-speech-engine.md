@@ -129,7 +129,7 @@ on a mid-range laptop CPU):
     and before typing as a fallback), the app does not paste; the text
     stays on the clipboard and the outcome says so.
   - The previous text clipboard is restored.
-- **Overlay:** a small window that cannot take focus or clicks
+- **Overlay** (replaced by [0011](0011-overlay-controls-and-microphone-test.md)): a small window that cannot take focus or clicks
   (`dictation-overlay`, a capability of its own that may only listen to
   events). It is a live region showing „Hört zu“, the level and
   „Wird erkannt“. App commands are checked against capabilities (the app

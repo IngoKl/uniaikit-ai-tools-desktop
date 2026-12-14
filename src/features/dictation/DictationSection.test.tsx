@@ -1,5 +1,5 @@
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
@@ -64,7 +64,7 @@ async function renderSection(
 ) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
-  const dictation = createFakeDictation({ stepMs: 0, ...options });
+  const dictation = createFakeDictation({ stepMs: 0, levelMs: 0, ...options });
   dictation.setPlatformConfig(config);
   const bridge = createBrowserBridge({ storage: window.sessionStorage, dictation });
   const services = await createServices(bridge, await createI18n("de"));
@@ -86,6 +86,69 @@ async function renderSection(
 }
 
 describe("Einstellungen › Diktieren", () => {
+  it("tests the microphone with a level meter and stops when asked", async () => {
+    const user = userEvent.setup();
+    const { dictation } = await renderSection();
+    await user.click(screen.getByRole("button", { name: "Mikrofon testen" }));
+    await waitFor(() => expect(dictation.micTesting()).toBe(true));
+    expect(screen.getByText(/Bewegt sich der Balken/)).toBeInTheDocument();
+    act(() => dictation.emitMicLevel({ level: 0.6, active: true }));
+    expect(screen.getByRole("progressbar", { name: "Eingangspegel" })).toHaveAttribute(
+      "aria-valuenow",
+      "0.6",
+    );
+    const stop = screen.getByRole("button", { name: "Test beenden" });
+    expect(stop).toHaveAttribute("aria-pressed", "true");
+    await user.click(stop);
+    await waitFor(() => expect(dictation.micTesting()).toBe(false));
+    expect(screen.getByRole("button", { name: "Mikrofon testen" })).toBeInTheDocument();
+  });
+
+  it("ends the microphone test when a dictation takes the microphone", async () => {
+    const user = userEvent.setup();
+    const { dictation } = await renderSection();
+    await user.click(screen.getByRole("button", { name: "Mikrofon testen" }));
+    await waitFor(() => expect(dictation.micTesting()).toBe(true));
+    act(() => dictation.simulate({ phase: "listening" }));
+    expect(await screen.findByRole("button", { name: "Mikrofon testen" })).toBeInTheDocument();
+  });
+
+  it("says when the chosen microphone is unplugged", async () => {
+    const user = userEvent.setup();
+    const { dictation } = await renderSection();
+    await user.click(screen.getByRole("combobox", { name: /Mikrofon/ }));
+    await user.click(await screen.findByRole("option", { name: "Headset (USB)" }));
+    await waitFor(async () =>
+      expect((await dictation.state()).settings.microphone).toBe("wasapi:headset"),
+    );
+    expect(screen.queryByText(/gerade nicht angeschlossen/)).not.toBeInTheDocument();
+    // The headset is pulled out; the list is read again on focus (and every few seconds).
+    dictation.microphones = async () => [
+      { id: "wasapi:default-mic", name: "Mikrofon (Realtek Audio)", isDefault: true },
+    ];
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(await screen.findByText(/gerade nicht angeschlossen/)).toBeInTheDocument();
+  });
+
+  it("saves where the overlay sits", async () => {
+    const user = userEvent.setup();
+    const { dictation } = await renderSection();
+    await user.click(screen.getByRole("combobox", { name: /Anzeige beim Diktieren/ }));
+    await user.click(await screen.findByRole("option", { name: "Oben rechts" }));
+    await waitFor(async () =>
+      expect((await dictation.state()).settings.overlayPosition).toBe("top_right"),
+    );
+  });
+
+  it("words a dictation cancelled in the overlay", async () => {
+    const { dictation } = await renderSection();
+    act(() => dictation.simulate({ phase: "idle", outcome: "cancelled" }));
+    expect(await screen.findByText("Abgebrochen; es wurde nichts eingefügt.")).toBeInTheDocument();
+  });
+
   it("says so when the instance does not offer dictation", async () => {
     await renderApp({ path: "/settings/dictation" });
     expect(
