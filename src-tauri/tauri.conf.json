@@ -35,6 +35,7 @@
         "frame-src": "'none'",
         "form-action": "'none'"
       },
+      "dangerousDisableAssetCspModification": ["style-src"],
       "freezePrototype": true
     }
   },
