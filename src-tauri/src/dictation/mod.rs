@@ -1,4 +1,4 @@
-//! Push-to-talk dictation (decision 0008): hold the bound button, speak,
+//! Push-to-talk dictation (docs/architecture.md#dictation): hold the bound button, speak,
 //! let go; the speech is recognised on this PC and the text is pasted where
 //! the cursor was.
 //!

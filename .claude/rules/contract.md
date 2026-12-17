@@ -10,7 +10,7 @@ paths:
 
 `contract/openapi.yaml` is a copy of the platform's
 `rest_api/openapi/v1.yaml` (repo `../uniaikit-ai-tools`, served at
-`GET /api/v1/openapi.yaml`). Decision 0001.
+`GET /api/v1/openapi.yaml`). docs/architecture.md#the-contract.
 
 - **Sync, don't edit.** `npm run contract:sync` copies the committed HEAD
   version (`scripts/sync-contract.mjs`; `UNIAIKIT_PLATFORM_REPO` points

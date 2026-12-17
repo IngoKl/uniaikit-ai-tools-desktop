@@ -138,7 +138,7 @@ export function useNibTranscript() {
 
 /**
  * A switch of Nib on the desktop: a setting of this PC (local store,
- * decision 0007); `fallback` while it was never set.
+ * docs/architecture.md#local-data); `fallback` while it was never set.
  */
 export function useNibPetSetting(key: string, fallback: boolean) {
   const { bridge } = useServices();

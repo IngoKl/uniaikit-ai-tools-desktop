@@ -43,7 +43,7 @@ const useStyles = makeStyles({
   group: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS },
 });
 
-/** The local mini timer setting (decision 0007 store, `settings.*`). */
+/** The local mini timer setting (docs/architecture.md#local-data store, `settings.*`). */
 function useMiniTimerSetting() {
   const { bridge } = useServices();
   const queryClient = useQueryClient();

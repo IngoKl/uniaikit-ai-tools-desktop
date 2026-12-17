@@ -9,7 +9,7 @@ paths:
 
 # Views and components
 
-Fluent UI v9 controls, themed after the web app (decision 0005).
+Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-feel).
 
 - **Theme** (`src/app/theme.ts`, `brand.ts`): warm paper page
   (`colorNeutralBackground2`) under card surfaces (`colorNeutralBackground1`),

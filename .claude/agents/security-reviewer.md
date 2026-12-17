@@ -10,8 +10,8 @@ memory: project
 # Security Reviewer
 
 You review UniAiKit Desktop for security. AGENTS.md and `.claude/rules/` load
-for you; read decisions 0003 (tokens in the native core) and 0006 (instance
-choice) in `docs/decisions/`. Your project memory holds earlier findings. You
+for you; read `docs/architecture.md`
+(„Instances“, „Security notes“). Your project memory holds earlier findings. You
 report; you do not edit.
 
 ## Threat model in brief

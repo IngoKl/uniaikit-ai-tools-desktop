@@ -1,4 +1,4 @@
-//! Text files the editor opens and saves back (decision 0012).
+//! Text files the editor opens and saves back (docs/architecture.md#text-editor).
 //!
 //! The web view never names a path. `document_open` shows the open dialog
 //! and answers the text with an opaque handle; `document_save` writes back
@@ -234,7 +234,7 @@ fn current_stamp(path: &Path) -> AppResult<String> {
 }
 
 /// Writes a temporary file next to `path` and moves it over `path`.
-/// The only formats a document is saved as (decision 0012): Markdown and
+/// The only formats a document is saved as (docs/architecture.md#text-editor): Markdown and
 /// plain text. The web view names the dialog's filters; the core keeps them
 /// to these, so no other kind of file can be written through the editor.
 pub const DOCUMENT_EXTENSIONS: [&str; 3] = ["md", "markdown", "txt"];

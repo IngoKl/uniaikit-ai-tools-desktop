@@ -1,5 +1,5 @@
 /**
- * Dictation (decision 0008): the types the native core speaks and the
+ * Dictation (docs/architecture.md#dictation): the types the native core speaks and the
  * bridge to it. Push-to-talk runs entirely in the core (button, microphone,
  * recognition, paste); the UI edits settings, manages models and shows
  * progress. Audio and transcripts never pass through here.

@@ -15,7 +15,7 @@
 // UNIAIKIT_PLATFORM_URL locks the build to one instance, as with
 // `npm run app:build`. Unset or empty builds an app that asks at first start.
 //
-// Dictation (decision 0008): sherpa-onnx-sys downloads its prebuilt archive
+// Dictation (docs/architecture.md#dictation): sherpa-onnx-sys downloads its prebuilt archive
 // during the build. To build offline or from a copy you checked yourself,
 // put sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib.tar.bz2 (from
 // https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/, SHA-256

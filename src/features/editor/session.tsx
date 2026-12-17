@@ -1,7 +1,7 @@
 /**
  * The editor's open documents, kept while the person moves between views:
  * the Notizblock (in memory only), files on this PC (through the core,
- * decision 0012) and files in the person's folders on the platform. One
+ * docs/architecture.md#text-editor) and files in the person's folders on the platform. One
  * provider in the shell holds them; closing the window hides it to the
  * tray, so nothing is lost until the app quits.
  *

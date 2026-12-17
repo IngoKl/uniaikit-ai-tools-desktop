@@ -9,7 +9,7 @@ use std::ops::Range;
 /// The rate the speech models expect.
 pub const MODEL_RATE: u32 = 16_000;
 /// Recordings longer than this are split at pauses: single decodes of about
-/// a minute drop sentences (spike, decision 0008).
+/// a minute drop sentences (spike, docs/architecture.md#dictation).
 pub const MAX_CHUNK_SECONDS: f32 = 20.0;
 /// Silence kept around speech when cutting, so words are not clipped.
 const PAD_SECONDS: f32 = 0.15;

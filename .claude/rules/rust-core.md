@@ -30,18 +30,18 @@ before clippy on a fresh checkout.
 | `instance.rs`       | `Session` state, `instance.json`, the address check (`probe`, `read_config`)                                          |
 | `auth/`             | PKCE + loopback sign-in, token exchange, single-flight refresh, revoke; `store.rs` keys the refresh token by instance |
 | `files.rs`          | „Als Datei speichern“: save dialog → one-time token → write; never overwrites (`create_new`, numbered names)          |
-| `documents.rs`      | The text editor's local files (decision 0012): open/save dialog → opaque handle; `document_save` only through a handle and only while the size+mtime stamp matches (`file_changed`); temp file + rename, keeps CRLF/BOM, text only (`not_text`), 5 MiB |
+| `documents.rs`      | The text editor's local files (docs/architecture.md#text-editor): open/save dialog → opaque handle; `document_save` only through a handle and only while the size+mtime stamp matches (`file_changed`); temp file + rename, keeps CRLF/BOM, text only (`not_text`), 5 MiB |
 | `tray.rs`           | Tray menu; closing the main window hides it; entries that come and go (`set_unread`, `set_running`, `set_credits`, `set_quick_bar`) with tooltip lines |
 | `activity.rs`       | `CreditsTarget` (`/me`; one toast when `credits.low` turns true, contract 1.3.0), `RunsTarget` (`/runs/`; toast when a tool run finishes unfocused), `QuickBarTarget` and `NibPetTarget` (switches only) |
 | `quick_bar.rs`      | The quick bar: shortcut from `settings.quick_bar*` while offered (`shortcut_taken`), window built once then shown/hidden, destroyed on sign-out; `clipboard_offer` (only while `settings.quick_bar_clipboard`, never with a `SECRET_FORMATS` mark); capability `quick-bar` |
-| `store.rs`          | Local app data (decision 0007): `<instance>/store/<account>/<key>.json`, atomic, capped (bytes and keys); web view only `WEB_NAMESPACES`; `epoch` guards `bind_account` against a wipe in between |
+| `store.rs`          | Local app data (docs/architecture.md#local-data): `<instance>/store/<account>/<key>.json`, atomic, capped (bytes and keys); web view only `WEB_NAMESPACES`; `epoch` guards `bind_account` against a wipe in between |
 | `notify.rs`         | `notify::notify` raises every toast (honours `settings.notifications`); clicks emit `app://navigate` to `main`; no web-facing command |
 | `poller.rs`         | One single-flight task (`Poller`): binds the store (`/me`, epoch-checked), reads switches, runs `PollTarget`s with backoff (`InboxTarget`, `DictationTarget`, `LearningTarget`, and the four in `activity.rs`) |
 | `timer.rs`          | The Lerneinheit timer (`Timers`): state machine on an injectable `Clock`, kept as `timer.learning` in the store; `timer://tick`/`timer://state`, tray line + items, toast at 0 |
 | `mini_timer.rs`     | The optional always-on-top mini timer window (`settings.learning_mini_timer`, off by default): opened/closed on every timer change and by `store_set` of its key; capability `learning-timer` |
 | `nib_pet.rs`        | Nib on the desktop: an optional transparent always-on-top window (`settings.nib_pet`, off by default) while `features.nib` is on; `PetStatus` (unread, Lerneinheit, finished runs, dictation listening, skin, `settings.nib_pet_wander`) as `nib-pet://status` to its window only, fed by `poller`, `activity`, `timer` and `dictation/overlay`; idle seconds from the cursor only (`device_query`); `nib_pet_open` maps chat/inbox/result to routes in the core; `nib_pet_step` moves only this window inside its work area; „Ausblenden“ turns the setting off; not tracked by window-state; capability `nib-pet` |
 | `learning.rs`       | `LearningTarget` (state + overview every 5 min while `learning_assistant` is on) and `SessionReminder`: one toast at the next planned session's `starts_at`, rescheduled on every read |
-| `dictation/`        | Push-to-talk (decision 0008): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay` (pill with Stopp/Abbrechen, placed per `overlayPosition`, not tracked by window-state; the mic test lives in `mod.rs`), `pipeline` (local/server/auto), `runs` (the platform's recognition and cleanup runs, decision 0009), `settings` (`dictation.*` keys) |
+| `dictation/`        | Push-to-talk (docs/architecture.md#dictation): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay` (pill with Stopp/Abbrechen, placed per `overlayPosition`, not tracked by window-state; the mic test lives in `mod.rs`), `pipeline` (local/server/auto), `runs` (the platform's recognition and cleanup runs, docs/architecture.md#dictation), `settings` (`dictation.*` keys) |
 | `folders/`          | Local folders (contract 1.1.0): `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state                  |
 | `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders                                               |
 | `folders/resolve.rs`| Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names)           |
@@ -99,8 +99,7 @@ before clippy on a fresh checkout.
   grants the generated `allow-<command>` permissions to `main` (all but the
   overlay's two and Nib's desktop window's five). The overlay (`capabilities/dictation-overlay.json`) may
   listen and call `dictation_overlay_stop`/`dictation_overlay_cancel`,
-  nothing else, and is on the window-state plugin's denylist (decision
-  0011); the mini timer window (`capabilities/learning-timer.json`)
+  nothing else, and is on the window-state plugin's denylist (docs/architecture.md#dictation); the mini timer window (`capabilities/learning-timer.json`)
   may listen and call `timer_state`/`timer_pause`/`timer_resume`/`timer_stop`,
   nothing else; Nib's desktop window (`capabilities/nib-pet.json`) may
   listen, drag itself and call `nib_pet_idle_seconds`/`nib_pet_status`/
@@ -127,9 +126,9 @@ before clippy on a fresh checkout.
   `dictation_refresh_config`), never taken from the web view; model URLs
   must pass `download::source_allowed`.
 - `build.rs` pins the SHA-256 of sherpa-onnx's archive and DLLs and of
-  `resources/silero_vad.onnx` (decision 0008); a new version means new
-  hashes there.
-- Local data only through `store::AppStore` (decision 0007); never tokens or
+  `resources/silero_vad.onnx` (docs/architecture.md#dictation); a new version means new
+  hashes there and in the README.
+- Local data only through `store::AppStore` (docs/architecture.md#local-data); never tokens or
   file contents there. A key the web view may touch needs its namespace in
   `store::WEB_NAMESPACES` and in `src/platform/browserLocal.ts`.
 - A new command: add it to `generate_handler!`, to `COMMANDS` in

@@ -15,7 +15,7 @@
 //! and the dictation is put on the clipboard with Windows' flags that keep
 //! it out of the clipboard history and the cloud clipboard.
 //!
-//! Limits (decision 0008): only text on the clipboard is restored (an image
+//! Limits (docs/architecture.md#dictation): only text on the clipboard is restored (an image
 //! there is replaced); password fields are not detected (no UI Automation
 //! without `unsafe`), so dictating into one pastes like any field.
 

@@ -7,7 +7,7 @@
  * borders, soft warm shadows, the deployment's primary (default Pico azure),
  * Hanken Grotesk for text and Instrument Serif for page titles. Surface values
  * are copied, not shared at runtime; the primary may come from the platform
- * (a deployment's colour). See docs/decisions/0005-visual-design.md.
+ * (a deployment's colour). See docs/architecture.md#look-and-feel.
  */
 import { createDarkTheme, createLightTheme, type Theme } from "@fluentui/react-components";
 import { useSyncExternalStore } from "react";

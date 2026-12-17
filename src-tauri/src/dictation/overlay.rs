@@ -11,7 +11,7 @@
 //! every app-wide event to `main`. That addresses, it does not isolate: a
 //! listener for target `main` here would hear main's events too, so no event
 //! payload carries anything sensitive (`.claude/rules/rust-core.md`,
-//! decision 0008).
+//! docs/architecture.md#dictation).
 //!
 //! The window-state plugin must not track this window (`lib.rs`): restoring
 //! its saved visibility showed a stale pill at start, and its saved position
