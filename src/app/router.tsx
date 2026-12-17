@@ -18,6 +18,7 @@ import { HistoryView } from "@/features/history/HistoryView";
 import { RunDetailView } from "@/features/history/RunDetailView";
 import { InboxView } from "@/features/inbox/InboxView";
 import { LearningView } from "@/features/learning/LearningView";
+import { MeetingsView } from "@/features/meetings/MeetingsView";
 import { NibView } from "@/features/nib/NibView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { StartView } from "@/features/start/StartView";
@@ -85,6 +86,19 @@ const editorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/editor",
   component: EditorView,
+});
+// The contract 1.4.0 view: meeting recordings (`r`: the open recording).
+const meetingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/meetings",
+  validateSearch: (search: Record<string, unknown>): { r?: string } => {
+    const r = nonEmpty(search.r);
+    return r !== undefined ? { r } : {};
+  },
+  component: function MeetingsRoute() {
+    const { r } = meetingsRoute.useSearch();
+    return <MeetingsView selectedId={r} />;
+  },
 });
 const historyRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -159,6 +173,7 @@ const routeTree = rootRoute.addChildren([
   toolsRoute,
   toolRoute,
   editorRoute,
+  meetingsRoute,
   historyRoute,
   runRoute,
   inboxRoute,

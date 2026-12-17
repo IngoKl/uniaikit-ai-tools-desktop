@@ -1,4 +1,4 @@
-//! Local app data: small values the app keeps between starts (decision 0007).
+//! Local app data: small values the app keeps between starts (docs/architecture.md#local-data).
 //!
 //! One JSON file per key, under the app's local data folder, namespaced by
 //! instance and by account:
@@ -66,6 +66,13 @@ pub struct Account {
     key: String,
     /// The person's language from `/me` (`de`, `en`), for the core's own texts.
     pub locale: String,
+}
+
+impl Account {
+    /// The account's folder name: a hash of the user id, never a name or e-mail.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
 }
 
 /// The bound account's values on disk: key → bytes. Read once per account.

@@ -49,6 +49,10 @@ export interface ToolFormProps {
   onCancel?: () => void;
   running: boolean;
   maxFileBytes?: number | undefined;
+  /** The caller supplies the text (a transcript): only the tool's fields are shown. */
+  fieldsOnly?: boolean;
+  /** The submit button's label; default „Ausführen“. */
+  runLabel?: string;
 }
 
 export function ToolForm({
@@ -59,6 +63,8 @@ export function ToolForm({
   onCancel,
   running,
   maxFileBytes,
+  fieldsOnly = false,
+  runLabel,
 }: ToolFormProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
@@ -105,7 +111,7 @@ export function ToolForm({
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
-      {tool.accepts.text && (
+      {tool.accepts.text && !fieldsOnly && (
         <FluentField label={t("form.text")}>
           <Textarea
             value={draft.text}
@@ -117,7 +123,7 @@ export function ToolForm({
         </FluentField>
       )}
 
-      {acceptsFiles(tool) && (
+      {acceptsFiles(tool) && !fieldsOnly && (
         <FileDropZone
           files={draft.files}
           extensions={tool.accepts.files.extensions}
@@ -151,7 +157,7 @@ export function ToolForm({
           </Button>
         ) : (
           <Button type="submit" appearance="primary" icon={<PlayRegular />}>
-            {t("form.run")}
+            {runLabel ?? t("form.run")}
           </Button>
         )}
       </div>

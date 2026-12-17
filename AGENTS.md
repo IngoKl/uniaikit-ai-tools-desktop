@@ -4,7 +4,7 @@ Rules for every coding agent in this repository. Claude Code loads this file
 through [CLAUDE.md](CLAUDE.md); Codex, Copilot and other assistants read it
 directly. It holds what you must do without being told. Reference material
 lives in [README.md](README.md), [docs/architecture.md](docs/architecture.md)
-and [docs/decisions/](docs/decisions/) and is linked, not copied. Facts about
+and [docs/development.md](docs/development.md) and is linked, not copied. Facts about
 one area live in [.claude/rules/](.claude/rules/), one file per area: Claude
 Code loads them when a matching file is touched, other agents read them when
 they work there.
@@ -47,7 +47,7 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
   `npm run contract:sync` (committed HEAD only). Never edit it here and never
   hand-edit `src/api/generated/`. A change is proposed to the platform team
   as a diff against their file; once it is committed there, sync and fix
-  what the compiler finds. The contract is v1 (`1.3.0`): every operation
+  what the compiler finds. The contract is v1 (`1.4.0`): every operation
   has a server route, and within v1 it only grows additively (new paths,
   optional fields, open-set members), so older clients keep working.
 - **No business rules in the client.** Content, permissions and money are
@@ -62,7 +62,7 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
   start (or a build is locked to one). The core checks an address before
   keeping it, scopes HTTP to it at startup and keys the refresh token by it;
   switching signs out and restarts. Never let a request, token or cache cross
-  instances. Decision 0006.
+  instances (architecture: „Instances“).
 - **Tokens:** the refresh token never leaves Rust (`src-tauri/src/auth/`).
   Refresh is single-flight on both sides; two parallel refreshes revoke the
   device.
@@ -77,7 +77,7 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
 - **Errors:** show the server's `detail` when present (it is already German);
   otherwise word it via `src/lib/errorMessage.ts`. Branch on `code`, never on
   text. The native core's errors are `{code, message}`; `message` is for logs.
-- **Look:** Fluent controls themed after the web app (decision 0005). Colours,
+- **Look:** Fluent controls themed after the web app (architecture: „Look and feel“). Colours,
   radii and fonts come from `src/app/theme.ts`; use Fluent `tokens`, never
   literal colours in components.
 
@@ -93,10 +93,9 @@ npm run app:build      # NSIS installer; UNIAIKIT_PLATFORM_URL locks it to one i
 - Rust: `thiserror` errors serialised as `{code, message}`; no `unwrap()`;
   clippy pedantic is on. Command names stay in step between
   `src-tauri/src/commands.rs` and `src/platform/tauri.ts`.
-- Record lasting decisions in `docs/decisions/NNNN-title.md`; a decision is
-  superseded by a newer record, never edited away.
-- Keep README, `docs/architecture.md` and this file true when behaviour
-  changes.
+- Keep README, `docs/` and this file true when behaviour changes. Record a
+  lasting rule in `docs/architecture.md` (short: the rule and why), not in a
+  separate decision file.
 
 ## Working with the platform repo
 

@@ -50,7 +50,7 @@ export const queryKeys = {
   inboxPage: (kind: string | null, unread: boolean, limit: number) =>
     ["inbox", "page", kind, unread, limit] as const,
   inboxMessage: (id: string) => ["inbox", "message", id] as const,
-  /** A value of the native core's local store (decision 0007). */
+  /** A value of the native core's local store (docs/architecture.md#local-data). */
   localStore: (key: string) => ["local-store", key] as const,
   /** Nib's profile and settings (`getNibProfile`). */
   nibProfile: ["nib", "profile"] as const,
@@ -72,4 +72,12 @@ export const queryKeys = {
   apps: ["apps"] as const,
   /** The apps, searched by `query` (empty: all). */
   appList: (query: string) => ["apps", "list", query] as const,
+  /** The meeting recorder's tools and limits (`getMeetingRecorder`). */
+  meetingRecorder: ["meeting-recorder"] as const,
+  /** Every query on recordings kept by the native core; `meeting://changed` invalidates it. */
+  meetings: ["meetings"] as const,
+  meetingList: ["meetings", "list"] as const,
+  meetingTranscript: (id: string, chars: number) => ["meetings", "transcript", id, chars] as const,
+  meetingAnalysis: (id: string, analysisId: string) =>
+    ["meetings", "analysis", id, analysisId] as const,
 };

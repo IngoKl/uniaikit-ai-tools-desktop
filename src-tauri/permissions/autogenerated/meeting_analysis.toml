@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-analysis"
+description = "Enables the meeting_analysis command without any pre-configured scope."
+commands.allow = ["meeting_analysis"]
+
+[[permission]]
+identifier = "deny-meeting-analysis"
+description = "Denies the meeting_analysis command without any pre-configured scope."
+commands.deny = ["meeting_analysis"]

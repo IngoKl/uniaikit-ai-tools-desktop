@@ -24,6 +24,8 @@ export type Device = Schemas["Device"];
 export type Icon = Schemas["Icon"];
 export type Category = Schemas["Category"];
 export type Tool = Schemas["Tool"];
+/** The meeting recorder's tools and limits (contract 1.4.0). */
+export type MeetingRecorder = Schemas["MeetingRecorder"];
 export type ToolInput = Schemas["ToolInput"];
 export type Field = Schemas["Field"];
 export type ToolPage = Schemas["ToolPage"];

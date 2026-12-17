@@ -8,6 +8,7 @@
  */
 import type { FetchLike, TokenSource } from "@/api/http";
 import type { DictationBridge } from "./dictation";
+import type { MeetingsBridge } from "./meetings";
 
 export interface AppInfo {
   /** The app's own version, e.g. `1.0.0`. */
@@ -127,7 +128,7 @@ export interface SavedDocument {
 }
 
 /**
- * Text files on this PC for the editor (decision 0012). The core shows the
+ * Text files on this PC for the editor (docs/architecture.md#text-editor). The core shows the
  * dialogs and keeps the paths; it writes only to a file the person opened
  * or just chose in the save dialog, and keeps the file's line breaks and
  * byte order mark. Errors: `not_text` (binary or not UTF-8),
@@ -282,7 +283,7 @@ export interface TimerBridge {
 
 /**
  * Local app data, kept by the core per instance and account and wiped on
- * sign-out and instance switch (decision 0007). The web view reaches only
+ * sign-out and instance switch (docs/architecture.md#local-data). The web view reaches only
  * the namespaces `settings.*`, `nib.*` and `ui.*`; other keys are refused
  * (`invalid_argument`). Never put tokens or file contents here.
  */
@@ -338,8 +339,10 @@ export interface PlatformBridge {
   readonly folders: FoldersBridge;
   /** The Lerneinheit timer of the Lernbegleitung. */
   readonly timer: TimerBridge;
-  /** Push-to-talk dictation (decision 0008). */
+  /** Push-to-talk dictation (docs/architecture.md#dictation). */
   readonly dictation: DictationBridge;
+  /** The meeting recorder (contract 1.4.0, docs/architecture.md#meeting-recorder). */
+  readonly meetings: MeetingsBridge;
   // No `notify`: toasts are raised by the core alone, with its own or the
   // platform's texts (the poller, the timer, dictation), never the web view's.
   readonly store: LocalStoreBridge;

@@ -27,6 +27,7 @@ import {
 } from "./fixtures";
 import { createInboxHandlers } from "./inbox";
 import { learningHandlers } from "./learning";
+import { meetingHandlers, meetingToolIds } from "./meetings";
 import { nibHandlers } from "./nib";
 
 export interface MockOptions {
@@ -362,6 +363,7 @@ export function createHandlers(options: MockOptions = {}) {
     ...learningHandlers(base, frameDelayMs),
     ...dictationHandlers(base, isAuthorized, unauthorized),
     ...appsHandlers(base, isAuthorized, unauthorized),
+    ...meetingHandlers(base, isAuthorized, unauthorized),
     ...editorHandlers(base, isAuthorized, unauthorized),
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),
 
@@ -386,7 +388,10 @@ export function createHandlers(options: MockOptions = {}) {
       if (!isAuthorized(request)) return unauthorized();
       const form = await request.formData();
       const toolId = form.get("tool_id");
-      const known = tools.some((t) => t.id === toolId) || toolId === writingTool.id;
+      const known =
+        tools.some((t) => t.id === toolId) ||
+        toolId === writingTool.id ||
+        meetingToolIds.includes(String(toolId));
       if (typeof toolId !== "string" || !known) {
         return notFound("Dieses Werkzeug gibt es nicht.");
       }

@@ -118,3 +118,57 @@ export function dictationErrorMessage(t: TFunction, error: unknown): string {
   const code = DICTATION_CODES.find((known) => known === error.code);
   return code === undefined ? t("errors.generic") : t(`dictation.errors.${code}`);
 }
+
+/** Native core codes of the meeting recorder that have their own sentence. */
+const MEETING_CODES = [
+  "meeting_busy",
+  "meeting_unknown",
+  "meeting_no_source",
+  "microphone_unavailable",
+  "system_audio_unavailable",
+  "low_disk",
+  "not_signed_in",
+  "transcription_running",
+  "no_audio",
+  "file_read_failed",
+  "file_write_failed",
+] as const;
+
+/** The sentence for a failed recorder command (native core codes). */
+export function meetingErrorMessage(t: TFunction, error: unknown): string {
+  const code = isBridgeError(error)
+    ? MEETING_CODES.find((known) => known === error.code)
+    : undefined;
+  return code === undefined ? errorMessage(t, error) : t(`meetings.errors.${code}`);
+}
+
+/** Transcript error codes (open set) that have their own sentence. */
+const TRANSCRIPT_CODES = [
+  "insufficient_credits",
+  "file_too_large",
+  "forbidden",
+  "rate_limited",
+  "network_error",
+  "not_signed_in",
+  "cancelled",
+  "interrupted",
+  "file_read_failed",
+] as const;
+
+/**
+ * Why a transcription stopped: the platform's own words when it sent any,
+ * else a sentence for the code.
+ */
+export function transcriptErrorMessage(
+  t: TFunction,
+  transcript: { errorCode?: string; errorDetail?: string },
+): string | null {
+  if (transcript.errorDetail !== undefined && transcript.errorDetail !== "") {
+    return transcript.errorDetail;
+  }
+  if (transcript.errorCode === undefined || transcript.errorCode === "") return null;
+  const code = TRANSCRIPT_CODES.find((known) => known === transcript.errorCode);
+  return code === undefined
+    ? t("meetings.transcriptErrors.other")
+    : t(`meetings.transcriptErrors.${code}`);
+}

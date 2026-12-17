@@ -63,9 +63,12 @@ pub enum AppError {
     ShortcutTaken,
     #[error("internal error: {0}")]
     Internal(String),
-    /// Dictation (decision 0008); `code` comes from `dictation::DictationCode`.
+    /// Dictation (docs/architecture.md#dictation); `code` comes from `dictation::DictationCode`.
     #[error("dictation: {message}")]
     Dictation { code: &'static str, message: String },
+    /// The meeting recorder (docs/architecture.md#meeting-recorder); `code` comes from `meetings::MeetingCode`.
+    #[error("meeting recorder: {message}")]
+    Meeting { code: &'static str, message: String },
 }
 
 impl AppError {
@@ -98,7 +101,7 @@ impl AppError {
             Self::StoreFull => "store_full",
             Self::ShortcutTaken => "shortcut_taken",
             Self::Internal(_) => "internal_error",
-            Self::Dictation { code, .. } => code,
+            Self::Dictation { code, .. } | Self::Meeting { code, .. } => code,
         }
     }
 }

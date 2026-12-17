@@ -28,6 +28,11 @@ use crate::files::{self, SaveFormat, SaveTarget, SavedFile, Saves};
 use crate::folders::{self, Folders, LocalFolderGrant, LocalToolOutcome, LocalToolRequest};
 use crate::http::{self, Authorized};
 use crate::instance::{self, Candidate, Session};
+use crate::meetings::storage::SavedAnalysis;
+use crate::meetings::{
+    self, ExportedAudio, MeetingCode, MeetingLive, MeetingRecording, Meetings, SaveAnalysis,
+    StartMeeting, TranscribeMeeting,
+};
 use crate::poller::{self, Poller};
 use crate::store::{self, AppStore};
 use crate::timer::{TimerSnapshot, Timers};
@@ -110,7 +115,7 @@ pub async fn instance_select(
             log::warn!("signing out before switching instance failed: {error}");
         }
     }
-    // Nothing kept for this instance's accounts survives a switch (decision 0007).
+    // Nothing kept for this instance's accounts survives a switch (docs/architecture.md#local-data).
     app.state::<AppStore>().wipe();
     session.file.save(&url)?;
     app.restart()
@@ -477,7 +482,7 @@ pub fn inbox_set_unread(app: AppHandle, count: u32) {
 }
 
 // ------------------------------------------------------------ dictation
-// Decision 0008. The core fetches the platform's dictation settings and
+// docs/architecture.md#dictation. The core fetches the platform's dictation settings and
 // model catalog itself; the web view names models by catalog id, never a
 // URL or a path. Audio and transcripts never pass through these commands.
 
@@ -649,4 +654,244 @@ pub async fn nib_pet_hide(app: AppHandle) -> AppResult<()> {
     tauri::async_runtime::spawn_blocking(move || crate::nib_pet::hide(&app))
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+// ---------------------------------------------------------------- The meeting recorder
+// `meetings/` (docs/architecture.md#meeting-recorder). The web view names a recording only by id;
+// the audio stays in the core.
+
+fn meeting_root(meetings: &Meetings, store: &AppStore) -> AppResult<std::path::PathBuf> {
+    meetings.root(store).map_err(AppError::from)
+}
+
+/// Runs blocking recorder work off the main thread.
+async fn meeting_blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, MeetingCode> + Send + 'static,
+) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+        .map_err(AppError::from)
+}
+
+/// The microphones and the output devices whose sound can be recorded.
+#[tauri::command]
+pub async fn meeting_devices() -> AppResult<meetings::capture::MeetingDevices> {
+    tauri::async_runtime::spawn_blocking(meetings::capture::devices)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Starts recording (`meeting_busy` while one runs).
+#[tauri::command]
+pub async fn meeting_start(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    request: StartMeeting,
+) -> AppResult<MeetingRecording> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    // Opening the devices blocks for up to a few seconds.
+    meeting_blocking(move || meetings.start(&app, &root, &request)).await
+}
+
+#[tauri::command]
+pub async fn meeting_pause(app: AppHandle, meetings: State<'_, Meetings>) -> AppResult<()> {
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.pause(&app, true)).await
+}
+
+#[tauri::command]
+pub async fn meeting_resume(app: AppHandle, meetings: State<'_, Meetings>) -> AppResult<()> {
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.pause(&app, false)).await
+}
+
+/// Ends the running recording and answers it, saved; `None` when none runs.
+#[tauri::command]
+pub async fn meeting_stop(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+) -> AppResult<Option<MeetingRecording>> {
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || Ok(meetings.stop(&app, None))).await
+}
+
+#[tauri::command]
+pub fn meeting_live(meetings: State<'_, Meetings>) -> Option<MeetingLive> {
+    meetings.live()
+}
+
+#[tauri::command]
+pub async fn meeting_list(
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+) -> AppResult<Vec<MeetingRecording>> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || Ok(meetings.list(&root))).await
+}
+
+#[tauri::command]
+pub async fn meeting_get(
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+) -> AppResult<MeetingRecording> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.get(&root, &id)).await
+}
+
+#[tauri::command]
+pub async fn meeting_rename(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    title: String,
+) -> AppResult<MeetingRecording> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.rename(&app, &root, &id, &title)).await
+}
+
+/// Moves a recording to the Recycle Bin.
+#[tauri::command]
+pub async fn meeting_delete(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+) -> AppResult<()> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.delete(&app, &root, &id)).await
+}
+
+/// Starts or resumes the transcription; the core uploads the parts itself.
+#[tauri::command]
+pub async fn meeting_transcribe(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    request: TranscribeMeeting,
+) -> AppResult<MeetingRecording> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.transcribe(&app, &root, &id, request)).await
+}
+
+#[tauri::command]
+pub fn meeting_cancel_transcription(meetings: State<'_, Meetings>, id: String) -> AppResult<()> {
+    meetings.cancel_transcription(&id).map_err(AppError::from)
+}
+
+#[tauri::command]
+pub async fn meeting_transcript(
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+) -> AppResult<Option<String>> {
+    let root = meeting_root(&meetings, &store)?;
+    meeting_blocking(move || Meetings::transcript(&root, &id)).await
+}
+
+#[tauri::command]
+pub async fn meeting_set_transcript(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    text: String,
+) -> AppResult<MeetingRecording> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.set_transcript(&app, &root, &id, &text)).await
+}
+
+#[tauri::command]
+pub async fn meeting_save_analysis(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    analysis: SaveAnalysis,
+) -> AppResult<SavedAnalysis> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.save_analysis(&app, &root, &id, &analysis)).await
+}
+
+#[tauri::command]
+pub async fn meeting_analysis(
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    analysis_id: String,
+) -> AppResult<String> {
+    let root = meeting_root(&meetings, &store)?;
+    meeting_blocking(move || Meetings::analysis(&root, &id, &analysis_id)).await
+}
+
+#[tauri::command]
+pub async fn meeting_delete_analysis(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    analysis_id: String,
+) -> AppResult<()> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.delete_analysis(&app, &root, &id, &analysis_id)).await
+}
+
+/// Shows the save dialog and writes the whole recording there as one WAV
+/// file; `None` when cancelled. Never overwrites (a number is added).
+#[tauri::command]
+pub async fn meeting_export_audio(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    suggested_name: String,
+) -> AppResult<Option<ExportedAudio>> {
+    let root = meeting_root(&meetings, &store)?;
+    if meetings.is_recording(&id) {
+        return Err(MeetingCode::Busy.into());
+    }
+    let dir = Meetings::folder(&root, &id)?;
+    let stem = files::sanitize_stem(&suggested_name, "Aufnahme");
+    let dialog = file_dialog(&app).set_file_name(format!("{stem}.wav")).add_filter("WAV", &["wav"]);
+    let chosen = dialog_answer(|sender| {
+        dialog.save_file(move |chosen| {
+            let _ = sender.send(chosen);
+        });
+    })
+    .await?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let path = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
+    let wav = [SaveFormat { extension: "wav".into(), label: "WAV".into() }];
+    let (path, _) = files::resolve_choice(path, &wav);
+    meeting_blocking(move || meetings::export_audio(&dir, &path))
+        .await
+        .map(|file_name| Some(ExportedAudio { file_name }))
+}
+
+/// Opens the recording's folder in Explorer.
+#[tauri::command]
+pub async fn meeting_reveal(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+) -> AppResult<()> {
+    let root = meeting_root(&meetings, &store)?;
+    let dir = Meetings::folder(&root, &id)?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Internal(e.to_string()))
 }

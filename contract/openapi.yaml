@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 1.3.0
+  version: 1.4.0
   summary: The versioned API between UniAiKit Desktop and the UniAiKit platform.
   description: |
     Contract for the desktop client, UniAiKit Desktop (the separate
@@ -56,6 +56,19 @@ info:
     the threshold.
 
     A 1.2.0 client never reads the new switch, so it sees none of this.
+
+    **1.4.0** (additive) brings a meeting recorder to the desktop, behind
+    `ClientConfig.features.meeting_recorder` (tag `meetings`):
+    - `getMeetingRecorder`: which tool turns a part of a recording into
+      text (today the Audio-Transkription), the field values to send with
+      each part, how large and how long one part may be, and the text tools
+      the person may run on the finished transcript (protocols with meeting
+      templates, action items, summaries). The app records and keeps the
+      audio on the PC, sends it part by part through `createRun`
+      (`source: meeting_recorder`) and runs the analyses on the transcript
+      like any other text tool; it hard-codes none of the tools.
+
+    A 1.3.0 client never reads the new switch, so it sees none of this.
 
     ## Conventions
 
@@ -138,6 +151,8 @@ tags:
     description: The Lernbegleitung and Nib in the app.
   - name: editor
     description: The text editor, its AI writing help and the person's folders on the platform.
+  - name: meetings
+    description: The meeting recorder, which transcribes recordings kept on the PC and analyses the transcript.
   - name: meta
     description: The contract itself.
 
@@ -1086,6 +1101,46 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DictationConfig" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/meeting-recorder/:
+    get:
+      tags: [meetings]
+      operationId: getMeetingRecorder
+      summary: The tools behind the meeting recorder and the size of one audio part.
+      description: |
+        The app records a meeting (microphone and, if the person wants,
+        the PC's own sound) and keeps the recording on the PC. To
+        transcribe it, it cuts the audio into parts of at most
+        `max_part_seconds` and `max_part_bytes` (as 16 kHz mono WAV, cut in
+        a pause where it can) and starts one `createRun` of
+        `transcription.id` per part, with the part as the run's file,
+        `transcription_fields` as `fields` and `source: meeting_recorder`.
+        It joins the parts' `result.markdown` in order to the transcript.
+        Each part is an ordinary run: role access, credits, masking and
+        screening apply as on the web; the audio leaves the PC with it.
+
+        `analyses` are the text tools the person may run on the
+        transcript, in the order to offer them, the first being the
+        default (today the Protokoll-Generator with its meeting templates).
+        The app runs one with `createRun`, the transcript as `text`, the
+        values of its `fields` as `fields` and `source: meeting_recorder`.
+
+        `transcription` is null while the person may not use the tool;
+        the app can still record then, but not transcribe. Answers
+        `403 meeting_recorder_disabled` while
+        `ClientConfig.features.meeting_recorder` is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The meeting recorder's tools and limits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingRecorderEnvelope" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
@@ -2181,6 +2236,11 @@ components:
                     type: boolean,
                     description: "Whether the app offers the text editor with the person's folders on the platform (1.3.0).",
                   }
+                meeting_recorder:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the meeting recorder; recordings stay on the PC until the person has them transcribed (1.4.0).",
+                  }
               additionalProperties: { type: boolean }
             upload:
               type: object
@@ -2378,7 +2438,7 @@ components:
         source:
           type: string
           description: Where the run started, for statistics (open set).
-          examples: [tool_page, quick_bar, watched_folder, editor]
+          examples: [tool_page, quick_bar, watched_folder, editor, meeting_recorder]
     Run:
       type: object
       required: [id, kind, status, created_at, events_url]
@@ -3096,6 +3156,42 @@ components:
                 size: { type: integer, minimum: 0 }
                 created: { type: boolean }
                 updated_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+    MeetingRecorder:
+      type: object
+      required: [transcription, transcription_fields, max_part_bytes, max_part_seconds, analyses]
+      properties:
+        transcription:
+          description: "The audio tool that turns one part of a recording into text, with its form; null while the person may not use it."
+          oneOf:
+            - $ref: "#/components/schemas/Tool"
+            - type: "null"
+        transcription_fields:
+          type: object
+          description: "Field name → value, sent as `fields` with every part."
+          additionalProperties: true
+        max_part_bytes:
+          type: integer
+          minimum: 1
+          description: The largest audio file one transcription run takes, in bytes.
+        max_part_seconds:
+          type: integer
+          minimum: 1
+          description: The longest part, so one part's transcript fits the tool's answer.
+        analyses:
+          type: array
+          description: "Text tools for the transcript (`accepts.text`), in the order to offer them; the first is the default. Possibly empty."
+          items: { $ref: "#/components/schemas/Tool" }
+        info_url:
+          type: [string, "null"]
+          format: uri
+          description: "The web page of the default analysis, for „Mehr dazu“."
+    MeetingRecorderEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [meeting_recorder]
+          properties:
+            meeting_recorder: { $ref: "#/components/schemas/MeetingRecorder" }
     DictationConfig:
       allOf:
         - $ref: "#/components/schemas/Success"

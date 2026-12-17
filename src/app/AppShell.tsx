@@ -29,6 +29,7 @@ import {
   HistoryRegular,
   HomeRegular,
   MailInboxRegular,
+  MicRecordRegular,
   SettingsRegular,
   SignOutRegular,
   SparkleRegular,
@@ -115,6 +116,7 @@ type NavKey =
   | "chats"
   | "tools"
   | "editor"
+  | "meetings"
   | "apps"
   | "history"
   | "nib"
@@ -134,6 +136,7 @@ const NAV: NavItem[] = [
   { key: "chats", to: "/chats", icon: <ChatMultipleRegular /> },
   { key: "tools", to: "/tools", icon: <WrenchRegular /> },
   { key: "editor", to: "/editor", icon: <DocumentEditRegular /> },
+  { key: "meetings", to: "/meetings", icon: <MicRecordRegular /> },
   { key: "apps", to: "/apps", icon: <AppsRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
 ];
@@ -150,6 +153,7 @@ const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
   inbox: "inbox",
   apps: "apps",
   editor: "editor",
+  meetings: "meeting_recorder",
   chats: "chats",
   nib: "nib",
   learning: "learning_assistant",

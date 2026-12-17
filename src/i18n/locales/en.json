@@ -19,7 +19,8 @@
     "nib": "Nib",
     "learning": "Learning companion",
     "settings": "Settings",
-    "editor": "Text editor"
+    "editor": "Text editor",
+    "meetings": "Meetings"
   },
   "auth": {
     "welcomeTitle": "Welcome to UniAiKit",
@@ -933,6 +934,135 @@
       "duplicate": "This request was just made. Choose „New suggestion“ for a different version.",
       "whatIsSent": "The selected text is sent with a little of its surroundings.",
       "more": "More: {{name}}"
+    }
+  },
+  "meetings": {
+    "title": "Meetings",
+    "lead": "Record meetings from your microphone and your PC's sound, have them transcribed and create minutes, action items and summaries. Recordings stay on this PC.",
+    "disabled": "Meeting recording is turned off on {{platform}}. Your saved recordings stay on this PC.",
+    "recorder": {
+      "title": "New recording",
+      "titleLabel": "Title",
+      "titleHint": "Optional. Without a title the recording is named by its date.",
+      "sources": "What to record",
+      "microphone": "Microphone",
+      "microphoneDevice": "Microphone device",
+      "system": "PC sound (e.g. video call)",
+      "systemDevice": "Output device",
+      "defaultDevice": "Windows default device",
+      "consent": "Tell everyone taking part before you record and get their consent.",
+      "start": "Start recording",
+      "recording": "Recording",
+      "paused": "Recording paused",
+      "pause": "Pause",
+      "resume": "Resume",
+      "stop": "Stop recording",
+      "microphoneLevel": "Microphone level",
+      "systemLevel": "PC sound level",
+      "deviceLost": "A recording device can no longer be reached. Recording goes on with the other sources.",
+      "lowDisk": "The drive is almost full. Stop the recording soon, or it stops by itself.",
+      "keepsRunning": "The recording is saved as it goes and keeps running when you close the window."
+    },
+    "stopReason": {
+      "low_disk": "The last recording stopped because the drive was full. Everything up to then is saved.",
+      "max_duration": "The last recording stopped after the longest allowed duration. Everything up to then is saved.",
+      "device_failed": "The last recording stopped because no recording device could be reached. Everything up to then is saved.",
+      "signed_out": "The last recording stopped when you signed out. Everything up to then is saved.",
+      "other": "The last recording stopped early. Everything up to then is saved."
+    },
+    "list": {
+      "title": "Recordings",
+      "empty": "No recordings yet.",
+      "choose": "Choose a recording from the list."
+    },
+    "badge": {
+      "recording": "Recording",
+      "paused": "Paused",
+      "interrupted": "Interrupted",
+      "transcribing": "Transcribing",
+      "transcribed": "Transcript",
+      "analysed": "Analyzed",
+      "incomplete": "Incomplete"
+    },
+    "detail": {
+      "meta": "{{date}} · {{duration}} · {{size}} · {{sources}}",
+      "sourceMicrophone": "Microphone",
+      "sourceSystem": "PC sound",
+      "titleLabel": "Title",
+      "saveTitle": "Save",
+      "cancel": "Cancel",
+      "rename": "Rename",
+      "export": "Save audio as …",
+      "exported": "Saved as {{file}}.",
+      "reveal": "Show in Explorer",
+      "delete": "Delete",
+      "deleteTitle": "Delete recording?",
+      "deleteText": "“{{title}}” is moved to the Recycle Bin with its transcript and analyses.",
+      "interrupted": "This recording ended unexpectedly, for example because the PC crashed. Everything up to the last save is kept.",
+      "stillRecording": "This recording is still running. Stop it to transcribe it."
+    },
+    "transcript": {
+      "title": "Transcript",
+      "none": "Not transcribed yet.",
+      "starting": "Transcription is starting …",
+      "running": "Transcribing: part {{done}} of {{total}} done.",
+      "done": "Transcribed.",
+      "edited": "Transcribed and edited by you.",
+      "partial": "Partly transcribed: {{done}} of {{total}} parts.",
+      "failed": "Transcription failed.",
+      "unknown": "Unknown state.",
+      "progress": "Transcription progress",
+      "privacy": "To transcribe, the audio is sent to the platform in parts. The recording itself stays on this PC.",
+      "notAllowed": "The platform offers you no transcription tool right now. Your recording stays saved; try again later.",
+      "start": "Transcribe",
+      "resume": "Resume",
+      "restart": "Start over",
+      "again": "Transcribe again",
+      "cancel": "Cancel",
+      "restartTitle": "Transcribe again?",
+      "restartText": "The current transcript and your edits to it are replaced. This costs credits again if your platform charges them.",
+      "textLabel": "Text",
+      "textHint": "You can fix mistakes right here. Analyses use the saved text.",
+      "saveEdit": "Save changes",
+      "discardEdit": "Discard"
+    },
+    "transcriptErrors": {
+      "insufficient_credits": "Your balance is too low. Finished parts are kept; resume once you have credits again.",
+      "file_too_large": "A part of the recording was too large for the platform.",
+      "forbidden": "You may no longer use the transcription tool.",
+      "rate_limited": "Too many requests right now. Resume in a moment.",
+      "network_error": "The platform could not be reached. Finished parts are kept; resume when you are back online.",
+      "not_signed_in": "You are no longer signed in. Sign in and resume.",
+      "cancelled": "You cancelled the transcription. Finished parts are kept.",
+      "interrupted": "Transcription was interrupted when the app closed. Resume it.",
+      "file_read_failed": "The recording could not be read.",
+      "other": "Transcription failed. Finished parts are kept; try again."
+    },
+    "analysis": {
+      "title": "Analyses",
+      "none": "The platform offers you no analysis tools right now.",
+      "tool": "Analysis",
+      "run": "Analyze",
+      "saved": "Saved analyses",
+      "show": "Show",
+      "hide": "Hide",
+      "delete": "Delete {{name}}",
+      "deleteTitle": "Delete analysis?",
+      "deleteText": "The analysis “{{name}}” is deleted from this PC.",
+      "deleteConfirm": "Delete"
+    },
+    "errors": {
+      "meeting_busy": "A recording is already running.",
+      "meeting_unknown": "This recording no longer exists.",
+      "meeting_no_source": "Choose at least one source: microphone or PC sound.",
+      "microphone_unavailable": "The microphone cannot be reached. Check that it is connected and that Windows allows access (Settings → Privacy → Microphone).",
+      "system_audio_unavailable": "The PC sound cannot be recorded. Choose another output device.",
+      "low_disk": "There is not enough space on the drive for a recording.",
+      "not_signed_in": "Sign in to record.",
+      "transcription_running": "Wait until the transcription is finished, or cancel it.",
+      "no_audio": "The recording contains no sound.",
+      "file_read_failed": "The recording could not be read.",
+      "file_write_failed": "The file could not be saved."
     }
   }
 }

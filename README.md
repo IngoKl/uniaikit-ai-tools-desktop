@@ -5,8 +5,7 @@ main window, a quick bar and a tray. Everything that needs rules, AI or money
 stays on the platform behind one versioned API.
 
 - API contract: [contract/openapi.yaml](contract/openapi.yaml), synced from the platform repo
-- Architecture: [docs/architecture.md](docs/architecture.md)
-- Decisions: [docs/decisions/](docs/decisions/)
+- Documentation: [docs/](docs/README.md): [architecture](docs/architecture.md), [development guide](docs/development.md)
 
 **Status:** sign-in, instance choice, the main window, Werkzeuge
 (server-driven forms, streaming results), Verlauf, Als Datei speichern,
@@ -19,16 +18,18 @@ Nib (with an optional desktop window: Nib as a pet over other apps), the
 Lernbegleitung (with the Lerneinheit timer and an optional mini
 timer window), Apps (the App Builder's apps, opened in the browser), the
 Texteditor (a scratch pad, local text files and files in the person's
-folders on the platform, with the platform's writing help as „KI-Hilfe“;
-decision 0012),
+folders on the platform, with the platform's writing help as „KI-Hilfe“),
 dictation (push-to-talk; recognition on the PC or on the platform, and an
-optional text cleanup on the platform), the quick bar (a global shortcut
+optional text cleanup on the platform), Meetings (records the microphone
+and the PC's sound, keeps recordings on the PC, transcribes them in
+resumable parts on the platform and analyses the transcript with its
+tools), the quick bar (a global shortcut
 opens tools over any app and offers the clipboard's text), the tray (unread
 count, credit balance, running jobs, a toast when a job finishes or the
 balance runs low) and Windows toasts are built, against the
-platform's `rest_api/` and a mock. Version 1.0 closes the scope (decision
-0010); watched folders are not part of it. Open for the release: code
-signing and a self-updater. The contract is v1, at `1.3.0`.
+platform's `rest_api/` and a mock. Version 1.0 closes the scope; watched
+folders are not part of it. Open for the release: code
+signing and a self-updater. The contract is v1, at `1.4.0`.
 
 ## Stack
 
@@ -45,8 +46,7 @@ signing and a self-updater. The contract is v1, at `1.3.0`.
 ## Prerequisites
 
 - **Node.js 24 LTS** (see `.nvmrc`). Node 23 is end-of-life and its bundled
-  npm 11 crashes on this dependency tree; see
-  [decision 0004](docs/decisions/0004-toolchain.md).
+  npm 11 crashes on this dependency tree.
 - **Rust** via rustup; `rust-toolchain.toml` pins the version, `clippy`,
   `rustfmt` and the Windows target, and rustup installs them on first use.
 - **Visual Studio Build Tools** (C++ workload) and **WebView2** (preinstalled on Windows 11).
@@ -82,7 +82,7 @@ platform answers every call (see `src/mocks/`).
 
 ```text
 contract/openapi.yaml   API contract, synced from the platform repo (rest_api/openapi/v1.yaml)
-docs/                   Architecture and decision records
+docs/                   Architecture and development guide
 src/                    The UI (TypeScript)
   api/                  Generated client, HTTP layer, error model, SSE reader
   app/                  Providers, router, shell, theme, services
@@ -130,7 +130,7 @@ Notes:
   builds less tested than native ones, so prefer a Windows build for releases.
 - Installers are not code-signed yet, so SmartScreen warns on first start.
   Signing a cross-built installer needs an external signing tool.
-- Dictation ([decision 0008](docs/decisions/0008-local-speech-engine.md))
+- Dictation ([architecture](docs/architecture.md#dictation))
   uses sherpa-onnx as DLLs. The first build downloads its prebuilt archive
   (`sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib.tar.bz2` from
   `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/`). To
@@ -141,7 +141,7 @@ Notes:
   in the cache), `sherpa-onnx-c-api.dll`, `onnxruntime.dll`,
   `onnxruntime_providers_shared.dll` and `silero_vad.onnx` against pinned
   SHA-256 hashes and fails the build on any mismatch (hashes in
-  [decision 0008](docs/decisions/0008-local-speech-engine.md)); delete
+  `build.rs`); delete
   `src-tauri/target/sherpa-onnx-prebuilt/` to fetch a clean copy. It then
   copies the DLLs next to the exe, the test binaries and into
   `src-tauri/resources/sherpa/` (git ignores it), and the installer puts
@@ -173,4 +173,4 @@ UNIAIKIT_PLATFORM_URL=https://kit.example.org npm run app:build
 
 A locked build never asks and offers no switching. `https://` is required
 except for this computer. The web view's HTTP permission covers only the
-current instance; see [decision 0006](docs/decisions/0006-instance-choice.md).
+current instance; see [Instances](docs/architecture.md#instances).

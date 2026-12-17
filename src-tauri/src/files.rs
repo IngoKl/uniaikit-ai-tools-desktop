@@ -10,7 +10,7 @@
 //! the file gets a number, `Bericht – Zusammenfassung (2).md`.
 
 use std::collections::HashMap;
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -176,14 +176,19 @@ fn numbered(path: &Path, n: u32) -> PathBuf {
 /// existing name is skipped for the next free number. `create_new` makes the
 /// check and the creation one step, so two saves cannot race.
 pub fn write_new(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+    let (mut file, written) = create_new_numbered(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(written)
+}
+
+/// Creates a new, empty file at `path`, or at the next free numbered name;
+/// for writers that stream (the meeting recorder's export).
+pub fn create_new_numbered(path: &Path) -> io::Result<(File, PathBuf)> {
     for n in 1..=MAX_NUMBER {
         let candidate = if n == 1 { path.to_path_buf() } else { numbered(path, n) };
         match OpenOptions::new().write(true).create_new(true).open(&candidate) {
-            Ok(mut file) => {
-                file.write_all(bytes)?;
-                file.sync_all()?;
-                return Ok(candidate);
-            }
+            Ok(file) => return Ok((file, candidate)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }

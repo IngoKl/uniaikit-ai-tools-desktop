@@ -26,12 +26,15 @@ import type {
   SaveTarget,
 } from "./bridge";
 import { createTauriDictation, MAIN_WINDOW } from "./tauriDictation";
+import { createTauriMeetings } from "./tauriMeetings";
 
 /**
  * Command names exposed by the Rust core; keep in sync with
  * `src-tauri/src/commands.rs` and `COMMANDS` in `src-tauri/build.rs` (the
  * app manifest), whose `allow-*` permissions `capabilities/default.json`
  * grants to the main window.
+ * Dictation's and the meeting recorder's commands are in
+ * `DICTATION_COMMANDS` and `MEETING_COMMANDS`.
  */
 export const COMMANDS = {
   appInfo: "app_info",
@@ -158,6 +161,8 @@ export function createTauriBridge(): PlatformBridge {
     },
     // The core owns the timer: it keeps counting with the window closed.
     dictation: createTauriDictation(),
+    // The recorder lives in the core; the audio never enters the web view.
+    meetings: createTauriMeetings(),
     timer: {
       state: () => invoke<LearningTimer | null>(COMMANDS.timerState),
       start: ({ label, minutes, project }) =>

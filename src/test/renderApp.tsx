@@ -17,6 +17,7 @@ import { createHandlers } from "@/mocks/handlers";
 import type { SaveFormat } from "@/platform/bridge";
 import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
 import { createBrowserAppEvents } from "@/platform/browserLocal";
+import type { MeetingsBridge } from "@/platform/meetings";
 
 export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
 
@@ -25,9 +26,14 @@ export interface RenderAppOptions {
   signedIn?: boolean;
   /** The person's pick in the save dialog; `null` cancels. Defaults to the first format. */
   chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
+  /** The meeting recorder's stand-in; defaults to an empty `createFakeMeetings()`. */
+  meetings?: MeetingsBridge;
 }
 
-function testBridge(chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"]) {
+function testBridge(
+  chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"],
+  meetings?: MeetingsBridge,
+) {
   const storage = window.sessionStorage;
   const restart = vi.fn();
   /** Files the app wrote, instead of downloads. */
@@ -41,6 +47,7 @@ function testBridge(chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"]) {
     saveFile,
     events,
     ...(chooseSaveFormat && { chooseSaveFormat }),
+    ...(meetings && { meetings }),
   });
   return { bridge, storage, restart, saveFile, events };
 }
@@ -57,10 +64,11 @@ export async function renderApp({
   path = "/",
   signedIn = true,
   chooseSaveFormat,
+  meetings,
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
-  const { bridge, storage, restart, saveFile, events } = testBridge(chooseSaveFormat);
+  const { bridge, storage, restart, saveFile, events } = testBridge(chooseSaveFormat, meetings);
   if (signedIn) await bridge.auth.signIn();
 
   const services = await createServices(bridge, await createI18n("de"));

@@ -23,8 +23,10 @@ import type { DictationBridge } from "./dictation";
 import { createFakeDictation } from "./fakeDictation";
 import { createFakeDocuments, type FakeDocumentsOptions } from "./fakeDocuments";
 import { createFakeFolders, type FakeFolder } from "./fakeFolders";
+import { createFakeMeetings } from "./fakeMeetings";
 import { createFakeTimer } from "./fakeTimer";
 import { parseInstanceAddress } from "./instanceAddress";
+import type { MeetingsBridge } from "./meetings";
 
 export const MOCK_PLATFORM_URL = "https://platform.mock";
 const SESSION_KEY = "uniaikit.mock.session";
@@ -57,6 +59,8 @@ export interface BrowserBridgeOptions {
   timer?: TimerBridge;
   /** Stands in for dictation; defaults to an in-memory fake. */
   dictation?: DictationBridge;
+  /** Stands in for the meeting recorder; defaults to an in-memory fake. */
+  meetings?: MeetingsBridge;
   /** Stands in for the core's poller and toast clicks; tests emit through it. */
   events?: BrowserAppEvents;
 }
@@ -217,6 +221,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
         }),
     timer: options.timer ?? createFakeTimer({ storage }),
     dictation: options.dictation ?? createFakeDictation(),
+    meetings: options.meetings ?? createFakeMeetings(),
     store,
     events,
     openExternal: async (url) => {

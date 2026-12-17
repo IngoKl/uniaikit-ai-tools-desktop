@@ -19,7 +19,8 @@
     "nib": "Nib",
     "learning": "Lernbegleitung",
     "settings": "Einstellungen",
-    "editor": "Texteditor"
+    "editor": "Texteditor",
+    "meetings": "Meetings"
   },
   "auth": {
     "welcomeTitle": "Willkommen bei UniAiKit",
@@ -933,6 +934,135 @@
       "duplicate": "Diese Anfrage wurde gerade schon gestellt. Wähle „Neuer Vorschlag“ für eine andere Fassung.",
       "whatIsSent": "Gesendet wird der markierte Text mit etwas Umfeld.",
       "more": "Mehr dazu: {{name}}"
+    }
+  },
+  "meetings": {
+    "title": "Meetings",
+    "lead": "Nimm Besprechungen mit Mikrofon und PC-Ton auf, lass sie verschriftlichen und erstelle Protokolle, Aufgabenlisten und Zusammenfassungen. Die Aufnahmen bleiben auf diesem PC.",
+    "disabled": "Die Meeting-Aufnahme ist auf {{platform}} ausgeschaltet. Deine gespeicherten Aufnahmen bleiben auf diesem PC.",
+    "recorder": {
+      "title": "Neue Aufnahme",
+      "titleLabel": "Titel",
+      "titleHint": "Optional. Ohne Titel wird die Aufnahme nach Datum benannt.",
+      "sources": "Was aufgenommen wird",
+      "microphone": "Mikrofon",
+      "microphoneDevice": "Mikrofon-Gerät",
+      "system": "PC-Ton (z. B. Videokonferenz)",
+      "systemDevice": "Ausgabegerät",
+      "defaultDevice": "Standardgerät von Windows",
+      "consent": "Informiere alle Teilnehmenden, bevor Du aufnimmst, und hol ihr Einverständnis ein.",
+      "start": "Aufnahme starten",
+      "recording": "Aufnahme läuft",
+      "paused": "Aufnahme pausiert",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "stop": "Aufnahme beenden",
+      "microphoneLevel": "Pegel Mikrofon",
+      "systemLevel": "Pegel PC-Ton",
+      "deviceLost": "Ein Aufnahmegerät ist nicht mehr erreichbar. Die Aufnahme läuft mit den übrigen Quellen weiter.",
+      "lowDisk": "Auf dem Laufwerk ist kaum noch Platz. Beende die Aufnahme bald, sonst stoppt sie von selbst.",
+      "keepsRunning": "Die Aufnahme wird laufend gespeichert und läuft weiter, wenn Du das Fenster schließt."
+    },
+    "stopReason": {
+      "low_disk": "Die letzte Aufnahme wurde beendet, weil auf dem Laufwerk kein Platz mehr war. Alles bis dahin ist gespeichert.",
+      "max_duration": "Die letzte Aufnahme wurde nach der längsten erlaubten Dauer beendet. Alles bis dahin ist gespeichert.",
+      "device_failed": "Die letzte Aufnahme wurde beendet, weil kein Aufnahmegerät mehr erreichbar war. Alles bis dahin ist gespeichert.",
+      "signed_out": "Die letzte Aufnahme wurde beim Abmelden beendet. Alles bis dahin ist gespeichert.",
+      "other": "Die letzte Aufnahme wurde vorzeitig beendet. Alles bis dahin ist gespeichert."
+    },
+    "list": {
+      "title": "Aufnahmen",
+      "empty": "Noch keine Aufnahmen.",
+      "choose": "Wähle eine Aufnahme aus der Liste."
+    },
+    "badge": {
+      "recording": "Aufnahme",
+      "paused": "Pausiert",
+      "interrupted": "Unterbrochen",
+      "transcribing": "Wird verschriftlicht",
+      "transcribed": "Transkript",
+      "analysed": "Ausgewertet",
+      "incomplete": "Unvollständig"
+    },
+    "detail": {
+      "meta": "{{date}} · {{duration}} · {{size}} · {{sources}}",
+      "sourceMicrophone": "Mikrofon",
+      "sourceSystem": "PC-Ton",
+      "titleLabel": "Titel",
+      "saveTitle": "Speichern",
+      "cancel": "Abbrechen",
+      "rename": "Umbenennen",
+      "export": "Audio speichern unter …",
+      "exported": "Gespeichert als {{file}}.",
+      "reveal": "Im Explorer zeigen",
+      "delete": "Löschen",
+      "deleteTitle": "Aufnahme löschen?",
+      "deleteText": "„{{title}}“ wird mit Transkript und Auswertungen in den Papierkorb verschoben.",
+      "interrupted": "Diese Aufnahme wurde unerwartet beendet, etwa weil der PC abgestürzt ist. Alles bis zum letzten Speichern ist erhalten.",
+      "stillRecording": "Diese Aufnahme läuft noch. Beende sie, um sie zu verschriftlichen."
+    },
+    "transcript": {
+      "title": "Transkript",
+      "none": "Noch nicht verschriftlicht.",
+      "starting": "Die Verschriftlichung beginnt …",
+      "running": "Wird verschriftlicht: Teil {{done}} von {{total}} fertig.",
+      "done": "Fertig verschriftlicht.",
+      "edited": "Fertig verschriftlicht und von Dir bearbeitet.",
+      "partial": "Teilweise verschriftlicht: {{done}} von {{total}} Teilen.",
+      "failed": "Die Verschriftlichung ist fehlgeschlagen.",
+      "unknown": "Unbekannter Stand.",
+      "progress": "Fortschritt der Verschriftlichung",
+      "privacy": "Zum Verschriftlichen wird das Audio in Teilen an die Plattform geschickt. Die Aufnahme selbst bleibt auf diesem PC.",
+      "notAllowed": "Die Plattform bietet Dir gerade kein Werkzeug zum Verschriftlichen an. Deine Aufnahme bleibt gespeichert; versuch es später erneut.",
+      "start": "Verschriftlichen",
+      "resume": "Fortsetzen",
+      "restart": "Neu beginnen",
+      "again": "Erneut verschriftlichen",
+      "cancel": "Abbrechen",
+      "restartTitle": "Neu verschriftlichen?",
+      "restartText": "Das bisherige Transkript und Deine Änderungen daran werden ersetzt. Das kostet erneut Credits, falls Deine Plattform welche berechnet.",
+      "textLabel": "Text",
+      "textHint": "Du kannst Fehler direkt hier korrigieren. Auswertungen nutzen den gespeicherten Text.",
+      "saveEdit": "Änderungen speichern",
+      "discardEdit": "Verwerfen"
+    },
+    "transcriptErrors": {
+      "insufficient_credits": "Dein Guthaben reicht nicht. Die fertigen Teile bleiben erhalten; setz die Verschriftlichung fort, sobald Du wieder Credits hast.",
+      "file_too_large": "Ein Teil der Aufnahme war für die Plattform zu groß.",
+      "forbidden": "Du darfst das Werkzeug zum Verschriftlichen nicht mehr nutzen.",
+      "rate_limited": "Gerade laufen zu viele Anfragen. Setz die Verschriftlichung gleich fort.",
+      "network_error": "Die Plattform war nicht erreichbar. Die fertigen Teile bleiben erhalten; setz die Verschriftlichung fort, wenn Du wieder online bist.",
+      "not_signed_in": "Du bist nicht mehr angemeldet. Melde Dich an und setz die Verschriftlichung fort.",
+      "cancelled": "Du hast die Verschriftlichung abgebrochen. Die fertigen Teile bleiben erhalten.",
+      "interrupted": "Die Verschriftlichung wurde unterbrochen, als die App beendet wurde. Setz sie fort.",
+      "file_read_failed": "Die Aufnahme konnte nicht gelesen werden.",
+      "other": "Die Verschriftlichung ist fehlgeschlagen. Die fertigen Teile bleiben erhalten; versuch es erneut."
+    },
+    "analysis": {
+      "title": "Auswertungen",
+      "none": "Die Plattform bietet Dir gerade keine Werkzeuge für Auswertungen an.",
+      "tool": "Auswertung",
+      "run": "Auswerten",
+      "saved": "Gespeicherte Auswertungen",
+      "show": "Anzeigen",
+      "hide": "Ausblenden",
+      "delete": "{{name}} löschen",
+      "deleteTitle": "Auswertung löschen?",
+      "deleteText": "Die Auswertung „{{name}}“ wird von diesem PC gelöscht.",
+      "deleteConfirm": "Löschen"
+    },
+    "errors": {
+      "meeting_busy": "Es läuft schon eine Aufnahme.",
+      "meeting_unknown": "Diese Aufnahme gibt es nicht mehr.",
+      "meeting_no_source": "Wähle mindestens eine Quelle: Mikrofon oder PC-Ton.",
+      "microphone_unavailable": "Das Mikrofon ist nicht erreichbar. Prüf, ob es angeschlossen ist und ob Windows den Zugriff erlaubt (Einstellungen → Datenschutz → Mikrofon).",
+      "system_audio_unavailable": "Der PC-Ton kann nicht aufgenommen werden. Wähle ein anderes Ausgabegerät.",
+      "low_disk": "Auf dem Laufwerk ist zu wenig Platz für eine Aufnahme.",
+      "not_signed_in": "Melde Dich an, um aufzunehmen.",
+      "transcription_running": "Warte, bis die Verschriftlichung fertig ist, oder brich sie ab.",
+      "no_audio": "Die Aufnahme enthält keinen Ton.",
+      "file_read_failed": "Die Aufnahme konnte nicht gelesen werden.",
+      "file_write_failed": "Die Datei konnte nicht gespeichert werden."
     }
   }
 }

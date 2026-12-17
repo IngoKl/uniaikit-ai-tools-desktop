@@ -2,8 +2,8 @@
 //!
 //! It does only what must happen on the PC (docs/architecture.md, „What lives where“):
 //! sign-in and token storage, the windows and tray, saving result files,
-//! local folders for the KI-Chat, the quick bar's shortcut, dictation and
-//! the background poller. Everything the person sees is the
+//! local folders for the KI-Chat, the quick bar's shortcut, dictation, the
+//! meeting recorder and the background poller. Everything the person sees is the
 //! TypeScript UI in `src/`; everything that decides about content,
 //! permissions or money is on the platform.
 
@@ -19,6 +19,7 @@ mod folders;
 mod http;
 mod instance;
 mod learning;
+mod meetings;
 mod mini_timer;
 mod nib_pet;
 mod notify;
@@ -98,18 +99,27 @@ pub fn run() {
                 &path.app_local_data_dir()?,
                 &own_dirs,
             ));
-            // Local app data (decision 0007), wiped whenever the grant is forgotten.
+            // Local app data (docs/architecture.md#local-data), wiped whenever the grant is forgotten.
             let store = store::AppStore::new(
                 &path.app_local_data_dir()?,
                 chosen.as_ref().map(|instance| &instance.url),
             );
             // The Lerneinheit timer, kept in the store; it forgets itself on sign-out.
             let timers = timer::Timers::for_app(app.handle(), &store);
+            // The meeting recorder (docs/architecture.md#meeting-recorder): its recordings outlive sign-out.
+            app.manage(meetings::Meetings::new(
+                &path.app_local_data_dir()?,
+                chosen.as_ref().map(|instance| &instance.url),
+            ));
             if let Some(auth) = &auth {
                 let handle = app.handle().clone();
                 let store = store.clone();
                 let timers = timers.clone();
                 auth.on_signed_out(move || {
+                    // Stopped and saved before the account is forgotten.
+                    if let Some(meetings) = handle.try_state::<meetings::Meetings>() {
+                        meetings.shutdown(&handle, Some(meetings::StopReason::SignedOut));
+                    }
                     store.wipe();
                     timers.clear();
                     poller::stop(&handle);
@@ -131,7 +141,7 @@ pub fn run() {
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
             app.manage(documents::Documents::default());
-            // Dictation (decision 0008): models are shared by every instance on this PC.
+            // Dictation (docs/architecture.md#dictation): models are shared by every instance on this PC.
             let vad = path
                 .resolve("resources/silero_vad.onnx", tauri::path::BaseDirectory::Resource)
                 .ok();
@@ -201,7 +211,35 @@ pub fn run() {
             commands::nib_pet_open,
             commands::nib_pet_step,
             commands::nib_pet_hide,
+            commands::meeting_devices,
+            commands::meeting_start,
+            commands::meeting_pause,
+            commands::meeting_resume,
+            commands::meeting_stop,
+            commands::meeting_live,
+            commands::meeting_list,
+            commands::meeting_get,
+            commands::meeting_rename,
+            commands::meeting_delete,
+            commands::meeting_transcribe,
+            commands::meeting_cancel_transcription,
+            commands::meeting_transcript,
+            commands::meeting_set_transcript,
+            commands::meeting_save_analysis,
+            commands::meeting_analysis,
+            commands::meeting_delete_analysis,
+            commands::meeting_export_audio,
+            commands::meeting_reveal,
         ])
-        .run(tauri::generate_context!())
-        .expect("UniAiKit Desktop failed to start");
+        .build(tauri::generate_context!())
+        .expect("UniAiKit Desktop failed to start")
+        .run(|app, event| {
+            // A running recording is closed properly on „Beenden“; after a
+            // crash the next listing repairs it instead.
+            if let tauri::RunEvent::Exit = event {
+                if let Some(meetings) = app.try_state::<meetings::Meetings>() {
+                    meetings.shutdown(app, None);
+                }
+            }
+        });
 }

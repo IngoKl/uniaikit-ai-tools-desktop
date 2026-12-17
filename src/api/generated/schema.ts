@@ -676,6 +676,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/meeting-recorder/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The tools behind the meeting recorder and the size of one audio part.
+     * @description The app records a meeting (microphone and, if the person wants,
+     *     the PC's own sound) and keeps the recording on the PC. To
+     *     transcribe it, it cuts the audio into parts of at most
+     *     `max_part_seconds` and `max_part_bytes` (as 16 kHz mono WAV, cut in
+     *     a pause where it can) and starts one `createRun` of
+     *     `transcription.id` per part, with the part as the run's file,
+     *     `transcription_fields` as `fields` and `source: meeting_recorder`.
+     *     It joins the parts' `result.markdown` in order to the transcript.
+     *     Each part is an ordinary run: role access, credits, masking and
+     *     screening apply as on the web; the audio leaves the PC with it.
+     *
+     *     `analyses` are the text tools the person may run on the
+     *     transcript, in the order to offer them, the first being the
+     *     default (today the Protokoll-Generator with its meeting templates).
+     *     The app runs one with `createRun`, the transcript as `text`, the
+     *     values of its `fields` as `fields` and `source: meeting_recorder`.
+     *
+     *     `transcription` is null while the person may not use the tool;
+     *     the app can still record then, but not transcribe. Answers
+     *     `403 meeting_recorder_disabled` while
+     *     `ClientConfig.features.meeting_recorder` is off.
+     */
+    get: operations["getMeetingRecorder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/inbox/summary/": {
     parameters: {
       query?: never;
@@ -1348,6 +1388,8 @@ export interface components {
         dictation_cleanup?: boolean;
         /** @description Whether the app offers the text editor with the person's folders on the platform (1.3.0). */
         editor?: boolean;
+        /** @description Whether the app offers the meeting recorder; recordings stay on the PC until the person has them transcribed (1.4.0). */
+        meeting_recorder?: boolean;
       } & {
         [key: string]: boolean;
       };
@@ -1507,6 +1549,7 @@ export interface components {
        * @example quick_bar
        * @example watched_folder
        * @example editor
+       * @example meeting_recorder
        */
       source?: string;
     };
@@ -2158,6 +2201,28 @@ export interface components {
         created: boolean;
         updated_at: components["schemas"]["Timestamp"] | null;
       };
+    };
+    MeetingRecorder: {
+      /** @description The audio tool that turns one part of a recording into text, with its form; null while the person may not use it. */
+      transcription: components["schemas"]["Tool"] | null;
+      /** @description Field name → value, sent as `fields` with every part. */
+      transcription_fields: {
+        [key: string]: unknown;
+      };
+      /** @description The largest audio file one transcription run takes, in bytes. */
+      max_part_bytes: number;
+      /** @description The longest part, so one part's transcript fits the tool's answer. */
+      max_part_seconds: number;
+      /** @description Text tools for the transcript (`accepts.text`), in the order to offer them; the first is the default. Possibly empty. */
+      analyses: components["schemas"]["Tool"][];
+      /**
+       * Format: uri
+       * @description The web page of the default analysis, for „Mehr dazu“.
+       */
+      info_url?: string | null;
+    };
+    MeetingRecorderEnvelope: components["schemas"]["Success"] & {
+      meeting_recorder: components["schemas"]["MeetingRecorder"];
     };
     DictationConfig: components["schemas"]["Success"] & {
       /** @description Local recognition is allowed; true whenever the route answers. */
@@ -3697,6 +3762,33 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DictationConfig"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getMeetingRecorder: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/1.0.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The meeting recorder's tools and limits. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeetingRecorderEnvelope"];
         };
       };
       401: components["responses"]["Unauthorized"];

@@ -1,7 +1,7 @@
 //! Build script: Tauri's code generation with the app's command manifest
 //! (so capabilities decide which window may call which command), a rebuild
 //! when the locked platform address changes, and verifying and staging
-//! sherpa-onnx's DLLs and the bundled VAD model (decision 0008).
+//! sherpa-onnx's DLLs and the bundled VAD model (docs/architecture.md#dictation).
 
 // Cargo reads its instructions from the build script's standard output.
 #![allow(clippy::print_stdout)]
@@ -67,6 +67,25 @@ const COMMANDS: &[&str] = &[
     "nib_pet_open",
     "nib_pet_step",
     "nib_pet_hide",
+    "meeting_devices",
+    "meeting_start",
+    "meeting_pause",
+    "meeting_resume",
+    "meeting_stop",
+    "meeting_live",
+    "meeting_list",
+    "meeting_get",
+    "meeting_rename",
+    "meeting_delete",
+    "meeting_transcribe",
+    "meeting_cancel_transcription",
+    "meeting_transcript",
+    "meeting_set_transcript",
+    "meeting_save_analysis",
+    "meeting_analysis",
+    "meeting_delete_analysis",
+    "meeting_export_audio",
+    "meeting_reveal",
 ];
 
 /// sherpa-onnx's prebuilt archive for x64 (`sherpa-onnx-sys` 2.0.4 fetches
@@ -81,7 +100,7 @@ const ARCHIVE_X64: (&str, &str) = (
 /// The DLLs dictation needs at run time with their SHA-256 (x64, 2.0.4).
 /// `sherpa-onnx-c-api.dll` imports only `onnxruntime.dll`; the C++ API DLL
 /// is not needed. A new sherpa-onnx version means new hashes here (and in
-/// decision 0008).
+/// docs/architecture.md#dictation).
 const RUNTIME_DLLS_X64: [(&str, &str); 3] = [
     ("sherpa-onnx-c-api.dll", "31e8f5556639c8688dee865499f7684f40751bf4b7ffbc506bfdd5d1181991e4"),
     ("onnxruntime.dll", "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25"),
@@ -150,7 +169,7 @@ fn stage_sherpa_dlls() -> Result<(), String> {
     }
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
         return Err("sherpa-onnx's DLLs are pinned for x86_64 only; add the hashes for this \
-                    architecture to build.rs (decision 0008)"
+                    architecture to build.rs (docs/architecture.md#dictation)"
             .into());
     }
     let out_dir = env::var_os("OUT_DIR").map(PathBuf::from).ok_or("OUT_DIR is not set")?;

@@ -44,6 +44,25 @@
     "allow-dictation-mic-test",
     "allow-dictation-model-download",
     "allow-dictation-model-cancel",
-    "allow-dictation-model-delete"
+    "allow-dictation-model-delete",
+    "allow-meeting-devices",
+    "allow-meeting-start",
+    "allow-meeting-pause",
+    "allow-meeting-resume",
+    "allow-meeting-stop",
+    "allow-meeting-live",
+    "allow-meeting-list",
+    "allow-meeting-get",
+    "allow-meeting-rename",
+    "allow-meeting-delete",
+    "allow-meeting-transcribe",
+    "allow-meeting-cancel-transcription",
+    "allow-meeting-transcript",
+    "allow-meeting-set-transcript",
+    "allow-meeting-save-analysis",
+    "allow-meeting-analysis",
+    "allow-meeting-delete-analysis",
+    "allow-meeting-export-audio",
+    "allow-meeting-reveal"
   ]
 }
