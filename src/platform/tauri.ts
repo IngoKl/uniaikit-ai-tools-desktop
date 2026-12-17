@@ -24,6 +24,8 @@ import type {
   SavedDocument,
   SavedFile,
   SaveTarget,
+  UpdateInfo,
+  UpdateProgress,
 } from "./bridge";
 import { createTauriDictation, MAIN_WINDOW } from "./tauriDictation";
 import { createTauriMeetings } from "./tauriMeetings";
@@ -38,6 +40,8 @@ import { createTauriMeetings } from "./tauriMeetings";
  */
 export const COMMANDS = {
   appInfo: "app_info",
+  updateCheck: "update_check",
+  updateInstall: "update_install",
   instanceProbe: "instance_probe",
   instanceSelect: "instance_select",
   accessToken: "auth_access_token",
@@ -85,6 +89,9 @@ export const EVENTS = {
   inboxUnread: "inbox://unread",
   /** `NAVIGATE_EVENT` in `src-tauri/src/notify.rs`. */
   navigate: "app://navigate",
+  /** `AVAILABLE_EVENT` / `PROGRESS_EVENT` in `src-tauri/src/updater.rs`. */
+  updateAvailable: "update://available",
+  updateProgress: "update://progress",
 } as const;
 
 /**
@@ -189,6 +196,14 @@ export function createTauriBridge(): PlatformBridge {
       setUnreadCount: (count) => invoke<void>(COMMANDS.inboxSetUnread, { count }),
       onNavigate: (listener) =>
         subscribe<{ route: string }>(EVENTS.navigate, (p) => listener(p.route)),
+    },
+    // The core checks the signature and runs the installer; no `updater:*` permission here.
+    updates: {
+      check: () => invoke<UpdateInfo | null>(COMMANDS.updateCheck),
+      install: () => invoke<void>(COMMANDS.updateInstall),
+      onProgress: (listener) => subscribe<UpdateProgress>(EVENTS.updateProgress, listener),
+      onAvailable: (listener) =>
+        subscribe<{ version: string }>(EVENTS.updateAvailable, (p) => listener(p.version)),
     },
     openExternal: (url) => invoke<void>(COMMANDS.openExternal, { url }),
   };

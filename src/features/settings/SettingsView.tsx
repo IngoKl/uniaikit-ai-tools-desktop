@@ -24,6 +24,7 @@ import { QuickBarSettings } from "@/features/quickBar/QuickBarSettings";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
+import { UpdateSettings } from "./UpdateSettings";
 
 const useStyles = makeStyles({
   root: {
@@ -134,6 +135,7 @@ export function SettingsView() {
           </>
         )}
       </Surface>
+      <UpdateSettings />
       <Surface compact aria-labelledby="settings-about">
         <Subtitle2 id="settings-about">{t("settings.about")}</Subtitle2>
         <Caption1 className={styles.muted}>

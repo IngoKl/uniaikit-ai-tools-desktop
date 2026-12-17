@@ -1,7 +1,7 @@
 {
   "name": "uniaikit-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "UniAiKit Desktop: the Windows app for UniAiKit tools and chats.",
   "engines": {
@@ -16,6 +16,8 @@
     "app:dev": "tauri dev",
     "app:build": "tauri build",
     "app:build:windows": "node scripts/build-windows.mjs",
+    "release:build": "node scripts/release.mjs build",
+    "release:publish": "node scripts/release.mjs publish",
     "typecheck": "tsc -b",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

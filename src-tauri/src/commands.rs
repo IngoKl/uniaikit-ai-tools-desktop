@@ -37,6 +37,7 @@ use crate::poller::{self, Poller};
 use crate::store::{self, AppStore};
 use crate::timer::{TimerSnapshot, Timers};
 use crate::tray;
+use crate::updater::{self, UpdateInfo};
 
 /// Header that carries the save token next to the raw bytes of `save_write`.
 const SAVE_TOKEN_HEADER: &str = "x-save-token";
@@ -50,6 +51,8 @@ pub struct AppInfo {
     platform_url: Option<String>,
     /// A locked build talks to one instance and offers no switching.
     instance_locked: bool,
+    /// Whether this build updates itself from the releases (not when locked).
+    updates_enabled: bool,
 }
 
 /// `X-UniAiKit-Client` for requests the core makes itself.
@@ -81,7 +84,21 @@ pub fn app_info(app: AppHandle, session: State<'_, Session>) -> AppInfo {
         os: http::os_description(),
         platform_url: session.instance.as_ref().map(|i| config::base_string(&i.url)),
         instance_locked: session.is_locked(),
+        updates_enabled: updater::enabled(),
     }
+}
+
+/// Asks the release endpoint for a newer version; `None` when up to date.
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> AppResult<Option<UpdateInfo>> {
+    updater::check(&app).await
+}
+
+/// Downloads, verifies and installs the newest version; the installer
+/// restarts the app, so this returns only on failure.
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> AppResult<()> {
+    updater::install(&app).await
 }
 
 /// Checks an address before the person connects to it.

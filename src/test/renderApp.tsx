@@ -14,7 +14,7 @@ import { createServices } from "@/app/services";
 import { QuickBarApp } from "@/features/quickBar/QuickBarApp";
 import { createI18n } from "@/i18n";
 import { createHandlers } from "@/mocks/handlers";
-import type { SaveFormat } from "@/platform/bridge";
+import type { SaveFormat, UpdatesBridge } from "@/platform/bridge";
 import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
 import { createBrowserAppEvents } from "@/platform/browserLocal";
 import type { MeetingsBridge } from "@/platform/meetings";
@@ -28,11 +28,14 @@ export interface RenderAppOptions {
   chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
   /** The meeting recorder's stand-in; defaults to an empty `createFakeMeetings()`. */
   meetings?: MeetingsBridge;
+  /** The updater's stand-in; defaults to `createFakeUpdates()` (up to date). */
+  updates?: UpdatesBridge;
 }
 
 function testBridge(
   chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"],
   meetings?: MeetingsBridge,
+  updates?: UpdatesBridge,
 ) {
   const storage = window.sessionStorage;
   const restart = vi.fn();
@@ -48,6 +51,7 @@ function testBridge(
     events,
     ...(chooseSaveFormat && { chooseSaveFormat }),
     ...(meetings && { meetings }),
+    ...(updates && { updates }),
   });
   return { bridge, storage, restart, saveFile, events };
 }
@@ -65,10 +69,15 @@ export async function renderApp({
   signedIn = true,
   chooseSaveFormat,
   meetings,
+  updates,
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
-  const { bridge, storage, restart, saveFile, events } = testBridge(chooseSaveFormat, meetings);
+  const { bridge, storage, restart, saveFile, events } = testBridge(
+    chooseSaveFormat,
+    meetings,
+    updates,
+  );
   if (signedIn) await bridge.auth.signIn();
 
   const services = await createServices(bridge, await createI18n("de"));

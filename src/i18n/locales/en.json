@@ -1064,5 +1064,22 @@
       "file_read_failed": "The recording could not be read.",
       "file_write_failed": "The file could not be saved."
     }
+  },
+  "updates": {
+    "title": "Updates",
+    "current": "Version {{version}} is installed.",
+    "check": "Check for updates",
+    "checking": "Checking for updates …",
+    "upToDate": "You have the latest version.",
+    "available": "Version {{version}} is available.",
+    "notes": "New in this version",
+    "install": "Update now",
+    "installing": "Downloading the update …",
+    "progress": "{{percent}} % downloaded",
+    "restartHint": "The app closes to install and then starts again. Running recordings are saved first; a running dictation and tasks working in your folders are cancelled.",
+    "installFailed": "The installer could not start, for example because antivirus software blocked it. Please try again.",
+    "inProgress": "The update is already being installed.",
+    "disabled": "This version is distributed by your organisation and does not update itself.",
+    "failed": "That did not work. Check your internet connection and try again."
   }
 }

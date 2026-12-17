@@ -172,3 +172,20 @@ export function transcriptErrorMessage(
     ? t("meetings.transcriptErrors.other")
     : t(`meetings.transcriptErrors.${code}`);
 }
+
+/** The sentence for a failed update check or install (native core codes). */
+export function updateErrorMessage(t: TFunction, error: unknown): string {
+  if (!isBridgeError(error)) return t("updates.failed");
+  switch (error.code) {
+    case "no_update":
+      return t("updates.upToDate");
+    case "update_in_progress":
+      return t("updates.inProgress");
+    case "updates_disabled":
+      return t("updates.disabled");
+    case "update_install_failed":
+      return t("updates.installFailed");
+    default:
+      return t("updates.failed");
+  }
+}

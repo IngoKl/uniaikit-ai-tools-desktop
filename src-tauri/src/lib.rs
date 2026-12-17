@@ -28,6 +28,7 @@ mod quick_bar;
 mod store;
 mod timer;
 mod tray;
+mod updater;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, WindowEvent};
@@ -70,6 +71,8 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        // App updates (docs/architecture.md#updates), driven from Rust only (`updater.rs`).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Dictation's push-to-talk button, used from Rust only (no `global-shortcut:*` permission).
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
@@ -140,6 +143,7 @@ pub fn run() {
             notify::init(app.handle())?;
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
+            app.manage(updater::Updates::default());
             app.manage(documents::Documents::default());
             // Dictation (docs/architecture.md#dictation): models are shared by every instance on this PC.
             let vad = path
@@ -151,6 +155,8 @@ pub fn run() {
             timer::restore_when_signed_in(app.handle());
             // Ends by itself when nobody is signed in; sign-in starts it again.
             poller::start(app.handle());
+            // Looks for a newer release now and then; not in a locked build.
+            updater::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -165,6 +171,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::update_check,
+            commands::update_install,
             commands::instance_probe,
             commands::instance_select,
             commands::auth_access_token,

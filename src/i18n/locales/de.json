@@ -1064,5 +1064,22 @@
       "file_read_failed": "Die Aufnahme konnte nicht gelesen werden.",
       "file_write_failed": "Die Datei konnte nicht gespeichert werden."
     }
+  },
+  "updates": {
+    "title": "Updates",
+    "current": "Installiert ist Version {{version}}.",
+    "check": "Nach Updates suchen",
+    "checking": "Suche nach Updates …",
+    "upToDate": "Du hast die neueste Version.",
+    "available": "Version {{version}} ist verfügbar.",
+    "notes": "Neu in dieser Version",
+    "install": "Jetzt aktualisieren",
+    "installing": "Update wird geladen …",
+    "progress": "{{percent}} % geladen",
+    "restartHint": "Die App schließt sich zum Installieren und startet danach neu. Laufende Aufnahmen werden vorher gespeichert; ein laufendes Diktat und Aufgaben, die gerade in Deinen Ordnern arbeiten, brechen ab.",
+    "installFailed": "Das Installationsprogramm konnte nicht starten, etwa weil ein Virenschutz es blockiert hat. Versuche es noch einmal.",
+    "inProgress": "Das Update wird bereits installiert.",
+    "disabled": "Diese Version wird von Deiner Einrichtung verteilt und aktualisiert sich nicht selbst.",
+    "failed": "Das hat nicht geklappt. Prüfe Deine Internetverbindung und versuche es noch einmal."
   }
 }

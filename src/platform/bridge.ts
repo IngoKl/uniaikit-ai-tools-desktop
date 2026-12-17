@@ -22,6 +22,42 @@ export interface AppInfo {
   platformUrl: string | null;
   /** A locked build talks to one instance and offers no switching. */
   instanceLocked: boolean;
+  /**
+   * Whether this build updates itself from the public releases
+   * (docs/architecture.md#updates); never in a locked build.
+   */
+  updatesEnabled: boolean;
+}
+
+/** A newer version than the running one (`updater::UpdateInfo`). */
+export interface UpdateInfo {
+  /** The new version, e.g. `0.2.0`. */
+  version: string;
+  /** The running version. */
+  currentVersion: string;
+  /** The release notes; plain text, never rendered as markup. */
+  notes: string | null;
+}
+
+/** How far the installer's download is; `total` is `null` while unknown. */
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
+}
+
+/** App updates (docs/architecture.md#updates); the core does the work. */
+export interface UpdatesBridge {
+  /** Asks for a newer version; `null` when this one is the newest. */
+  check(): Promise<UpdateInfo | null>;
+  /**
+   * Downloads, verifies and installs the newest version. The installer
+   * restarts the app, so this settles only when it failed.
+   */
+  install(): Promise<void>;
+  /** The download's progress while installing. Returns the unsubscribe. */
+  onProgress(listener: (progress: UpdateProgress) => void): () => void;
+  /** A background check found a newer version. Returns the unsubscribe. */
+  onAvailable(listener: (version: string) => void): () => void;
 }
 
 /** An instance that answered the address check. */
@@ -347,6 +383,8 @@ export interface PlatformBridge {
   // platform's texts (the poller, the timer, dictation), never the web view's.
   readonly store: LocalStoreBridge;
   readonly events: AppEventsBridge;
+  /** App updates from the releases (docs/architecture.md#updates). */
+  readonly updates: UpdatesBridge;
   /** Opens a URL in the default browser. */
   openExternal(url: string): Promise<void>;
 }

@@ -28,8 +28,9 @@ opens tools over any app and offers the clipboard's text), the tray (unread
 count, credit balance, running jobs, a toast when a job finishes or the
 balance runs low) and Windows toasts are built, against the
 platform's `rest_api/` and a mock. Version 1.0 closes the scope; watched
-folders are not part of it. Open for the release: code
-signing and a self-updater. The contract is v1, at `1.4.0`.
+folders are not part of it. The app updates itself from this repository's
+GitHub releases (Einstellungen → Updates; not in a locked build). Open for
+the release: code signing. The contract is v1, at `1.4.0`.
 
 ## Stack
 
@@ -77,6 +78,7 @@ platform answers every call (see `src/mocks/`).
 | `npm run rust:fmt` / `rust:lint` / `rust:test` | Rust checks                                                                                                                      |
 | `npm run app:build`                            | Installer (NSIS) for this machine; set `UNIAIKIT_PLATFORM_URL` first. Code signing is not set up yet                             |
 | `npm run app:build:windows`                    | The Windows installer from Windows or Linux, or in Docker (`-- --docker`); see [Building the installer](#building-the-installer) |
+| `npm run release:build` / `release:publish`    | A signed installer with `latest.json`, published as a GitHub release for the updater; see [Releases](docs/releasing.md)          |
 
 ## Project layout
 
@@ -171,6 +173,7 @@ An institution can hand out a build locked to its own instance:
 UNIAIKIT_PLATFORM_URL=https://kit.example.org npm run app:build
 ```
 
-A locked build never asks and offers no switching. `https://` is required
+A locked build never asks, offers no switching and does not update itself
+from the public releases. `https://` is required
 except for this computer. The web view's HTTP permission covers only the
 current instance; see [Instances](docs/architecture.md#instances).

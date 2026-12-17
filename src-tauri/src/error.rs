@@ -63,6 +63,16 @@ pub enum AppError {
     ShortcutTaken,
     #[error("internal error: {0}")]
     Internal(String),
+    #[error("this build does not update itself")]
+    UpdatesDisabled,
+    #[error("no newer version is available")]
+    NoUpdate,
+    #[error("an update is already being installed")]
+    UpdateInProgress,
+    #[error("the update failed: {0}")]
+    UpdateFailed(String),
+    #[error("the installer could not start: {0}")]
+    UpdateInstallFailed(String),
     /// Dictation (docs/architecture.md#dictation); `code` comes from `dictation::DictationCode`.
     #[error("dictation: {message}")]
     Dictation { code: &'static str, message: String },
@@ -101,6 +111,11 @@ impl AppError {
             Self::StoreFull => "store_full",
             Self::ShortcutTaken => "shortcut_taken",
             Self::Internal(_) => "internal_error",
+            Self::UpdatesDisabled => "updates_disabled",
+            Self::NoUpdate => "no_update",
+            Self::UpdateInProgress => "update_in_progress",
+            Self::UpdateFailed(_) => "update_failed",
+            Self::UpdateInstallFailed(_) => "update_install_failed",
             Self::Dictation { code, .. } | Self::Meeting { code, .. } => code,
         }
     }

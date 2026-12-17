@@ -11,6 +11,7 @@ import type {
   PlatformBridge,
   SaveFormat,
   TimerBridge,
+  UpdatesBridge,
 } from "./bridge";
 import { canPickFolders, createBrowserFolders } from "./browserFolders";
 import {
@@ -25,6 +26,7 @@ import { createFakeDocuments, type FakeDocumentsOptions } from "./fakeDocuments"
 import { createFakeFolders, type FakeFolder } from "./fakeFolders";
 import { createFakeMeetings } from "./fakeMeetings";
 import { createFakeTimer } from "./fakeTimer";
+import { createFakeUpdates } from "./fakeUpdates";
 import { parseInstanceAddress } from "./instanceAddress";
 import type { MeetingsBridge } from "./meetings";
 
@@ -63,6 +65,8 @@ export interface BrowserBridgeOptions {
   meetings?: MeetingsBridge;
   /** Stands in for the core's poller and toast clicks; tests emit through it. */
   events?: BrowserAppEvents;
+  /** Stands in for the updater; defaults to `createFakeUpdates` (up to date). */
+  updates?: UpdatesBridge;
 }
 
 /** Saves through the browser's download, the closest a web page gets to a file. */
@@ -165,6 +169,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
       os: "browser",
       platformUrl: currentInstance(),
       instanceLocked: locked !== undefined,
+      updatesEnabled: locked === undefined,
     }),
     fetch: fetchImpl,
     auth: {
@@ -224,6 +229,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
     meetings: options.meetings ?? createFakeMeetings(),
     store,
     events,
+    updates: options.updates ?? createFakeUpdates({ restart }),
     openExternal: async (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

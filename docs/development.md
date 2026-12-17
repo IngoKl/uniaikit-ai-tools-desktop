@@ -61,6 +61,12 @@ Use the core's store (`store.rs`). From the web view only `settings.*`,
 `nib.*` and `ui.*` keys work. Never store tokens or file contents. Values
 are wiped on sign-out.
 
+## Releases
+
+Installed apps update from this repository's GitHub releases. Making a
+release, the signing key and the GitHub secrets are in
+[releasing.md](releasing.md).
+
 ## Testing
 
 - **Unit tests** for pure logic, next to the code (`*.test.ts`).

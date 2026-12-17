@@ -7,6 +7,8 @@
     "core:default",
     "window-state:default",
     "allow-app-info",
+    "allow-update-check",
+    "allow-update-install",
     "allow-instance-probe",
     "allow-instance-select",
     "allow-auth-access-token",

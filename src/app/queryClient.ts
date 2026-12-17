@@ -80,4 +80,6 @@ export const queryKeys = {
   meetingTranscript: (id: string, chars: number) => ["meetings", "transcript", id, chars] as const,
   meetingAnalysis: (id: string, analysisId: string) =>
     ["meetings", "analysis", id, analysisId] as const,
+  /** Whether a newer app version is out (docs/architecture.md#updates); `update://available` invalidates it. */
+  update: ["update"] as const,
 };

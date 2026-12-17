@@ -196,6 +196,35 @@ the core uploads the audio, so it never enters the web view.
   `features.meeting_recorder` is on; with it off, `/meetings` still lists
   the saved recordings for export.
 
+### Updates
+
+The app updates itself from the GitHub releases of this repository with
+`tauri-plugin-updater` (`src-tauri/src/updater.rs`, Einstellungen →
+Updates). The rules, and why:
+
+- **The core does it all.** It reads `latest.json`
+  (`plugins.updater.endpoints`), checks the installer's minisign signature
+  against `plugins.updater.pubkey` and runs the NSIS installer in passive
+  mode, which restarts the app. The web view only calls `update_check` and
+  `update_install` and gets no `updater:*` permission, as with every
+  other plugin.
+- **Signed or refused.** Only an installer signed with the release key
+  installs; the key lives outside the repository (docs/releasing.md).
+  Losing it means installed apps can no longer be updated.
+- **Locked builds never update from here.** The public installer is not
+  locked, so it would drop an institution's `UNIAIKIT_PLATFORM_URL`.
+  `updater::enabled()` is off in a locked build; the settings say the
+  institution distributes it.
+- **Independent of instance and sign-in.** The check runs 30 s after start
+  and every 12 hours, not as a `PollTarget` (the poller stops while nobody
+  is signed in). Each new version raises one toast that leads to the
+  settings. Events (`update://available`, `update://progress`) carry only
+  a version number or byte counts.
+- **A clean exit.** On Windows the updater ends the process with
+  `exit(0)`, past `RunEvent::Exit`; `on_before_exit` closes a running
+  meeting recording first, as „Beenden“ does.
+- The release notes are plain text in the app, never Markdown.
+
 ### Look and feel
 
 The app should feel like the web app but behave like Windows: Fluent UI v9
@@ -219,3 +248,5 @@ nothing loads from the network.
   the person pointed in a save dialog (a one-time token, never a path from
   the web view). The text editor is the one exception, described above.
 - Dictation and meeting audio never reach the web view or a log.
+- Updates install only when signed with the release key; locked builds
+  never take the public installer ([Updates](#updates)).

@@ -21,6 +21,8 @@ use sha2::{Digest, Sha256};
 /// window only its five).
 const COMMANDS: &[&str] = &[
     "app_info",
+    "update_check",
+    "update_install",
     "instance_probe",
     "instance_select",
     "auth_access_token",

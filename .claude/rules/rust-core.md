@@ -40,6 +40,7 @@ before clippy on a fresh checkout.
 | `timer.rs`          | The Lerneinheit timer (`Timers`): state machine on an injectable `Clock`, kept as `timer.learning` in the store; `timer://tick`/`timer://state`, tray line + items, toast at 0 |
 | `mini_timer.rs`     | The optional always-on-top mini timer window (`settings.learning_mini_timer`, off by default): opened/closed on every timer change and by `store_set` of its key; capability `learning-timer` |
 | `nib_pet.rs`        | Nib on the desktop: an optional transparent always-on-top window (`settings.nib_pet`, off by default) while `features.nib` is on; `PetStatus` (unread, Lerneinheit, finished runs, dictation listening, skin, `settings.nib_pet_wander`) as `nib-pet://status` to its window only, fed by `poller`, `activity`, `timer` and `dictation/overlay`; idle seconds from the cursor only (`device_query`); `nib_pet_open` maps chat/inbox/result to routes in the core; `nib_pet_step` moves only this window inside its work area; „Ausblenden“ turns the setting off; not tracked by window-state; capability `nib-pet` |
+| `updater.rs`        | App updates (docs/architecture.md#updates): `update_check`/`update_install` over `tauri-plugin-updater` (GitHub `latest.json`, minisign-checked, passive NSIS), off in a locked build (`enabled()`); checks 30 s after start and every 12 h, one toast per version; `on_before_exit` stops a recording before the installer's `exit(0)` |
 | `learning.rs`       | `LearningTarget` (state + overview every 5 min while `learning_assistant` is on) and `SessionReminder`: one toast at the next planned session's `starts_at`, rescheduled on every read |
 | `dictation/`        | Push-to-talk (docs/architecture.md#dictation): `binding`/`hotkey` (global shortcut + `device_query` polling), `capture` (cpal), `engine`/`sherpa` (worker, VAD chunks), `models`/`download`/`archive` (shared `speech-models/<sha256>/`), `paste`, `overlay` (pill with Stopp/Abbrechen, placed per `overlayPosition`, not tracked by window-state; the mic test lives in `mod.rs`), `pipeline` (local/server/auto), `runs` (the platform's recognition and cleanup runs, docs/architecture.md#dictation), `settings` (`dictation.*` keys) |
 | `folders/`          | Local folders (contract 1.1.0): `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state                  |
@@ -62,7 +63,10 @@ before clippy on a fresh checkout.
 - A new error variant gets a snake_case `code` in `AppError::code` and a
   wording in `src/lib/errorMessage.ts`. Messages are English and for logs,
   except `client_outdated`, which carries the platform's `detail`.
-- The core's own requests use `http::client()` and send `http::CLIENT_HEADER`;
+- The core's own requests use `http::client()` and send `http::CLIENT_HEADER`
+  (exception: `updater.rs`, whose plugin has its own client with timeouts
+  set there and follows GitHub's download redirects; it talks to GitHub,
+  never to the instance);
   token requests go through `http::Authorized` (one refresh after a 401).
   `http::CAPABILITIES` must match `CAPABILITIES` in `src/app/services.tsx`.
 - Build URLs under the instance with `config::endpoint(base, "path")`, never
@@ -94,6 +98,8 @@ before clippy on a fresh checkout.
   `notification:*` permission and no command to raise one (toast texts
   come from the core or the platform). Anything polled goes in a
   `PollTarget` in `poller.rs`, never a second loop or a second refresh.
+  The one exception is `updater::start`: update checks must run while
+  nobody is signed in, when the poller is stopped (docs/architecture.md#updates).
 - App commands are checked against capabilities: `build.rs` lists every
   command in the app manifest (`COMMANDS`), and `capabilities/default.json`
   grants the generated `allow-<command>` permissions to `main` (all but the
