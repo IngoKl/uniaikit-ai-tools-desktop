@@ -445,6 +445,16 @@
     "notices": "Components Used and Their Licenses",
     "notice": "{{name}} · {{by}} · {{license}}"
   },
+  "telemetry": {
+    "title": "Usage Data",
+    "switch": "Send Anonymous Usage Data",
+    "hint": "Once a day: app version, Windows version, language and a random ID of this installation, never your name, files or content. Turning it off deletes the data on the platform.",
+    "askTitle": "Help Improve the App?",
+    "askText": "Once a day, the app can send anonymous usage data to your UniAiKit: app version, Windows version, language and a random ID of this installation. Your name, files and content are never included. This shows the operators which versions are still in use.",
+    "askChange": "You can change your answer at any time under “Settings”.",
+    "agree": "Yes, Send",
+    "decline": "No, Thanks"
+  },
   "instance": {
     "title": "Welcome to UniAiKit",
     "intro": "UniAiKit runs at many institutions. Which one do you want to use?",

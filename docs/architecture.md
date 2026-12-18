@@ -327,6 +327,27 @@ Updates). The rules, and why:
   meeting recording first, as „Beenden“ does.
 - The release notes are plain text in the app, never Markdown.
 
+### Usage Reports
+
+Anonymous usage reports are opt-in (`src/features/telemetry/`). The app
+asks once after sign-in, and only while the platform collects them
+(`ClientConfig.features.telemetry`); nothing is sent before the person
+agrees, and „Einstellungen → Nutzungsdaten“ changes the answer.
+
+- Agreeing draws a random installation id (`crypto.randomUUID`), kept in
+  the local store (`settings.telemetry_id`) beside the answer
+  (`settings.telemetry`). The store is wiped on sign-out and instance
+  switch, so the next sign-in asks again with a new id: reports cannot be
+  linked across sign-ins, and an id never crosses instances.
+- While agreed, the app sends `reportTelemetry` on start and then once a
+  day (`settings.telemetry_last_sent`, checked hourly): the id, the
+  interface language and whether the build is locked. The platform takes
+  the version and Windows version from `X-UniAiKit-Client`; nothing else
+  is sent, never the person, files or content.
+- Withdrawing stores the answer first, then asks the platform to delete
+  the report (`deleteTelemetry`, best effort) and forgets the id.
+- The platform counts what it receives under „Desktop-App → Nutzung“.
+
 ### Look and Feel
 
 The app should feel like the web app but behave like Windows: Fluent UI v9

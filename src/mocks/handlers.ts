@@ -405,6 +405,16 @@ export function createHandlers(options: MockOptions = {}) {
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),
 
     // Nib's appointment reminders: the core reads this, the web view never does.
+    // Usage reports: answered like the platform, kept nowhere.
+    http.post(`${base}/api/v1/desktop/telemetry/`, ({ request }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      return HttpResponse.json({ success: true });
+    }),
+    http.delete(`${base}/api/v1/desktop/telemetry/:installationId/`, ({ request }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      return HttpResponse.json({ success: true });
+    }),
+
     http.get(`${base}/api/v1/calendar/upcoming/`, ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
       const hours = Number(new URL(request.url).searchParams.get("hours") ?? "24");

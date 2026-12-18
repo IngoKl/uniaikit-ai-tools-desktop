@@ -828,6 +828,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/desktop/telemetry/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send this installation's anonymous usage report.
+     * @description The app sends a report only after the person agreed in the app,
+     *     when it starts and then about once a day. A report names no
+     *     person and no device: `installation_id` is a random UUID the app
+     *     draws when the person agrees and forgets when they withdraw or
+     *     sign out. The platform takes the version and the operating system
+     *     from `X-UniAiKit-Client`, not from the body, and keeps the
+     *     installation's latest report for its operator's usage overview
+     *     until it is withdrawn or not renewed for the platform's retention
+     *     window. Answers `403 telemetry_disabled` while
+     *     `ClientConfig.features.telemetry` is off; the app then neither asks
+     *     nor sends.
+     */
+    post: operations["reportTelemetry"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/desktop/telemetry/{installation_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The `installation_id` the app reported with. */
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Withdraw the agreement and delete the installation's usage report.
+     * @description The app calls this when the person withdraws their agreement.
+     *     It answers 200 also when there is no such report (never sent,
+     *     already deleted, not a UUID), and also while
+     *     `ClientConfig.features.telemetry` is off, so a withdrawal always
+     *     succeeds.
+     */
+    delete: operations["deleteTelemetry"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/inbox/summary/": {
     parameters: {
       query?: never;
@@ -1342,6 +1399,20 @@ export interface components {
     SemVer: string;
     /** Format: date-time */
     Timestamp: string;
+    TelemetryReport: {
+      /**
+       * Format: uuid
+       * @description A random id the app draws when the person agrees; never derived from the person, the device or the PC.
+       */
+      installation_id: string;
+      /** @description The app's interface language. */
+      language?: components["schemas"]["Locale"];
+      /**
+       * @description Whether this build is locked to one instance (a managed deployment).
+       * @default false
+       */
+      locked_build: boolean;
+    };
     /** @enum {string} */
     Locale: "de" | "en";
     Page: {
@@ -1504,6 +1575,8 @@ export interface components {
         meeting_recorder?: boolean;
         /** @description Whether the app may remind of the person's appointments (`listUpcomingAppointments`); with a token, whether the person has the calendar. */
         calendar_reminders?: boolean;
+        /** @description Whether the platform collects anonymous usage reports (`reportTelemetry`); the app asks the person only while it is on. */
+        telemetry?: boolean;
       } & {
         [key: string]: boolean;
       };
@@ -4249,6 +4322,68 @@ export interface operations {
         };
       };
       400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  reportTelemetry: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TelemetryReport"];
+      };
+    };
+    responses: {
+      /** @description The report is kept. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Success"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  deleteTelemetry: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description The `installation_id` the app reported with. */
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No report is kept for the installation. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Success"];
+        };
+      };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       426: components["responses"]["ClientOutdated"];

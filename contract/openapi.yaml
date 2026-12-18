@@ -99,6 +99,8 @@ tags:
     description: The meeting recorder, which transcribes recordings kept on the PC and analyses the transcript.
   - name: calendar
     description: The person's next appointments, for Nib's reminders.
+  - name: telemetry
+    description: Anonymous usage reports the app sends only after the person agreed.
   - name: meta
     description: The contract itself.
 
@@ -1285,6 +1287,72 @@ paths:
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/desktop/telemetry/:
+    post:
+      tags: [telemetry]
+      operationId: reportTelemetry
+      summary: Send this installation's anonymous usage report.
+      description: |
+        The app sends a report only after the person agreed in the app,
+        when it starts and then about once a day. A report names no
+        person and no device: `installation_id` is a random UUID the app
+        draws when the person agrees and forgets when they withdraw or
+        sign out. The platform takes the version and the operating system
+        from `X-UniAiKit-Client`, not from the body, and keeps the
+        installation's latest report for its operator's usage overview
+        until it is withdrawn or not renewed for the platform's retention
+        window. Answers `403 telemetry_disabled` while
+        `ClientConfig.features.telemetry` is off; the app then neither asks
+        nor sends.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelemetryReport" }
+      responses:
+        "200":
+          description: The report is kept.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Success" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/desktop/telemetry/{installation_id}/:
+    parameters:
+      - name: installation_id
+        in: path
+        required: true
+        description: The `installation_id` the app reported with.
+        schema: { type: string }
+    delete:
+      tags: [telemetry]
+      operationId: deleteTelemetry
+      summary: Withdraw the agreement and delete the installation's usage report.
+      description: |
+        The app calls this when the person withdraws their agreement.
+        It answers 200 also when there is no such report (never sent,
+        already deleted, not a UUID), and also while
+        `ClientConfig.features.telemetry` is off, so a withdrawal always
+        succeeds.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: No report is kept for the installation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Success" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/inbox/summary/:
     get:
       tags: [inbox]
@@ -2144,6 +2212,19 @@ components:
     Timestamp:
       type: string
       format: date-time
+    TelemetryReport:
+      type: object
+      required: [installation_id]
+      properties:
+        installation_id:
+          type: string
+          format: uuid
+          description: A random id the app draws when the person agrees; never derived from the person, the device or the PC.
+        language:
+          { $ref: "#/components/schemas/Locale", description: The app's interface language. }
+        locked_build:
+          { type: boolean, default: false, description: Whether this build is locked to one instance (a managed deployment). }
+
     Locale:
       type: string
       enum: [de, en]
@@ -2390,6 +2471,11 @@ components:
                   {
                     type: boolean,
                     description: "Whether the app may remind of the person's appointments (`listUpcomingAppointments`); with a token, whether the person has the calendar.",
+                  }
+                telemetry:
+                  {
+                    type: boolean,
+                    description: "Whether the platform collects anonymous usage reports (`reportTelemetry`); the app asks the person only while it is on.",
                   }
               additionalProperties: { type: boolean }
             upload:

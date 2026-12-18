@@ -21,6 +21,7 @@ import { InboxNotificationSettings } from "@/features/inbox/InboxNotificationSet
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
 import { NibSettingsLink } from "@/features/nib/NibSettingsLink";
 import { QuickBarSettings } from "@/features/quickBar/QuickBarSettings";
+import { TelemetrySettings } from "@/features/telemetry/TelemetrySettings";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
@@ -136,6 +137,7 @@ export function SettingsView() {
         )}
       </Surface>
       <UpdateSettings />
+      <TelemetrySettings />
       <Surface compact aria-labelledby="settings-about">
         <Subtitle2 id="settings-about">{t("settings.about")}</Subtitle2>
         <Caption1 className={styles.muted}>

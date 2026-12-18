@@ -14,7 +14,7 @@ import { createServices } from "@/app/services";
 import { QuickBarApp } from "@/features/quickBar/QuickBarApp";
 import { createI18n } from "@/i18n";
 import { createHandlers } from "@/mocks/handlers";
-import type { SaveFormat, UpdatesBridge } from "@/platform/bridge";
+import { type SaveFormat, STORE_KEYS, type UpdatesBridge } from "@/platform/bridge";
 import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
 import { createBrowserAppEvents } from "@/platform/browserLocal";
 import type { DictationBridge } from "@/platform/dictation";
@@ -33,6 +33,11 @@ export interface RenderAppOptions {
   updates?: UpdatesBridge;
   /** Dictation's stand-in; defaults to `createFakeDictation()` (no platform settings). */
   dictation?: DictationBridge;
+  /**
+   * The answer to the usage-report question; defaults to declined, so the
+   * question does not cover the view under test. `null`: not asked yet.
+   */
+  telemetry?: boolean | null;
 }
 
 function testBridge(
@@ -76,6 +81,7 @@ export async function renderApp({
   meetings,
   updates,
   dictation,
+  telemetry = false,
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
@@ -86,6 +92,7 @@ export async function renderApp({
     dictation,
   );
   if (signedIn) await bridge.auth.signIn();
+  await bridge.store.set(STORE_KEYS.telemetry, telemetry);
 
   const services = await createServices(bridge, await createI18n("de"));
   const queryClient = createQueryClient();

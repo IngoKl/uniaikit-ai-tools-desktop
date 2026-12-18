@@ -45,6 +45,8 @@ import { useKiChatAvailable } from "@/features/chats/chats";
 import { useDictationActivation } from "@/features/dictation/useDictation";
 import { EditorSessionProvider } from "@/features/editor/session";
 import { useLearningName } from "@/features/learning/learning";
+import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
+import { useTelemetryReporter } from "@/features/telemetry/telemetry";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { fonts } from "./theme";
 
@@ -178,6 +180,7 @@ export function AppShell() {
   const unread = useUnreadCount();
   useNavigateEvents();
   useDictationActivation();
+  useTelemetryReporter();
   const balance = me.data?.user.credits?.balance;
   // A switch the server turned off hides its view; a missing switch counts as off.
   const features = config.data?.features;
@@ -228,6 +231,7 @@ export function AppShell() {
 
   return (
     <div className={styles.root}>
+      <TelemetryConsentDialog />
       <header className={styles.header}>
         <span className={styles.wordmark}>{t("app.name")}</span>
         {balance !== undefined && (
