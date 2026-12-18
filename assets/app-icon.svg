@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64" role="img">
+  <title>UniAiKit</title>
+  <desc>A person in the U of UniAiKit, with a folded page at the upper right.</desc>
+  <defs>
+    <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="5.6" numOctaves="3" seed="7"/>
+      <feColorMatrix values="0 0 0 0 .96  0 0 0 0 .95  0 0 0 0 .93  0 0 0 .25 -.115"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#09648A"/>
+  <rect width="64" height="64" rx="14" filter="url(#grain)"/>
+  <g id="reader" fill="#FFFFFF">
+    <path d="M12 12L24 21V32C24 38 27 42 32 43C37 42 40 38 40 32V30L52 21V32C52 45 44 52 32 52C20 52 12 45 12 32Z M40 24V12H56Z"/>
+    <circle cx="30" cy="14" r="6"/>
+  </g>
+</svg>

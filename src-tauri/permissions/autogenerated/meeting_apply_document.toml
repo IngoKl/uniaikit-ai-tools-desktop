@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-apply-document"
+description = "Enables the meeting_apply_document command without any pre-configured scope."
+commands.allow = ["meeting_apply_document"]
+
+[[permission]]
+identifier = "deny-meeting-apply-document"
+description = "Denies the meeting_apply_document command without any pre-configured scope."
+commands.deny = ["meeting_apply_document"]

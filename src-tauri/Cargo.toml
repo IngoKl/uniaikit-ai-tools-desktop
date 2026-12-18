@@ -1,0 +1,114 @@
+[package]
+name = "uniaikit-desktop"
+version = "0.5.0"
+description = "UniAiKit Desktop: the Windows app for UniAiKit tools and chats."
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[lib]
+# `_lib` avoids a name clash with the binary on Windows (cargo#8519).
+name = "uniaikit_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+# Not used by the build script's code: as a build dependency its own build
+# script (which fetches sherpa-onnx's prebuilt DLLs) runs before ours, so
+# build.rs can stage the DLLs (docs/architecture.md#dictation). Same version as `sherpa-onnx`.
+sherpa-onnx-sys = { version = "=2.0.4", default-features = false, features = ["shared"] }
+# build.rs verifies the staged DLLs, sherpa-onnx's archive and silero_vad.onnx
+# against pinned SHA-256 hashes (docs/architecture.md#dictation). Already a dependency below.
+sha2 = "0.10"
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-http = "2"
+# Windows toasts, raised from Rust only (the web view gets no `notification:*`).
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+# App updates from GitHub Releases (docs/architecture.md#updates), used from
+# Rust only: the web view gets no `updater:*` permission.
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# The loopback sign-in listener (`net`, `io-util`, `time`) and the gates (`sync`).
+tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
+url = "2"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"
+log = "0.4"
+# Dictation (docs/architecture.md#dictation). The engine: sherpa-onnx's own safe bindings over
+# its prebuilt C API (`shared`: four DLLs next to the exe, no CMake/clang;
+# `SHERPA_ONNX_ARCHIVE_DIR` builds offline). Our crate stays unsafe-free.
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
+# Push-to-talk: combos, F13–F24 and the Copilot key with press and release
+# (RegisterHotKey, no hook); the global-shortcut plugin is used from Rust only.
+tauri-plugin-global-shortcut = "2.3"
+# A lone Right Ctrl/Right Alt or mouse X1/X2: polled key state, no hook, no
+# key swallowed; only the bound key is compared, nothing is recorded.
+device_query = "4.0.1"
+# The microphone (WASAPI); audio stays in memory.
+cpal = "0.18"
+# Paste at the cursor: the clipboard (saved and restored) and Ctrl+V via SendInput.
+arboard = { version = "3.7", default-features = false }
+enigo = { version = "0.6.1", default-features = false }
+# Whether the foreground window changed between press and paste.
+active-win-pos-rs = "0.11"
+# Model archives: pure-Rust bzip2 (libbz2-rs-sys, no C compiler) and tar.
+bzip2 = "0.6"
+tar = "0.4"
+# Free space on the models' volume before a download (`GetDiskFreeSpaceExW`
+# behind a safe function; our crate stays unsafe-free). Its only Windows
+# dependency, `windows-sys` 0.101, is already in the tree.
+fs4 = { version = "=1.1.1", default-features = false }
+# Without a platform feature `keyring` keeps credentials in memory only:
+# enough for `cargo check`/`test` on another host, never for the app.
+keyring = "3.6"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+# `delete_files` sends files to the Recycle Bin. 5.4.2 is the floor: earlier
+# versions delete outright where there is no bin (network shares). Other
+# hosts answer `trash_unavailable`; the app ships for Windows only.
+trash = { version = "5.4.2", default-features = false, features = ["coinit_apartmentthreaded"] }
+# The quick bar's clipboard offer: whether a password manager marked the
+# content secret (`IsClipboardFormatAvailable` behind a safe function).
+# Already in the tree as `arboard`'s Windows backend.
+clipboard-win = "5.5"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+unwrap_used = "deny"
+expect_used = "warn"
+# Output goes through `log`; a stray print or debug macro is a mistake.
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+todo = "deny"
+unimplemented = "deny"
+large_futures = "warn"

@@ -1,0 +1,72 @@
+name: Release
+
+# Builds the signed Windows installer and publishes the GitHub release the
+# app's updater reads (docs/releasing.md). Start it from the Actions tab on
+# `main` once package.json carries the new version; it tags v<version>
+# itself and refuses a version that is not newer than the latest release.
+#
+# The signing key can push code to every installed app, so:
+# - the secrets live in the `release` environment (protect it: only `main`,
+#   ideally with a required reviewer; see docs/releasing.md),
+# - the job runs only on `main`,
+# - checkout keeps no token in .git/config, so `npm ci`'s install scripts
+#   cannot push with it,
+# - third-party actions are pinned by commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes (plain text; shown in the app and on GitHub)
+        type: string
+        required: false
+      draft:
+        description: Publish as a draft (installed apps ignore drafts)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
+        with:
+          workspaces: src-tauri
+      - name: Write the release notes
+        shell: bash
+        # Through the environment, never interpolated into the script.
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: printf '%s\n' "${NOTES:-}" > "$RUNNER_TEMP/release-notes.txt"
+      - name: Build the signed installer and latest.json
+        shell: bash
+        run: npm run release:build -- --notes "$RUNNER_TEMP/release-notes.txt"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Publish the release
+        shell: bash
+        run: npm run release:publish -- ${{ inputs.draft && '--draft' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-reveal"
+description = "Enables the meeting_reveal command without any pre-configured scope."
+commands.allow = ["meeting_reveal"]
+
+[[permission]]
+identifier = "deny-meeting-reveal"
+description = "Denies the meeting_reveal command without any pre-configured scope."
+commands.deny = ["meeting_reveal"]

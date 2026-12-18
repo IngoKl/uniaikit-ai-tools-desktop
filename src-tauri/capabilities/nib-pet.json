@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "nib-pet",
+  "description": "Nib's optional desktop window (src-tauri/src/nib_pet.rs), a toy: it listens to its status (nib-pet://status: counts, flags and a skin slug, emitted to this window by name; like every listening window it could also hear events emitted to main, which carry nothing sensitive, see .claude/rules/rust-core.md), reads that status and how long the mouse cursor has not moved, asks the core to open Nib's chat, the inbox or the newest result in the main window (the core picks the route), steps along its row (the core moves only this window, inside its work area), hides itself (which turns its setting off), starts dragging its own window, reads, closes and acts on its speech bubble (nib-pet://bubble carries only an id and a kind; the core keeps the action's route), grows for a bubble or its menu (inside its work area), and starts, pauses, resumes and ends Nib's timer (local to this PC). Nothing else: no HTTP, no store, no tokens, no other command.",
+  "windows": ["nib-pet"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-nib-pet-idle-seconds",
+    "allow-nib-pet-status",
+    "allow-nib-pet-open",
+    "allow-nib-pet-step",
+    "allow-nib-pet-hide",
+    "allow-nib-pet-bubble",
+    "allow-nib-pet-bubble-dismiss",
+    "allow-nib-pet-bubble-act",
+    "allow-nib-pet-expand",
+    "allow-nib-timer-start",
+    "allow-nib-timer-pause",
+    "allow-nib-timer-resume",
+    "allow-nib-timer-stop"
+  ]
+}

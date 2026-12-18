@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quick-bar-clipboard"
+description = "Enables the quick_bar_clipboard command without any pre-configured scope."
+commands.allow = ["quick_bar_clipboard"]
+
+[[permission]]
+identifier = "deny-quick-bar-clipboard"
+description = "Denies the quick_bar_clipboard command without any pre-configured scope."
+commands.deny = ["quick_bar_clipboard"]

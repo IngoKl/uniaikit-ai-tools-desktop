@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-timer-pause"
+description = "Enables the nib_timer_pause command without any pre-configured scope."
+commands.allow = ["nib_timer_pause"]
+
+[[permission]]
+identifier = "deny-nib-timer-pause"
+description = "Denies the nib_timer_pause command without any pre-configured scope."
+commands.deny = ["nib_timer_pause"]

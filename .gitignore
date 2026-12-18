@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+src-tauri/target/
+src-tauri/gen/schemas/
+# sherpa-onnx DLLs staged by src-tauri/build.rs for the installer
+src-tauri/resources/sherpa/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+npm-debug.log*
+
+# Claude Code: per-machine settings and scratch state
+.claude/settings.local.json
+.claude/worktrees/
+.claude/agent-memory-local/
+.claude/scheduled_tasks.lock

@@ -1,0 +1,13 @@
+extends:
+  - recommended
+
+rules:
+  # The platform is Django: every collection path ends in a slash.
+  no-path-trailing-slash: off
+  # /oauth/authorize is opened in the browser and answers with redirects;
+  # /oauth/revoke always answers 200 (RFC 7009).
+  operation-4xx-response: warn
+  operation-2xx-response: warn
+  # RunEvent describes the SSE `data` payloads. OpenAPI 3.1 cannot attach it
+  # to text/event-stream, so it is referenced through `x-event-schema` only.
+  no-unused-components: warn

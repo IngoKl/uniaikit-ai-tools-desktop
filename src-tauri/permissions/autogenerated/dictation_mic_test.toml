@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dictation-mic-test"
+description = "Enables the dictation_mic_test command without any pre-configured scope."
+commands.allow = ["dictation_mic_test"]
+
+[[permission]]
+identifier = "deny-dictation-mic-test"
+description = "Denies the dictation_mic_test command without any pre-configured scope."
+commands.deny = ["dictation_mic_test"]

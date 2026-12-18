@@ -1,0 +1,224 @@
+// Builds and publishes a release the app's updater can read
+// (docs/architecture.md#updates, docs/releasing.md).
+//
+//   npm run release:build      # signed NSIS installer + .sig + latest.json
+//   npm run release:publish    # GitHub release v<version> with those three files
+//
+// The version is package.json's (tauri.conf.json reads it from there). The
+// updater reads
+//   https://github.com/<repo>/releases/latest/download/latest.json
+// (`plugins.updater.endpoints` in tauri.conf.json), so the newest release
+// that is not a draft or pre-release is what every installed app updates to.
+//
+// Signing: TAURI_SIGNING_PRIVATE_KEY (the key itself or a path to it) and
+// TAURI_SIGNING_PRIVATE_KEY_PASSWORD. The public half is
+// `plugins.updater.pubkey`; an installer signed with another key is refused
+// by every installed app. Lose the key and the installed apps can no longer
+// be updated: keep it backed up, never in the repository.
+//
+// Options:
+//   build --notes <file>   release notes, plain text: they go into latest.json
+//                          (the app shows them) and publish takes them from
+//                          there for GitHub, so both say the same; default
+//                          "UniAiKit Desktop <version>"
+//   publish --draft        publish as a draft (the updater ignores drafts)
+//
+// publish refuses a version that is not newer than the latest release (it
+// would become "latest" and hold everyone back) and a commit GitHub does not
+// have yet (the tag must point at the code that was built).
+//
+// A build locked to one instance (UNIAIKIT_PLATFORM_URL) is never released
+// here: it does not update itself, and its installer must not become the
+// public one.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const TARGET = "x86_64-pc-windows-msvc";
+const PLATFORM_KEY = "windows-x86_64";
+
+const [command, ...rest] = process.argv.slice(2);
+const options = parseOptions(rest);
+const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
+const tag = `v${version}`;
+const repo = releaseRepo();
+const bundleDir = join(targetDir(), TARGET, "release", "bundle", "nsis");
+const installerName = `UniAiKit_${version}_x64-setup.exe`;
+const installer = join(bundleDir, installerName);
+const signature = `${installer}.sig`;
+const manifest = join(bundleDir, "latest.json");
+
+switch (command) {
+  case "build":
+    build();
+    break;
+  case "publish":
+    publish();
+    break;
+  default:
+    fail("Usage: node scripts/release.mjs build [--notes <file>] | publish [--draft]");
+}
+
+// ------------------------------------------------------------------ build
+
+function build() {
+  if (process.env.UNIAIKIT_PLATFORM_URL?.trim()) {
+    fail("UNIAIKIT_PLATFORM_URL is set: a locked build is never a public release.");
+  }
+  if (!process.env.TAURI_SIGNING_PRIVATE_KEY) {
+    fail(
+      "TAURI_SIGNING_PRIVATE_KEY is not set (the updater key or a path to it); see docs/releasing.md.",
+    );
+  }
+  console.log(`Release ${tag} for ${repo}`);
+  run("node", ["scripts/build-windows.mjs", "--config", "src-tauri/tauri.updater.conf.json"]);
+  for (const file of [installer, signature]) {
+    if (!existsSync(file)) fail(`Missing after the build: ${relative(ROOT, file)}`);
+  }
+  writeFileSync(manifest, `${JSON.stringify(updateManifest(), null, 2)}\n`);
+  console.log("\nRelease files:");
+  for (const file of [installer, signature, manifest]) console.log(`  ${relative(ROOT, file)}`);
+  console.log("\nNext: npm run release:publish");
+}
+
+/** The updater's `latest.json` (tauri-plugin-updater's static format). */
+function updateManifest() {
+  return {
+    version,
+    notes: releaseNotes(),
+    pub_date: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    platforms: {
+      [PLATFORM_KEY]: {
+        signature: readFileSync(signature, "utf8").trim(),
+        url: `https://github.com/${repo}/releases/download/${tag}/${installerName}`,
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------- publish
+
+function publish() {
+  for (const file of [installer, signature, manifest]) {
+    if (!existsSync(file))
+      fail(`Missing: ${relative(ROOT, file)}. Run npm run release:build first.`);
+  }
+  const built = JSON.parse(readFileSync(manifest, "utf8"));
+  if (built.version !== version) {
+    fail(`latest.json is for ${built.version}, package.json says ${version}. Build again.`);
+  }
+  if (succeeds("gh", ["release", "view", tag, "--repo", repo])) {
+    fail(`${repo} already has a release ${tag}. Raise the version in package.json first.`);
+  }
+  const latest = output("gh", [
+    "release",
+    "view",
+    "--repo",
+    repo,
+    "--json",
+    "tagName",
+    "--jq",
+    ".tagName",
+  ]);
+  if (latest && !isNewer(version, latest.replace(/^v/, ""))) {
+    fail(
+      `${version} is not newer than the latest release ${latest}; installed apps would not take it.`,
+    );
+  }
+  // Tags the commit that was built; GitHub must have it, or the tag would point elsewhere.
+  const head = output("git", ["rev-parse", "HEAD"]);
+  if (!head || !output("git", ["branch", "--remotes", "--contains", head])) {
+    fail("The current commit is not pushed. Commit and push, then publish.");
+  }
+  const notesFile = join(bundleDir, "release-notes.md");
+  writeFileSync(notesFile, `${built.notes ?? `UniAiKit Desktop ${version}`}\n`);
+  const args = [
+    "release",
+    "create",
+    tag,
+    installer,
+    signature,
+    manifest,
+    "--repo",
+    repo,
+    "--title",
+    `UniAiKit Desktop ${version}`,
+    "--notes-file",
+    notesFile,
+    "--target",
+    head,
+  ];
+  if (options.draft) args.push("--draft");
+  run("gh", args);
+  console.log(
+    options.draft
+      ? `\nDraft ${tag} created; installed apps see it once it is published.`
+      : `\nPublished ${tag}: installed apps find it at their next check.`,
+  );
+}
+
+// ---------------------------------------------------------------- helpers
+
+function parseOptions(args) {
+  const parsed = { notes: undefined, draft: false };
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--draft" && command === "publish") parsed.draft = true;
+    else if (args[i] === "--notes" && command === "build") parsed.notes = args[++i];
+    else fail(`Unknown option for ${command}: ${args[i]}`);
+  }
+  return parsed;
+}
+
+function releaseNotes() {
+  const written = options.notes ? readFileSync(resolve(options.notes), "utf8").trim() : "";
+  return written || `UniAiKit Desktop ${version}`;
+}
+
+/** Whether `a` comes after `b` (major.minor.patch; a pre-release counts as its core). */
+function isNewer(a, b) {
+  const parts = (v) => v.split(/[-+]/)[0].split(".").map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < 3; i += 1) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  }
+  return false;
+}
+
+/** `owner/name` from the updater endpoint, so the two never disagree. */
+function releaseRepo() {
+  const config = JSON.parse(readFileSync(join(ROOT, "src-tauri", "tauri.conf.json"), "utf8"));
+  const endpoint = config.plugins?.updater?.endpoints?.[0] ?? "";
+  const match =
+    /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/latest\/download\/latest\.json$/.exec(
+      endpoint,
+    );
+  if (!match) fail(`The updater endpoint is not a GitHub latest.json: ${endpoint}`);
+  return match[1];
+}
+
+function targetDir() {
+  return process.env.CARGO_TARGET_DIR
+    ? resolve(process.env.CARGO_TARGET_DIR)
+    : join(ROOT, "src-tauri", "target");
+}
+
+function succeeds(cmd, args) {
+  return spawnSync(cmd, args, { cwd: ROOT, stdio: "ignore" }).status === 0;
+}
+
+function output(cmd, args) {
+  const result = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+function run(cmd, args) {
+  console.log(`\n> ${cmd} ${args.join(" ")}`);
+  const result = spawnSync(cmd, args, { cwd: ROOT, stdio: "inherit" });
+  if (result.status !== 0) fail(`${cmd} failed (exit ${result.status ?? result.signal}).`);
+}
+
+function fail(message) {
+  console.error(`\n${message}`);
+  process.exit(1);
+}

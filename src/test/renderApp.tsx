@@ -1,0 +1,138 @@
+/**
+ * Renders the whole app against the mock platform, as a person would see it.
+ * The browser bridge stands in for Tauri; MSW answers the platform calls.
+ */
+
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { vi } from "vitest";
+import { App, InstanceSetupApp } from "@/app/App";
+import { createQueryClient } from "@/app/queryClient";
+import { createAppRouter } from "@/app/router";
+import { createServices } from "@/app/services";
+import { QuickBarApp } from "@/features/quickBar/QuickBarApp";
+import { createI18n } from "@/i18n";
+import { createHandlers } from "@/mocks/handlers";
+import type { SaveFormat, UpdatesBridge } from "@/platform/bridge";
+import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
+import { createBrowserAppEvents } from "@/platform/browserLocal";
+import type { DictationBridge } from "@/platform/dictation";
+import type { MeetingsBridge } from "@/platform/meetings";
+
+export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
+
+export interface RenderAppOptions {
+  path?: string;
+  signedIn?: boolean;
+  /** The person's pick in the save dialog; `null` cancels. Defaults to the first format. */
+  chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
+  /** The meeting recorder's stand-in; defaults to an empty `createFakeMeetings()`. */
+  meetings?: MeetingsBridge;
+  /** The updater's stand-in; defaults to `createFakeUpdates()` (up to date). */
+  updates?: UpdatesBridge;
+  /** Dictation's stand-in; defaults to `createFakeDictation()` (no platform settings). */
+  dictation?: DictationBridge;
+}
+
+function testBridge(
+  chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"],
+  meetings?: MeetingsBridge,
+  updates?: UpdatesBridge,
+  dictation?: DictationBridge,
+) {
+  const storage = window.sessionStorage;
+  const restart = vi.fn();
+  /** Files the app wrote, instead of downloads. */
+  const saveFile = vi.fn<(fileName: string, bytes: Uint8Array) => void>();
+  /** Emits what the core's poller and toast clicks would (`emitUnreadCount`, `emitNavigate`). */
+  const events = createBrowserAppEvents();
+  const bridge = createBrowserBridge({
+    storage,
+    fetch: (request) => globalThis.fetch(request),
+    restart,
+    saveFile,
+    events,
+    ...(chooseSaveFormat && { chooseSaveFormat }),
+    ...(meetings && { meetings }),
+    ...(updates && { updates }),
+    ...(dictation && { dictation }),
+  });
+  return { bridge, storage, restart, saveFile, events };
+}
+
+/** First start: no instance chosen yet. */
+export async function renderInstanceSetup() {
+  window.sessionStorage.clear();
+  const { bridge, storage, restart } = testBridge();
+  const result = render(<InstanceSetupApp bridge={bridge} i18n={await createI18n("de")} />);
+  return { ...result, bridge, storage, restart };
+}
+
+export async function renderApp({
+  path = "/",
+  signedIn = true,
+  chooseSaveFormat,
+  meetings,
+  updates,
+  dictation,
+}: RenderAppOptions = {}) {
+  window.sessionStorage.clear();
+  storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
+  const { bridge, storage, restart, saveFile, events } = testBridge(
+    chooseSaveFormat,
+    meetings,
+    updates,
+    dictation,
+  );
+  if (signedIn) await bridge.auth.signIn();
+
+  const services = await createServices(bridge, await createI18n("de"));
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+
+  const result = render(<App services={services} queryClient={queryClient} router={router} />);
+  return { ...result, router, services, storage, restart, saveFile, events };
+}
+
+/**
+ * The quick bar window against the mock platform; `hide` records Esc and the
+ * close button, `clipboard` is what the core answers for the clipboard (change
+ * it with `setClipboard`, then `show`).
+ */
+export async function renderQuickBar({
+  signedIn = true,
+  clipboard = null,
+}: {
+  signedIn?: boolean;
+  clipboard?: string | null;
+} = {}) {
+  window.sessionStorage.clear();
+  storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
+  const { bridge } = testBridge();
+  if (signedIn) await bridge.auth.signIn();
+  const services = await createServices(bridge, await createI18n("de"));
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const shown = new Set<() => void>();
+  let clipboardNow = clipboard;
+  const quickBarWindow = {
+    hide: vi.fn(() => Promise.resolve()),
+    clipboardText: vi.fn(() => Promise.resolve(clipboardNow)),
+    onShown: (listener: () => void) => {
+      shown.add(listener);
+      return () => shown.delete(listener);
+    },
+  };
+  const result = render(
+    <QuickBarApp services={services} queryClient={queryClient} window={quickBarWindow} />,
+  );
+  const show = () => {
+    for (const listener of shown) listener();
+  };
+  const setClipboard = (text: string | null) => {
+    clipboardNow = text;
+  };
+  return { ...result, services, hide: quickBarWindow.hide, show, setClipboard };
+}

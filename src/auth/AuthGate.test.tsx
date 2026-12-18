@@ -1,0 +1,102 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/api/errors";
+import { me } from "@/mocks/fixtures";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { mockServer, renderApp } from "@/test/renderApp";
+import { downloadUrlOf } from "./AccessRefusedView";
+
+beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
+afterEach(() => {
+  mockServer.resetHandlers();
+  vi.restoreAllMocks();
+});
+afterAll(() => mockServer.close());
+
+const ME = `${MOCK_PLATFORM_URL}/api/v1/me/`;
+
+function refuseMe(status: number, body: Record<string, unknown>) {
+  mockServer.use(
+    http.get(ME, () => HttpResponse.json({ success: false, ...body }, { status }), { once: true }),
+  );
+}
+
+describe("AuthGate refusals", () => {
+  it("explains a refused account and lets the person retry or switch accounts", async () => {
+    const user = userEvent.setup();
+    refuseMe(403, {
+      error: "desktop_not_allowed",
+      detail: "Für dein Konto ist die Desktop-App nicht freigeschaltet.",
+    });
+    await renderApp();
+
+    expect(
+      await screen.findByRole("heading", { name: "Kein Zugang mit der Desktop-App" }),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Für dein Konto ist die Desktop-App nicht freigeschaltet.",
+    );
+
+    // The operator switched it on meanwhile; the next try gets through.
+    await user.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    expect(await screen.findByText(`Hallo ${me.user.display_name}`)).toBeVisible();
+  });
+
+  it("signs out so another account can sign in", async () => {
+    const user = userEvent.setup();
+    refuseMe(403, { error: "account_deactivated", detail: "" });
+    await renderApp();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dein Konto ist deaktiviert.");
+    await user.click(screen.getByRole("button", { name: "Mit anderem Konto anmelden" }));
+
+    expect(await screen.findByRole("button", { name: "Im Browser anmelden" })).toBeVisible();
+  });
+
+  it("asks for an update and opens the server's download address", async () => {
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    refuseMe(426, {
+      error: "client_outdated",
+      detail: "",
+      min_client_version: "9.0.0",
+      download_url: "https://platform.mock/desktop/download/",
+    });
+    await renderApp();
+
+    expect(
+      await screen.findByRole("heading", { name: "Bitte aktualisiere die App" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Nötig ist mindestens Version 9\.0\.0/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Erneut versuchen" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Neue Version herunterladen" }));
+    expect(open).toHaveBeenCalledWith(
+      "https://platform.mock/desktop/download/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+});
+
+describe("downloadUrlOf", () => {
+  const outdated = (download_url: unknown) =>
+    new ApiError({
+      status: 426,
+      code: "client_outdated",
+      detail: "",
+      extra: { min_client_version: "9.0.0", download_url },
+    });
+
+  it("keeps only web addresses", () => {
+    expect(downloadUrlOf(outdated("https://example.org/app.exe"))).toBe(
+      "https://example.org/app.exe",
+    );
+    expect(downloadUrlOf(outdated(null))).toBeNull();
+    expect(downloadUrlOf(outdated("file:///C:/evil.exe"))).toBeNull();
+    expect(downloadUrlOf(outdated("javascript:alert(1)"))).toBeNull();
+    expect(downloadUrlOf(outdated("not a url"))).toBeNull();
+  });
+});

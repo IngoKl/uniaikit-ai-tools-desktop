@@ -1,0 +1,3965 @@
+openapi: 3.1.0
+info:
+  title: UniAiKit Desktop API
+  version: 0.5.0
+  summary: The versioned API between the Desktop App and the UniAiKit platform.
+  description: |
+    Contract for the Desktop App (the separate `uniaikit-ai-tools-desktop`
+    repository).
+
+    **Status:** 0.5.0. The canonical copy is `rest_api/openapi/v1.yaml` in
+    the platform repository, served unchanged at `/api/v1/openapi.yaml`.
+    Every operation here has a server route. The contract grows only in the
+    ways the open-set convention below allows; a change that breaks a client
+    raises the version and is recorded here. Each part beyond sign-in and
+    runs sits behind its own `ClientConfig.features` switch.
+
+    ## Conventions
+
+    - **Success envelope.** Every JSON success body carries `"success": true`
+      next to its fields, as `core.http_json.api_success_response` writes it.
+    - **Error envelope.** Every error body is
+      `{"success": false, "error": "<snake_case code>", "detail": "<German text>", ...extra}`
+      (`core.http_json.api_error_response`). `detail` is meant for the person.
+      Clients branch on `error`, never on `detail`.
+      - 401 carries `WWW-Authenticate`; the client refreshes once, then signs in again.
+      - 402 adds `balance` and `credits_exhausted` (`credit_refusal_response`).
+      - 429 sets the `Retry-After` header (seconds); the body carries no retry field.
+    - **Client identity.** The desktop sends
+      `X-UniAiKit-Client: desktop/<semver> (<os>; caps=<cap>,<cap>)` on every
+      request. It is **required** on requests authenticated with a desktop
+      OAuth token (and validated on `/client/config/` whenever present), and
+      optional for existing integrations that use `uniaikit_*` API keys. The
+      server answers `426` with `error: client_outdated` when the version is
+      below `min_client_version`.
+      A device token without the header gets `400 client_header_required`.
+    - **Capabilities** (`caps`, open set). `local_folders`: the client runs
+      the folder tools of a `tool_request` (`list_files`, `read_file`,
+      `search_files`, `write_file`, `move_files`, `copy_files`,
+      `make_folders`, `delete_files`) on folders the person granted. The server offers
+      local folders only to a client that declares it.
+    - **Access.** The desktop is off by default per platform
+      (`ClientConfig.features.desktop_enabled`). A token of an account that
+      may not use it gets `403 desktop_not_allowed`.
+    - **Tokens.** Access tokens look like `uakd_at_…`, refresh tokens like
+      `uakd_rt_…`. Clients rely on `expires_in`, never on a fixed lifetime.
+      **Refresh is single-flight:** a client never sends two refresh
+      requests at once. Refresh tokens are stored hashed, so there is no
+      grace period: a second refresh with the same token counts as reuse
+      and revokes the device.
+    - **Limits.** Desktop tokens have their own per-device rate limits,
+      separate from API keys: run starts per minute and per day, active runs
+      per person (`429 too_many_active_runs`), open event streams per device
+      and token requests per minute. Clients hard-code no numbers: they
+      honor `Retry-After`.
+    - **No CORS.** The server sends no CORS headers. The desktop makes every
+      HTTP call from its native core (Tauri's HTTP plugin), never with the
+      web view's own `fetch`.
+    - **Language.** `Accept-Language` (`de` or `en`) picks the language of
+      labels and `detail` texts. German is the default.
+    - **Open sets.** Clients ignore unknown JSON fields, unknown enum values
+      in fields marked *open*, and unknown SSE event types. The server may add
+      them without a version bump.
+    - **Ids** are opaque strings. Clients never parse them.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://{host}
+    variables:
+      host:
+        default: uniaikit.example.org
+        description: The one platform address the desktop app is configured with.
+
+security:
+  - deviceToken: []
+
+tags:
+  - name: auth
+    description: Browser sign-in with PKCE and per-device tokens.
+  - name: client
+    description: Client configuration and the signed-in person.
+  - name: tools
+    description: Tools the person may run on the desktop.
+  - name: runs
+    description: One run resource with one event stream for tool runs and chat turns.
+  - name: chats
+    description: Chatbots and stored conversations.
+  - name: apps
+    description: The person's apps of the App Builder, opened in the system browser.
+  - name: dictation
+    description: Push-to-talk dictation, recognized on the PC; the models it downloads and the platform's fallbacks.
+  - name: inbox
+    description: The person's inbox („Nachrichten“) and the poller behind the app's notifications.
+  - name: assistants
+    description: The Lernbegleitung and Nib in the app.
+  - name: editor
+    description: The text editor, its AI writing help and the person's folders on the platform.
+  - name: meetings
+    description: The meeting recorder, which transcribes recordings kept on the PC and analyses the transcript.
+  - name: calendar
+    description: The person's next appointments, for Nib's reminders.
+  - name: meta
+    description: The contract itself.
+
+paths:
+  /oauth/authorize:
+    get:
+      tags: [auth]
+      operationId: oauthAuthorize
+      summary: Start the browser sign-in (opened in the system browser, not called by the app).
+      description: |
+        Authorization code flow with PKCE (RFC 7636, `S256` only) and a
+        loopback redirect (RFC 8252 §7.3): `http://127.0.0.1:{any port}/callback`
+        (the client is registered without a port; `localhost` is not allowed).
+        The platform shows its normal login, then a consent page naming the
+        device, and redirects with `code` and `state`. The server grants
+        exactly one scope, `desktop`.
+      security: []
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, const: code } }
+        - {
+            name: client_id,
+            in: query,
+            required: true,
+            schema: { type: string, const: uniaikit-desktop },
+          }
+        - name: redirect_uri
+          in: query
+          required: true
+          schema: { type: string, format: uri, pattern: '^http://127\.0\.0\.1:\d{1,5}/callback$' }
+        - {
+            name: code_challenge,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 43, maxLength: 128 },
+          }
+        - {
+            name: code_challenge_method,
+            in: query,
+            required: true,
+            schema: { type: string, const: S256 },
+          }
+        - { name: state, in: query, required: true, schema: { type: string, minLength: 16 } }
+        - { name: scope, in: query, required: false, schema: { type: string, const: desktop } }
+        - name: device_name
+          in: query
+          required: true
+          description: Shown on the consent page and in the device list, e.g. the Windows computer name.
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "302":
+          description: Redirect to the login page, or back to `redirect_uri` with `code` and `state` (or `error`).
+
+  /oauth/token:
+    post:
+      tags: [auth]
+      operationId: oauthToken
+      summary: Exchange an authorization code or rotate a refresh token.
+      description: |
+        Refresh tokens rotate on every use. Presenting a refresh token that
+        was already rotated revokes the whole device grant (reuse detection).
+        There is no grace period, so clients must refresh single-flight.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/AuthorizationCodeGrant"
+                - $ref: "#/components/schemas/RefreshTokenGrant"
+      responses:
+        "200":
+          description: New tokens.
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "400":
+          description: OAuth error (RFC 6749 §5.2). This endpoint uses the OAuth error shape, not the platform envelope.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthError" }
+        "401":
+          description: "`invalid_client` (RFC 6749 §5.2), in the OAuth error shape."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /oauth/revoke:
+    post:
+      tags: [auth]
+      operationId: oauthRevoke
+      summary: Revoke this device's grant (sign-out). Always answers 200 (RFC 7009).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token, client_id]
+              properties:
+                token: { type: string }
+                token_type_hint: { type: string, enum: [refresh_token, access_token] }
+                client_id: { type: string, const: uniaikit-desktop }
+      responses:
+        "200": { description: "Revoked, or the token was already unknown." }
+
+  /api/v1/openapi.yaml:
+    get:
+      tags: [meta]
+      operationId: getContract
+      summary: This contract.
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/yaml:
+              schema: { type: string }
+
+  /api/v1/client/config/:
+    get:
+      tags: [client]
+      operationId: getClientConfig
+      summary: Minimum client version, feature switches, upload limits, locale, theme.
+      description: |
+        Callable without a token, so the app can refuse to start or show the
+        sign-in screen with the right switches. The app vets a platform
+        address with it: the server answers it without a login, behind the
+        platform's login wall, and without any redirect, with or without the
+        trailing slash and over plain HTTP. A device token is optional; when
+        it names a live device, `features.desktop_enabled` says whether that
+        account may use the app. A token that does not authenticate is
+        ignored, never answered with 401. `X-UniAiKit-Client` is checked
+        only when it is sent.
+      security: [{}, { deviceToken: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The configuration for this client.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClientConfig" }
+        "400":
+          description: "`X-UniAiKit-Client` was sent but is malformed (`error: client_header_required`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/me/:
+    get:
+      tags: [client]
+      operationId: getMe
+      summary: The signed-in person, locale and credit balance.
+      description: Also answers a `uniaikit_*` API key, with `device` null.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400":
+          description: "A device token without a valid `X-UniAiKit-Client` (`error: client_header_required`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`account_deactivated`, or `desktop_not_allowed` when the account may not use the desktop app."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/tools/:
+    get:
+      tags: [tools]
+      operationId: listTools
+      summary: Tools the person may run on a surface.
+      description: |
+        Extends the existing tool list. With `surface=desktop` the server
+        applies the desktop `SurfacePolicy` (including own Workshop tools and
+        the per-utility admin switch) and adds `icon` and `fields`.
+
+        **This contract describes only `surface=desktop`.** Without `surface`
+        the server answers the legacy shape for API-key integrations, which
+        is not part of this contract; a request with a device token always
+        gets the desktop shape. Only tools the desktop can run are listed.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: surface
+          in: query
+          required: false
+          description: The desktop always sends `desktop`.
+          schema: { type: string, enum: [desktop] }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of tools.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ToolPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/runs/:
+    post:
+      tags: [runs]
+      operationId: createRun
+      summary: Start a tool run. Answers 202 with the run at once.
+      description: |
+        Goes through the platform's headless run door (`utilities/execution/`).
+        Files are sent raw; the server extracts text and checks them like
+        uploads on the web. Admission checks the wallet (402 when empty);
+        credits are charged per model call while the run works, and a failed
+        run is refunded. If the wallet empties between the 202 and the start,
+        the run ends with an `error` event with code `insufficient_credits`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/CreateRunForm" }
+            encoding:
+              fields: { contentType: application/json }
+      responses:
+        "202":
+          description: The run was accepted.
+          headers:
+            Location: { schema: { type: string }, description: URL of the run. }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`); retry it shortly."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      tags: [runs]
+      operationId: listRuns
+      summary: The person's runs, newest first (the Verlauf view).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/RunKind" }
+        - name: tool_id
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of runs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/runs/{run_id}/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    get:
+      tags: [runs]
+      operationId: getRun
+      summary: A run's current or final state, with its result.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/runs/{run_id}/events/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    get:
+      tags: [runs]
+      operationId: streamRunEvents
+      summary: Server-Sent Events of one run.
+      description: |
+        The browser's wire format (`utilities/sse.py`) plus an SSE `id:` line on
+        every frame, so a dropped connection resumes with `Last-Event-ID`
+        (or `?after=`, for a client that cannot set the header).
+        The stream replays everything after that id, then follows live.
+        A finished run replays its frames and closes after `done`; once its
+        events are swept (a day after it ended) it answers its `result` or
+        `error` and `done` from the run, numbered after its last event.
+        A connection lasts at most about 120 s; the server then closes it
+        without `done` and the client resumes with `Last-Event-ID`. An idle
+        stream sends a `: keepalive` comment about every 15 s. Clients open
+        a stream only while the run is active; a device holds a few at once
+        (`429 too_many_streams` with `Retry-After` beyond that).
+
+        A streamed answer arrives as `delta` events of a few hundred
+        characters each. Every `delta` text appended in order is the answer
+        as written so far; the `result` carries it whole (as the tool
+        finished it) and replaces what the deltas showed.
+
+        Every frame is `event: <type>` + `data: <JSON>`; the JSON schemas
+        are listed under `components.schemas.RunEvent*`. **Open set:**
+        clients ignore event types they do not know. Reserved: `plan`.
+
+        A `chat_turn` with local folders also sends `tool_request`
+        (run one folder tool on the PC and answer with `postToolResult`
+        within `timeout_seconds`; the turn waits for it) and, before its
+        `result`, at most one `approval_request` (a change the person
+        decides with `decideApproval`). Both are sent only to a client that
+        declared `local_folders`.
+
+        Order: `status`* → (`notice` | `reasoning` | `delta` | `activity` |
+        `tool_request`)* → `approval_request`? → (`result` | `error`) →
+        `done`. `done` is always last.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: Last-Event-ID
+          in: header
+          description: The `id` of the last frame the client received.
+          schema: { type: string }
+        - name: after
+          in: query
+          description: The same as `Last-Event-ID`; the header wins when both are sent.
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames; see `RunEvent`.
+              x-event-schema: { $ref: "#/components/schemas/RunEvent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/runs/{run_id}/cancel/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: cancelRun
+      summary: Stop a tool run. Idempotent; a finished run is returned unchanged.
+      description: |
+        Only `tool` runs can be canceled in v1. A `chat_turn` that is
+        already running is stored and charged as on the web, so canceling
+        one answers `409 run_not_cancelable`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: "The run after the cancel request. A queued run ends at once; a running one ends `canceled` and is refunded: a streamed answer stops at its next piece, any other run when its tool returns, its result discarded. Its stream ends with an `error` event (code `canceled`) and `done`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The run cannot be canceled (`error: run_not_cancelable`), e.g. a `chat_turn`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/runs/{run_id}/tool-results/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: postToolResult
+      summary: Answer one `tool_request` of a running `chat_turn`.
+      description: |
+        Only the run's own person and device answer, once per `call_id`,
+        while the call waits; a second answer to the same call is `409`.
+        `read_file` sends the raw file as `file`; the server extracts its
+        text as it does for an upload, and that text reaches the model as
+        untrusted material. Every other tool sends only `result`. A call the
+        client refuses (outside the grant, a removed grant, a read-only
+        folder, an unknown tool) is answered with `outcome: error` and a
+        code, never run.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ToolResultForm" }
+      responses:
+        "200":
+          description: The answer was taken.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Success" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The call is not waiting (`error: call_not_pending`): answered, timed out, or its turn ended."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+
+  /api/v1/runs/{run_id}/tool-calls/{call_id}/content/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+      - name: call_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runs]
+      operationId: downloadToolContent
+      summary: The bytes a `write_file` call writes.
+      description: |
+        For a `write_file` request that names `content_url`: the file the
+        server rendered (a `.docx` or `.pdf` from the model's Markdown), for
+        the run's own person and device, while the call waits.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The call is not waiting (`error: call_not_pending`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/runs/{run_id}/approvals/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: decideApproval
+      summary: Decide the `approval_request` a `chat_turn` ended with.
+      description: |
+        `confirm` starts the turn that runs the held call, as the web's
+        „Bestätigen“ does: a new `chat_turn` in the same conversation,
+        answered `202` and streamed like any turn. It names the same
+        `local_folders` and `folder_mode` as the turn that asked, so the
+        folder is mounted again. A held call runs only as it was proposed;
+        to change it, the person dismisses it and writes what to do instead.
+        `dismiss` answers `200` and runs nothing.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalDecision" }
+      responses:
+        "200":
+          description: "Dismissed (`decision: dismiss`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalDismissed" }
+        "202":
+          description: "Confirmed: the turn that runs the held call (`decision: confirm`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The proposal is decided or expired (`error: proposal_not_pending`), or a turn is still running in this conversation (`error: turn_in_progress`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ChatStreamBusy" }
+
+  /api/v1/runs/{run_id}/files/{file_id}/:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+      - name: file_id
+        in: path
+        required: true
+        description: "A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`)."
+        schema: { type: string }
+    get:
+      tags: [runs]
+      operationId: downloadRunFile
+      summary: Download one result file (e.g. a .docx or .pdf the server produced).
+      description: |
+        A succeeded run lists its files in `RunResult.files`. The Markdown
+        file is the result as written; `.docx` and `.pdf` are rendered on
+        download, with the platform's AI-provenance marks, and count toward
+        the person's export limit (`429 too_many_exports`). Another
+        person's run, a run without a result and an unknown `file_id`
+        answer `404 file_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The file, with `Content-Type` per `ResultFile.content_type`.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            text/markdown:
+              schema: { type: string }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: "The result is too large for this format (`error: document_too_large`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500":
+          description: "The file could not be rendered (`error: export_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/chatbots/:
+    get:
+      tags: [chats]
+      operationId: listChatbots
+      summary: Platform chatbots and the person's custom chatbots (the „Neuer Chat“ picker).
+      description: |
+        The platform's chatbots the person may use on the desktop come first,
+        then their custom chatbots (own, shared with them, listed in
+        „Empfohlen“) with ids of the form `custom:<uuid>`. Every chat
+        operation answers `403 chats_disabled` while
+        `ClientConfig.features.chats` is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The chatbots.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatbotList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/conversations/:
+    get:
+      tags: [chats]
+      operationId: listConversations
+      summary: The person's stored conversations, newest first.
+      description: |
+        The person's own and shared conversations with the chatbots of
+        `listChatbots`. A conversation without any message is left out
+        (unless its first turn is still answering) and deleted after a grace
+        period.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in titles.
+          schema: { type: string, maxLength: 200 }
+        - name: chatbot_id
+          in: query
+          description: "Only conversations with this chatbot, e.g. the KI-Chat's own view."
+          schema: { type: string, maxLength: 200 }
+        - name: exclude_chatbot_id
+          in: query
+          description: "Leave out conversations with this chatbot, e.g. the KI-Chat in the list of the other chatbots."
+          schema: { type: string, maxLength: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of conversations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+    post:
+      tags: [chats]
+      operationId: createConversation
+      summary: Start a stored conversation with a chatbot.
+      description: |
+        `chatbot_id` is an id from `listChatbots` (`404 chatbot_not_found`
+        otherwise). A custom chatbot's conversation opens with its greeting
+        as the first assistant message; any other starts empty.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateConversationRequest" }
+      responses:
+        "201":
+          description: The new, empty conversation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/conversations/{conversation_id}/:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    get:
+      tags: [chats]
+      operationId: getConversation
+      summary: One conversation with its messages.
+      description: |
+        A turn that has not stored its exchange yet is shown from its run:
+        the question while it runs, then an assistant message with empty
+        `markdown`, its `run_id` and the run's `status`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The conversation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationDetailEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/conversations/{conversation_id}/messages/:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    post:
+      tags: [chats]
+      operationId: sendMessage
+      summary: Send a message; answers 202 with a `chat_turn` run streamed like a tool run.
+      description: |
+        The turn is admitted like a turn on the web (402 on an empty wallet,
+        403 or 404 when the chatbot may not be used) and runs on the web
+        chat's pool: its stream carries `delta`, `reasoning` and `activity`,
+        then `result` (the answer as `markdown`, no files) or `error`, then
+        `done`. The exchange is stored in the conversation and charged like
+        a turn on the web; a turn cannot be canceled. Files are allowed
+        only for a chatbot whose `accepts_files` is not empty: each one is
+        checked like an upload on the web (`400 file_rejected`) and its text
+        is kept in the person's folder „Desktop-Anhänge“.
+
+        **Local folders.** A client that declared `local_folders`
+        may name folders the person granted on the PC (`local_folders`).
+        The KI-Chat then mounts each as one of its folders: its turn sends
+        `tool_request` events and waits for `postToolResult`. Every write is
+        proposed (`approval_request`) unless `folder_mode` is `auto`: then
+        every call the turn would propose runs unasked (writes, metered
+        tools, deletes). Refusals stay refusals, and a local folder not
+        marked `writable` is never written. Local folders need the switch `features.local_folders` and
+        the KI-Chat's „Ordner“ Fähigkeit; otherwise the turn is refused with
+        `409 local_folders_unavailable`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SendMessageForm" }
+      responses:
+        "202":
+          description: The turn was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A turn is still running in this conversation (`error: turn_in_progress`), a request with this `Idempotency-Key` is (`error: idempotency_in_progress`), or local folders cannot be used here (`error: local_folders_unavailable`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ChatStreamBusy" }
+
+  /api/v1/apps/:
+    get:
+      tags: [apps]
+      operationId: listApps
+      summary: The person's apps of the App Builder, as „Meine Apps“ on the web lists them.
+      description: |
+        The person's own apps (drafts included) while they may use the App
+        Builder, newest change first, then the apps shared with them,
+        directly or through a team, while published, by their latest
+        publication. A suspended app is left out. The app opens in the
+        system browser at `web_url`; nothing of it runs in the client.
+        Answers `403 apps_disabled` while `ClientConfig.features.apps` is
+        off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in names and descriptions; every word must occur.
+          schema: { type: string, maxLength: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of apps.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/writing-help/:
+    get:
+      tags: [editor]
+      operationId: getWritingHelp
+      summary: The tool behind the editor's „KI-Hilfe“, its form and limits.
+      description: |
+        The web's folder editor runs its „KI-Hilfe“ through one utility
+        (today the Schreibassistenz, `schreibassistenz-v1`); this names it,
+        so the app follows a change on the platform without an update.
+        The app starts it with `createRun` (`source: editor`), the selected
+        text as `text` and the values of `tool.fields` as `fields`, exactly
+        as the web panel posts them: the task (`aktion`, one of the
+        options of that field), `tonfall`, `anweisung`, up to
+        `context_chars` of the text before and after the selection
+        (`text_davor`, `text_danach`) and, for „Neuer Vorschlag“, the
+        previous suggestion (`bisheriger_vorschlag`). Role access,
+        deactivation, credits, masking and screening apply as on the web.
+        `writing_help` is null when the person may not use the tool.
+        Answers `403 editor_disabled` while `ClientConfig.features.editor`
+        is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The writing help, or null.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WritingHelpEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/folders/:
+    get:
+      tags: [editor]
+      operationId: listFolders
+      summary: The folders on the platform the person may open in the editor.
+      description: |
+        The person's own folders and those shared with them or their team
+        or room, as the web's folder picker lists them, most recently
+        changed first. A personal assistant's private folder is left out.
+        Answers `403 editor_disabled` while `ClientConfig.features.editor`
+        is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in folder names; every word must occur.
+          schema: { type: string, maxLength: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of folders.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/folders/{folder_id}/:
+    get:
+      tags: [editor]
+      operationId: getFolder
+      summary: A folder and every entry in it (the tree, flat).
+      description: Gated like `listFolders`; an unknown folder or one the person may not read is `404`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/FolderId"
+      responses:
+        "200":
+          description: The folder and its entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderTree" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/folders/{folder_id}/files/:
+    get:
+      tags: [editor]
+      operationId: readFolderFile
+      summary: The text of one file of the folder.
+      description: |
+        Only text files (`FolderEntry.kind` `text`); an image or an archive
+        answers `409 not_text`. Keep `updated_at` and send it back with the
+        save. Gated like `getFolder`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/FolderId"
+        - $ref: "#/components/parameters/FolderPath"
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderFileEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The entry is not a text file (`error: not_text`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    put:
+      tags: [editor]
+      operationId: writeFolderFile
+      summary: Save the text of one file, or create it.
+      description: |
+        Writes as the web's folder editor does: the save is kept as an
+        editor version where the folder keeps versions, and a linked folder
+        passes it on at its next sync. With `expected_updated_at` (the
+        value `readFolderFile` or the last save answered) a file that
+        changed since, or is gone, is not overwritten: `409 file_changed`.
+        Null or absent overwrites. `create_only` refuses an existing file
+        with `409 file_exists`. Needs edit rights on the folder
+        (`Folder.can_edit`), else `403 forbidden`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/FolderId"
+        - $ref: "#/components/parameters/FolderPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FolderFileWrite" }
+      responses:
+        "200":
+          description: The file as saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderFileSavedEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`file_changed` (changed or deleted since it was read), `file_exists` (with `create_only`), `not_text` (an image or archive at that path) or `linked_read_only` (a folder linked for reading)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/dictation/config/:
+    get:
+      tags: [dictation]
+      operationId: getDictationConfig
+      summary: The speech models the app may download, the server fallbacks and the recording cap.
+      description: |
+        Speech is recognized on the PC with a model from `models`, downloaded
+        on first use and verified against its `sha256` before it is used.
+        The platform's speech recognition stands in only while
+        `server.available` (an ordinary `createRun` of `server.tool_id` with
+        the recording as a WAV file; the audio leaves the PC). The text may
+        be tidied only while `cleanup.available` (a `createRun` of
+        `cleanup.tool_id` with the transcript as `text`; only text leaves the
+        PC). Both runs cost credits like any run. Answers
+        `403 dictation_disabled` while `ClientConfig.features.dictation` is
+        off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The dictation settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DictationConfig" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/meeting-recorder/:
+    get:
+      tags: [meetings]
+      operationId: getMeetingRecorder
+      summary: The tools behind the meeting recorder and the size of one audio part.
+      description: |
+        The app records a meeting (microphone and, if the person wants,
+        the PC's own sound) and keeps the recording on the PC. To
+        transcribe it, it cuts the audio into parts of at most
+        `max_part_seconds` and `max_part_bytes` (as 16 kHz mono WAV, cut in
+        a pause where it can) and starts one `createRun` of
+        `transcription.id` per part, with the part as the run's file,
+        `transcription_fields` as `fields` and `source: meeting_recorder`.
+        It joins the parts' `result.markdown` in order to the transcript.
+        Each part is an ordinary run: role access, credits, masking and
+        screening apply as on the web; the audio leaves the PC with it.
+
+        `analyses` are the text tools the person may run on the
+        transcript, in the order to offer them, the first being the
+        default (today the Protokoll-Generator with its meeting templates).
+        The app runs one with `createRun`, the transcript as `text`, the
+        values of its `fields` as `fields` and `source: meeting_recorder`.
+
+        `transcription` is null while the person may not use the tool;
+        the app can still record then, but not transcribe. Answers
+        `403 meeting_recorder_disabled` while
+        `ClientConfig.features.meeting_recorder` is off.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The meeting recorder's tools and limits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingRecorderEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/meetings/:
+    get:
+      tags: [meetings]
+      operationId: listMeetings
+      summary: The person's meetings on the platform, with their revisions.
+      description: |
+        Every meeting in the person's folder „Meetings“ („Inhalte →
+        Meetings“ on the web): the ones shared from the app and the ones
+        recorded in the browser. A meeting is a `MeetingDocument`; this list
+        carries only what the app needs to tell which ones are new or
+        changed (`revision`), newest change first. A file in that folder
+        that is no meeting is left out. Answers
+        `403 meeting_recorder_disabled` while
+        `ClientConfig.features.meeting_recorder` is off, as every
+        `meetings` operation does.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The meetings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      tags: [meetings]
+      operationId: createMeeting
+      summary: Share a meeting from the app with the platform.
+      description: |
+        Stores the document as a new meeting at `revision` 1, under the id
+        the app gave it (`header.id`, a UUID the app made). From then on the
+        platform copy leads: the app reads it back with `getMeeting` and
+        saves its changes with `updateMeeting`. The server sets
+        `header.origin` (`app: desktop` and the client's version) and the
+        times; it keeps the rest. The audio is never sent: the app marks
+        `header.audio.kept_on: desktop` while it keeps the recording.
+        An id that is already stored answers `409 meeting_exists`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeetingCreate" }
+      responses:
+        "201":
+          description: The meeting as stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "A meeting with this id is already stored (`error: meeting_exists`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/meetings/{meeting_id}/:
+    get:
+      tags: [meetings]
+      operationId: getMeeting
+      summary: One meeting, the whole document.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/MeetingId"
+      responses:
+        "200":
+          description: The meeting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    put:
+      tags: [meetings]
+      operationId: updateMeeting
+      summary: Save a change to a meeting, named by the revision it was made on.
+      description: |
+        Replaces the stored document when its `header.revision` is still
+        `revision`, and answers it with the revision one higher. When the
+        meeting changed since (on the web, or from another PC), nothing is
+        written: `409 meeting_conflict` carries the stored document under
+        `current`, so the app can ask the person which version to keep and
+        save again on `current.header.revision`. `header.origin` stays as
+        stored.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/MeetingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeetingUpdate" }
+      responses:
+        "200":
+          description: The meeting as saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "The meeting changed since `revision` (`error: meeting_conflict`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingConflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [meetings]
+      operationId: deleteMeeting
+      summary: Delete a meeting from the platform.
+      description: |
+        Deletes the file from the person's folder „Meetings“. A recording
+        the app keeps on the PC is not touched; the app decides whether to
+        keep its own copy.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/MeetingId"
+      responses:
+        "200":
+          description: The meeting is gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/calendar/upcoming/:
+    get:
+      tags: [calendar]
+      operationId: listUpcomingAppointments
+      summary: The person's appointments that start in the next hours.
+      description: |
+        Appointments are the dates the person takes part in: their own
+        calendar entries and their connected calendars (iCal, CalDAV),
+        never the platform's records (runs, deadlines, expiries). A
+        calendar the person hides on the calendar page is left out. The
+        list holds what starts in the next `hours`, the earliest first; the
+        app decides how long before an appointment it reminds. An all-day
+        appointment is listed from its first day on: `start` and `end` are
+        then the platform's local midnights before its first and after its
+        last day.
+
+        Connected calendars are read from the platform's cache, so a poll
+        never waits for a calendar server. `pending` says that a connected
+        calendar is not cached for the window; the app then asks once with
+        `refresh_calendar=true`, which fetches it (bounded by the
+        platform's per-person limit), and never so on every poll.
+        `truncated` says that appointments were left out. An `id` is
+        stable for one occurrence, so the app remembers what it has
+        announced; an appointment that moves gets a new one. Nothing is
+        stored for this route. Answers `403 calendar_reminders_disabled`
+        while `ClientConfig.features.calendar_reminders` is off for the
+        person.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: hours
+          in: query
+          description: "How far ahead to list, in hours (`400 validation_error` outside the range)."
+          schema: { type: integer, minimum: 1, maximum: 48, default: 24 }
+        - name: refresh_calendar
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The upcoming appointments.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpcomingAppointments" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/inbox/summary/:
+    get:
+      tags: [inbox]
+      operationId: getInboxSummary
+      summary: Unread count, the newest message and what is new since the last poll.
+      description: |
+        The app's background poller calls this route and nothing else, every
+        `poll_seconds`. `unread_count` is the cached count behind the web's
+        badge. `latest` is the newest message, read or not (`null` for an
+        empty inbox); a client keeps its `id` as the last one seen. `new`
+        lists the **unread** messages newer than `since`, newest first and
+        capped (a client shows one summary notification when many arrive);
+        without `since` it is empty, so a fresh client does not announce the
+        history. Every operation of this tag answers `403 inbox_disabled`
+        while `ClientConfig.features.inbox` is off for the person.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: since
+          in: query
+          description: "The `id` of the newest message the client has seen (`latest.id` of an earlier answer)."
+          schema: { type: string }
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/inbox/:
+    get:
+      tags: [inbox]
+      operationId: listInbox
+      summary: The person's inbox messages, newest first.
+      description: |
+        Only the person's own messages; a message scheduled for later is
+        listed once it is delivered. `kinds` lists every kind in the web's
+        filter order with the person's count of it, for the filter chips.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: kind
+          in: query
+          description: "Only messages of this kind (an `InboxMessage.kind`); an unknown kind is `400 validation_error`."
+          schema: { type: string }
+        - name: unread
+          in: query
+          description: "`true` lists only unread messages."
+          schema: { type: boolean, default: false }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: One page of messages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/inbox/mark-all-read/:
+    post:
+      tags: [inbox]
+      operationId: markAllInboxRead
+      summary: Mark every unread message read („Alle gelesen“).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: How many messages changed; the unread count is then 0.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxMarkAllRead" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/inbox/{message_id}/:
+    parameters:
+      - $ref: "#/components/parameters/InboxMessageId"
+    get:
+      tags: [inbox]
+      operationId: getInboxMessage
+      summary: One message. Changes nothing.
+      description: |
+        Unlike opening a message on the web, this does **not** mark it read;
+        the app sends `updateInboxMessage` when the person opens it. Another
+        person's message, or an unknown id, is `404 inbox_message_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The message.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxMessageEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+    patch:
+      tags: [inbox]
+      operationId: updateInboxMessage
+      summary: Mark a message read or unread.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateInboxMessageRequest" }
+      responses:
+        "200":
+          description: The message as it now stands, and the unread count.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxMessageEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+    delete:
+      tags: [inbox]
+      operationId: deleteInboxMessage
+      summary: Delete a message.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: Deleted; the unread count after it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/assistants/learning_assistant/:
+    get:
+      tags: [assistants]
+      operationId: getLearningAssistant
+      summary: The Lernbegleitung's state for the app (set up or not, name, switches).
+      description: |
+        Answers while `ClientConfig.features.learning_assistant` is on
+        (otherwise `403 learning_assistant_disabled`), also before the
+        learner set the Lernbegleitung up: then `set_up` is false and the
+        app sends the person to `setup_url` in the browser (consent and
+        setup stay on the web). Every other Lernbegleitung operation answers
+        `403 learning_assistant_not_set_up` until `set_up` is true.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningAssistantState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/assistants/learning_assistant/overview/:
+    get:
+      tags: [assistants]
+      operationId: getLearningOverview
+      summary: The side panel — „Jetzt dran“, check-ins, Lerneinheiten, projects, „Demnächst“.
+      description: |
+        What the web chat page's side panel shows for the conversation
+        `thread`. `upcoming` reads the study calendars from the cache;
+        `refresh_calendar=true` fetches calendars that are not cached (the
+        app asks so when the person opens the panel, never on a poll).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/LearningThread"
+        - name: refresh_calendar
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningOverview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "The project of `thread` is closed or unknown (`error: thread_closed`); the app goes on in the general conversation."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/learning_assistant/history/:
+    get:
+      tags: [assistants]
+      operationId: listLearningHistory
+      summary: One page of a conversation's stored transcript, newest first.
+      description: |
+        The transcript is kept on the server. Pass `next_before` as `before`
+        for the page before; a `before` that is not a message of this
+        conversation answers `404 not_found`. Turns go through
+        `POST /api/v1/assistants/{key}/turns/` with `thread`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/LearningThread"
+        - name: before
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningMessagePage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`thread_closed` (see `getLearningOverview`) or an unknown `before` (`not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/learning_assistant/sessions/:
+    get:
+      tags: [assistants]
+      operationId: listStudySessions
+      summary: The logged Lerneinheiten, newest first, with this week's and the last 30 days' totals.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The Lerneinheiten.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudySessions" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [assistants]
+      operationId: logStudySession
+      summary: Keep a finished Lerneinheit (the timer's wrap-up card).
+      description: |
+        No model call. Kept in the learner's folder (`lerneinheiten/`) and,
+        with `journal`, in the learning journal too; in `project` while that
+        project is open. `400 invalid` for minutes out of bounds or a note
+        too long, `429` past the daily cap, `409 folder_refused` when the
+        folder cannot be opened, `403 learning_assistant_disabled` while the
+        assistant is off for the person (sustainability mode).
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LogStudySessionRequest" }
+      responses:
+        "201":
+          description: The kept Lerneinheit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StudySessionEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/assistants/learning_assistant/settings/:
+    patch:
+      tags: [assistants]
+      operationId: updateLearningSettings
+      summary: Change the learner's switches and check-in rhythm; answers the state.
+      description: |
+        Every field is optional; an unknown field or a wrong value answers
+        `400 validation_error` and changes nothing. Switching off the last
+        kind of check-in clears a due check-in.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LearningSettingsUpdate" }
+      responses:
+        "200":
+          description: The state after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningAssistantState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/assistants/learning_assistant/checkins/:
+    post:
+      tags: [assistants]
+      operationId: startCheckin
+      summary: Open a check-in or a Lerneinheit; answers 202 with an assistant run.
+      description: |
+        Without `kind` the due opener (a check-in, or a welcome back) runs,
+        `409 nothing_due` when none is. With `kind` the learner starts one:
+        `learning` or `wellbeing` (`409 checkins_off` while the platform's
+        check-ins are off), or `session`, a Lerneinheit of `minutes` (or the
+        planned one on now). Started ones are capped per day (`429`). The
+        greeting streams like an assistant turn; its `result.assistant`
+        carries `page_moves` (a `session` asks to start the timer). A
+        `client_turn_id` the transcript already answered is replayed, not
+        charged.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckinRequest" }
+      responses:
+        "202":
+          description: The opener was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400":
+          description: "The body is invalid (`validation_error`, `fields` names the field), or `client_turn_id` is missing or malformed (`invalid_turn_id`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "The project of `thread` is closed or unknown (`thread_closed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The per-person turn lock cannot be taken; retry later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "The counter of started check-ins cannot be read (`unavailable`), the transcript cannot be read (`transcript_unavailable`), or all chat-stream slots are taken (`chat_stream_busy`, with `Retry-After`); retry later."
+          headers:
+            Retry-After:
+              description: Seconds until the client may retry; sent with `chat_stream_busy`.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/nib/:
+    get:
+      tags: [assistants]
+      operationId: getNibProfile
+      summary: Nib's profile for the Nib view and its settings pane.
+      description: |
+        The person's switches, tone and memory consent, and what the site
+        offers. Answers `403 nib_disabled` while the operator does not offer
+        Nib in the app (`ClientConfig.features.nib` off for the site) or has
+        switched Nib off; a person who switched Nib off themselves still gets
+        the profile (`enabled: false`), so the app can offer to switch it on
+        again. `active` is the person's whole gate, the same as
+        `ClientConfig.features.nib`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibProfileEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+
+  /api/v1/assistants/nib/settings/:
+    patch:
+      tags: [assistants]
+      operationId: updateNibSettings
+      summary: Change some of the person's Nib settings; answers the profile.
+      description: |
+        Every field is optional; an unknown field or a wrong value answers
+        `400 validation_error` and changes nothing. Switching
+        `memory_enabled` on is the person's consent to the notice in
+        `NibProfile.memory_consent` and stamps `consented_at`; switching it
+        off clears the stamp and keeps existing memories. Every field but
+        `nib_enabled` needs Nib switched on for the person (in the same
+        request or before): otherwise `409 nib_switched_off`. Gated like
+        `getNibProfile`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NibSettingsUpdate" }
+      responses:
+        "200":
+          description: The profile after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibProfileEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "Nib is switched off for the person (`error: nib_switched_off`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+
+  /api/v1/assistants/nib/memories/:
+    get:
+      tags: [assistants]
+      operationId: listNibMemories
+      summary: The person's active Nib memories, newest first, as the settings page lists them.
+      description: |
+        Viewing, confirming and deleting one's own memories stays available
+        while Nib or memory is switched off; only `403 nib_disabled` for the
+        site's desktop switch refuses it. Archived memories are not listed.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/assistants/nib/memories/delete-all/:
+    post:
+      tags: [assistants]
+      operationId: deleteAllNibMemories
+      summary: Delete every memory of the person, archive included.
+      description: Nib, its character and the settings stay. Answers the (empty) list and how many were deleted.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories were deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoriesDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/assistants/nib/memories/{memory_id}/confirm/:
+    parameters:
+      - $ref: "#/components/parameters/NibMemoryId"
+    post:
+      tags: [assistants]
+      operationId: confirmNibMemory
+      summary: The memory is still current; its lifetime starts again.
+      description: |
+        An archived memory returns to the active ones (`409 memory_conflict`
+        when an active memory holds its place). The id of a memory may
+        change with it: the answer is the list after the change. An id that
+        names none of the person's memories answers `404 memory_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "An active memory holds the archived memory's place (`error: memory_conflict`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assistants/nib/memories/{memory_id}/delete/:
+    parameters:
+      - $ref: "#/components/parameters/NibMemoryId"
+    post:
+      tags: [assistants]
+      operationId: deleteNibMemory
+      summary: Delete one memory.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The memories after the deletion.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NibMemoryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/assistants/{assistant_key}/turns/:
+    parameters:
+      - name: assistant_key
+        in: path
+        required: true
+        description: "The assistant (open set): `nib` or `learning_assistant`. Any other key answers `404 assistant_not_found`."
+        schema: { type: string, examples: [nib, learning_assistant] }
+    post:
+      tags: [assistants]
+      operationId: startAssistantTurn
+      summary: One turn of Nib or the Lernbegleitung; answers 202 with an `assistant_turn` run.
+      description: |
+        The web's turn (the shared assistant pipeline), as a run. Refused
+        before a run exists, in the error envelope: the feature
+        (`403 nib_disabled`, `403 learning_assistant_disabled`), a learner
+        whose Lernbegleitung is not set up (`403 learning_assistant_not_set_up`;
+        the setup stays on the web), the body (`400`), another turn of this
+        person and assistant (`409 turn_in_progress`), the assistant's turn
+        limit (`429` with `Retry-After`) and the wallet (`402`).
+
+        The run's stream sends `status` (`phase` `thinking`, then
+        `reading` for each look-up round, with an `activity` naming it),
+        then `result` (the answer as `markdown`, everything else in
+        `result.assistant`) or `error`, then `done`. No `delta`: the answer
+        arrives whole. A cancel stops the turn at its next step; a
+        Lernbegleitung turn that already asked the model still runs to its
+        end and is stored, so resending its `client_turn_id` answers it from
+        the transcript. Either way the run ends `canceled`.
+
+        **Nib** keeps its transcript on the client: each turn sends the
+        history in `conversation`, every assistant message with the
+        `signature` its `result.assistant` carried. An answer without a
+        valid signature is screened like the person's own text.
+        **The Lernbegleitung** keeps its transcript on the server: each
+        turn names `client_turn_id`, and a `client_turn_id` already
+        answered is replayed from the transcript without a charge.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantTurnRequest" }
+      responses:
+        "202":
+          description: The turn was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvelope" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "Unknown assistant (`assistant_not_found`), or the project of `thread` is closed or unknown (`thread_closed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The per-person turn lock cannot be taken; retry later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "All chat-stream slots are taken (`chat_stream_busy`, with `Retry-After`), or the Lernbegleitung's transcript cannot be read (`transcript_unavailable`); retry later."
+          headers:
+            Retry-After:
+              description: Seconds until the client may retry; sent with `chat_stream_busy`.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/proposals/{proposal_id}/:
+    parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        description: "`AssistantProposal.id` from a turn's `result.assistant.proposals`."
+        schema: { type: string }
+    post:
+      tags: [assistants]
+      operationId: decideProposal
+      summary: Approve, reject or undo an assistant's proposal card.
+      description: |
+        The web's decision on a card (a feedback draft, a message to
+        oneself, an automation, a learning-plan save), for the person's own
+        proposals of Nib and the Lernbegleitung only; any other id answers
+        `404 proposal_not_found`. `approve` applies it with the card's
+        (possibly edited) `params`, or the kept `rows` of a batch; `reject`
+        dismisses it; `undo` takes back an applied write (an
+        `AssistantActivity` with `undo_until`) while that time allows. A card already decided answers
+        `409 proposal_not_pending` with its `status`. A `chat_turn`'s held
+        call is decided with `decideApproval` instead.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProposalDecision" }
+      responses:
+        "200":
+          description: The decision was applied.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalDecided" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "410":
+          description: "The time to undo is over (`undo_expired`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The action failed on the server; the card stays open."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+components:
+  securitySchemes:
+    deviceToken:
+      type: http
+      scheme: bearer
+      description: Short-lived access token from `/oauth/token`, bound to one device grant.
+
+  parameters:
+    FolderId:
+      name: folder_id
+      in: path
+      required: true
+      description: "`Folder.id`."
+      schema: { type: string, maxLength: 64 }
+    FolderPath:
+      name: path
+      in: query
+      required: true
+      description: "The file's path in the folder (`FolderEntry.path`)."
+      schema: { type: string, minLength: 1, maxLength: 1024 }
+    MeetingId:
+      name: meeting_id
+      in: path
+      required: true
+      description: "`MeetingDocument.header.id`."
+      schema: { type: string, maxLength: 64 }
+    NibMemoryId:
+      name: memory_id
+      in: path
+      required: true
+      description: A memory's opaque `NibMemory.id`.
+      schema: { type: string }
+    ClientHeader:
+      name: X-UniAiKit-Client
+      in: header
+      required: false
+      description: "`desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it."
+      schema: { type: string, pattern: '^desktop/\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? \(.*\)$' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run.
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, default: 50 }
+      description: Page size. The server clamps it to its configured maximum.
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema: { type: string }
+    InboxMessageId:
+      name: message_id
+      in: path
+      required: true
+      schema: { type: string }
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      schema: { type: string }
+
+    LearningThread:
+      name: thread
+      in: query
+      required: false
+      description: "The Lernbegleitung's conversation: empty for the general one, else an open project's `slug` (`LearningAssistantState.threads`)."
+      schema: { type: string, maxLength: 120 }
+
+  responses:
+    BadRequest:
+      description: "The request is invalid (`error: validation_error` and friends). `fields` names offending form fields."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+    Unauthorized:
+      description: The token is missing, expired or revoked.
+      headers:
+        WWW-Authenticate: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PaymentRequired:
+      description: Not enough credits.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CreditError" }
+    Forbidden:
+      description: The person may not use this tool, chatbot or the desktop app.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Unknown or not visible to this person.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PayloadTooLarge:
+      description: Upload above the limit in `ClientConfig.upload`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ClientOutdated:
+      description: "This client version is no longer supported (`error: client_outdated`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ClientOutdatedError" }
+    ChatStreamBusy:
+      description: "All chat-stream slots are taken (`error: chat_stream_busy`); retry after `Retry-After`."
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    # ---------------------------------------------------------------- envelopes
+    Success:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean, const: true }
+    Error:
+      type: object
+      required: [success, error, detail]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: string
+          description: Stable snake_case code (open set), e.g. `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `validation_error`, `client_outdated`, `turn_in_progress`, `server_error`.
+          pattern: "^[a-z][a-z0-9_]*$"
+        detail: { type: string, description: "Message for the person, in the request language." }
+      additionalProperties: true
+    ValidationError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            fields:
+              type: object
+              description: Field name → message.
+              additionalProperties: { type: string }
+    CreditError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [balance, credits_exhausted]
+          properties:
+            error: { type: string, description: "`insufficient_credits` or `credits_reserved`." }
+            balance: { $ref: "#/components/schemas/Decimal" }
+            credits_exhausted: { type: boolean }
+    ClientOutdatedError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [min_client_version]
+          properties:
+            min_client_version: { $ref: "#/components/schemas/SemVer" }
+            download_url: { type: [string, "null"], format: uri }
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Open set (oauthlib). Clients treat any code as „sign in again“.
+          examples:
+            - invalid_request
+            - invalid_client
+            - invalid_grant
+            - invalid_scope
+            - unauthorized_client
+            - unsupported_grant_type
+            - unsupported_response_type
+            - access_denied
+            - server_error
+        error_description: { type: string }
+
+    # ---------------------------------------------------------------- scalars
+    Decimal:
+      type: string
+      description: A decimal number as a string with a dot, e.g. `"42.00"`.
+      pattern: '^-?\d+(\.\d+)?$'
+    SemVer:
+      type: string
+      pattern: '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
+    Timestamp:
+      type: string
+      format: date-time
+    Locale:
+      type: string
+      enum: [de, en]
+
+    Page:
+      type: object
+      required: [total, count, limit, offset]
+      properties:
+        total: { type: integer, minimum: 0 }
+        count: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
+
+    # ---------------------------------------------------------------- inbox
+    InboxTarget:
+      type: object
+      description: |
+        Where the message's link leads, as a place the app opens itself;
+        mapped on the server from `link_url`. `type` is an open set: `tool`
+        (`id` a `Tool.id`), `conversation` (`id` a `Conversation.id`), `nib`,
+        `learning_assistant`, `app` (`id` an App-Builder app), `inbox` (`id`
+        an `InboxMessage.id`, or `null` for the list); `run` is reserved.
+        A client that cannot open the target (an unknown type, a tool it is
+        not offered) opens `link_url` instead.
+      required: [type, id]
+      properties:
+        type: { type: string, examples: [tool, conversation, nib, learning_assistant, app, inbox] }
+        id: { type: [string, "null"] }
+    InboxSender:
+      type: object
+      required: [type, name, assistant_key]
+      properties:
+        type:
+          type: string
+          description: "Open set: `person`, `assistant`, `system`."
+        name:
+          type: string
+          description: "The person's name, the assistant's name as the person knows it (the Lernbegleitung by the name they gave it), or „System“."
+        assistant_key: { type: [string, "null"], description: "The assistant that wrote it, with `type: assistant`." }
+    InboxMessage:
+      type: object
+      required: [id, kind, subject, body, sender, link_url, target, web_url, is_read, created_at]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          description: "Open set: `task`, `assistant`, `personal`, `announcement`, `system`."
+        subject: { type: string }
+        body: { type: string, description: "Markdown, untrusted." }
+        sender: { $ref: "#/components/schemas/InboxSender" }
+        link_url: { type: [string, "null"], format: uri, description: "Where the message points, absolute; `null` without a link." }
+        target:
+          oneOf:
+            - $ref: "#/components/schemas/InboxTarget"
+            - type: "null"
+        web_url: { type: string, format: uri, description: The message on the web (opening it there marks it read). }
+        is_read: { type: boolean }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+    InboxSummary:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [unread_count, latest, new, poll_seconds]
+          properties:
+            unread_count: { type: integer, minimum: 0 }
+            latest:
+              oneOf:
+                - type: object
+                  required: [id, subject, created_at]
+                  properties:
+                    id: { type: string }
+                    subject: { type: string }
+                    created_at: { $ref: "#/components/schemas/Timestamp" }
+                - type: "null"
+            new:
+              type: array
+              description: Unread messages newer than `since`, newest first, capped.
+              items: { $ref: "#/components/schemas/InboxMessage" }
+            poll_seconds: { type: integer, minimum: 1, description: Seconds the client waits between two polls. }
+    InboxKind:
+      type: object
+      required: [id, label, count]
+      properties:
+        id: { type: string }
+        label: { type: string, description: In the request language. }
+        count: { type: integer, minimum: 0 }
+    InboxPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [messages, unread_count, kinds]
+          properties:
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/InboxMessage" }
+            unread_count: { type: integer, minimum: 0 }
+            kinds:
+              type: array
+              items: { $ref: "#/components/schemas/InboxKind" }
+    InboxMessageEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [message, unread_count]
+          properties:
+            message: { $ref: "#/components/schemas/InboxMessage" }
+            unread_count: { type: integer, minimum: 0 }
+    UpdateInboxMessageRequest:
+      type: object
+      required: [is_read]
+      properties:
+        is_read: { type: boolean }
+    InboxDeleted:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [unread_count]
+          properties:
+            unread_count: { type: integer, minimum: 0 }
+    InboxMarkAllRead:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [updated, unread_count]
+          properties:
+            updated: { type: integer, minimum: 0 }
+            unread_count: { type: integer, minimum: 0 }
+
+    # ---------------------------------------------------------------- auth
+    AuthorizationCodeGrant:
+      type: object
+      required: [grant_type, code, redirect_uri, client_id, code_verifier]
+      properties:
+        grant_type: { type: string, const: authorization_code }
+        code: { type: string }
+        redirect_uri: { type: string, format: uri }
+        client_id: { type: string, const: uniaikit-desktop }
+        code_verifier: { type: string, minLength: 43, maxLength: 128 }
+    RefreshTokenGrant:
+      type: object
+      required: [grant_type, refresh_token, client_id]
+      properties:
+        grant_type: { type: string, const: refresh_token }
+        refresh_token: { type: string }
+        client_id: { type: string, const: uniaikit-desktop }
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, refresh_token, device_id]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds; about 900. }
+        refresh_token: { type: string, description: Rotates on every use. }
+        device_id:
+          { type: string, description: The device grant; shown under „Einstellungen → Geräte“. }
+
+    # ---------------------------------------------------------------- client
+    ClientConfig:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required:
+            [
+              min_client_version,
+              latest_client_version,
+              features,
+              upload,
+              default_locale,
+              platform_name,
+            ]
+          properties:
+            platform_name:
+              { type: string, minLength: 1, description: Display name of this platform instance. }
+            min_client_version: { $ref: "#/components/schemas/SemVer" }
+            latest_client_version: { $ref: "#/components/schemas/SemVer" }
+            default_locale: { $ref: "#/components/schemas/Locale" }
+            features:
+              type: object
+              description: Feature switches (open set). A missing switch counts as off.
+              required: [desktop_enabled]
+              properties:
+                desktop_enabled:
+                  { type: boolean, description: Institution switch for the whole app. }
+                chats: { type: boolean }
+                watched_folders: { type: boolean }
+                quick_bar: { type: boolean }
+                local_folders:
+                  {
+                    type: boolean,
+                    description: "Whether the KI-Chat may work on folders on the PC.",
+                  }
+                credits:
+                  {
+                    type: boolean,
+                    description: Whether the credit system is on; hides balances when off.,
+                  }
+                inbox:
+                  {
+                    type: boolean,
+                    description: "Whether the app shows the person's inbox.",
+                  }
+                nib:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers Nib; with a token, also on for the person.",
+                  }
+                learning_assistant:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the Lernbegleitung; not whether the person has set it up.",
+                  }
+                apps:
+                  {
+                    type: boolean,
+                    description: "Whether the app lists App Builder apps; with a token, whether the person may.",
+                  }
+                dictation:
+                  {
+                    type: boolean,
+                    description: "Whether the app may dictate with speech recognition on the PC.",
+                  }
+                dictation_server:
+                  {
+                    type: boolean,
+                    description: "Whether dictation may use the platform's speech recognition; audio leaves the PC and costs credits.",
+                  }
+                dictation_cleanup:
+                  {
+                    type: boolean,
+                    description: "Whether a dictation may be cleaned up by the platform's model.",
+                  }
+                editor:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the text editor with the person's folders on the platform.",
+                  }
+                meeting_recorder:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the meeting recorder; recordings stay on the PC until the person has them transcribed.",
+                  }
+                calendar_reminders:
+                  {
+                    type: boolean,
+                    description: "Whether the app may remind of the person's appointments (`listUpcomingAppointments`); with a token, whether the person has the calendar.",
+                  }
+              additionalProperties: { type: boolean }
+            upload:
+              type: object
+              required: [max_file_bytes, max_files_per_run]
+              properties:
+                max_file_bytes:
+                  { type: integer, description: The largest single file the upload limits admit. }
+                max_files_per_run: { type: integer }
+            web_url:
+              {
+                type: string,
+                format: uri,
+                description: "Base URL for „Im Browser öffnen“, with the platform's path prefix.",
+              }
+            theme:
+              type: object
+              description: The platform's colors, for the app to follow.
+              required: [primary]
+              properties:
+                primary:
+                  type: [string, "null"]
+                  pattern: "^#[0-9A-Fa-f]{6}$"
+                  description: The light theme's primary color; null while the platform keeps the stock azure.
+
+    Me:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [user]
+          properties:
+            user:
+              type: object
+              required: [id, display_name, locale, credits]
+              properties:
+                id: { type: string }
+                display_name: { type: string }
+                email: { type: [string, "null"] }
+                locale: { $ref: "#/components/schemas/Locale" }
+                credits:
+                  type: [object, "null"]
+                  description: Null when the credit system is off.
+                  required: [balance]
+                  properties:
+                    balance: { $ref: "#/components/schemas/Decimal" }
+                    low:
+                      type: boolean
+                      description: "The balance is below the operator's low-balance threshold. Absent from older servers: read absent as false."
+            device:
+              description: The device grant of a desktop token; null for API-key requests.
+              oneOf:
+                - $ref: "#/components/schemas/Device"
+                - type: "null"
+    Device:
+      type: object
+      required: [id, name, created_at, last_used_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        last_used_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+
+    # ---------------------------------------------------------------- tools
+    ToolPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [tools, categories]
+          properties:
+            tools:
+              type: array
+              items: { $ref: "#/components/schemas/Tool" }
+            categories:
+              type: array
+              description: Filter chips, in display order.
+              items: { $ref: "#/components/schemas/Category" }
+    Icon:
+      type: object
+      description: "A tool's or category's CONFIG icon, from `process_icon`: an emoji, or an image (.png or .svg) served as a public /static/ file. Category icons are emoji."
+      required: [kind, value]
+      properties:
+        kind:
+          type: string
+          description: Open set; a client shows a generic icon for a kind it does not know.
+          examples: [emoji, image]
+        value:
+          type: string
+          description: The emoji itself, or for `image` an absolute URL of the PNG or SVG.
+    Category:
+      type: object
+      required: [id, label, icon]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        icon: { $ref: "#/components/schemas/Icon" }
+    Tool:
+      type: object
+      required: [id, name, description, category, tags, icon, accepts, fields]
+      properties:
+        id: { type: string, examples: [summary-v1] }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        tags: { type: array, items: { type: string } }
+        icon: { $ref: "#/components/schemas/Icon" }
+        accepts:
+          $ref: "#/components/schemas/ToolInput"
+        fields:
+          type: array
+          description: The form, in display order.
+          items: { $ref: "#/components/schemas/Field" }
+        owned: { type: boolean, description: True for the person's own Workshop tools. }
+        web_url: { type: [string, "null"], format: uri }
+    ToolInput:
+      type: object
+      required: [text, files]
+      properties:
+        text: { type: boolean, description: The tool takes typed or pasted text. }
+        files:
+          type: object
+          required: [extensions, max_count]
+          properties:
+            extensions:
+              type: array
+              description: Lower-case with dot, e.g. `.pdf`. Empty means no files.
+              items: { type: string, pattern: '^\.[a-z0-9]+$' }
+            max_count: { type: integer, minimum: 0 }
+            slots:
+              type: array
+              description: Named file slots of multi-file tools; the client sends each under `files[<slot>]`.
+              items:
+                type: object
+                required: [name, label, required, extensions]
+                properties:
+                  name: { type: string }
+                  label: { type: string }
+                  required: { type: boolean }
+                  extensions: { type: array, items: { type: string } }
+
+    Field:
+      type: object
+      description: One form field. `type` is an *open* set; a client shows an unknown type as a text field.
+      required: [name, type, label, required]
+      properties:
+        name: { type: string }
+        type:
+          type: string
+          description: Open set.
+          examples: [text, textarea, number, boolean, select, multiselect]
+        label: { type: string }
+        help_text: { type: [string, "null"] }
+        required: { type: boolean }
+        default: {}
+        placeholder: { type: [string, "null"] }
+        options:
+          type: [array, "null"]
+          description: For `select` and `multiselect`.
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: { type: string }
+              label: { type: string }
+        min: { type: [number, "null"] }
+        max: { type: [number, "null"] }
+        max_length: { type: [integer, "null"] }
+
+    # ---------------------------------------------------------------- runs
+    RunKind:
+      type: string
+      description: |
+        Open set. `tool`: a utility run from the run ledger. `chat_turn`: one
+        answer in a stored conversation. `assistant_turn`: one turn of Nib or
+        the Lernbegleitung (`startAssistantTurn`, `startCheckin`). v2 adds
+        `agent` (an `AgentRun`).
+      examples: [tool, chat_turn, assistant_turn]
+    RunStatus:
+      type: string
+      description: Open set. v1 sends queued, running, succeeded, failed, canceled. Clients show an unknown status as running. A turn that asks for approval ends `succeeded`; its `approval_request` and `Message.proposal` carry the card.
+      examples: [queued, running, succeeded, failed, canceled]
+    CreateRunForm:
+      type: object
+      required: [tool_id]
+      properties:
+        tool_id: { type: string }
+        text: { type: string, description: "Typed, pasted or selected text." }
+        fields:
+          type: object
+          description: Field name → value, JSON-encoded in the multipart part.
+          additionalProperties: true
+        files:
+          type: array
+          description: Raw files. For a tool with slots, use `files[<slot>]` parts instead.
+          items: { type: string, format: binary }
+        source:
+          type: string
+          description: Where the run started, for statistics (open set).
+          examples: [tool_page, quick_bar, watched_folder, editor, meeting_recorder]
+    Run:
+      type: object
+      required: [id, kind, status, created_at, events_url]
+      properties:
+        id: { type: string }
+        kind: { $ref: "#/components/schemas/RunKind" }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        tool:
+          type: [object, "null"]
+          description: Set for `tool` runs.
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            icon: { $ref: "#/components/schemas/Icon" }
+        conversation_id: { type: [string, "null"], description: Set for `chat_turn` runs. }
+        assistant_key:
+          type: [string, "null"]
+          description: "Set for `assistant_turn` runs: the assistant (open set), e.g. `nib`."
+        input_filenames: { type: array, items: { type: string } }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        finished_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+        credits_charged: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
+        events_url: { type: string, description: Relative URL of the event stream. }
+        result: { oneOf: [{ $ref: "#/components/schemas/RunResult" }, { type: "null" }] }
+        error: { oneOf: [{ $ref: "#/components/schemas/RunError" }, { type: "null" }] }
+        rerun:
+          type: [object, "null"]
+          description: The settings of a `tool` run, for „Erneut ausführen“. Files are not kept.
+          properties:
+            fields: { type: object, additionalProperties: true }
+    RunEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [run]
+          properties:
+            run: { $ref: "#/components/schemas/Run" }
+    RunPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [runs]
+          properties:
+            runs:
+              type: array
+              description: "List items carry `result: null` to keep pages small; fetch the run for its result."
+              items: { $ref: "#/components/schemas/Run" }
+    RunResult:
+      type: object
+      required: [markdown, files]
+      properties:
+        markdown:
+          { type: string, description: Untrusted; render only through a sanitizing renderer. }
+        suggested_filename:
+          type: string
+          description: Base name without extension, e.g. `Bericht – Zusammenfassung`.
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/ResultFile" }
+        assistant:
+          description: "Set for an `assistant_turn`: everything its answer carries besides `markdown`."
+          $ref: "#/components/schemas/AssistantResult"
+    ResultFile:
+      type: object
+      required: [id, filename, content_type, size, url]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        content_type: { type: string }
+        size:
+          type: [integer, "null"]
+          description: Bytes, or null while unknown (.docx and .pdf are rendered on first download).
+        url: { type: string, description: "Relative URL (`downloadRunFile`); needs the bearer token." }
+    RunError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Open set, e.g. `no_response`, `canceled`, `insufficient_credits`, `file_rejected`, `timeout`, `response_too_large`.
+        message: { type: string, description: German (or the request language) for the person. }
+
+    # ------------------------------------------------------- run events (SSE)
+    RunEvent:
+      description: The `data` JSON of one SSE frame, by `event` name.
+      oneOf:
+        - $ref: "#/components/schemas/RunEventStatus"
+        - $ref: "#/components/schemas/RunEventNotice"
+        - $ref: "#/components/schemas/RunEventReasoning"
+        - $ref: "#/components/schemas/RunEventDelta"
+        - $ref: "#/components/schemas/RunEventActivity"
+        - $ref: "#/components/schemas/RunEventResult"
+        - $ref: "#/components/schemas/RunEventError"
+        - $ref: "#/components/schemas/RunEventDone"
+        - $ref: "#/components/schemas/RunEventToolRequest"
+        - $ref: "#/components/schemas/RunEventApprovalRequest"
+      discriminator:
+        propertyName: type
+        mapping:
+          status: "#/components/schemas/RunEventStatus"
+          notice: "#/components/schemas/RunEventNotice"
+          reasoning: "#/components/schemas/RunEventReasoning"
+          delta: "#/components/schemas/RunEventDelta"
+          activity: "#/components/schemas/RunEventActivity"
+          result: "#/components/schemas/RunEventResult"
+          error: "#/components/schemas/RunEventError"
+          done: "#/components/schemas/RunEventDone"
+          tool_request: "#/components/schemas/RunEventToolRequest"
+          approval_request: "#/components/schemas/RunEventApprovalRequest"
+    RunEventStatus:
+      type: object
+      required: [type, status]
+      properties:
+        type: { type: string, const: status }
+        status:
+          type: string
+          description: Open set of non-final states (v1 queued, running; v2 adds waiting_approval).
+          examples: [queued, running]
+        phase:
+          type: [string, "null"]
+          description: Progress label (open set), as on the web, e.g. `extracting`, `preparing`, `thinking`.
+        filename: { type: [string, "null"] }
+    RunEventNotice:
+      type: object
+      required: [type, message]
+      properties:
+        type: { type: string, const: notice }
+        message: { type: string }
+    RunEventReasoning:
+      type: object
+      required: [type, text]
+      properties:
+        type: { type: string, const: reasoning }
+        text: { type: string, description: A chunk of model thinking; inert text. }
+    RunEventDelta:
+      type: object
+      required: [type, text]
+      properties:
+        type: { type: string, const: delta }
+        text: { type: string, description: "A chunk of the answer, appended in order." }
+    RunEventActivity:
+      type: object
+      description: A step of a chat turn that uses tools (from the run recorder), in the browser stream's flat shape. Display only.
+      required: [type, text]
+      properties:
+        type: { type: string, const: activity }
+        text: { type: string }
+    RunEventResult:
+      type: object
+      required: [type, result]
+      properties:
+        type: { type: string, const: result }
+        result: { $ref: "#/components/schemas/RunResult" }
+    RunEventError:
+      type: object
+      description: Flat, in the browser stream's shape (`utilities/sse.py`). A cancel sends `code` `canceled`, then `done` with status `canceled`.
+      required: [type, code, message]
+      properties:
+        type: { type: string, const: error }
+        code: { type: string, description: "Open set, as in `RunError.code`." }
+        message: { type: string, description: "For the person, in the request language." }
+    RunEventDone:
+      type: object
+      required: [type, status]
+      properties:
+        type: { type: string, const: done }
+        status: { type: string, enum: [succeeded, failed, canceled] }
+        credits_charged: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
+        credit_balance: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
+        input_tokens: { type: [integer, "null"] }
+        output_tokens: { type: [integer, "null"] }
+    RunEventToolRequest:
+      type: object
+      description: |
+        Run one folder tool on the PC. `tool` is an open set; a client
+        answers a tool it does not run with `outcome: error`, code
+        `unknown_tool`. Arguments by tool (paths are relative to the
+        granted folder, `/`-separated):
+
+        - `list_files` `{directory?}` → `result: {entries: [{path, dir, size?, version?}], truncated}`.
+          Lists every file, whatever its type.
+        - `read_file` `{path}` → the raw file as `file`, `result: {path, size, version}`.
+          Any type: the server extracts the text of the types it reads
+          (text, PDF, Word, PowerPoint, Excel, e-books, …) and tells the
+          model when it cannot read one.
+        - `search_files` `{query}` → `result: {matches: [{path, excerpt?}], truncated}`
+        - `write_file` → `result: {path, version, created}`. Either
+          `{path, content, expected_version?}`: write `content` as UTF-8
+          text; or `{path, content_url, content_type, size, expected_version?}`:
+          download the bytes from `content_url` (`downloadToolContent`,
+          bearer token) and write them. The server renders a `.docx` or
+          `.pdf` that way from the model's Markdown. `expected_version`
+          absent: no check; `null`: the file must not exist
+          (`file_exists`); a string: the file must still have that version
+          (`file_changed`). A new file never replaces another.
+        - `move_files` `{moves: [{from, to}]}` and `copy_files`
+          `{copies: [{from, to}]}` → `result: {done: [{from, to}], failed: [{from, code}]}`.
+          Files and folders of any type; `to` is the full new path (a
+          rename is a move in the same folder). A taken `to` fails with
+          `file_exists`, never replaces. Missing parent folders are made.
+        - `make_folders` `{paths: [string]}` → `result: {done: [string], failed: [{path, code}]}`
+        - `delete_files` `{paths: [string]}` → `result: {done: [string], failed: [{path, code}]}`.
+          Files and folders (with their contents) go to the Recycle Bin,
+          never deleted outright; a client that cannot reach the Recycle
+          Bin fails each item with `trash_unavailable`. The grant's own
+          folder cannot be deleted (`outside_grant`).
+
+        `version` is an opaque string the client derives from the file
+        (modified time and size).
+      required: [type, call_id, tool, grant, args, timeout_seconds]
+      properties:
+        type: { type: string, const: tool_request }
+        call_id: { type: string }
+        tool:
+          type: string
+          examples:
+            [
+              list_files,
+              read_file,
+              search_files,
+              write_file,
+              move_files,
+              copy_files,
+              make_folders,
+              delete_files,
+            ]
+        grant: { type: string, description: "The `LocalFolder.grant` the call works in." }
+        args: { type: object, additionalProperties: true }
+        timeout_seconds:
+          { type: integer, description: "How long the turn waits for `postToolResult`." }
+    RunEventApprovalRequest:
+      type: object
+      description: The change the turn proposes; the turn's `result` follows.
+      required: [type, proposal]
+      properties:
+        type: { type: string, const: approval_request }
+        proposal: { $ref: "#/components/schemas/ProposalCard" }
+    ProposalCard:
+      type: object
+      description: |
+        A held call for the person to decide. Every text in it, and every
+        value of `params`, is untrusted: render it as plain text.
+      required: [id, summary, tool, effect, params]
+      properties:
+        id: { type: string }
+        summary: { type: string, description: "One sentence for the person, e.g. „Der Chat möchte „Übersicht.md“ speichern.“" }
+        action: { type: [string, "null"], description: "The confirming button's label; the client's own when null." }
+        tool: { type: string, description: "The held tool (open set), e.g. `write_file`." }
+        effect:
+          type: string
+          description: "Open set: `write`, `destructive`."
+          examples: [write, destructive]
+        grant:
+          type: [string, "null"]
+          description: "The `LocalFolder.grant` the call works in; null for a call that is not on a local folder."
+        params:
+          type: object
+          additionalProperties: true
+          description: "The call's arguments as proposed (for `write_file`: `path`, `content` (Markdown for a `.docx` or `.pdf`), `expected_version`; for `move_files`: `moves`; for `delete_files`: `paths`)."
+        credits:
+          oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }]
+          description: An estimate of what running it costs, or null.
+        status:
+          type: string
+          description: "Open set: `pending`, then `applied`, `dismissed`, `failed`, `stale`."
+          examples: [pending, applied, dismissed]
+    LocalFolder:
+      type: object
+      description: A folder the person granted on the PC. The server never learns its path.
+      required: [grant, label, writable]
+      properties:
+        grant: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+        label: { type: string, minLength: 1, maxLength: 80, description: "The folder's display name." }
+        writable: { type: boolean, description: "The person chose „Lesen und ändern“." }
+    ToolResultForm:
+      type: object
+      required: [call_id, outcome]
+      properties:
+        call_id: { type: string }
+        outcome: { type: string, enum: [ok, error] }
+        result:
+          type: object
+          additionalProperties: true
+          description: JSON-encoded in the multipart part; per tool, see `RunEventToolRequest`.
+        error_code:
+          type: string
+          description: "With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`."
+        error_message: { type: string, description: For logs and the model; not shown as is. }
+        file: { type: string, format: binary, description: "`read_file` only: the raw file." }
+    ApprovalDecision:
+      type: object
+      required: [proposal_id, decision]
+      properties:
+        proposal_id: { type: string }
+        decision: { type: string, enum: [confirm, dismiss] }
+        local_folders:
+          type: array
+          maxItems: 8
+          items: { $ref: "#/components/schemas/LocalFolder" }
+        folder_mode: { type: string, description: "Open set: `ask` (default) or `auto`.", examples: [ask, auto] }
+    ApprovalDismissed:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [status]
+          properties:
+            status: { type: string, examples: [dismissed] }
+
+    # ---------------------------------------------------------------- assistants
+    AssistantTurnRequest:
+      type: object
+      description: |
+        The web's turn body. Fields an assistant does not read are ignored.
+      properties:
+        kind:
+          type: string
+          description: "Open set: `message` (default) or `welcome`, the assistant's greeting, which reads no `message` and no history."
+          examples: [message, welcome]
+        message:
+          type: string
+          description: "The person's message; required for `message`. Its maximum length is the assistant's."
+        conversation:
+          type: array
+          description: "Nib: the history the client keeps, oldest first. Each assistant message carries the `signature` of the `result.assistant` it came from; the server keeps only its own window of it."
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string }
+              signature: { type: string }
+        client_turn_id:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{1,64}$"
+          description: "Lernbegleitung (required): the client's id for the turn; resending it answers from the transcript (`400 invalid_turn_id` when missing)."
+        thread:
+          type: string
+          description: "Lernbegleitung: the project conversation (a project's slug), empty for the general one."
+        timer:
+          type: object
+          description: "Lernbegleitung: the running Lerneinheit's timer, which the answer may refer to; an invalid one is ignored."
+          required: [total_minutes, remaining_seconds, state]
+          properties:
+            label: { type: string }
+            total_minutes: { type: integer }
+            remaining_seconds: { type: integer }
+            state: { type: string, description: "Open set: `running`, `paused`, `done`.", examples: [running, paused, done] }
+    AssistantResult:
+      type: object
+      description: |
+        The answer of an `assistant_turn` with the field names of the web's
+        turn (open set: clients ignore what they do not know). Every text in
+        it is untrusted: render Markdown only through a sanitizing renderer
+        and the rest as plain text.
+      required: [response]
+      properties:
+        response: { type: string, description: "The answer (Markdown), as in `RunResult.markdown`." }
+        message_id:
+          type: [string, "null"]
+          description: "Lernbegleitung: the stored answer's id in the transcript; null for Nib."
+        signature:
+          type: string
+          description: "Nib: send it back with this answer in the next turn's `conversation`."
+        proposals:
+          type: array
+          description: Cards the person decides with `decideProposal`.
+          items: { $ref: "#/components/schemas/AssistantProposal" }
+        activities:
+          type: array
+          description: Actions the answer applied at once, each undoable while `undo_until` allows.
+          items: { $ref: "#/components/schemas/AssistantActivity" }
+        suggestions:
+          type: array
+          description: "Suggested tools (open set of fields, e.g. `id`, `name`, `url`). Open them in the app where it offers them."
+          items: { type: object, additionalProperties: true }
+        quick_replies:
+          type: array
+          description: Short answers the person can send with one click.
+          items: { type: string }
+        notices:
+          type: array
+          description: "What the turn could not do (a flagged input it still answered, an action it could not show); shown under the answer. The run sends them here, not as `notice` events."
+          items: { type: string }
+        page_moves:
+          type: object
+          additionalProperties: true
+          description: "Lernbegleitung: what the answer asks of the chat (open set), e.g. `timer` (start or stop the Lerneinheit's timer), `thread_switch` (move to another conversation), `checkin_start` (offer a check-in), `pulse` (a check-in's opening question). The same objects also stand at the top level."
+        unlocked_achievements:
+          type: array
+          description: Achievements the turn unlocked, for a toast.
+          items: { type: object, additionalProperties: true }
+        pending_level_ups:
+          type: array
+          description: Levels reached since the last answer, for a toast.
+          items: { type: object, additionalProperties: true }
+        support:
+          type: [object, "null"]
+          additionalProperties: true
+          description: "Lernbegleitung: help offered with the answer (e.g. a counseling contact), or null."
+        metadata:
+          type: object
+          additionalProperties: true
+          description: "`input_tokens`, `output_tokens`, `rounds` (look-up rounds plus one)."
+      additionalProperties: true
+    AssistantProposal:
+      type: object
+      description: "A held action of the answer. `fields` describe the editable form; send the edited values as `params`."
+      required: [id, action, summary, status]
+      properties:
+        id: { type: string }
+        action: { type: string, description: "The action (open set), e.g. `inbox.send_to_self`." }
+        title: { type: string }
+        summary: { type: string }
+        destructive: { type: boolean }
+        slow: { type: boolean, description: "Applying it takes a while; show progress." }
+        status: { type: string, description: "Open set: `pending`, `applied`, `dismissed`, `undone`, `failed`.", examples: [pending, applied, dismissed] }
+        fields: { type: array, items: { type: object, additionalProperties: true } }
+        params: { type: object, additionalProperties: true }
+        rows:
+          type: [array, "null"]
+          description: "A batch's rows (`key`, `label`); approve sends the kept keys as `rows`."
+          items: { type: object, additionalProperties: true }
+        before: { type: [object, "null"], additionalProperties: true }
+      additionalProperties: true
+    AssistantActivity:
+      type: object
+      required: [id, action, state, summary]
+      properties:
+        id: { type: string, description: "The proposal's id; `decideProposal` with `undo` takes it back." }
+        action: { type: string }
+        state: { type: string, description: "Open set: `applied`, `undone`.", examples: [applied, undone] }
+        summary: { type: string }
+        link: { type: [string, "null"], description: "A web address the action produced, or null." }
+        undo_until: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+      additionalProperties: true
+    ProposalDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          description: "Open set: `approve`, `reject`, `undo` (`400 invalid_decision` for any other)."
+          examples: [approve, reject, undo]
+        params:
+          type: object
+          additionalProperties: true
+          description: "`approve`: the card's values as the person left them."
+        rows:
+          type: array
+          items: { type: string }
+          description: "`approve` of a batch: the keys of the rows the person kept."
+    ProposalDecided:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              description: "Open set: `applied`, `dismissed`, `undone`."
+              examples: [applied, dismissed, undone]
+            message: { type: [string, "null"], description: "What applying it did, for the person." }
+            link: { type: [string, "null"] }
+            activity: { oneOf: [{ $ref: "#/components/schemas/AssistantActivity" }, { type: "null" }] }
+
+    # ---------------------------------------------------------------- chats
+    Chatbot:
+      type: object
+      required: [id, name, description, kind, accepts_files]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        kind:
+          type: string
+          description: Open set. `platform` or `custom` (the person's own „Eigene Chatbots“).
+          examples: [platform, custom]
+        icon: { oneOf: [{ $ref: "#/components/schemas/Icon" }, { type: "null" }] }
+        accepts_files:
+          type: array
+          items: { type: string, pattern: '^\.[a-z0-9]+$' }
+    ChatbotList:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [chatbots]
+          properties:
+            chatbots:
+              type: array
+              items: { $ref: "#/components/schemas/Chatbot" }
+    CreateConversationRequest:
+      type: object
+      required: [chatbot_id]
+      properties:
+        chatbot_id: { type: string }
+        title: { type: string, maxLength: 200 }
+    Conversation:
+      type: object
+      required: [id, title, chatbot, created_at, updated_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        chatbot:
+          type: object
+          required: [id, name, kind]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            kind: { type: string }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        updated_at: { $ref: "#/components/schemas/Timestamp" }
+        web_url: { type: [string, "null"], format: uri }
+    ConversationEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [conversation]
+          properties:
+            conversation: { $ref: "#/components/schemas/Conversation" }
+    ConversationPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [conversations]
+          properties:
+            conversations:
+              type: array
+              items: { $ref: "#/components/schemas/Conversation" }
+    Message:
+      type: object
+      required: [id, role, markdown, created_at, attachments, status]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        markdown: { type: string, description: Assistant text is untrusted. }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [filename]
+            properties:
+              filename: { type: string }
+              size: { type: [integer, "null"] }
+        run_id:
+          {
+            type: [string, "null"],
+            description: "The `chat_turn` run that produced an assistant message, or that is still producing it; `null` for another person's run.",
+          }
+        status:
+          type: string
+          description: "Open set. `writing` while the producing `chat_turn` runs, then `done`, `failed` or `canceled`; `done` for a message no desktop turn produced."
+          examples: [writing, done, failed, canceled]
+        proposal:
+          oneOf: [{ $ref: "#/components/schemas/ProposalCard" }, { type: "null" }]
+          description: "The held call an assistant message ended with, with its current `status`; null otherwise."
+    App:
+      type: object
+      required: [id, name, description, owner_name, shared, published, updated_at, web_url]
+      properties:
+        id: { type: string }
+        name: { type: string, description: Written by the owner; untrusted. }
+        description:
+          type: string
+          description: "The `description` in the `app.json` of the version the person opens (the draft for the owner, the published version for a recipient); empty when there is none. Model-written; untrusted."
+        owner_name: { type: string }
+        shared: { type: boolean, description: "Shared with the person, not their own." }
+        published: { type: boolean, description: "A version is published; always true for a shared app." }
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+          description: "An own app's last change; a shared app's latest publication."
+        web_url:
+          type: string
+          format: uri
+          description: "Where the web opens the app: where it runs once published, the editor for an own draft."
+    AppPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [apps]
+          properties:
+            apps:
+              type: array
+              items: { $ref: "#/components/schemas/App" }
+            builder_url:
+              type: string
+              format: uri
+              description: "The App Builder on the web, where the person makes a new app."
+    # ---------------------------------------------------------------- editor
+    WritingHelp:
+      type: object
+      required: [tool, max_selection_chars, context_chars]
+      properties:
+        tool:
+          $ref: "#/components/schemas/Tool"
+          description: "The tool „KI-Hilfe“ runs, with its form. Its `aktion` field's options are the tasks, its `tonfall` field's options the tones."
+        max_selection_chars:
+          type: integer
+          minimum: 1
+          description: The most characters of selected text (or, for „Weiterschreiben“, of text before the caret) one request takes.
+        context_chars:
+          type: integer
+          minimum: 0
+          description: How much text before and after the selection to send as `text_davor` and `text_danach`.
+        info_url:
+          type: [string, "null"]
+          format: uri
+          description: "The tool's page on the web, for „Mehr zur Schreibassistenz“."
+    WritingHelpEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [writing_help]
+          properties:
+            writing_help:
+              oneOf:
+                - $ref: "#/components/schemas/WritingHelp"
+                - type: "null"
+    Folder:
+      type: object
+      required: [id, name, owner_name, shared, can_edit, writing_help, updated_at, web_url]
+      properties:
+        id: { type: string }
+        name: { type: string, description: Written by a person; untrusted. }
+        owner_name:
+          type: string
+          description: "Who the folder belongs to: a person, a team or a room."
+        shared: { type: boolean, description: "Not the person's own folder." }
+        can_edit: { type: boolean, description: The person may save files in it. }
+        writing_help:
+          type: boolean
+          description: "„KI-Hilfe“ may be offered on its files (false, e.g., in a room's folder for a guest)."
+        updated_at: { $ref: "#/components/schemas/Timestamp" }
+        web_url:
+          type: string
+          format: uri
+          description: The folder in the web's folder editor.
+    FolderPage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          required: [folders]
+          properties:
+            folders:
+              type: array
+              items: { $ref: "#/components/schemas/Folder" }
+    FolderEntry:
+      type: object
+      required: [path, kind, size, updated_at]
+      properties:
+        path:
+          type: string
+          description: "Relative, `/`-separated, e.g. `notes/plan.md`. Written by a person; untrusted."
+        kind:
+          type: string
+          description: "Open set: `directory`, `text`, `image`, `archive`. A client opens only `text`; an unknown kind is shown and not opened."
+          examples: [directory, text, image, archive]
+        size: { type: integer, minimum: 0, description: Bytes; 0 for a directory. }
+        updated_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+    FolderTree:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [folder, entries, max_file_bytes]
+          properties:
+            folder: { $ref: "#/components/schemas/Folder" }
+            entries:
+              type: array
+              description: Every directory and file, in path order.
+              items: { $ref: "#/components/schemas/FolderEntry" }
+            max_file_bytes:
+              type: integer
+              description: The largest text file a save is taken with (UTF-8 bytes).
+    FolderFile:
+      type: object
+      required: [path, content, updated_at]
+      properties:
+        path: { type: string }
+        content: { type: string, description: The text (UTF-8). Written by a person or a model; untrusted. }
+        updated_at:
+          oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }]
+          description: Send back as `expected_updated_at` with the save.
+    FolderFileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [file]
+          properties:
+            file: { $ref: "#/components/schemas/FolderFile" }
+    FolderFileWrite:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string }
+        expected_updated_at:
+          oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }]
+          description: The `updated_at` the text was read with; refuses the save when the file changed since.
+        create_only: { type: boolean, default: false, description: Refuse an existing file (`409 file_exists`). }
+    FolderFileSavedEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [file]
+          properties:
+            file:
+              type: object
+              required: [path, size, created, updated_at]
+              properties:
+                path: { type: string }
+                size: { type: integer, minimum: 0 }
+                created: { type: boolean }
+                updated_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }] }
+    MeetingRecorder:
+      type: object
+      required: [transcription, transcription_fields, max_part_bytes, max_part_seconds, analyses]
+      properties:
+        transcription:
+          description: "The audio tool that turns one part of a recording into text, with its form; null while the person may not use it."
+          oneOf:
+            - $ref: "#/components/schemas/Tool"
+            - type: "null"
+        transcription_fields:
+          type: object
+          description: "Field name → value, sent as `fields` with every part."
+          additionalProperties: true
+        max_part_bytes:
+          type: integer
+          minimum: 1
+          description: The largest audio file one transcription run takes, in bytes.
+        max_part_seconds:
+          type: integer
+          minimum: 1
+          description: The longest part, so one part's transcript fits the tool's answer.
+        analyses:
+          type: array
+          description: "Text tools for the transcript (`accepts.text`), in the order to offer them; the first is the default. Possibly empty."
+          items: { $ref: "#/components/schemas/Tool" }
+        info_url:
+          type: [string, "null"]
+          format: uri
+          description: "The web page of the default analysis, for „Mehr dazu“."
+    MeetingRecorderEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [meeting_recorder]
+          properties:
+            meeting_recorder: { $ref: "#/components/schemas/MeetingRecorder" }
+    Appointment:
+      type: object
+      required: [id, title, start, end, all_day]
+      properties:
+        id: { type: string, description: "Stable for one occurrence; a moved appointment gets a new one." }
+        title: { type: string }
+        start: { $ref: "#/components/schemas/Timestamp" }
+        end:
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+          description: "Equal to `start` for an appointment without an end."
+        all_day: { type: boolean }
+        location: { type: string, description: "Only when the appointment names a place." }
+    UpcomingAppointments:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [appointments, truncated, pending]
+          properties:
+            appointments:
+              type: array
+              description: The earliest first.
+              items: { $ref: "#/components/schemas/Appointment" }
+            truncated: { type: boolean, description: "Appointments in the window were left out." }
+            pending:
+              type: boolean
+              description: "A connected calendar is not cached yet; ask again with `refresh_calendar=true`."
+    MeetingDocument:
+      type: object
+      description: |
+        A meeting as the platform stores it: one `.meeting.json` file
+        (format `uniaikit.meeting`, version 1). A reader refuses a newer
+        `header.version` and ignores keys it does not know; the server
+        writes only the keys it knows. Speaker detection is not built: a
+        turn's `speaker` is null or the id of one of `speakers`, set by the
+        person; an automatic detection would set `diarization.method:
+        automatic` and the turns' `speaker_confidence`.
+      required: [header, speakers, transcript, notes]
+      properties:
+        header:
+          type: object
+          required: [format, version, id, revision, title, created_at, updated_at]
+          properties:
+            format: { type: string, const: uniaikit.meeting }
+            version: { type: integer, minimum: 1 }
+            id: { type: string, format: uuid }
+            revision: { type: integer, minimum: 1 }
+            title: { type: string }
+            created_at: { type: string, description: "ISO 8601." }
+            updated_at: { type: string, description: "ISO 8601." }
+            recorded_at: { type: [string, "null"], description: "ISO 8601; null when unknown." }
+            duration_seconds: { type: [number, "null"], minimum: 0 }
+            language: { type: string, description: "ISO 639-1/-3 code, or empty." }
+            origin:
+              type: object
+              properties:
+                app: { type: string, description: "*Open*: `web`, `desktop`." }
+                client_version: { type: string }
+            transcription:
+              type: object
+              properties:
+                engine: { type: string, description: "*Open*: `platform`, `local`, `manual`." }
+                tool_id: { type: string }
+                model: { type: string }
+            diarization:
+              type: object
+              properties:
+                method: { type: string, description: "*Open*: `none`, `manual`, `automatic`." }
+            audio:
+              type: object
+              properties:
+                kept_on: { type: string, description: "*Open*: `none`, `desktop`. The audio itself never reaches the platform." }
+        speakers:
+          type: array
+          items:
+            type: object
+            required: [id, label]
+            properties:
+              id: { type: string }
+              label: { type: string }
+        transcript:
+          type: object
+          required: [turns]
+          properties:
+            turns:
+              type: array
+              items:
+                type: object
+                required: [id, text]
+                properties:
+                  id: { type: string }
+                  start: { type: [number, "null"], minimum: 0, description: Seconds from the start. }
+                  end: { type: [number, "null"], minimum: 0 }
+                  speaker: { type: [string, "null"], description: "The id of one of `speakers`, or null." }
+                  speaker_confidence: { type: number, minimum: 0, maximum: 1 }
+                  text: { type: string }
+        notes:
+          type: array
+          description: Minutes and analyses made from the transcript, as Markdown.
+          items:
+            type: object
+            required: [id, title, markdown]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              tool_id: { type: string }
+              created_at: { type: string }
+              markdown: { type: string }
+    MeetingSummary:
+      type: object
+      required: [id, title, revision, created_at, updated_at, origin_app, audio_kept_on, turn_count, note_count, web_url]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        revision: { type: integer, minimum: 1 }
+        created_at: { type: string }
+        updated_at: { type: string }
+        recorded_at: { type: [string, "null"] }
+        duration_seconds: { type: [number, "null"] }
+        origin_app: { type: string, description: "*Open*: `web`, `desktop`." }
+        audio_kept_on: { type: string, description: "*Open*: `none`, `desktop`." }
+        turn_count: { type: integer, minimum: 0 }
+        note_count: { type: integer, minimum: 0 }
+        web_url: { type: string, format: uri, description: "The meeting's page on the web." }
+    MeetingList:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [meetings]
+          properties:
+            meetings:
+              type: array
+              items: { $ref: "#/components/schemas/MeetingSummary" }
+    MeetingEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [meeting, web_url]
+          properties:
+            meeting: { $ref: "#/components/schemas/MeetingDocument" }
+            web_url: { type: string, format: uri }
+    MeetingCreate:
+      type: object
+      required: [meeting]
+      properties:
+        meeting: { $ref: "#/components/schemas/MeetingDocument" }
+    MeetingUpdate:
+      type: object
+      required: [revision, meeting]
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+          description: The `header.revision` the change was made on.
+        meeting: { $ref: "#/components/schemas/MeetingDocument" }
+    MeetingConflict:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [current]
+          properties:
+            current: { $ref: "#/components/schemas/MeetingDocument" }
+    MeetingDeleted:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    DictationConfig:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [local, server, cleanup, max_seconds, models]
+          properties:
+            local:
+              type: boolean
+              description: "Local recognition is allowed; true whenever the route answers."
+            server:
+              $ref: "#/components/schemas/DictationFallback"
+              description: "The platform's speech recognition (`transcription-v1`)."
+            cleanup:
+              $ref: "#/components/schemas/DictationFallback"
+              description: "The text cleanup (`dictation-cleanup-v1`)."
+            max_seconds:
+              type: integer
+              minimum: 1
+              description: The longest recording in one go; the client warns shortly before and stops there.
+            models:
+              type: array
+              description: "The models the operator offers, in their order, possibly empty. A client skips a model whose `engine` or `packaging` it does not know."
+              items: { $ref: "#/components/schemas/DictationModel" }
+    DictationFallback:
+      type: object
+      required: [available, tool_id]
+      properties:
+        available:
+          type: boolean
+          description: "The person may start runs of `tool_id` for dictation now."
+        tool_id: { type: string }
+    DictationModel:
+      type: object
+      required: [id, engine, packaging, label, languages, url, sha256, bytes, license, recommended]
+      properties:
+        id: { type: string, description: Stable; the client keys its local copy by it. }
+        engine:
+          type: string
+          description: "Open set: `whisper_cpp` (a GGML file for whisper.cpp), `sherpa_onnx` (a sherpa-onnx model folder)."
+          examples: [whisper_cpp, sherpa_onnx]
+        packaging:
+          type: string
+          description: "Open set: `file` (the download is the model file itself), `tar_bz2` (a bzip2 tar archive the client unpacks into a folder of its own after verifying it; the archive holds one top-level folder with the engine's files)."
+          examples: [file, tar_bz2]
+        label: { type: string }
+        languages:
+          type: array
+          description: "BCP 47 codes the model recognizes; `mul` stands for a broadly multilingual model."
+          items: { type: string }
+        url:
+          type: string
+          format: uri
+          description: "An https URL ending in the file's name. An operator may point every model at a mirror; the checksum stays the same."
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the whole download, lower-case hex; the client verifies it before use.
+        bytes: { type: integer, minimum: 1, description: Size of the whole download. }
+        license: { type: string, description: SPDX identifier of the model's license. }
+        recommended:
+          type: boolean
+          description: "The operator's default; at most one model is recommended."
+    ConversationDetailEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [conversation, messages]
+          properties:
+            conversation: { $ref: "#/components/schemas/Conversation" }
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/Message" }
+    SendMessageForm:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1 }
+        files:
+          type: array
+          items: { type: string, format: binary }
+        local_folders:
+          type: array
+          maxItems: 8
+          description: "Folders on the PC the turn may use, JSON-encoded in the multipart part. Needs the `local_folders` capability."
+          items: { $ref: "#/components/schemas/LocalFolder" }
+        folder_mode:
+          type: string
+          description: "Open set: `ask` (default) proposes every write; `auto` runs every call the turn would propose unasked. Refusals stay refusals; a folder not `writable` is never written."
+          examples: [ask, auto]
+
+    # ---------------------------------------------------------------- learning assistant
+    LearningAssistantState:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [set_up, active, name, role, paused, checkin_due, checkin_rhythm, checkin_rhythms, switches, site, timer_minute_choices, session_minutes, threads, setup_url, web_url]
+          properties:
+            set_up: { type: boolean, description: "The learner agreed to the current privacy notice and finished the setup (on the web)." }
+            active: { type: boolean, description: "The assistant answers now; false while sustainability mode is on for the person." }
+            name: { type: string, description: "The learner's own name for their Lernbegleitung (the nav label)." }
+            role:
+              type: string
+              description: "Open set: `freund`, `trainer`, `mentor`, `tutor`; empty before the setup."
+              examples: [freund, trainer, mentor, tutor]
+            role_label: { type: string }
+            paused: { type: boolean }
+            checkin_due: { type: boolean, description: "A scheduled check-in is due (and the platform's check-ins are on)." }
+            checkin_rhythm: { type: string, description: "One of `checkin_rhythms`; empty before the setup." }
+            checkin_rhythms:
+              type: array
+              description: "Open set of rhythms `updateLearningSettings` takes, e.g. `weekly`, `biweekly`, `monthly`."
+              items: { type: string }
+            switches:
+              type: object
+              description: The learner's own switches (open set).
+              properties:
+                learning_checkins_enabled: { type: boolean }
+                wellbeing_checkins_enabled: { type: boolean }
+                session_reminders_enabled: { type: boolean }
+                deadline_reminders_enabled: { type: boolean }
+                platform_dates_enabled: { type: boolean }
+              additionalProperties: { type: boolean }
+            site:
+              type: object
+              description: "The platform's switches the app respects (open set): no check-in button while `checkins` is off, no voice while `voice` is."
+              properties:
+                checkins: { type: boolean }
+                reminders: { type: boolean }
+                calendar: { type: boolean }
+                voice: { type: boolean }
+                tool_runs: { type: boolean }
+              additionalProperties: { type: boolean }
+            timer_minute_choices:
+              type: array
+              items: { type: integer, minimum: 1 }
+            session_minutes:
+              type: object
+              required: [min, max]
+              properties:
+                min: { type: integer }
+                max: { type: integer }
+            threads:
+              type: array
+              description: The open projects, each a conversation beside the general one.
+              items: { $ref: "#/components/schemas/LearningThread" }
+            setup_url: { type: string, format: uri }
+            web_url: { type: string, format: uri }
+    LearningThread:
+      type: object
+      required: [slug, title, paused]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        paused: { type: boolean }
+    PlannedStudySession:
+      type: object
+      description: A Lerneinheit of a saved learning plan.
+      required: [label, project, starts_at, ends_at, minutes, today]
+      properties:
+        label: { type: string }
+        project: { type: string, description: "The project's slug." }
+        starts_at: { $ref: "#/components/schemas/Timestamp" }
+        ends_at: { $ref: "#/components/schemas/Timestamp" }
+        minutes: { type: integer, minimum: 1 }
+        today: { type: boolean }
+    LearningProject:
+      type: object
+      required: [slug, title, status, deadline, deadline_label, deadline_soon, next_step, milestones]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        status: { type: string, description: "Open set, e.g. `active`, `paused`." }
+        deadline: { type: [string, "null"], format: date }
+        deadline_label: { type: string, description: "„Frist morgen“ in the request language; empty without a deadline." }
+        deadline_soon: { type: boolean }
+        next_step: { type: string }
+        milestones:
+          type: object
+          required: [total, done]
+          properties:
+            total: { type: integer, minimum: 0 }
+            done: { type: integer, minimum: 0 }
+    LearningOverview:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [thread, now, checkins, current_session, next_session, default_minutes, projects, thread_project, onboarding_open, upcoming]
+          properties:
+            thread: { type: string }
+            now:
+              description: "„Jetzt dran“, the one thing first, or null."
+              oneOf:
+                - type: "null"
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind:
+                      type: string
+                      description: "Open set: `checkin` (due while a project chat is shown), `session_now`, `session_today` (with `session`), `deadline` (with `project`), `onboarding` (with `url`)."
+                      examples: [checkin, session_now, session_today, deadline, onboarding]
+                    session: { $ref: "#/components/schemas/PlannedStudySession" }
+                    project: { $ref: "#/components/schemas/LearningProject" }
+                    url: { type: string, format: uri }
+            checkins:
+              type: object
+              required: [due, dormant, kinds, next_kind, next_date, can_start]
+              properties:
+                due: { type: boolean, description: "The due opener is ready to start (`startCheckin` without `kind`)." }
+                dormant: { type: boolean, description: "The opener is a welcome back." }
+                kinds:
+                  type: array
+                  description: "The kinds the learner keeps on (open set: `learning`, `wellbeing`)."
+                  items: { type: string }
+                next_kind: { type: [string, "null"] }
+                next_date: { type: [string, "null"], format: date }
+                can_start: { type: boolean, description: "The platform's check-ins are on, so the learner may start one." }
+            current_session:
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/PlannedStudySession"
+            next_session:
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/PlannedStudySession"
+            default_minutes: { type: integer, minimum: 1 }
+            projects:
+              type: array
+              items: { $ref: "#/components/schemas/LearningProject" }
+            thread_project:
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/LearningProject"
+            onboarding_open: { type: boolean }
+            upcoming:
+              description: "„Demnächst“: null while the calendar access is off or the learner reads no calendar."
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/LearningUpcoming"
+    LearningUpcoming:
+      type: object
+      required: [calendars, events, more, failed, throttled]
+      properties:
+        calendars: { type: integer, minimum: 0 }
+        events:
+          type: array
+          items:
+            type: object
+            required: [date, day, time, title]
+            properties:
+              date: { type: string, format: date }
+              day: { type: string }
+              time: { type: string }
+              title: { type: string }
+              location: { type: string }
+              calendar: { type: string }
+              exam: { type: boolean }
+        more: { type: boolean }
+        failed:
+          type: array
+          items: { type: string }
+        throttled: { type: boolean }
+    LearningMessage:
+      type: object
+      required: [id, role, kind, content, thread, created_at, rating, page_moves, proposals, activities]
+      properties:
+        id: { type: string }
+        role: { type: string, description: "Open set: `user`, `assistant`." }
+        kind: { type: string, description: "Open set, e.g. `message`, `checkin`." }
+        content: { type: string, description: Markdown. }
+        thread: { type: string }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        rating: { type: [string, "null"], description: "`up`, `down` or null." }
+        page_moves:
+          type: object
+          description: "What the answer asked of the chat page (open set of keys: `thread_switch`, `checkin_start`, `timer`, `pulse`)."
+          additionalProperties: true
+        proposals:
+          type: array
+          description: The answer's proposal cards as the web shows them (open objects).
+          items: { type: object, additionalProperties: true }
+        activities:
+          type: array
+          items: { type: object, additionalProperties: true }
+    LearningMessagePage:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [thread, messages, has_more, next_before]
+          properties:
+            thread: { type: string }
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/LearningMessage" }
+            has_more: { type: boolean }
+            next_before: { type: [string, "null"] }
+    StudySession:
+      type: object
+      description: A logged Lerneinheit.
+      required: [date, started_at, ended_at, minutes, label, project, points]
+      properties:
+        date: { type: string, format: date }
+        started_at: { $ref: "#/components/schemas/Timestamp" }
+        ended_at: { $ref: "#/components/schemas/Timestamp" }
+        minutes: { type: integer, minimum: 1 }
+        label: { type: string }
+        project: { type: string, description: "The project's title; empty without one." }
+        points:
+          type: array
+          items: { type: string }
+    StudyTotals:
+      type: object
+      required: [count, minutes]
+      properties:
+        count: { type: integer, minimum: 0 }
+        minutes: { type: integer, minimum: 0 }
+    StudySessions:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [sessions, totals]
+          properties:
+            sessions:
+              type: array
+              items: { $ref: "#/components/schemas/StudySession" }
+            totals:
+              type: object
+              required: [week, recent]
+              properties:
+                week: { $ref: "#/components/schemas/StudyTotals" }
+                recent: { $ref: "#/components/schemas/StudyTotals" }
+    StudySessionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [session]
+          properties:
+            session: { $ref: "#/components/schemas/StudySession" }
+    LogStudySessionRequest:
+      type: object
+      required: [minutes]
+      properties:
+        minutes: { type: integer, minimum: 1 }
+        label: { type: string }
+        note: { type: string, description: "The key points, one per line." }
+        started_at: { $ref: "#/components/schemas/Timestamp" }
+        journal: { type: boolean, default: false }
+        project: { type: string, description: "An open project's slug." }
+    LearningSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        paused: { type: boolean }
+        checkin_rhythm: { type: string, description: "One of `LearningAssistantState.checkin_rhythms`." }
+        learning_checkins_enabled: { type: boolean }
+        wellbeing_checkins_enabled: { type: boolean }
+        session_reminders_enabled: { type: boolean }
+        deadline_reminders_enabled: { type: boolean }
+        platform_dates_enabled: { type: boolean }
+    CheckinRequest:
+      type: object
+      required: [client_turn_id]
+      properties:
+        kind:
+          type: string
+          description: "Open set: `learning`, `wellbeing`, `session`; without it the due opener."
+          examples: [learning, wellbeing, session]
+        minutes: { type: integer, description: "A Lerneinheit's length (`session`), within `session_minutes`." }
+        thread: { type: string, description: "An open project's slug; a project chat takes no due opener, only a started one." }
+        client_turn_id: { type: string, minLength: 1, maxLength: 64 }
+    NibProfileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [nib]
+          properties:
+            nib: { $ref: "#/components/schemas/NibProfile" }
+    NibProfile:
+      type: object
+      required: [display_name, enabled, active, site_memory_available, memory_enabled, memory_active, memory_consent, site_auto_archive_available, memory_auto_archive_enabled, project_memory_expiry_days, tone, has_custom_ghost, equipped_outfit, web_url, chat_url]
+      properties:
+        display_name: { type: string, description: "The assistant's name, `Nib`." }
+        enabled: { type: boolean, description: The person's own switch „Nib insgesamt“. }
+        active: { type: boolean, description: "Nib is on for the person: the site's switches and their own (as `ClientConfig.features.nib`)." }
+        site_memory_available: { type: boolean, description: The operator allows memories. }
+        memory_enabled: { type: boolean, description: The person's switch „Erinnerungen“ (their consent). }
+        memory_active: { type: boolean, description: Memories are learned and used now (every switch on). }
+        memory_consent: { $ref: "#/components/schemas/NibMemoryConsent" }
+        site_auto_archive_available: { type: boolean, description: The operator allows archiving expired memories. }
+        memory_auto_archive_enabled: { type: boolean, description: The person's switch „Automatisches Archivieren“. }
+        project_memory_expiry_days: { type: integer, minimum: 0, description: Days after which a project memory expires. }
+        tone: { $ref: "#/components/schemas/NibTone" }
+        has_custom_ghost: { type: boolean, description: "The person changed Nib's character (`ghost.md`); it is edited on the web." }
+        equipped_outfit: { type: [string, "null"], description: "Slug of the chosen skin, `null` for the standard Nib. Chosen on the web." }
+        web_url: { type: string, format: uri, description: Nib's settings page on the web. }
+        chat_url: { type: string, format: uri, description: Nib's chat on the web. }
+    NibMemoryConsent:
+      type: object
+      required: [text, help, consented_at]
+      properties:
+        text: { type: string, description: "The notice the person agrees to by switching memory on, in the request language." }
+        help: { type: string, description: The note beneath it. }
+        consented_at: { oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }], description: "When the person switched memory on; `null` while off." }
+    NibTone:
+      type: object
+      required: [playful, verbosity, minimum, maximum, default]
+      properties:
+        playful: { type: integer, description: "„Spielerisch“, from `minimum` (sachlich) to `maximum` (sehr verspielt)." }
+        verbosity: { type: integer, description: "„Ausführlichkeit“, from `minimum` (sehr knapp) to `maximum` (sehr ausführlich)." }
+        minimum: { type: integer }
+        maximum: { type: integer }
+        default: { type: integer, description: The level at which Nib's tone is unchanged. }
+    NibSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        nib_enabled: { type: boolean }
+        memory_enabled: { type: boolean }
+        memory_auto_archive_enabled: { type: boolean }
+        tone_playful: { type: integer, description: "Within `NibTone.minimum`–`maximum`." }
+        tone_verbosity: { type: integer, description: "Within `NibTone.minimum`–`maximum`." }
+    NibMemory:
+      type: object
+      required: [id, title, type, icon, excerpt, created_at, last_confirmed_at, expires_at, confidence, confirmable]
+      properties:
+        id: { type: string, description: Opaque; may change when the memory is confirmed. }
+        title: { type: string }
+        type: { type: string, description: "Open set, e.g. `fact`, `preference`, `project`, `reference`." }
+        icon: { type: string, description: An emoji for the type. }
+        excerpt: { type: string, description: The start of the memory's text. }
+        created_at: { type: [string, "null"], description: "As stored (usually ISO 8601); the person may edit it, so it is shown, not parsed." }
+        last_confirmed_at: { type: [string, "null"] }
+        expires_at: { type: [string, "null"], description: "When the memory expires; `null` when it does not." }
+        confidence: { type: [string, "null"] }
+        confirmable: { type: boolean, description: "The memory expires, so „Bestätigen“ applies (as on the web)." }
+    NibMemoryList:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [memories, total, memory_full]
+          properties:
+            memories:
+              type: array
+              items: { $ref: "#/components/schemas/NibMemory" }
+            total: { type: integer, minimum: 0 }
+            memory_full: { type: boolean, description: Nib learns nothing new until memories (archived ones too) are deleted. }
+    NibMemoriesDeleted:
+      allOf:
+        - $ref: "#/components/schemas/NibMemoryList"
+        - type: object
+          required: [deleted]
+          properties:
+            deleted: { type: integer, minimum: 0 }

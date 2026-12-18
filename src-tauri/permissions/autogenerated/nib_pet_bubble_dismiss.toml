@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-pet-bubble-dismiss"
+description = "Enables the nib_pet_bubble_dismiss command without any pre-configured scope."
+commands.allow = ["nib_pet_bubble_dismiss"]
+
+[[permission]]
+identifier = "deny-nib-pet-bubble-dismiss"
+description = "Denies the nib_pet_bubble_dismiss command without any pre-configured scope."
+commands.deny = ["nib_pet_bubble_dismiss"]

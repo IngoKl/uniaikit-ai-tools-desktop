@@ -1,0 +1,11 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "resources": {
+      "resources/silero_vad.onnx": "resources/silero_vad.onnx",
+      "resources/sherpa/sherpa-onnx-c-api.dll": "sherpa-onnx-c-api.dll",
+      "resources/sherpa/onnxruntime.dll": "onnxruntime.dll",
+      "resources/sherpa/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll"
+    }
+  }
+}

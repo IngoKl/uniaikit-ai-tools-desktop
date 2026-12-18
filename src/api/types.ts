@@ -1,0 +1,118 @@
+/**
+ * Friendly names for the contract's schemas.
+ *
+ * Everything here is derived from `generated/schema.ts`, which
+ * `npm run contract:gen` writes from `contract/openapi.yaml`. Never edit
+ * the generated file; change the contract and regenerate.
+ */
+import type { components, paths } from "./generated/schema";
+
+type Schemas = components["schemas"];
+
+export type ApiPaths = paths;
+
+export type ClientConfig = Schemas["ClientConfig"];
+/** `ClientConfig.features`: an open set of switches; a missing one counts as off. */
+export type ClientFeatures = ClientConfig["features"];
+/** The switches the contract names (without the open set's index signature). */
+export type FeatureSwitch = keyof {
+  [K in keyof ClientFeatures as string extends K ? never : K]: ClientFeatures[K];
+};
+export type Me = Schemas["Me"];
+export type Device = Schemas["Device"];
+
+export type Icon = Schemas["Icon"];
+export type Category = Schemas["Category"];
+export type Tool = Schemas["Tool"];
+/** The meeting recorder's tools and limits. */
+export type MeetingRecorder = Schemas["MeetingRecorder"];
+export type ToolInput = Schemas["ToolInput"];
+export type Field = Schemas["Field"];
+export type ToolPage = Schemas["ToolPage"];
+
+export type Run = Schemas["Run"];
+export type RunKind = Schemas["RunKind"];
+export type RunStatus = Schemas["RunStatus"];
+export type RunResult = Schemas["RunResult"];
+export type ResultFile = Schemas["ResultFile"];
+export type RunPage = Schemas["RunPage"];
+
+export type RunEventStatus = Schemas["RunEventStatus"];
+export type RunEventNotice = Schemas["RunEventNotice"];
+export type RunEventReasoning = Schemas["RunEventReasoning"];
+export type RunEventDelta = Schemas["RunEventDelta"];
+export type RunEventActivity = Schemas["RunEventActivity"];
+export type RunEventResult = Schemas["RunEventResult"];
+export type RunEventError = Schemas["RunEventError"];
+export type RunEventDone = Schemas["RunEventDone"];
+export type RunEventToolRequest = Schemas["RunEventToolRequest"];
+export type RunEventApprovalRequest = Schemas["RunEventApprovalRequest"];
+export type ProposalCard = Schemas["ProposalCard"];
+export type LocalFolder = Schemas["LocalFolder"];
+
+/** Every run event this client understands. Unknown types are dropped by the reader. */
+export type RunEvent =
+  | RunEventStatus
+  | RunEventNotice
+  | RunEventReasoning
+  | RunEventDelta
+  | RunEventActivity
+  | RunEventResult
+  | RunEventError
+  | RunEventDone
+  | RunEventToolRequest
+  | RunEventApprovalRequest;
+
+export type RunEventType = RunEvent["type"];
+
+// The editor (tag `editor`).
+export type WritingHelp = Schemas["WritingHelp"];
+export type PlatformFolder = Schemas["Folder"];
+export type FolderEntry = Schemas["FolderEntry"];
+export type FolderTree = Schemas["FolderTree"];
+export type FolderFile = Schemas["FolderFile"];
+
+export type Chatbot = Schemas["Chatbot"];
+export type Conversation = Schemas["Conversation"];
+export type Message = Schemas["Message"];
+
+// Assistants (tag `assistants`): turns, cards, Nib.
+export type AssistantTurnRequest = Schemas["AssistantTurnRequest"];
+export type AssistantResult = Schemas["AssistantResult"];
+export type AssistantProposal = Schemas["AssistantProposal"];
+export type AssistantActivity = Schemas["AssistantActivity"];
+export type ProposalDecision = Schemas["ProposalDecision"];
+export type ProposalDecided = Schemas["ProposalDecided"];
+export type NibProfile = Schemas["NibProfile"];
+export type NibSettingsUpdate = Schemas["NibSettingsUpdate"];
+export type NibMemory = Schemas["NibMemory"];
+export type NibMemoryList = Schemas["NibMemoryList"];
+export type NibMemoriesDeleted = Schemas["NibMemoriesDeleted"];
+// The Lernbegleitung (tag `assistants`).
+/** Nib's appointment reminders (`listUpcomingAppointments`); read by the core, mocked here. */
+export type UpcomingAppointments = Schemas["UpcomingAppointments"];
+export type LearningAssistantState = Schemas["LearningAssistantState"];
+export type LearningThread = Schemas["LearningThread"];
+export type LearningOverview = Schemas["LearningOverview"];
+export type LearningProject = Schemas["LearningProject"];
+export type LearningUpcoming = Schemas["LearningUpcoming"];
+export type PlannedStudySession = Schemas["PlannedStudySession"];
+export type LearningMessage = Schemas["LearningMessage"];
+export type LearningMessagePage = Schemas["LearningMessagePage"];
+export type StudySession = Schemas["StudySession"];
+export type StudySessions = Schemas["StudySessions"];
+export type LogStudySessionRequest = Schemas["LogStudySessionRequest"];
+export type LearningSettingsUpdate = Schemas["LearningSettingsUpdate"];
+export type CheckinRequest = Schemas["CheckinRequest"];
+
+export type ErrorBody = Schemas["Error"];
+
+export type InboxMessage = Schemas["InboxMessage"];
+export type InboxTarget = Schemas["InboxTarget"];
+export type InboxKind = Schemas["InboxKind"];
+export type InboxPage = Schemas["InboxPage"];
+export type InboxSummary = Schemas["InboxSummary"];
+
+// The App Builder's apps (tag `apps`).
+export type BuilderApp = Schemas["App"];
+export type AppPage = Schemas["AppPage"];

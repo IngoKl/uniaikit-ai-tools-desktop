@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-cancel-transcription"
+description = "Enables the meeting_cancel_transcription command without any pre-configured scope."
+commands.allow = ["meeting_cancel_transcription"]
+
+[[permission]]
+identifier = "deny-meeting-cancel-transcription"
+description = "Denies the meeting_cancel_transcription command without any pre-configured scope."
+commands.deny = ["meeting_cancel_transcription"]

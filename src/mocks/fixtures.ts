@@ -1,0 +1,409 @@
+/**
+ * Sample platform data, typed against the contract so it cannot drift from
+ * it unnoticed. Used by the mock server in dev (`npm run dev:mock`) and tests.
+ */
+import type {
+  Category,
+  Chatbot,
+  ClientConfig,
+  Conversation,
+  Me,
+  Message,
+  ResultFile,
+  Run,
+  Tool,
+} from "@/api/types";
+
+export const clientConfig: ClientConfig = {
+  success: true,
+  platform_name: "UniAiKit (Mock)",
+  min_client_version: "1.0.0",
+  latest_client_version: "1.0.0",
+  default_locale: "de",
+  features: {
+    desktop_enabled: true,
+    chats: true,
+    watched_folders: true,
+    quick_bar: true,
+    credits: true,
+    local_folders: true,
+    inbox: true,
+    nib: true,
+    learning_assistant: true,
+    apps: true,
+    dictation: true,
+    dictation_server: true,
+    dictation_cleanup: true,
+    editor: true,
+    meeting_recorder: true,
+  },
+  upload: { max_file_bytes: 25 * 1024 * 1024, max_files_per_run: 5 },
+  web_url: "https://platform.mock",
+  // The stock azure, as a platform that has not picked a color sends it.
+  theme: { primary: null },
+};
+
+export const me: Me = {
+  success: true,
+  user: {
+    id: "u1",
+    display_name: "Ingo",
+    email: null,
+    locale: "de",
+    credits: { balance: "120.00" },
+  },
+  device: {
+    id: "d1",
+    name: "LAPTOP-TEST",
+    created_at: "2026-12-01T09:00:00Z",
+    last_used_at: "2026-12-06T08:00:00Z",
+  },
+};
+
+export const categories: Category[] = [
+  { id: "text", label: "Text", icon: { kind: "emoji", value: "📝" } },
+  { id: "teaching", label: "Lehren", icon: { kind: "emoji", value: "🎓" } },
+  { id: "vision", label: "Bild", icon: { kind: "emoji", value: "👁️" } },
+  { id: "audio", label: "Audio", icon: { kind: "emoji", value: "🎧" } },
+];
+
+export const tools: Tool[] = [
+  {
+    id: "summary-v1",
+    name: "Zusammenfassung",
+    description: "Fasst Texte und Dokumente in wenigen Absätzen zusammen.",
+    category: "text",
+    tags: ["Text", "Dokumente"],
+    icon: { kind: "emoji", value: "📄" },
+    accepts: { text: true, files: { extensions: [".pdf", ".docx", ".txt"], max_count: 1 } },
+    fields: [
+      {
+        name: "length",
+        type: "select",
+        label: "Länge",
+        required: true,
+        default: "medium",
+        options: [
+          { value: "short", label: "Kurz" },
+          { value: "medium", label: "Mittel" },
+          { value: "long", label: "Ausführlich" },
+        ],
+      },
+      {
+        name: "bullet_points",
+        type: "boolean",
+        label: "Als Stichpunkte",
+        required: false,
+        default: false,
+      },
+    ],
+    owned: false,
+    web_url: "https://platform.mock/tools/summary-v1/",
+  },
+  {
+    id: "proofread-v1",
+    name: "Korrekturlesen",
+    description: "Findet Rechtschreib-, Grammatik- und Stilfehler.",
+    category: "text",
+    tags: ["Text"],
+    icon: { kind: "emoji", value: "✍️" },
+    accepts: { text: true, files: { extensions: [], max_count: 0 } },
+    fields: [],
+    web_url: null,
+  },
+  {
+    id: "alt-text-v1",
+    name: "Alt-Text schreiben",
+    description: "Beschreibt Bilder für Screenreader.",
+    category: "vision",
+    tags: ["Barrierefreiheit"],
+    icon: { kind: "emoji", value: "🖼️" },
+    accepts: { text: false, files: { extensions: [".png", ".jpg", ".jpeg"], max_count: 1 } },
+    fields: [],
+    web_url: null,
+  },
+  {
+    id: "quiz-v1",
+    name: "Quiz erstellen",
+    description: "Erstellt Quizfragen zu einem Text.",
+    category: "teaching",
+    tags: ["Lehren"],
+    icon: { kind: "emoji", value: "❓" },
+    accepts: { text: true, files: { extensions: [".pdf", ".docx"], max_count: 1 } },
+    fields: [
+      {
+        name: "count",
+        type: "number",
+        label: "Anzahl Fragen",
+        required: true,
+        default: 5,
+        min: 1,
+        max: 20,
+      },
+      {
+        name: "audience",
+        type: "text",
+        label: "Zielgruppe",
+        required: false,
+        placeholder: "z. B. Klasse 8",
+      },
+    ],
+    web_url: null,
+  },
+];
+
+export const sampleAnswer = [
+  "## Zusammenfassung\n\n",
+  "Der Bericht beschreibt die ",
+  "**wichtigsten Ergebnisse** des Projekts:\n\n",
+  "- Ziel erreicht\n",
+  "- Budget eingehalten\n",
+  "- Nächste Schritte geplant\n",
+];
+
+export function sampleRun(id: string, toolId: string): Run {
+  const tool = tools.find((t) => t.id === toolId);
+  return {
+    id,
+    kind: "tool",
+    status: "queued",
+    tool: tool ? { id: tool.id, name: tool.name, icon: tool.icon } : null,
+    conversation_id: null,
+    input_filenames: [],
+    created_at: new Date().toISOString(),
+    finished_at: null,
+    credits_charged: null,
+    events_url: `/api/v1/runs/${id}/events/`,
+    result: null,
+    error: null,
+    rerun: null,
+  };
+}
+
+export const chatbots: Chatbot[] = [
+  {
+    id: "general",
+    name: "Allgemeiner Assistent",
+    description: "Beantwortet Fragen und hilft beim Schreiben.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "💬" },
+    accepts_files: [".pdf", ".docx", ".txt", ".png", ".jpg"],
+  },
+  {
+    id: "didactics",
+    name: "Didaktik-Coach",
+    description: "Plant Lehrveranstaltungen und schlägt Methoden vor.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "🎓" },
+    accepts_files: [],
+  },
+  {
+    // The KI-Chat: the chatbot that works on folders on this PC.
+    id: "generalchat-v1",
+    name: "KI-Chat",
+    description: "Antwortet, recherchiert und arbeitet mit deinen Ordnern.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "✨" },
+    accepts_files: [],
+  },
+  {
+    id: "custom-7",
+    name: "Mein Seminar-Bot",
+    description: "Kennt die Unterlagen meines Seminars.",
+    kind: "custom",
+    icon: null,
+    accepts_files: [".pdf"],
+  },
+];
+
+export const chatAnswer = [
+  "Gern! Hier sind drei Ideen:\n\n",
+  "1. **Think-Pair-Share** zum Einstieg\n",
+  "2. Ein kurzes Quiz zur Wiederholung\n",
+  "3. Gruppenarbeit mit Präsentation\n",
+];
+
+export interface StoredConversation {
+  conversation: Conversation;
+  messages: Message[];
+}
+
+function chatbotRef(id: string): Conversation["chatbot"] {
+  const bot = chatbots.find((candidate) => candidate.id === id);
+  return { id, name: bot?.name ?? id, kind: bot?.kind ?? "platform" };
+}
+
+export function newConversation(id: string, chatbotId: string, title: string): Conversation {
+  const now = new Date().toISOString();
+  return {
+    id,
+    title,
+    chatbot: chatbotRef(chatbotId),
+    created_at: now,
+    updated_at: now,
+    web_url: `https://platform.mock/chat/${id}/`,
+  };
+}
+
+/** Stored conversations the mock starts with, newest first. */
+export function storedConversations(): StoredConversation[] {
+  const at = (iso: string) => ({ created_at: iso, updated_at: iso });
+  return [
+    {
+      conversation: {
+        ...newConversation("conv-3", "didactics", "Methoden für die erste Sitzung"),
+        ...at("2026-12-05T16:40:00Z"),
+      },
+      messages: [
+        {
+          id: "m3-1",
+          role: "user",
+          markdown: "Wie starte ich ein Seminar mit 30 Studierenden?",
+          created_at: "2026-12-05T16:39:00Z",
+          attachments: [],
+          status: "done",
+        },
+        {
+          id: "m3-2",
+          role: "assistant",
+          markdown: chatAnswer.join(""),
+          created_at: "2026-12-05T16:40:00Z",
+          attachments: [],
+          status: "done",
+          run_id: "chat-run-3",
+        },
+      ],
+    },
+    {
+      conversation: {
+        ...newConversation("conv-2", "general", "Gliederung Projektbericht"),
+        ...at("2026-12-03T11:15:00Z"),
+      },
+      messages: [
+        {
+          id: "m2-1",
+          role: "user",
+          markdown: "Schlag mir eine Gliederung für den Bericht vor.",
+          created_at: "2026-12-03T11:14:00Z",
+          attachments: [{ filename: "Projektbericht.pdf", size: 482_133 }],
+          status: "done",
+        },
+        {
+          id: "m2-2",
+          role: "assistant",
+          markdown: "1. Ausgangslage\n2. Vorgehen\n3. Ergebnisse\n4. Ausblick\n",
+          created_at: "2026-12-03T11:15:00Z",
+          attachments: [],
+          status: "done",
+          run_id: "chat-run-2",
+        },
+      ],
+    },
+    {
+      conversation: {
+        ...newConversation("conv-1", "custom-7", "Fragen zu Sitzung 4"),
+        ...at("2026-11-28T09:02:00Z"),
+      },
+      messages: [
+        {
+          id: "m1-1",
+          role: "user",
+          markdown: "Worum ging es in Sitzung 4?",
+          created_at: "2026-11-28T09:01:00Z",
+          attachments: [],
+          status: "done",
+        },
+        {
+          id: "m1-2",
+          role: "assistant",
+          markdown: "Um **Feedback-Methoden** und ihre Wirkung.",
+          created_at: "2026-11-28T09:02:00Z",
+          attachments: [],
+          status: "done",
+          run_id: "chat-run-1",
+        },
+      ],
+    },
+    {
+      // A KI-Chat conversation: it opens in the KI-Chat view, not in Chats.
+      conversation: {
+        ...newConversation("conv-ki-1", "generalchat-v1", "Literaturliste ordnen"),
+        ...at("2026-11-20T14:30:00Z"),
+      },
+      messages: [
+        {
+          id: "mk-1",
+          role: "user",
+          markdown: "Wie ordne ich meine Literaturliste am besten?",
+          created_at: "2026-11-20T14:29:00Z",
+          attachments: [],
+          status: "done",
+        },
+        {
+          id: "mk-2",
+          role: "assistant",
+          markdown: "Nach Themen, und innerhalb der Themen nach Jahr.",
+          created_at: "2026-11-20T14:30:00Z",
+          attachments: [],
+          status: "done",
+          run_id: "chat-run-ki-1",
+        },
+      ],
+    },
+  ];
+}
+
+/** Finished runs the mock starts with, newest first, so Verlauf is not empty in dev. */
+const RESULT_FILE_TYPES: Record<string, string> = {
+  md: "text/markdown",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf: "application/pdf",
+};
+
+/** The files the platform lists for a succeeded run, as `rest_api/runs/service.py` builds them. */
+export function resultFiles(runId: string, name: string, markdown: string): ResultFile[] {
+  return Object.entries(RESULT_FILE_TYPES).map(([id, contentType]) => ({
+    id,
+    filename: `${name}.${id}`,
+    content_type: contentType,
+    size: id === "md" ? new TextEncoder().encode(markdown).length : null,
+    url: `/api/v1/runs/${runId}/files/${id}/`,
+  }));
+}
+
+export function historyRuns(): Run[] {
+  const finished = (id: string, toolId: string, createdAt: string, rest: Partial<Run>): Run => ({
+    ...sampleRun(id, toolId),
+    created_at: createdAt,
+    finished_at: createdAt,
+    ...rest,
+  });
+  return [
+    finished("hist-3", "summary-v1", "2026-12-05T14:12:00Z", {
+      status: "succeeded",
+      input_filenames: ["Projektbericht.pdf"],
+      credits_charged: "1.50",
+      result: {
+        markdown: sampleAnswer.join(""),
+        suggested_filename: "Projektbericht – Zusammenfassung",
+        files: resultFiles("hist-3", "Projektbericht – Zusammenfassung", sampleAnswer.join("")),
+      },
+      rerun: { fields: { length: "short", bullet_points: true } },
+    }),
+    finished("hist-2", "proofread-v1", "2026-12-04T10:30:00Z", {
+      status: "failed",
+      credits_charged: null,
+      error: {
+        code: "no_response",
+        message: "Das Modell hat nicht geantwortet. Bitte versuche es erneut.",
+      },
+      rerun: { fields: {} },
+    }),
+    finished("hist-1", "quiz-v1", "2026-12-02T08:05:00Z", {
+      status: "canceled",
+      input_filenames: ["Kapitel 3.docx"],
+      error: { code: "canceled", message: "" },
+      rerun: { fields: { count: 5, audience: "Klasse 8" } },
+    }),
+  ];
+}

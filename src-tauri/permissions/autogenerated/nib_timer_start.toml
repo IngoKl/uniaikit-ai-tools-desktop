@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-timer-start"
+description = "Enables the nib_timer_start command without any pre-configured scope."
+commands.allow = ["nib_timer_start"]
+
+[[permission]]
+identifier = "deny-nib-timer-start"
+description = "Denies the nib_timer_start command without any pre-configured scope."
+commands.deny = ["nib_timer_start"]

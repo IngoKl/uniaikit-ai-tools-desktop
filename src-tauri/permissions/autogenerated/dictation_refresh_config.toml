@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dictation-refresh-config"
+description = "Enables the dictation_refresh_config command without any pre-configured scope."
+commands.allow = ["dictation_refresh_config"]
+
+[[permission]]
+identifier = "deny-dictation-refresh-config"
+description = "Denies the dictation_refresh_config command without any pre-configured scope."
+commands.deny = ["dictation_refresh_config"]

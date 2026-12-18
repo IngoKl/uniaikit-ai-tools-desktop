@@ -1,0 +1,347 @@
+# Architecture
+
+How the app is built and the few rules that hold it together.
+
+```text
+┌────────────────────────── Windows PC ──────────────────────────┐
+│  Web view (TypeScript UI, src/)                                │
+│   features/*  ──►  runs/ (state machine)  ──►  api/ (client)   │
+│                                         │                      │
+│                              platform/ bridge (only place that │
+│                              imports @tauri-apps/*)            │
+│  ───────────────────────────────────────┼───────────────────── │
+│  Rust core (src-tauri/)                 ▼                      │
+│   sign-in and tokens, HTTP, files, folders, tray, toasts,      │
+│   quick bar, timer, dictation, local store                     │
+└────────────────────────────────┬───────────────────────────────┘
+                                 │ HTTPS, contract/openapi.yaml
+                      UniAiKit platform (Django, rest_api/)
+```
+
+## What Lives Where
+
+Rule: **anything that decides about content, permissions or money belongs
+on the server.** The app only does what must happen on the PC.
+
+| On the PC (app)                                                | On the platform (server)                                            |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Sign-in flow; refresh token in Windows Credential Manager      | Accounts, roles, which tools and chatbots a person sees             |
+| Windows, tray, toasts, hotkeys, quick bar                      | Tool list and forms (as a schema), feature switches                 |
+| Reading files the person picks; saving results as new files    | Text extraction, conversion to .docx/.pdf, file safety checks       |
+| Local folders for the KI-Chat: grants, path checks, file tools | The KI-Chat's loop, which tools it may call, approvals              |
+| Rendering Markdown results (sanitized)                         | Runs, streaming, credits, rate limits, history, chats               |
+| Dictation: button, microphone, local recognition, paste        | Whether dictation is offered, the model catalog, server recognition |
+
+The app sends raw files and never parses a PDF or .docx itself. It never
+overwrites a file by accident: a saved result whose name exists gets a
+number (`Bericht – Zusammenfassung (2).md`). The only exception is the
+[text editor](#text-editor).
+
+## The Contract
+
+`contract/openapi.yaml` is the API between app and platform. The platform
+owns it (`rest_api/openapi/v1.yaml`); `npm run contract:sync` copies the
+committed version here and regenerates the TypeScript client, so a change
+shows up as type errors wherever the app must follow. Its version and
+how it may change are in [AGENTS.md](../AGENTS.md#rules).
+
+- **Envelope.** Success bodies carry `success: true`; errors are
+  `{success: false, error, detail}`, with `detail` in German for the person.
+- **Runs.** Starting work answers `202` with a run; progress is an SSE
+  stream (`status`, `delta`, `result`, `error`, `done`, …). The reader
+  resumes with `Last-Event-ID` after a drop or the server's ~120 s limit.
+- **Open sets.** Event types, field types, statuses and error codes may
+  grow; the app ignores what it does not know.
+- **Client identity.** Every request sends `X-UniAiKit-Client`; an outdated
+  app gets `426` with `min_client_version` and a download link.
+- **Access.** The desktop app is off per instance until an operator enables
+  it (`features.desktop_enabled`). Every view is hidden while its feature
+  switch is off.
+
+## Instances
+
+UniAiKit runs at many institutions; the app talks to **one instance at a
+time**. At first start the person enters an address; the core checks it
+with `GET /api/v1/client/config/` (no redirects followed) and keeps it in
+`instance.json`. `https://` is required except for `localhost`.
+
+- Switching signs out and **restarts the app**: the web view's HTTP
+  permission is scoped to one instance at startup and cannot be narrowed
+  later.
+- The refresh token is stored per instance, so it only goes to the
+  instance that issued it.
+- A build with `UNIAIKIT_PLATFORM_URL` set is locked to that instance.
+
+## Local Data
+
+Small values that survive a restart (settings, Nib's transcript, timer
+state) live in one store in the core (`store.rs`):
+`%LOCALAPPDATA%\de.uniaikit.desktop\<instance>\store\<account>\<key>.json`.
+
+- Keys are `namespace.name`. The web view may only use `settings.*`,
+  `nib.*` and `ui.*`; the rest belongs to the core. Adding a namespace for
+  the web view is reviewed like a new permission.
+- Writes are atomic and capped (4 MiB per value, 32 MiB / 512 keys per
+  account).
+- Everything is **wiped on sign-out and on instance switch**.
+- Never stored here: tokens, file contents, anything the platform already
+  keeps (messages, runs, chats).
+- Exceptions outside the store: speech models (shared, public data) and
+  [meeting recordings](#meeting-recorder) (kept until the person deletes them).
+
+## UI (`src/`)
+
+| Folder        | What it does                                                                          |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `api/`        | Generated client, HTTP layer (401 → one shared refresh → retry), errors, SSE reader   |
+| `platform/`   | The bridge to the core; a browser stand-in for `dev:mock` and tests                   |
+| `app/`        | Providers, router, shell, theme, query client (`queryClient.ts` holds all query keys) |
+| `runs/`       | `runReducer` folds run events into state; `useStreamedRun` follows any run            |
+| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, …             |
+| `features/`   | One folder per view (tools, chats, history, inbox, editor, meetings, dictation, …)    |
+| `mocks/`      | The mock platform (MSW) with contract-typed fixtures                                  |
+
+Server state lives in TanStack Query; local UI state stays in components.
+**Nothing is persisted in the web view.**
+
+Besides the main window there are small windows, each with its own HTML
+entry and its own narrow capability: the quick bar (`quick-bar.html`), the
+dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
+(`mini-timer.html`) and Nib on the desktop (`nib-pet.html`).
+
+## Native Core (`src-tauri/`)
+
+| Module                                       | What it does                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `auth/`                                      | Browser sign-in (PKCE, loopback on `127.0.0.1`), refresh, token in Credential Manager |
+| `commands.rs`                                | Every command the UI may call; thin, delegates to the modules                         |
+| `http.rs`                                    | The core's own platform requests (client header, one retry after refresh)             |
+| `instance.rs`, `config.rs`                   | The chosen instance, address rules, build-time lock                                   |
+| `files.rs`                                   | Saving results through a save dialog; never overwrites                                |
+| `documents.rs`                               | The text editor's local files                                                         |
+| `folders/`                                   | Local folders for the KI-Chat                                                         |
+| `store.rs`                                   | [Local data](#local-data)                                                             |
+| `poller.rs`, `activity.rs`                   | Background polling: feature switches, unread count, balance, running jobs             |
+| `tray.rs`, `notify.rs`                       | Tray icon and menu; Windows toasts                                                    |
+| `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                  |
+| `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                       |
+| `nib_pet.rs`, `nib_timer.rs`, `reminders.rs` | [Nib on the desktop](#nib-on-the-desktop): window, speech bubble, timer, reminders    |
+| `dictation/`                                 | [Dictation](#dictation)                                                               |
+| `meetings/`                                  | [Meeting recorder](#meeting-recorder)                                                 |
+
+Each window may call only the commands its capability grants
+(`capabilities/*.json`; `build.rs` lists every command). Events to the small
+windows never carry anything sensitive, because Tauri does not fully isolate
+events between windows.
+
+## Feature Notes
+
+### Dictation
+
+Push-to-talk: hold a button, speak, let go, and the text is pasted at the
+cursor in any app.
+
+- **Recognition** runs on the PC with sherpa-onnx and Parakeet models, or on
+  the platform as a normal run. Mode `Automatisch` stays local when the PC
+  is fast enough. An optional cleanup run tidies the text on the platform.
+- **Models** come only from the platform's catalog, are downloaded by the
+  core (https only, sha256 checked before unpacking, no path escapes) and
+  are shared by all accounts in `speech-models\<sha256>\`.
+- **Privacy.** Recordings stay in memory; audio never reaches the web view,
+  a log or the disk.
+- **Paste** puts the text on the clipboard (excluded from clipboard
+  history), sends Ctrl+V and restores the previous text. If the focused
+  window changed meanwhile, it does not paste.
+- **The DLLs.** sherpa-onnx and ONNX Runtime ship as DLLs next to the exe;
+  Windows' own, older `onnxruntime.dll` would load otherwise. `build.rs`
+  checks them against pinned SHA-256 hashes (x64 only).
+- Known limits: pasting into an elevated window fails silently; a non-text
+  clipboard is not restored; password fields are not detected.
+
+### Text Editor
+
+A scratch pad, local text files and files in the person's platform folders.
+Its „KI-Hilfe“ is the platform's writing tool, run like any tool, so tasks
+and prompts follow the platform without an app release.
+
+The editor is the **one place that replaces a file**: only a file the person
+opened or picked there (the web view gets an opaque handle, never a path),
+only while it is unchanged on disk (`file_changed` otherwise), and only text
+(md, txt; at most 5 MiB).
+
+### Meeting Recorder
+
+Records the microphone and optionally the PC's sound, written to disk as it
+arrives. Recordings are kept per instance and account under
+`<instance>\meetings\<account>\` and, unlike the store, **survive
+sign-out**; only the person deletes them (to the Recycle Bin). Transcription runs on the platform
+or, with a dictation model installed, on this PC; either way the core
+handles the audio, so it never enters the web view.
+
+- **Capture.** cpal on WASAPI: the microphone as an input stream, the PC's
+  sound as a loopback stream on an output device. Both are mixed to 16 kHz
+  mono 16-bit WAV, whose header is fixed up every few seconds, so a crash
+  loses seconds, not the recording; a recording found unfinished at start
+  comes back as `interrupted`. Low disk stops it before the drive is full;
+  the longest recording is 8 hours. A stream is rebuilt only for an error
+  that ends it: WASAPI also reports glitches through cpal's error callback
+  (`Xrun` for every data discontinuity, which loopback sends right after
+  start; `DeviceChanged`; `RealtimeDenied`), and treating those as fatal
+  would leave a source silent.
+- **Transcription in parts.** `getMeetingRecorder` names
+  the transcription tool, its fields and the largest part (bytes, seconds).
+  The core cuts the audio into such parts and sends each as a normal run;
+  finished parts are kept, so a failed or canceled transcription
+  **resumes** where it stopped. The joined transcript can be edited.
+- **On this PC.** When dictation's platform settings are there and a model
+  is installed, the view offers „Auf diesem PC“ (the default) beside „Auf
+  der Plattform“. The request then carries `local: true`; the core runs
+  each part through dictation's engine worker (`Dictation::meeting_model`,
+  the same model dictation uses; VAD chunks), uploads nothing and spends no
+  credits. The platform's part limits are used when known, so a
+  transcription can switch places without starting over.
+- **Analyses** are the platform's text tools that `getMeetingRecorder`
+  lists (minutes with a „Vorlage“, action items, summaries), run on the
+  transcript from the view like any tool; each result is kept with the
+  recording.
+- The view (`features/meetings/`) is in the rail while
+  `features.meeting_recorder` is on; with it off, `/meetings` still lists
+  the saved recordings for export. The recorder is a view of its own
+  (`/meetings?view=new`, „Neue Aufnahme“); while a recording runs, the list
+  says so and leads back to it.
+
+#### Shared Meetings
+
+The contract's meeting routes (`listMeetings`, `createMeeting`, `getMeeting`,
+`updateMeeting`). The platform keeps meetings as `.meeting.json` files
+(format `uniaikit.meeting`, version 1: a header, speakers, the transcript
+as turns, the notes as Markdown) in the person's reserved folder
+„Meetings“, made on the web or shared from here. **The audio is never
+shared**; it stays on this PC.
+
+- **Per recording, with a default.** Each recording has „Mit der
+  Plattform teilen“; the recorder's switch is kept as
+  `settings.meeting_share` (off by default) and goes to `meeting_start` as
+  `share`. A shared recording is sent once it has a finished transcript.
+- **The document lives next to the recording.** The core writes
+  `recording.meeting.json` (`meetings/document.rs`) from the title, the
+  transcript (one turn per paragraph) and the analyses (as notes), and
+  keeps the platform's id, the revision of the last sync and a hash of the
+  content then (`meeting.json` → `share`). Turns, speakers and timings
+  set on the web are kept as long as the transcript text is unchanged.
+- **The platform copy leads.** `features/meetings/sync.ts` runs whenever the
+  recordings or the platform's list change: not there and never synced →
+  create; same revision and changed here → `updateMeeting` on that
+  revision; newer there and unchanged here → take it
+  (`meeting_apply_document` replaces title, transcript and analyses);
+  changed on both sides (also a `409 meeting_conflict`) → the person picks
+  „Fassung der Plattform übernehmen“ or „Meine Fassung behalten“. A meeting
+  synced before and missing from the list is asked for directly, because
+  the list may be older than the last sync; only a 404 unlinks the
+  recording, which then stays here, not shared.
+- **Meetings only on the platform** (recorded on the web, or shared from
+  another PC) are listed under „Auf der Plattform“ and shown read-only,
+  with who spoke and the notes; editing and naming speakers happen on the
+  web („Im Browser öffnen“).
+- Stopping sharing leaves the platform's copy; the person deletes it there.
+
+### Nib on the Desktop
+
+An optional transparent window with Nib (`nib_pet.rs`, `nib-pet.html`),
+off by default (`settings.nib_pet`), shown while the platform offers Nib.
+A toy: it decides nothing and reaches the platform not at all.
+
+- **Menu.** A click (or Enter) opens Nib's menu: the chat and Nib's timer.
+  A double click still opens the chat.
+- **Speech bubble.** The core decides what Nib says (`nib_pet::say`): a
+  kind (`timer_done`, `timer_running`, `reminder`, an open set), an
+  optional short text and an optional action. The event
+  `nib-pet://bubble` carries only `{id, kind}`; the window reads the
+  bubble with `nib_pet_bubble`, because events are not isolated between
+  windows and a reminder's title is personal. The action's route stays in
+  the core (`nib_pet_bubble_act`), as with `nib_pet_open`. A bubble that
+  waits for the person (`sticky`: a timer's end, an appointment at its
+  start) is never replaced by a passing one; passing ones go after
+  8 seconds. While a bubble or the menu shows, the core grows the window
+  (`nib_pet_expand`) inside the work area and keeps Nib on its spot. The
+  window never takes the focus.
+- **Nib's timer** (`nib_timer.rs`): 1–240 minutes, local to this PC, apart
+  from the Lerneinheit timer but anchored the same way (monotonic and
+  wall clock). Kept as `timer.nib` (a core namespace), so it survives a
+  restart; an end that passed while the app was closed is announced at
+  the next start. At 0 Nib says „Die Zeit ist um!“ until the person closes
+  the bubble; with the window closed, a toast says it instead.
+- **Appointment reminders** (`reminders.rs`) use the same bubble. The
+  poller's `CalendarTarget` reads `GET /api/v1/calendar/upcoming/?hours=6`
+  every 5 minutes, only while `features.calendar_reminders` is on and the
+  person turned on `settings.nib_pet_reminders` (the settings show only
+  while the platform offers the switch). A `pending` answer is asked again
+  once with `refresh_calendar=true`, and not again until an answer is
+  complete; `403` and the switch going off drop the schedule. Each
+  appointment gets two bubbles: at the lead time
+  (`settings.nib_pet_reminder_minutes`: 5, 10, 15 or 30, default 10) and
+  at its start (sticky). A moment that passed more than a minute ago is
+  skipped (the app was closed), except the start while the appointment
+  runs. **All-day appointments are skipped.** Each id and moment fires
+  once: the fired set is kept as `reminders.fired` (a core namespace),
+  pruned after the appointment's end, wiped with the store on sign-out.
+  With Nib's window closed, a toast says it. Titles reach the window only
+  through `nib_pet_bubble`. The app has no calendar page, so a reminder has
+  no action. The scheduler reads the wall clock at least every minute, so a
+  PC that wakes from sleep catches up within a minute; the next read of
+  the appointments follows the poller's interval (there is no resume hook).
+
+### Updates
+
+The app updates itself from the GitHub releases of this repository with
+`tauri-plugin-updater` (`src-tauri/src/updater.rs`, Einstellungen →
+Updates). The rules, and why:
+
+- **The core does it all.** It reads `latest.json`
+  (`plugins.updater.endpoints`), checks the installer's minisign signature
+  against `plugins.updater.pubkey` and runs the NSIS installer in passive
+  mode, which restarts the app. The web view only calls `update_check` and
+  `update_install` and gets no `updater:*` permission, as with every
+  other plugin.
+- **Signed or refused.** Only an installer signed with the release key
+  installs; the key lives outside the repository (docs/releasing.md).
+  Losing it means installed apps can no longer be updated.
+- **Locked builds never update from here.** The public installer is not
+  locked, so it would drop an institution's `UNIAIKIT_PLATFORM_URL`.
+  `updater::enabled()` is off in a locked build; the settings say the
+  institution distributes it.
+- **Independent of instance and sign-in.** The check runs 30 s after start
+  and every 12 hours, not as a `PollTarget` (the poller stops while nobody
+  is signed in). Each new version raises one toast that leads to the
+  settings. Events (`update://available`, `update://progress`) carry only
+  a version number or byte counts.
+- **A clean exit.** On Windows the updater ends the process with
+  `exit(0)`, past `RunEvent::Exit`; `on_before_exit` closes a running
+  meeting recording first, as „Beenden“ does.
+- The release notes are plain text in the app, never Markdown.
+
+### Look and Feel
+
+The app should feel like the web app but behave like Windows: Fluent UI v9
+controls (keyboard, focus, Narrator, light/dark) dressed in the web app's
+colors, fonts and shapes (`app/theme.ts`, copied by hand from the platform's
+`tokens.css`). The primary color is the instance's (`ClientConfig.theme.primary`);
+the app adjusts its shade where it misses contrast. Fonts are bundled, so
+nothing loads from the network.
+
+## Security Notes
+
+- The refresh token never enters the web view. Access tokens are short-lived
+  and kept in memory only.
+- Refresh is single-flight in both layers: the server has no grace period,
+  so two refreshes with one token would revoke the device.
+- All platform HTTP goes through the core's HTTP permission, scoped to the
+  one instance. The CSP forbids remote scripts and frames.
+- Model output is untrusted: rendered without raw HTML or remote images;
+  links open only for http(s)/mailto, through the core.
+- The app reads only files the person picks or drops, and writes only where
+  the person pointed in a save dialog (a one-time token, never a path from
+  the web view). The text editor is the one exception, described above.
+- Dictation and meeting audio never reach the web view or a log.
+- Updates install only when signed with the release key; locked builds
+  never take the public installer ([Updates](#updates)).

@@ -1,0 +1,297 @@
+/**
+ * The tool form, rendered from the server's schema.
+ *
+ * Shared by the tool page and the quick bar, so both behave the
+ * same. It owns only the draft; running is the caller's job via `onRun`.
+ */
+import {
+  Button,
+  Checkbox,
+  Dropdown,
+  Field as FluentField,
+  Input,
+  makeStyles,
+  Option,
+  Select,
+  Switch,
+  Textarea,
+  tokens,
+} from "@fluentui/react-components";
+import { PlayRegular, StopRegular } from "@fluentui/react-icons";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Field, Tool } from "@/api/types";
+import { formatBytes } from "@/lib/format";
+import { visuallyHidden } from "../visuallyHidden";
+import { FileDropZone } from "./FileDropZone";
+import {
+  acceptsFiles,
+  type FieldValues,
+  type FormDraft,
+  type FormProblem,
+  fieldKind,
+  validateDraft,
+} from "./model";
+
+const useStyles = makeStyles({
+  form: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+  actions: { display: "flex", gap: tokens.spacingHorizontalS },
+  group: { border: "none", margin: 0, padding: 0, minWidth: 0 },
+  // The Field above already shows the label; the legend names the group for screen readers.
+  srOnly: visuallyHidden,
+});
+
+export interface ToolFormProps {
+  tool: Tool;
+  draft: FormDraft;
+  onDraftChange: (draft: FormDraft) => void;
+  onRun: (draft: FormDraft) => void;
+  onCancel?: () => void;
+  running: boolean;
+  maxFileBytes?: number | undefined;
+  /** The caller supplies the text (a transcript): only the tool's fields are shown. */
+  fieldsOnly?: boolean;
+  /** The submit button's label; default „Ausführen“. */
+  runLabel?: string;
+}
+
+export function ToolForm({
+  tool,
+  draft,
+  onDraftChange,
+  onRun,
+  onCancel,
+  running,
+  maxFileBytes,
+  fieldsOnly = false,
+  runLabel,
+}: ToolFormProps) {
+  const styles = useStyles();
+  const { t, i18n } = useTranslation();
+  const [showProblems, setShowProblems] = useState(false);
+  const problems = validateDraft(tool, draft, { maxFileBytes });
+
+  const setValue = (name: string, value: unknown) =>
+    onDraftChange({ ...draft, values: { ...draft.values, [name]: value } });
+
+  const problemText = (problem: FormProblem): string => {
+    switch (problem.kind) {
+      case "missing_input":
+        return t("form.needInput");
+      case "required":
+        return t("form.required");
+      case "too_many_files":
+        return t("form.tooManyFiles", { max: problem.max });
+      case "file_type":
+        return t("form.fileType", { file: problem.file });
+      case "file_too_large":
+        return t("form.fileTooLarge", {
+          file: problem.file,
+          size: formatBytes(problem.maxBytes, i18n.language),
+        });
+    }
+  };
+
+  const fieldError = (name: string) => {
+    if (!showProblems) return undefined;
+    const problem = problems.find((p) => p.kind === "required" && p.field === name);
+    return problem ? problemText(problem) : undefined;
+  };
+  const inputProblems = showProblems ? problems.filter((p) => p.kind !== "required") : [];
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (problems.length > 0) {
+      setShowProblems(true);
+      return;
+    }
+    setShowProblems(false);
+    onRun(draft);
+  };
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate>
+      {tool.accepts.text && !fieldsOnly && (
+        <FluentField label={t("form.text")}>
+          <Textarea
+            value={draft.text}
+            onChange={(_, data) => onDraftChange({ ...draft, text: data.value })}
+            placeholder={t("form.textPlaceholder")}
+            resize="vertical"
+            rows={6}
+          />
+        </FluentField>
+      )}
+
+      {acceptsFiles(tool) && !fieldsOnly && (
+        <FileDropZone
+          files={draft.files}
+          extensions={tool.accepts.files.extensions}
+          maxCount={tool.accepts.files.max_count}
+          onChange={(files) => onDraftChange({ ...draft, files })}
+        />
+      )}
+
+      {inputProblems.length > 0 && (
+        <div role="alert">
+          {inputProblems.map((problem) => (
+            <div key={JSON.stringify(problem)}>{problemText(problem)}</div>
+          ))}
+        </div>
+      )}
+
+      {tool.fields.map((field) => (
+        <SchemaField
+          key={field.name}
+          field={field}
+          values={draft.values}
+          onChange={setValue}
+          error={fieldError(field.name)}
+        />
+      ))}
+
+      <div className={styles.actions}>
+        {running ? (
+          <Button icon={<StopRegular />} onClick={onCancel} disabled={onCancel === undefined}>
+            {t("form.cancel")}
+          </Button>
+        ) : (
+          <Button type="submit" appearance="primary" icon={<PlayRegular />}>
+            {runLabel ?? t("form.run")}
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+interface SchemaFieldProps {
+  field: Field;
+  values: FieldValues;
+  onChange: (name: string, value: unknown) => void;
+  error: string | undefined;
+}
+
+function SchemaField({ field, values, onChange, error }: SchemaFieldProps) {
+  const styles = useStyles();
+  const value = values[field.name];
+  const common = {
+    label: field.label,
+    required: field.required,
+    hint: field.help_text ?? null,
+    validationMessage: error ?? null,
+    validationState: error ? ("error" as const) : ("none" as const),
+  };
+
+  switch (fieldKind(field)) {
+    case "textarea":
+      return (
+        <FluentField {...common}>
+          <Textarea
+            value={typeof value === "string" ? value : ""}
+            onChange={(_, data) => onChange(field.name, data.value)}
+            placeholder={field.placeholder ?? undefined}
+            maxLength={field.max_length ?? undefined}
+            resize="vertical"
+          />
+        </FluentField>
+      );
+    case "number":
+      return (
+        <FluentField {...common}>
+          <Input
+            type="number"
+            value={typeof value === "number" ? String(value) : ""}
+            min={field.min ?? undefined}
+            max={field.max ?? undefined}
+            onChange={(_, data) =>
+              onChange(field.name, data.value === "" ? null : Number(data.value))
+            }
+          />
+        </FluentField>
+      );
+    case "boolean":
+      return (
+        <FluentField hint={common.hint} validationMessage={common.validationMessage}>
+          <Switch
+            label={field.label}
+            checked={value === true}
+            onChange={(_, data) => onChange(field.name, data.checked)}
+          />
+        </FluentField>
+      );
+    case "select":
+      return (
+        <FluentField {...common}>
+          <Select
+            value={typeof value === "string" ? value : ""}
+            onChange={(_, data) => onChange(field.name, data.value)}
+          >
+            {!field.required && <option value="" />}
+            {(field.options ?? []).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </FluentField>
+      );
+    case "multiselect": {
+      const selected = Array.isArray(value)
+        ? value.filter((v): v is string => typeof v === "string")
+        : [];
+      const options = field.options ?? [];
+      return (
+        <FluentField {...common}>
+          {options.length <= 6 ? (
+            <fieldset className={styles.group}>
+              <legend className={styles.srOnly}>{field.label}</legend>
+              {options.map((option) => (
+                <Checkbox
+                  key={option.value}
+                  label={option.label}
+                  checked={selected.includes(option.value)}
+                  onChange={(_, data) =>
+                    onChange(
+                      field.name,
+                      data.checked
+                        ? [...selected, option.value]
+                        : selected.filter((v) => v !== option.value),
+                    )
+                  }
+                />
+              ))}
+            </fieldset>
+          ) : (
+            <Dropdown
+              multiselect
+              selectedOptions={selected}
+              value={options
+                .filter((o) => selected.includes(o.value))
+                .map((o) => o.label)
+                .join(", ")}
+              onOptionSelect={(_, data) => onChange(field.name, data.selectedOptions)}
+            >
+              {options.map((option) => (
+                <Option key={option.value} value={option.value}>
+                  {option.label}
+                </Option>
+              ))}
+            </Dropdown>
+          )}
+        </FluentField>
+      );
+    }
+    default:
+      return (
+        <FluentField {...common}>
+          <Input
+            value={typeof value === "string" ? value : ""}
+            onChange={(_, data) => onChange(field.name, data.value)}
+            placeholder={field.placeholder ?? undefined}
+            maxLength={field.max_length ?? undefined}
+          />
+        </FluentField>
+      );
+  }
+}

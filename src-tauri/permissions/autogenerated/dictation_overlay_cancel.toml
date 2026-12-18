@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dictation-overlay-cancel"
+description = "Enables the dictation_overlay_cancel command without any pre-configured scope."
+commands.allow = ["dictation_overlay_cancel"]
+
+[[permission]]
+identifier = "deny-dictation-overlay-cancel"
+description = "Denies the dictation_overlay_cancel command without any pre-configured scope."
+commands.deny = ["dictation_overlay_cancel"]

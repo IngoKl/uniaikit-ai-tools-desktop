@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-pet-open"
+description = "Enables the nib_pet_open command without any pre-configured scope."
+commands.allow = ["nib_pet_open"]
+
+[[permission]]
+identifier = "deny-nib-pet-open"
+description = "Denies the nib_pet_open command without any pre-configured scope."
+commands.deny = ["nib_pet_open"]

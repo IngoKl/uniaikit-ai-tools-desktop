@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nib-pet-bubble"
+description = "Enables the nib_pet_bubble command without any pre-configured scope."
+commands.allow = ["nib_pet_bubble"]
+
+[[permission]]
+identifier = "deny-nib-pet-bubble"
+description = "Denies the nib_pet_bubble command without any pre-configured scope."
+commands.deny = ["nib_pet_bubble"]

@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dictation-overlay",
+  "description": "The dictation overlay pill (docs/architecture.md#dictation): it listens to its own event and has two buttons, Stop and Abbrechen, so it may call exactly dictation_overlay_stop and dictation_overlay_cancel (both act only on a running recording and return nothing). The core emits to it only its own event (dictation:overlay, emitted to this window by name), but emit_to does not isolate: Tauri 2 also delivers events emitted to main to this window if it listens with target main, so no event payload may carry anything sensitive (rule in .claude/rules/rust-core.md). No other app command, no HTTP, no window control.",
+  "windows": ["dictation-overlay"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-dictation-overlay-stop",
+    "allow-dictation-overlay-cancel"
+  ]
+}

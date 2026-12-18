@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(tasklist:*)",
+      "Bash(netstat -ano:*)",
+      "PowerShell(Get-ChildItem:*)",
+      "PowerShell(Get-Content:*)",
+      "PowerShell(Get-Process:*)",
+      "PowerShell(Get-NetTCPConnection:*)",
+      "PowerShell(Get-CimInstance:*)",
+      "PowerShell(Get-Command:*)",
+      "PowerShell(Select-Object:*)",
+      "PowerShell(Where-Object:*)",
+      "PowerShell(ForEach-Object:*)",
+      "PowerShell(Format-List:*)",
+      "PowerShell(Format-Table:*)",
+      "PowerShell(Measure-Object:*)"
+    ]
+  }
+}

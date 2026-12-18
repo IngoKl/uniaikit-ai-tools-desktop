@@ -1,0 +1,291 @@
+/**
+ * The main window frame, modeled on the web app: a warm page carrying the
+ * wordmark, credits and account on top, the navigation rail on the left and
+ * the current view on a card surface. Below about 900 px the rail shows icons
+ * only.
+ */
+import {
+  Avatar,
+  Caption1,
+  CounterBadge,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  Tab,
+  TabList,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  AppsRegular,
+  BotSparkleRegular,
+  ChatMultipleRegular,
+  DocumentEditRegular,
+  HatGraduationRegular,
+  HistoryRegular,
+  HomeRegular,
+  MailInboxRegular,
+  MicRecordRegular,
+  SettingsRegular,
+  SignOutRegular,
+  SparkleRegular,
+  WrenchRegular,
+} from "@fluentui/react-icons";
+import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import type { ReactElement } from "react";
+import { useTranslation } from "react-i18next";
+import type { FeatureSwitch } from "@/api/types";
+import { useClientConfig, useMe, useSignOut } from "@/auth/session";
+import { useSurfaceStyles } from "@/components/Surface";
+import { useKiChatAvailable } from "@/features/chats/chats";
+import { useDictationActivation } from "@/features/dictation/useDictation";
+import { EditorSessionProvider } from "@/features/editor/session";
+import { useLearningName } from "@/features/learning/learning";
+import { useNavigateEvents, useUnreadCount } from "./appEvents";
+import { fonts } from "./theme";
+
+const NARROW = "@media (max-width: 900px)";
+
+const useStyles = makeStyles({
+  root: {
+    display: "grid",
+    gridTemplateRows: "auto 1fr",
+    gridTemplateColumns: "auto 1fr",
+    columnGap: tokens.spacingHorizontalM,
+    height: "100vh",
+    boxSizing: "border-box",
+    padding: `0 ${tokens.spacingHorizontalM} ${tokens.spacingVerticalM} 0`,
+    backgroundColor: tokens.colorNeutralBackground2,
+  },
+  header: {
+    gridColumn: "1 / 3",
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    padding: `${tokens.spacingVerticalS} 0 ${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
+  },
+  wordmark: {
+    flexGrow: 1,
+    fontFamily: fonts.logo,
+    fontSize: "1.5rem",
+    fontWeight: 600,
+    letterSpacing: "-0.02em",
+    fontVariationSettings: '"opsz" 28, "SOFT" 50',
+    color: tokens.colorNeutralForeground1,
+  },
+  credits: {
+    padding: `${tokens.spacingVerticalXXS} ${tokens.spacingHorizontalM}`,
+    borderRadius: tokens.borderRadiusCircular,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground2,
+  },
+  rail: {
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalS} ${tokens.spacingVerticalS}`,
+    minWidth: "184px",
+    [NARROW]: { minWidth: "auto" },
+  },
+  label: { [NARROW]: { display: "none" } },
+  railGroups: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
+  groupHeading: {
+    padding: `0 ${tokens.spacingHorizontalM}`,
+    color: tokens.colorNeutralForeground3,
+    [NARROW]: { display: "none" },
+  },
+  badge: { marginInlineStart: tokens.spacingHorizontalXS },
+  main: {
+    display: "block",
+    minHeight: 0,
+    overflowY: "auto",
+    padding: tokens.spacingHorizontalXXXL,
+    [NARROW]: { padding: tokens.spacingHorizontalXL },
+  },
+});
+
+type NavKey =
+  | "start"
+  | "inbox"
+  | "kiChat"
+  | "chats"
+  | "tools"
+  | "editor"
+  | "meetings"
+  | "apps"
+  | "history"
+  | "nib"
+  | "learning"
+  | "settings";
+
+interface NavItem {
+  key: NavKey;
+  to: string;
+  icon: ReactElement;
+}
+
+const NAV: NavItem[] = [
+  { key: "start", to: "/", icon: <HomeRegular /> },
+  { key: "inbox", to: "/inbox", icon: <MailInboxRegular /> },
+  { key: "kiChat", to: "/ki-chat", icon: <SparkleRegular /> },
+  { key: "chats", to: "/chats", icon: <ChatMultipleRegular /> },
+  { key: "tools", to: "/tools", icon: <WrenchRegular /> },
+  { key: "editor", to: "/editor", icon: <DocumentEditRegular /> },
+  { key: "meetings", to: "/meetings", icon: <MicRecordRegular /> },
+  { key: "apps", to: "/apps", icon: <AppsRegular /> },
+  { key: "history", to: "/history", icon: <HistoryRegular /> },
+];
+/** The second group, „Assistenten“: each entry only while its switch is on. */
+const ASSISTANTS: NavItem[] = [
+  { key: "nib", to: "/nib", icon: <BotSparkleRegular /> },
+  { key: "learning", to: "/lernen", icon: <HatGraduationRegular /> },
+];
+const SETTINGS: NavItem = { key: "settings", to: "/settings", icon: <SettingsRegular /> };
+const ALL_NAV = [...NAV, ...ASSISTANTS, SETTINGS];
+
+/** The `ClientConfig.features` switch behind an entry; entries without one always show. */
+const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
+  inbox: "inbox",
+  apps: "apps",
+  editor: "editor",
+  meetings: "meeting_recorder",
+  chats: "chats",
+  nib: "nib",
+  learning: "learning_assistant",
+};
+
+function currentKey(pathname: string): NavKey {
+  const first = pathname.split("/")[1] ?? "";
+  const match = ALL_NAV.find((item) => item.to === `/${first}`);
+  return match?.key ?? "start";
+}
+
+export function AppShell() {
+  const styles = useStyles();
+  const surface = useSurfaceStyles();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const me = useMe();
+  const signOut = useSignOut();
+  const config = useClientConfig();
+  const selected = currentKey(pathname);
+  const unread = useUnreadCount();
+  useNavigateEvents();
+  useDictationActivation();
+  const balance = me.data?.user.credits?.balance;
+  // A switch the server turned off hides its view; a missing switch counts as off.
+  const features = config.data?.features;
+  const switchedOn = (item: NavItem) => {
+    const feature = FEATURE[item.key];
+    return feature === undefined || features?.[feature] === true;
+  };
+  const chatsOn = features?.chats === true;
+  // The KI-Chat shows only to people who may use it (it is among their chatbots).
+  const kiChat = useKiChatAvailable();
+  // The Lernbegleitung's entry carries the learner's own name for it.
+  const learningName = useLearningName(features?.learning_assistant === true);
+  const nav = NAV.filter(
+    (item) => switchedOn(item) && (item.key !== "kiChat" || (chatsOn && kiChat)),
+  );
+  const assistants = ASSISTANTS.filter(switchedOn);
+  const unreadCount = unread ?? 0;
+
+  const go = (value: unknown) => {
+    const item = ALL_NAV.find((candidate) => candidate.key === value);
+    if (item) void navigate({ to: item.to });
+  };
+
+  const tab = (item: NavItem) => {
+    const label =
+      item.key === "learning" && learningName !== null ? learningName : t(`nav.${item.key}`);
+    const badge = item.key === "inbox" && unreadCount > 0;
+    return (
+      <Tab
+        key={item.key}
+        value={item.key}
+        icon={item.icon}
+        aria-label={badge ? t("nav.inboxUnread", { count: unreadCount }) : label}
+      >
+        <span className={styles.label}>{label}</span>
+        {badge && (
+          <CounterBadge
+            className={styles.badge}
+            count={unreadCount}
+            overflowCount={99}
+            size="small"
+            aria-hidden
+          />
+        )}
+      </Tab>
+    );
+  };
+
+  return (
+    <div className={styles.root}>
+      <header className={styles.header}>
+        <span className={styles.wordmark}>{t("app.name")}</span>
+        {balance !== undefined && (
+          <Caption1 className={styles.credits}>{t("app.credits", { balance })}</Caption1>
+        )}
+        {me.data && (
+          <Menu>
+            <MenuTrigger disableButtonEnhancement>
+              <MenuButton
+                appearance="subtle"
+                icon={<Avatar name={me.data.user.display_name} size={24} color="brand" />}
+              >
+                {me.data.user.display_name}
+              </MenuButton>
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                <MenuItem icon={<SignOutRegular />} onClick={() => signOut.mutate()}>
+                  {t("auth.signOut")}
+                </MenuItem>
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        )}
+      </header>
+
+      <nav className={styles.rail} aria-label={t("nav.label")}>
+        <div className={styles.railGroups}>
+          <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
+            {nav.map(tab)}
+          </TabList>
+          {assistants.length > 0 && (
+            <div>
+              <Caption1 id="nav-assistants" className={styles.groupHeading}>
+                {t("nav.assistants")}
+              </Caption1>
+              <TabList
+                vertical
+                aria-labelledby="nav-assistants"
+                selectedValue={selected}
+                onTabSelect={(_, data) => go(data.value)}
+              >
+                {assistants.map(tab)}
+              </TabList>
+            </div>
+          )}
+        </div>
+        <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
+          {tab(SETTINGS)}
+        </TabList>
+      </nav>
+
+      <main className={mergeClasses(surface.surface, styles.main)}>
+        {/* The editor's open documents outlive a switch to another view. */}
+        <EditorSessionProvider>
+          <Outlet />
+        </EditorSessionProvider>
+      </main>
+    </div>
+  );
+}

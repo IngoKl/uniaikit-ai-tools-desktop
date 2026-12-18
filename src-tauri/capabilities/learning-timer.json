@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "learning-timer",
+  "description": "The optional mini timer window of the Lernbegleitung (src-tauri/src/mini_timer.rs): it listens to the timer's events (timer://tick, timer://state, emitted to this window by name) and may read, pause, resume and stop the core's one Lerneinheit timer, as the card and the tray do. emit_to does not isolate: Tauri 2 also delivers events emitted to main to this window if it listens with target main, so no event payload may carry anything sensitive (rule in .claude/rules/rust-core.md). Nothing else: no other app command, no HTTP, no store, no window control.",
+  "windows": ["learning-timer"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-timer-state",
+    "allow-timer-pause",
+    "allow-timer-resume",
+    "allow-timer-stop"
+  ]
+}

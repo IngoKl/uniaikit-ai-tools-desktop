@@ -1,0 +1,143 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { tools } from "@/mocks/fixtures";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { mockServer, renderApp } from "@/test/renderApp";
+import { rerunValues } from "./history";
+
+beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
+afterEach(() => mockServer.resetHandlers());
+afterAll(() => mockServer.close());
+
+describe("Verlauf", () => {
+  it("lists the person's runs with tool, input, status and credits", async () => {
+    await renderApp({ path: "/history" });
+
+    const table = await screen.findByRole("table", { name: "Deine Läufe" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(3);
+    expect(
+      within(rows[0] as HTMLElement).getByRole("link", { name: "Zusammenfassung" }),
+    ).toBeVisible();
+    expect(rows[0]).toHaveTextContent("Projektbericht.pdf");
+    expect(rows[0]).toHaveTextContent("Fertig");
+    expect(rows[0]).toHaveTextContent("1.50");
+    expect(rows[1]).toHaveTextContent("Fehlgeschlagen");
+    expect(rows[2]).toHaveTextContent("Abgebrochen");
+    expect(screen.getByText("1–3 von 3")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Ältere" })).not.toBeInTheDocument();
+  });
+
+  it("pages through older runs", async () => {
+    const user = userEvent.setup();
+    const offsets: string[] = [];
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/`, ({ request }) => {
+        const offset = new URL(request.url).searchParams.get("offset") ?? "0";
+        offsets.push(offset);
+        return HttpResponse.json({
+          success: true,
+          total: 21,
+          count: 1,
+          limit: 20,
+          offset: Number(offset),
+          runs: [
+            {
+              id: `r-${offset}`,
+              kind: "tool",
+              status: "succeeded",
+              tool: { id: "quiz-v1", name: `Quiz ab ${offset}` },
+              created_at: "2026-12-01T10:00:00Z",
+              events_url: `/api/v1/runs/r-${offset}/events/`,
+            },
+          ],
+        });
+      }),
+    );
+    await renderApp({ path: "/history" });
+
+    await user.click(await screen.findByRole("button", { name: "Ältere" }));
+    expect(await screen.findByRole("link", { name: "Quiz ab 20" })).toBeVisible();
+    expect(offsets).toEqual(["0", "20"]);
+    expect(screen.getByRole("button", { name: "Neuere" })).toBeEnabled();
+  });
+
+  it("says so when there are no runs yet", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/`, () =>
+        HttpResponse.json({ success: true, total: 0, count: 0, limit: 20, offset: 0, runs: [] }),
+      ),
+    );
+    await renderApp({ path: "/history" });
+    expect(await screen.findByText(/Noch keine Läufe/)).toBeVisible();
+  });
+
+  it("opens a run's result", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/history" });
+
+    await user.click(await screen.findByRole("link", { name: "Zusammenfassung" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Zusammenfassung" })).toBeVisible();
+    const result = screen.getByRole("region", { name: "Ergebnis" });
+    expect(within(result).getByText("wichtigsten Ergebnisse")).toBeVisible();
+    expect(within(result).getByText("1.50 Credits verbraucht")).toBeVisible();
+    expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
+    expect(screen.getByText("Eingabe: Projektbericht.pdf")).toBeVisible();
+  });
+
+  it("shows why a run failed", async () => {
+    await renderApp({ path: "/history/hist-2" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Das Modell hat nicht geantwortet.");
+  });
+
+  it("says so when a run no longer exists", async () => {
+    await renderApp({ path: "/history/gone" });
+    expect(await screen.findByText("Diesen Lauf gibt es nicht mehr.")).toBeVisible();
+  });
+
+  it("runs a tool again with the earlier settings", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/history/hist-3" });
+
+    await user.click(await screen.findByRole("button", { name: "Erneut ausführen" }));
+
+    expect(await screen.findByText(/Einstellungen aus dem Lauf vom/)).toBeVisible();
+    expect(router.state.location.pathname).toBe("/tools/summary-v1");
+    expect(screen.getByRole("combobox", { name: /Länge/ })).toHaveValue("short");
+    expect(screen.getByRole("switch", { name: /Als Stichpunkte/ })).toBeChecked();
+  });
+
+  it("shows a run started on the tool page", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/tools/proofread-v1" });
+
+    await user.type(await screen.findByRole("textbox", { name: "Text" }), "Ein Text.");
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    await screen.findByRole("button", { name: "Kopieren" });
+
+    await router.navigate({ to: "/history" });
+    const table = await screen.findByRole("table", { name: "Deine Läufe" });
+    const first = within(table).getAllByRole("row")[1] as HTMLElement;
+    expect(within(first).getByRole("link", { name: "Korrekturlesen" })).toBeVisible();
+    expect(first).toHaveTextContent("Fertig");
+  });
+});
+
+describe("rerunValues", () => {
+  it("keeps only fields the tool still has", () => {
+    const summary = tools.find((tool) => tool.id === "summary-v1");
+    if (summary === undefined) throw new Error("fixture");
+    const values = rerunValues(summary, {
+      id: "r",
+      kind: "tool",
+      status: "succeeded",
+      created_at: "2026-12-01T10:00:00Z",
+      events_url: "/api/v1/runs/r/events/",
+      rerun: { fields: { length: "long", removed_field: 1 } },
+    });
+    expect(values).toEqual({ length: "long" });
+  });
+});
