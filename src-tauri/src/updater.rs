@@ -14,15 +14,24 @@
 //!
 //! The core checks shortly after start and then twice a day, independent of
 //! the instance and of sign-in (so not a `PollTarget`), and raises one toast
-//! per new version.
+//! per new release.
+//!
+//! A release is newer when its version is higher, or when it has the same
+//! version and a later `pub_date` than this build's own release: a version
+//! published again (a fix without a new number) still reaches the apps on
+//! it. `scripts/release.mjs` bakes the release's `pub_date` into the build
+//! as `UNIAIKIT_RELEASE_DATE` (Unix seconds) and writes the same instant
+//! into `latest.json`, so a build never sees its own release as newer. A
+//! build without it (a developer build) only takes higher versions.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
+use tauri::webview::cookie::time::OffsetDateTime;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{RemoteRelease, Update, UpdaterBuilder, UpdaterExt};
 
 use crate::config;
 use crate::error::{AppError, AppResult};
@@ -50,6 +59,40 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// Progress goes out at most every this many bytes while the size is unknown.
 const PROGRESS_STEP_BYTES: u64 = 256 * 1024;
 
+/// When this build's release was published (Unix seconds), from
+/// `UNIAIKIT_RELEASE_DATE` at build time; `None` in a developer build.
+fn own_release_date() -> Option<i64> {
+    option_env!("UNIAIKIT_RELEASE_DATE").and_then(|date| date.trim().parse().ok())
+}
+
+/// Whether `release` should replace the running build: a higher version, or
+/// the same version published after this build's release.
+fn is_newer<V: Ord>(
+    current: &V,
+    remote: &V,
+    remote_date: Option<i64>,
+    own_date: Option<i64>,
+) -> bool {
+    match remote.cmp(current) {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => match (remote_date, own_date) {
+            (Some(remote_date), Some(own_date)) => remote_date > own_date,
+            _ => false,
+        },
+    }
+}
+
+/// The updater with the endpoint's timeout and [`is_newer`] as comparator.
+fn updater_builder(app: &AppHandle) -> UpdaterBuilder {
+    app.updater_builder().timeout(CHECK_TIMEOUT).version_comparator(
+        |current, release: RemoteRelease| {
+            let remote_date = release.pub_date.map(OffsetDateTime::unix_timestamp);
+            is_newer(&current, &release.version, remote_date, own_release_date())
+        },
+    )
+}
+
 /// A newer version than the running one, as the UI shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +103,10 @@ pub struct UpdateInfo {
     pub current_version: String,
     /// The release notes from `latest.json`; plain text for the UI.
     pub notes: Option<String>,
+    /// When the release was published (Unix seconds); tells a version
+    /// published again apart from the first time. Not sent to the UI.
+    #[serde(skip)]
+    pub published: Option<i64>,
 }
 
 impl From<&Update> for UpdateInfo {
@@ -68,6 +115,7 @@ impl From<&Update> for UpdateInfo {
             version: update.version.clone(),
             current_version: update.current_version.clone(),
             notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
+            published: update.date.map(OffsetDateTime::unix_timestamp),
         }
     }
 }
@@ -88,20 +136,22 @@ pub struct UpdateProgress {
 /// What the updater keeps between checks.
 #[derive(Default)]
 pub struct Updates {
-    /// The last version a toast announced, so each gets one toast.
-    announced: Mutex<Option<String>>,
+    /// The last release (version and publication) a toast announced, so
+    /// each gets one toast.
+    announced: Mutex<Option<(String, Option<i64>)>>,
     /// Set while an update downloads or installs; a second install is refused.
     installing: AtomicBool,
 }
 
 impl Updates {
-    /// Whether `version` was not announced yet; remembers it.
-    fn first_announcement(&self, version: &str) -> bool {
+    /// Whether this release was not announced yet; remembers it.
+    fn first_announcement(&self, version: &str, published: Option<i64>) -> bool {
         let mut announced = self.announced.lock().unwrap_or_else(PoisonError::into_inner);
-        if announced.as_deref() == Some(version) {
+        let release = (version.to_owned(), published);
+        if announced.as_ref() == Some(&release) {
             return false;
         }
-        *announced = Some(version.to_owned());
+        *announced = Some(release);
         true
     }
 }
@@ -121,7 +171,7 @@ pub async fn check(app: &AppHandle) -> AppResult<Option<UpdateInfo>> {
     if !enabled() {
         return Err(AppError::UpdatesDisabled);
     }
-    let updater = app.updater_builder().timeout(CHECK_TIMEOUT).build().map_err(failed)?;
+    let updater = updater_builder(app).build().map_err(failed)?;
     let update = updater.check().await.map_err(failed)?;
     Ok(update.as_ref().map(UpdateInfo::from))
 }
@@ -145,9 +195,7 @@ pub async fn install(app: &AppHandle) -> AppResult<()> {
 
 async fn download_and_install(app: &AppHandle) -> AppResult<()> {
     let handle = app.clone();
-    let updater = app
-        .updater_builder()
-        .timeout(CHECK_TIMEOUT)
+    let updater = updater_builder(app)
         // The updater ends the process with `exit(0)`, past `RunEvent::Exit`:
         // close a running recording properly first, as „Beenden“ does.
         .on_before_exit(move || {
@@ -212,7 +260,7 @@ fn announce(app: &AppHandle, info: &UpdateInfo) {
         AVAILABLE_EVENT,
         UpdateAvailable { version: info.version.clone() },
     );
-    if !app.state::<Updates>().first_announcement(&info.version) {
+    if !app.state::<Updates>().first_announcement(&info.version, info.published) {
         return;
     }
     if let Err(error) = notify::notify(app, &toast(info)) {
@@ -256,15 +304,46 @@ mod tests {
     use super::*;
 
     fn info(version: &str) -> UpdateInfo {
-        UpdateInfo { version: version.to_owned(), current_version: "0.1.0".to_owned(), notes: None }
+        UpdateInfo {
+            version: version.to_owned(),
+            current_version: "0.1.0".to_owned(),
+            notes: None,
+            published: None,
+        }
+    }
+
+    /// A version as `(major, minor, patch)`; `is_newer` only needs `Ord`.
+    fn v(version: &str) -> (u32, u32, u32) {
+        let mut parts = version.split('.').map(|part| part.parse().unwrap_or_default());
+        let mut next = || parts.next().unwrap_or_default();
+        (next(), next(), next())
     }
 
     #[test]
-    fn each_version_is_announced_once() {
+    fn each_release_is_announced_once() {
         let updates = Updates::default();
-        assert!(updates.first_announcement("0.2.0"));
-        assert!(!updates.first_announcement("0.2.0"));
-        assert!(updates.first_announcement("0.3.0"));
+        assert!(updates.first_announcement("0.2.0", Some(10)));
+        assert!(!updates.first_announcement("0.2.0", Some(10)));
+        assert!(updates.first_announcement("0.2.0", Some(20)));
+        assert!(updates.first_announcement("0.3.0", Some(20)));
+    }
+
+    #[test]
+    fn a_higher_version_is_newer_whatever_the_dates() {
+        assert!(is_newer(&v("0.5.0"), &v("0.6.0"), None, None));
+        assert!(is_newer(&v("0.5.0"), &v("0.6.0"), Some(1), Some(100)));
+        assert!(!is_newer(&v("0.6.0"), &v("0.5.0"), Some(100), Some(1)));
+    }
+
+    #[test]
+    fn the_same_version_is_newer_only_when_published_later() {
+        assert!(is_newer(&v("0.5.0"), &v("0.5.0"), Some(200), Some(100)));
+        // Its own release: the same instant, never an update loop.
+        assert!(!is_newer(&v("0.5.0"), &v("0.5.0"), Some(100), Some(100)));
+        assert!(!is_newer(&v("0.5.0"), &v("0.5.0"), Some(50), Some(100)));
+        // A developer build or a manifest without a date: versions only.
+        assert!(!is_newer(&v("0.5.0"), &v("0.5.0"), Some(200), None));
+        assert!(!is_newer(&v("0.5.0"), &v("0.5.0"), None, Some(100)));
     }
 
     #[test]

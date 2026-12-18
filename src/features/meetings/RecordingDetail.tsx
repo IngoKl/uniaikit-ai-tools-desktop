@@ -79,7 +79,13 @@ const useStyles = makeStyles({
   meta: { color: tokens.colorNeutralForeground3 },
   grow: { flexGrow: 1, minWidth: "200px" },
   transcript: { minHeight: "240px" },
-  panel: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+  // `display: flex` would beat the browser's `[hidden] { display: none }`.
+  panel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalL,
+    "&[hidden]": { display: "none" },
+  },
 });
 
 type Step = "edit" | "view";

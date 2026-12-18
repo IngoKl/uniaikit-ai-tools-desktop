@@ -107,6 +107,7 @@ export function MeetingResults({
         analyses={saved}
         transcript={transcript.data ?? ""}
         transcriptReady={!hasTranscript || transcript.isSuccess}
+        transcriptError={hasTranscript && transcript.isError ? transcript.error : null}
       />
 
       <section className={styles.inset} aria-labelledby={`results-analyses-${recording.id}`}>
@@ -165,11 +166,14 @@ function WholeMeeting({
   analyses,
   transcript,
   transcriptReady,
+  transcriptError,
 }: {
   recording: MeetingRecording;
   analyses: readonly SavedAnalysis[];
   transcript: string;
   transcriptReady: boolean;
+  /** The transcript could not be read; the export would miss it. */
+  transcriptError: unknown;
 }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
@@ -182,6 +186,8 @@ function WholeMeeting({
   });
   const name = recordingTitle(recording, i18n.language);
   const ready = transcriptReady && bodies.every((body) => body.isSuccess);
+  // A part that cannot be read would otherwise leave the spinner forever.
+  const failed = bodies.find((body) => body.isError)?.error ?? transcriptError;
   const markdown = [
     `# ${name}`,
     ...analyses.map((analysis, index) => `## ${analysis.toolName}\n\n${bodies[index]?.data ?? ""}`),
@@ -196,6 +202,10 @@ function WholeMeeting({
       <Caption1>{t("meetings.results.allHint")}</Caption1>
       {ready ? (
         <ResultActions result={{ markdown, files: [] }} fileName={fileStem(name)} size="small" />
+      ) : failed != null ? (
+        <MessageBar intent="error">
+          <MessageBarBody>{meetingErrorMessage(t, failed)}</MessageBarBody>
+        </MessageBar>
       ) : (
         <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
       )}

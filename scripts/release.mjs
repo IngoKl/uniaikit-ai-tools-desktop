@@ -22,10 +22,20 @@
 //                          there for GitHub, so both say the same; default
 //                          "UniAiKit Desktop <version>"
 //   publish --draft        publish as a draft (the updater ignores drafts)
+//   publish --replace      publish the latest release's version again: its
+//                          release and tag are deleted and made anew from
+//                          this build. Installed apps on that version take it
+//                          because its pub_date is later than their own.
+//
+// The updater also compares publication dates (src-tauri/src/updater.rs):
+// build bakes the instant it writes as latest.json's pub_date into the app
+// as UNIAIKIT_RELEASE_DATE (Unix seconds), so an app never sees its own
+// release as newer, and a later release of the same version is.
 //
 // publish refuses a version that is not newer than the latest release (it
-// would become "latest" and hold everyone back) and a commit GitHub does not
-// have yet (the tag must point at the code that was built).
+// would become "latest" and hold everyone back) unless --replace republishes
+// exactly that version, and a commit GitHub does not have yet (the tag must
+// point at the code that was built).
 //
 // A build locked to one instance (UNIAIKIT_PLATFORM_URL) is never released
 // here: it does not update itself, and its installer must not become the
@@ -57,7 +67,7 @@ switch (command) {
     publish();
     break;
   default:
-    fail("Usage: node scripts/release.mjs build [--notes <file>] | publish [--draft]");
+    fail("Usage: node scripts/release.mjs build [--notes <file>] | publish [--draft] [--replace]");
 }
 
 // ------------------------------------------------------------------ build
@@ -72,22 +82,25 @@ function build() {
     );
   }
   console.log(`Release ${tag} for ${repo}`);
+  // One instant for the app and for latest.json, whole seconds as pub_date has.
+  const published = Math.floor(Date.now() / 1000);
+  process.env.UNIAIKIT_RELEASE_DATE = String(published);
   run("node", ["scripts/build-windows.mjs", "--config", "src-tauri/tauri.updater.conf.json"]);
   for (const file of [installer, signature]) {
     if (!existsSync(file)) fail(`Missing after the build: ${relative(ROOT, file)}`);
   }
-  writeFileSync(manifest, `${JSON.stringify(updateManifest(), null, 2)}\n`);
+  writeFileSync(manifest, `${JSON.stringify(updateManifest(published), null, 2)}\n`);
   console.log("\nRelease files:");
   for (const file of [installer, signature, manifest]) console.log(`  ${relative(ROOT, file)}`);
   console.log("\nNext: npm run release:publish");
 }
 
 /** The updater's `latest.json` (tauri-plugin-updater's static format). */
-function updateManifest() {
+function updateManifest(published) {
   return {
     version,
     notes: releaseNotes(),
-    pub_date: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    pub_date: new Date(published * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
     platforms: {
       [PLATFORM_KEY]: {
         signature: readFileSync(signature, "utf8").trim(),
@@ -108,8 +121,11 @@ function publish() {
   if (built.version !== version) {
     fail(`latest.json is for ${built.version}, package.json says ${version}. Build again.`);
   }
-  if (succeeds("gh", ["release", "view", tag, "--repo", repo])) {
-    fail(`${repo} already has a release ${tag}. Raise the version in package.json first.`);
+  const exists = succeeds("gh", ["release", "view", tag, "--repo", repo]);
+  if (exists && !options.replace) {
+    fail(
+      `${repo} already has a release ${tag}. Raise the version in package.json, or publish it again with --replace.`,
+    );
   }
   const latest = output("gh", [
     "release",
@@ -121,7 +137,15 @@ function publish() {
     "--jq",
     ".tagName",
   ]);
-  if (latest && !isNewer(version, latest.replace(/^v/, ""))) {
+  if (options.replace) {
+    // Deleting the live release for a draft would leave the previous one as "latest".
+    if (options.draft) fail("--replace cannot publish a draft: the live release would be gone.");
+    if (latest !== tag) {
+      fail(
+        `--replace republishes the latest release only; that is ${latest || "none"}, not ${tag}.`,
+      );
+    }
+  } else if (latest && !isNewer(version, latest.replace(/^v/, ""))) {
     fail(
       `${version} is not newer than the latest release ${latest}; installed apps would not take it.`,
     );
@@ -130,6 +154,10 @@ function publish() {
   const head = output("git", ["rev-parse", "HEAD"]);
   if (!head || !output("git", ["branch", "--remotes", "--contains", head])) {
     fail("The current commit is not pushed. Commit and push, then publish.");
+  }
+  if (exists) {
+    // Only now, after every check: the old release and its tag go, the new one takes the tag.
+    run("gh", ["release", "delete", tag, "--repo", repo, "--cleanup-tag", "--yes"]);
   }
   const notesFile = join(bundleDir, "release-notes.md");
   writeFileSync(notesFile, `${built.notes ?? `UniAiKit Desktop ${version}`}\n`);
@@ -161,9 +189,10 @@ function publish() {
 // ---------------------------------------------------------------- helpers
 
 function parseOptions(args) {
-  const parsed = { notes: undefined, draft: false };
+  const parsed = { notes: undefined, draft: false, replace: false };
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--draft" && command === "publish") parsed.draft = true;
+    else if (args[i] === "--replace" && command === "publish") parsed.replace = true;
     else if (args[i] === "--notes" && command === "build") parsed.notes = args[++i];
     else fail(`Unknown option for ${command}: ${args[i]}`);
   }

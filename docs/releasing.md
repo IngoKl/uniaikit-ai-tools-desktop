@@ -10,7 +10,8 @@ Each installed app asks
 `https://github.com/IngoKl/uniaikit-ai-tools-desktop/releases/latest/download/latest.json`
 on the schedule in [architecture: Updates](architecture.md#updates). `latest.json` names the newest
 version, its release notes, the installer's URL and the installer's
-signature. If the version is newer than the app's own, the app shows a toast
+signature. If the version is newer than the app's own (or the same version,
+published later than the app's own release), the app shows a toast
 and Einstellungen → Updates offers „Jetzt aktualisieren“. The app downloads
 the installer, checks its signature against the public key built into the
 app (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`), and runs it.
@@ -166,6 +167,16 @@ The script refuses:
   It would become „latest“ and hold everyone on it;
 - a commit that is not pushed, because the tag must point at the code that
   was built.
+
+### Publishing a Version Again
+
+To ship a fix without a new version number, build again and publish with
+`--replace` (in CI: tick _replace_). It deletes the latest release and its
+tag and creates them anew on the current commit. Installed apps on that
+version update because the new `pub_date` is later than the one baked into
+their build. Only the latest release can be replaced, never as a draft.
+Apps built before the date comparison (0.5.0 as first released) compare
+versions only and do not take a replaced release.
 
 The release notes go into `latest.json` (the app shows them as plain text)
 and onto the GitHub release, so both say the same.

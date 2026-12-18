@@ -107,6 +107,8 @@ const useStyles = makeStyles({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "flex-end",
+    // `display: flex` would beat the browser's `[hidden] { display: none }`.
+    "&[hidden]": { display: "none" },
   },
   stage: {
     position: "absolute",

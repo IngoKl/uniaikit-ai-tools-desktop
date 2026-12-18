@@ -233,6 +233,8 @@ fn main() {
     // Rebuild when the platform address baked into the binary changes.
     println!("cargo:rerun-if-env-changed=UNIAIKIT_PLATFORM_URL");
     println!("cargo:rerun-if-env-changed=SHERPA_ONNX_ARCHIVE_DIR");
+    // The release's publication time, for the updater (src/updater.rs).
+    println!("cargo:rerun-if-env-changed=UNIAIKIT_RELEASE_DATE");
     println!("cargo:rerun-if-changed=build.rs");
     if let Err(error) = verify_vad_model().and_then(|()| stage_sherpa_dlls()) {
         // `panic!` is how a build script fails the build with a message.

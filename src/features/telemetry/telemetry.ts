@@ -67,6 +67,7 @@ export function useTelemetryConsent() {
       await bridge.store.set(STORE_KEYS.telemetryId, null);
       await bridge.store.set(STORE_KEYS.telemetryLastSent, null);
       if (typeof id === "string") {
+        await reportInFlight?.catch(() => {});
         await unwrap(
           api.DELETE("/api/v1/desktop/telemetry/{installation_id}/", {
             params: { path: { installation_id: id } },
@@ -79,6 +80,12 @@ export function useTelemetryConsent() {
   });
   return { query, mutation };
 }
+
+/**
+ * The report being sent, if any. A withdrawal waits for it before it asks
+ * the platform to delete, or a late report would bring the record back.
+ */
+let reportInFlight: Promise<unknown> | null = null;
 
 /**
  * Sends the report while the person agreed and the platform collects: on
@@ -103,7 +110,7 @@ export function useTelemetryReporter(): void {
         const id = await bridge.store.get(STORE_KEYS.telemetryId);
         if (!live || typeof id !== "string") return;
         if ((await bridge.store.get(STORE_KEYS.telemetry)) !== true) return;
-        await unwrap(
+        const report = unwrap(
           api.POST("/api/v1/desktop/telemetry/", {
             body: {
               installation_id: id,
@@ -112,6 +119,12 @@ export function useTelemetryReporter(): void {
             },
           }),
         );
+        reportInFlight = report;
+        try {
+          await report;
+        } finally {
+          if (reportInFlight === report) reportInFlight = null;
+        }
         if (live) await bridge.store.set(STORE_KEYS.telemetryLastSent, Date.now());
       } catch {
         // Tried again at the next check.

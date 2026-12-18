@@ -322,6 +322,13 @@ Updates). The rules, and why:
   is signed in). Each new version raises one toast that leads to the
   settings. Events (`update://available`, `update://progress`) carry only
   a version number or byte counts.
+- **Newer by version, then by date.** A release is newer when its version
+  is higher, or when it has the same version and a later `pub_date` than
+  the running build's own release, so a version published again
+  (`release:publish --replace`) still reaches the apps on it.
+  `scripts/release.mjs` bakes the instant it writes as `pub_date` into the
+  build (`UNIAIKIT_RELEASE_DATE`), so a build never takes its own release
+  for newer. A build without it (development) only takes higher versions.
 - **A clean exit.** On Windows the updater ends the process with
   `exit(0)`, past `RunEvent::Exit`; `on_before_exit` closes a running
   meeting recording first, as „Beenden“ does.

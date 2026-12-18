@@ -3,7 +3,8 @@ name: Release
 # Builds the signed Windows installer and publishes the GitHub release the
 # app's updater reads (docs/releasing.md). Start it from the Actions tab on
 # `main` once package.json carries the new version; it tags v<version>
-# itself and refuses a version that is not newer than the latest release.
+# itself and refuses a version that is not newer than the latest release,
+# unless `replace` publishes the latest version again.
 #
 # The signing key can push code to every installed app, so:
 # - the secrets live in the `release` environment (protect it: only `main`,
@@ -22,6 +23,10 @@ on:
         required: false
       draft:
         description: Publish as a draft (installed apps ignore drafts)
+        type: boolean
+        default: false
+      replace:
+        description: Publish the latest release's version again (deletes that release and tag; apps on it update by date)
         type: boolean
         default: false
 
@@ -67,6 +72,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Publish the release
         shell: bash
-        run: npm run release:publish -- ${{ inputs.draft && '--draft' || '' }}
+        run: npm run release:publish -- ${{ inputs.draft && '--draft' || '' }} ${{ inputs.replace && '--replace' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
