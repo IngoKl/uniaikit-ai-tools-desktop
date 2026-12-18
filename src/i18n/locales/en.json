@@ -1077,13 +1077,14 @@
       "none": "The platform offers you no analysis tools right now.",
       "tool": "Analysis",
       "run": "Analyze",
-      "saved": "Saved Analyses",
       "show": "Show",
       "hide": "Hide",
       "delete": "Delete {{name}}",
       "deleteTitle": "Delete analysis?",
       "deleteText": "The analysis “{{name}}” is deleted from this PC.",
-      "deleteConfirm": "Delete"
+      "deleteConfirm": "Delete",
+      "kept": "The analysis is saved. You’ll find it under “View and Export”.",
+      "showResults": "View"
     },
     "errors": {
       "meeting_busy": "A recording is already running.",
@@ -1127,6 +1128,19 @@
       "fromWeb": "recorded on the web",
       "fromDesktop": "shared from another PC",
       "readOnly": "This meeting is only on the platform. You can edit it and assign speakers in the browser."
+    },
+    "steps": {
+      "label": "Steps",
+      "edit": "Edit",
+      "view": "View and Export"
+    },
+    "results": {
+      "empty": "Nothing to view yet. Transcribe the recording and analyze it under “Edit”.",
+      "toEdit": "Go to Edit",
+      "all": "Whole Meeting",
+      "allHint": "All analyses and the transcript in one document.",
+      "noAnalyses": "No analyses yet. Create one under “Edit”.",
+      "noTranscript": "No transcript yet."
     }
   },
   "updates": {

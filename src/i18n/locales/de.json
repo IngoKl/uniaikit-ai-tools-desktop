@@ -1077,13 +1077,14 @@
       "none": "Die Plattform bietet dir gerade keine Werkzeuge für Auswertungen an.",
       "tool": "Auswertung",
       "run": "Auswerten",
-      "saved": "Gespeicherte Auswertungen",
       "show": "Anzeigen",
       "hide": "Ausblenden",
       "delete": "{{name}} löschen",
       "deleteTitle": "Auswertung löschen?",
       "deleteText": "Die Auswertung „{{name}}“ wird von diesem PC gelöscht.",
-      "deleteConfirm": "Löschen"
+      "deleteConfirm": "Löschen",
+      "kept": "Die Auswertung ist gespeichert. Du findest sie unter „Ansehen und exportieren“.",
+      "showResults": "Ansehen"
     },
     "errors": {
       "meeting_busy": "Es läuft schon eine Aufnahme.",
@@ -1127,6 +1128,19 @@
       "fromWeb": "im Web aufgenommen",
       "fromDesktop": "von einem anderen PC geteilt",
       "readOnly": "Dieses Meeting liegt nur auf der Plattform. Bearbeiten und Sprecher*innen zuordnen kannst du es im Browser."
+    },
+    "steps": {
+      "label": "Schritte",
+      "edit": "Bearbeiten",
+      "view": "Ansehen und exportieren"
+    },
+    "results": {
+      "empty": "Noch nichts zum Ansehen. Verschriftliche die Aufnahme und werte sie unter „Bearbeiten“ aus.",
+      "toEdit": "Zum Bearbeiten",
+      "all": "Ganzes Meeting",
+      "allHint": "Alle Auswertungen und das Transkript in einem Dokument.",
+      "noAnalyses": "Noch keine Auswertungen. Erstelle eine unter „Bearbeiten“.",
+      "noTranscript": "Noch kein Transkript."
     }
   },
   "updates": {

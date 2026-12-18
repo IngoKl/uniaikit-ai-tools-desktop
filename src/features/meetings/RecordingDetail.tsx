@@ -1,8 +1,10 @@
 /**
- * One recording: its details and file actions, the transcript (started,
- * resumed or edited here; the core uploads the audio part by part, or
- * recognizes it on this PC with dictation's model) and the analyses run on
- * the transcript.
+ * One recording: its details, file actions and sharing, then two steps.
+ * „Bearbeiten“: the transcript (started, resumed or corrected here; the core
+ * uploads the audio part by part, or recognizes it on this PC with
+ * dictation's model) and the analyses run on it. „Ansehen und exportieren“:
+ * what came of it (`MeetingResults`). Both panels stay mounted, so a running
+ * transcription or analysis goes on while the other step is shown.
  */
 import {
   Button,
@@ -18,6 +20,8 @@ import {
   Spinner,
   Subtitle1,
   Subtitle2,
+  Tab,
+  TabList,
   Text,
   Textarea,
   tokens,
@@ -42,6 +46,7 @@ import { meetingErrorMessage, transcriptErrorMessage } from "@/lib/errorMessage"
 import { formatBytes } from "@/lib/format";
 import type { MeetingRecording, TranscribeMeeting } from "@/platform/meetings";
 import { AnalysisPanel } from "./AnalysisPanel";
+import { MeetingResults } from "./MeetingResults";
 import {
   canTranscribe,
   fileStem,
@@ -74,7 +79,10 @@ const useStyles = makeStyles({
   meta: { color: tokens.colorNeutralForeground3 },
   grow: { flexGrow: 1, minWidth: "200px" },
   transcript: { minHeight: "240px" },
+  panel: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
 });
+
+type Step = "edit" | "view";
 
 export function RecordingDetail({
   recording,
@@ -101,6 +109,8 @@ export function RecordingDetail({
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A recording with analyses opens on what came of it; otherwise on the work.
+  const [step, setStep] = useState<Step>(() => (recording.analyses.length > 0 ? "view" : "edit"));
   const dictation = useDictationState();
   const localModel = localTranscriptionModel(dictation.data);
   const platformOffered = recorder?.transcription != null;
@@ -240,20 +250,52 @@ export function RecordingDetail({
       )}
 
       {!live && (
-        <TranscriptSection
-          recording={recording}
-          recorder={recorder}
-          localModel={localModel}
-          loading={recorder === undefined || dictation.isPending}
-          place={place}
-          onPlace={platformOffered && localModel !== null ? setChosenPlace : null}
-          onError={setError}
-          onRestart={() => setConfirmRestart(true)}
-        />
-      )}
-
-      {!live && recording.transcript.chars > 0 && recorder != null && (
-        <AnalysisPanel recording={recording} analyses={recorder.analyses} />
+        <>
+          <TabList
+            selectedValue={step}
+            onTabSelect={(_, data) => setStep(data.value === "view" ? "view" : "edit")}
+            aria-label={t("meetings.steps.label")}
+          >
+            <Tab value="edit" id={`step-edit-${recording.id}`}>
+              {t("meetings.steps.edit")}
+            </Tab>
+            <Tab value="view" id={`step-view-${recording.id}`}>
+              {t("meetings.steps.view")}
+            </Tab>
+          </TabList>
+          <div
+            role="tabpanel"
+            aria-labelledby={`step-edit-${recording.id}`}
+            className={styles.panel}
+            hidden={step !== "edit"}
+          >
+            <TranscriptSection
+              recording={recording}
+              recorder={recorder}
+              localModel={localModel}
+              loading={recorder === undefined || dictation.isPending}
+              place={place}
+              onPlace={platformOffered && localModel !== null ? setChosenPlace : null}
+              onError={setError}
+              onRestart={() => setConfirmRestart(true)}
+            />
+            {recording.transcript.chars > 0 && recorder != null && (
+              <AnalysisPanel
+                recording={recording}
+                analyses={recorder.analyses}
+                onShowResults={() => setStep("view")}
+              />
+            )}
+          </div>
+          <div
+            role="tabpanel"
+            aria-labelledby={`step-view-${recording.id}`}
+            className={styles.panel}
+            hidden={step !== "view"}
+          >
+            <MeetingResults recording={recording} onEdit={() => setStep("edit")} />
+          </div>
+        </>
       )}
 
       <ConfirmDialog

@@ -184,9 +184,65 @@ describe("Meetings view", () => {
       toolId: "meetingminutes-v1",
       toolName: "Protokoll-Generator",
     });
+    // The kept result is read under the next step, not beside the run.
+    expect(screen.queryByRole("article", { name: "Protokoll-Generator" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Ansehen" }));
+    expect(screen.getByRole("tab", { name: "Ansehen und exportieren" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: "Auswerten" })).toBeNull();
     const saved = await screen.findByRole("article", { name: "Protokoll-Generator" });
-    await user.click(within(saved).getByRole("button", { name: "Anzeigen" }));
+    // The newest result opens by itself.
+    expect(within(saved).getByRole("button", { name: "Ausblenden" })).toBeInTheDocument();
     expect(await within(saved).findByRole("button", { name: /Kopieren/ })).toBeInTheDocument();
+    const whole = screen.getByRole("region", { name: "Ganzes Meeting" });
+    expect(await within(whole).findByRole("button", { name: /Kopieren/ })).toBeInTheDocument();
+    const transcript = screen.getByRole("region", { name: "Transkript" });
+    expect(within(transcript).getByText("Teil 1: Wir besprechen den Haushalt.")).toBeVisible();
+
+    await user.click(screen.getByRole("tab", { name: "Bearbeiten" }));
+    expect(screen.getByRole("button", { name: "Auswerten" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Protokoll-Generator" })).toBeNull();
+  });
+
+  it("opens a recording with analyses on what came of it", async () => {
+    const meetings = createFakeMeetings({
+      recordings: [
+        recording({
+          transcript: { status: "done", partsDone: 1, partsTotal: 1, chars: 0, edited: false },
+          analyses: [
+            {
+              id: "a1",
+              toolId: "meetingminutes-v1",
+              toolName: "Protokoll-Generator",
+              runId: "run-1",
+              createdAtMs: CREATED,
+            },
+          ],
+        }),
+      ],
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    expect(await screen.findByRole("tab", { name: "Ansehen und exportieren" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("article", { name: "Protokoll-Generator" })).toBeInTheDocument();
+    expect(screen.getByText("Noch kein Transkript.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Erneut verschriftlichen" })).toBeNull();
+  });
+
+  it("points to the work when there is nothing to view yet", async () => {
+    const user = userEvent.setup();
+    await renderApp({
+      path: "/meetings?r=rec-1",
+      meetings: createFakeMeetings({ recordings: [recording()] }),
+    });
+    await user.click(await screen.findByRole("tab", { name: "Ansehen und exportieren" }));
+    expect(screen.getByText(/Noch nichts zum Ansehen/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Zum Bearbeiten" }));
+    expect(screen.getByRole("button", { name: "Verschriftlichen" })).toBeInTheDocument();
   });
 
   it("transcribes on this PC when a dictation model is installed, or on the platform", async () => {

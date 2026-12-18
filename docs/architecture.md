@@ -209,6 +209,13 @@ handles the audio, so it never enters the web view.
   the saved recordings for export. The recorder is a view of its own
   (`/meetings?view=new`, „Neue Aufnahme“); while a recording runs, the list
   says so and leads back to it.
+- A recording's page splits the work after recording into two steps (tabs):
+  „Bearbeiten“ (transcribe, correct the transcript, run analyses) and
+  „Ansehen und exportieren“ (`MeetingResults`: the kept analyses, the
+  transcript and the whole meeting as one Markdown document). It opens on
+  the second when the recording has analyses. Both panels stay mounted, so a
+  run or transcription keeps going, and its result is kept, while the other
+  step is shown.
 
 #### Shared Meetings
 
