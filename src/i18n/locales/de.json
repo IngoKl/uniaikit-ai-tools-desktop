@@ -699,7 +699,17 @@
       "check_answer": "Antwort prüfen"
     },
     "assistLoading": "Das Modell schreibt …",
-    "assistNote": "Vom Modell geschrieben; es kann sich irren."
+    "assistNote": "Vom Modell geschrieben; es kann sich irren.",
+    "studyToday": "Heute lernen",
+    "todayTitle": "Heute lernen",
+    "todayLead": "Was heute in deinen Stapeln fällig ist, zuerst die Wiederholungen, dann neue Karten.",
+    "doneTextToday": "In deinen Stapeln ist gerade nichts fällig. Schau später wieder vorbei.",
+    "fromDeck": "Aus „{{title}}“",
+    "exam": "Prüfung am {{date}}",
+    "forecastTitle_one": "Fällig am nächsten Tag",
+    "forecastTitle_other": "Fällig in den nächsten {{count}} Tagen",
+    "today": "Heute",
+    "tomorrow": "Morgen"
   },
   "dictation": {
     "title": "Diktieren",

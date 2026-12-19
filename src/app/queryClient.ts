@@ -76,6 +76,7 @@ export const queryKeys = {
   flashcards: ["flashcards"] as const,
   flashcardDecks: ["flashcards", "decks"] as const,
   flashcardSession: (deckId: string) => ["flashcards", "session", deckId] as const,
+  flashcardToday: ["flashcards", "today"] as const,
   flashcardMedia: (deckId: string, name: string) => ["flashcards", "media", deckId, name] as const,
   /** The meeting recorder's tools and limits (`getMeetingRecorder`). */
   meetingRecorder: ["meeting-recorder"] as const,

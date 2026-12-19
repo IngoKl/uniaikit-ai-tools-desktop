@@ -1,6 +1,7 @@
 /**
- * One deck's study session: the front, „Antwort zeigen“ (Space), the back
- * and the person's own rating (1–4). The four buttons show when the card
+ * A study session, of one deck or („Heute lernen“, no `deckId`) of every deck
+ * the person studies: the front, „Antwort zeigen“ (Space), the back and the
+ * person's own rating (1–4), sent to the item's own deck. The four buttons show when the card
  * comes again, as the platform worked it out; the app keeps no schedule.
  * The model's help (explain, mnemonic, example, checking a typed answer)
  * is the model's text and renders through `MarkdownView` only.
@@ -22,10 +23,12 @@ import {
 } from "@fluentui/react-components";
 import { ArrowLeftRegular, CheckmarkCircleRegular, SparkleRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
+import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   FlashcardAssistMode,
+  FlashcardDeck,
   FlashcardItem,
   FlashcardRatingValue,
   FlashcardSide,
@@ -40,6 +43,7 @@ import {
   useAssistFlashcard,
   useFlashcardImage,
   useFlashcardSession,
+  useFlashcardToday,
   useRateFlashcard,
 } from "./flashcards";
 
@@ -82,6 +86,16 @@ const useStyles = makeStyles({
     gap: tokens.spacingVerticalS,
   },
   done: { alignItems: "flex-start" },
+  forecast: {
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+    display: "grid",
+    gridTemplateColumns: "max-content max-content",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalXXS,
+  },
+  forecastRow: { display: "contents" },
   doneIcon: { fontSize: "32px", color: tokens.colorBrandForeground1 },
 });
 
@@ -135,11 +149,12 @@ function AssistPanel({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const assist = useAssistFlashcard(deckId);
+  const assist = useAssistFlashcard();
   const [answer, setAnswer] = useState("");
 
   const ask = (mode: FlashcardAssistMode) => {
     assist.mutate({
+      deckId,
       key: item.key,
       mode,
       ...(mode === "check_answer" && { answer: answer.trim() }),
@@ -201,22 +216,71 @@ function AssistPanel({
   );
 }
 
-export function StudySession({ deckId }: { deckId: string }) {
+/** An item of either session; on „Heute lernen“ it names its deck. */
+type StudyItem = FlashcardItem & { deck_id?: string; deck_title?: string };
+
+function useStudySource(deckId: string | undefined) {
+  const deckSession = useFlashcardSession(deckId ?? "", deckId !== undefined);
+  const today = useFlashcardToday(deckId === undefined);
+  const source = deckId === undefined ? today : deckSession;
+  const deck: FlashcardDeck | undefined = deckId !== undefined ? deckSession.data?.deck : undefined;
+  const items: StudyItem[] = source.data?.items ?? [];
+  return { source, deck, items, counts: source.data?.counts };
+}
+
+function dayLabel(iso: string, index: number, t: TFunction, locale: string) {
+  if (index === 0) return t("flashcards.today");
+  if (index === 1) return t("flashcards.tomorrow");
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "numeric",
+  });
+}
+
+function Forecast({ deck }: { deck: FlashcardDeck }) {
+  const styles = useStyles();
+  const { t, i18n } = useTranslation();
+  if (deck.forecast === undefined || deck.forecast.length === 0) return null;
+  return (
+    <section className={styles.side} aria-labelledby="flashcards-forecast">
+      <Caption1 as="h3" id="flashcards-forecast" className={styles.sideLabel}>
+        {t("flashcards.forecastTitle", { count: deck.forecast.length })}
+      </Caption1>
+      <ul className={styles.forecast}>
+        {deck.forecast.map((day, index) => (
+          <li key={day.date} className={styles.forecastRow}>
+            <Body1>{dayLabel(day.date, index, t, i18n.language)}</Body1>
+            <Body1>{t("flashcards.cards", { count: day.count })}</Body1>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function examLabel(examDate: string, t: TFunction, locale: string): string {
+  const date = new Date(`${examDate}T00:00:00`);
+  return t("flashcards.exam", {
+    date: date.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }),
+  });
+}
+
+export function StudySession({ deckId }: { deckId?: string | undefined }) {
   const styles = useStyles();
   const surface = useSurfaceStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const session = useFlashcardSession(deckId);
-  const rate = useRateFlashcard(deckId);
+  const { source: session, deck, items, counts } = useStudySource(deckId);
+  const rate = useRateFlashcard();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const shownAt = useRef(Date.now());
   const cardRef = useRef<HTMLElement>(null);
   const ratingsRef = useRef<HTMLFieldSetElement>(null);
 
-  const items = session.data?.items ?? [];
   const item = items[index];
-  const counts = session.data?.counts;
+  const itemDeckId = item?.deck_id ?? deckId ?? "";
 
   const reveal = useCallback(() => {
     setRevealed(true);
@@ -226,7 +290,7 @@ export function StudySession({ deckId }: { deckId: string }) {
     (rating: FlashcardRatingValue) => {
       if (item === undefined || rate.isPending) return;
       rate.mutate(
-        { key: item.key, rating, durationMs: Date.now() - shownAt.current },
+        { deckId: itemDeckId, key: item.key, rating, durationMs: Date.now() - shownAt.current },
         {
           onSuccess: () => {
             setRevealed(false);
@@ -243,7 +307,7 @@ export function StudySession({ deckId }: { deckId: string }) {
         },
       );
     },
-    [item, rate, index, items.length, session],
+    [item, itemDeckId, rate, index, items.length, session],
   );
 
   useEffect(() => {
@@ -300,11 +364,16 @@ export function StudySession({ deckId }: { deckId: string }) {
     );
   }
 
-  const deck = session.data.deck;
   return (
     <div className={styles.root}>
       {backButton}
-      <PageHeader title={deck.title} />
+      <PageHeader
+        title={deck?.title ?? t("flashcards.todayTitle")}
+        {...(deck === undefined && { lead: t("flashcards.todayLead") })}
+      />
+      {deck?.exam_date != null && (
+        <Text className={styles.status}>{examLabel(deck.exam_date, t, i18n.language)}</Text>
+      )}
       {counts !== undefined && (
         <Text role="status" className={styles.status}>
           {t("flashcards.counts", {
@@ -326,7 +395,10 @@ export function StudySession({ deckId }: { deckId: string }) {
             <Subtitle2 as="h2" id="flashcards-done">
               {t("flashcards.doneTitle")}
             </Subtitle2>
-            <Body1>{t("flashcards.doneText")}</Body1>
+            <Body1>
+              {t(deck !== undefined ? "flashcards.doneText" : "flashcards.doneTextToday")}
+            </Body1>
+            {deck !== undefined && <Forecast deck={deck} />}
           </section>
         )
       ) : (
@@ -342,13 +414,18 @@ export function StudySession({ deckId }: { deckId: string }) {
             className={mergeClasses(surface.surface, styles.card)}
             aria-label={t("flashcards.progress", { current: index + 1, total: items.length })}
           >
+            {item.deck_title !== undefined && (
+              <Caption1 className={styles.sideLabel}>
+                {t("flashcards.fromDeck", { title: item.deck_title })}
+              </Caption1>
+            )}
             {item.is_new && (
               <Badge appearance="tint" color="brand">
                 {t("flashcards.new")}
               </Badge>
             )}
             <CardSide
-              deckId={deckId}
+              deckId={itemDeckId}
               side={item.front}
               label={t("flashcards.front")}
               labelId="flashcard-front"
@@ -357,7 +434,7 @@ export function StudySession({ deckId }: { deckId: string }) {
               <>
                 <hr className={styles.divider} />
                 <CardSide
-                  deckId={deckId}
+                  deckId={itemDeckId}
                   side={item.back}
                   label={t("flashcards.backSide")}
                   labelId="flashcard-back"
@@ -397,7 +474,12 @@ export function StudySession({ deckId }: { deckId: string }) {
             {rate.isError && <ErrorState error={rate.error} />}
             <Caption1 className={styles.status}>{t("flashcards.keys")}</Caption1>
           </section>
-          <AssistPanel key={item.key} deckId={deckId} item={item} revealed={revealed} />
+          <AssistPanel
+            key={`${itemDeckId}/${item.key}`}
+            deckId={itemDeckId}
+            item={item}
+            revealed={revealed}
+          />
         </>
       )}
     </div>

@@ -1,6 +1,7 @@
 /**
  * Data for the Karteikarten view: the person's decks (`listFlashcardDecks`),
- * a deck's next items (`getFlashcardSession`), the person's own rating
+ * a deck's next items (`getFlashcardSession`), the next items of every deck
+ * („Heute lernen“, `getFlashcardToday`), the person's own rating
  * (`rateFlashcard`), a deck's images (`getFlashcardMedia`) and the model's
  * help with one item (`assistFlashcard`). The schedule lives on the
  * platform; the app only shows what it is sent and sends the rating back.
@@ -35,9 +36,10 @@ export function useFlashcardDecks() {
   });
 }
 
-export function useFlashcardSession(deckId: string) {
+export function useFlashcardSession(deckId: string, enabled = true) {
   const { api } = useServices();
   return useQuery({
+    enabled,
     queryKey: queryKeys.flashcardSession(deckId),
     queryFn: () =>
       unwrap(
@@ -52,17 +54,32 @@ export function useFlashcardSession(deckId: string) {
   });
 }
 
+export function useFlashcardToday(enabled = true) {
+  const { api } = useServices();
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.flashcardToday,
+    queryFn: () => unwrap(api.GET("/api/v1/flashcards/today/")),
+    staleTime: Number.POSITIVE_INFINITY,
+    // Dropped once the session closes, so the next visit asks afresh.
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export interface RateInput {
+  /** The item's deck: on „Heute lernen“ each item names its own. */
+  deckId: string;
   key: string;
   rating: FlashcardRatingValue;
   durationMs: number;
 }
 
-export function useRateFlashcard(deckId: string) {
+export function useRateFlashcard() {
   const { api } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ key, rating, durationMs }: RateInput): Promise<FlashcardRated> =>
+    mutationFn: ({ deckId, key, rating, durationMs }: RateInput): Promise<FlashcardRated> =>
       unwrap(
         api.POST("/api/v1/flashcards/decks/{deck_id}/reviews/", {
           params: {
@@ -77,15 +94,16 @@ export function useRateFlashcard(deckId: string) {
 }
 
 export interface AssistInput {
+  deckId: string;
   key: string;
   mode: FlashcardAssistMode;
   answer?: string;
 }
 
-export function useAssistFlashcard(deckId: string) {
+export function useAssistFlashcard() {
   const { api } = useServices();
   return useMutation({
-    mutationFn: ({ key, mode, answer }: AssistInput): Promise<FlashcardAssistAnswer> =>
+    mutationFn: ({ deckId, key, mode, answer }: AssistInput): Promise<FlashcardAssistAnswer> =>
       unwrap(
         api.POST("/api/v1/flashcards/decks/{deck_id}/assist/", {
           params: { path: { deck_id: deckId } },

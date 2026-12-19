@@ -124,6 +124,9 @@ export type FlashcardSide = Schemas["FlashcardSide"];
 export type FlashcardPreview = Schemas["FlashcardPreview"];
 export type FlashcardItem = Schemas["FlashcardItem"];
 export type FlashcardSession = Schemas["FlashcardSession"];
+export type FlashcardForecastDay = Schemas["FlashcardForecastDay"];
+export type FlashcardTodayItem = Schemas["FlashcardTodayItem"];
+export type FlashcardToday = Schemas["FlashcardToday"];
 export type FlashcardRated = Schemas["FlashcardRated"];
 export type FlashcardAssistAnswer = Schemas["FlashcardAssistAnswer"];
 /** The person's own rating: 1 Nochmal, 2 Schwer, 3 Gut, 4 Einfach. */

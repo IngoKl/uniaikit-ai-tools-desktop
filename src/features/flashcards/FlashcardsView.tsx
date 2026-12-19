@@ -1,6 +1,7 @@
 /**
- * Karteikarten: the person's decks with what is due today, and the study
- * session of one deck (`?deck=`). Decks are made, imported and edited on
+ * Karteikarten: the person's decks with what is due today, the study
+ * session of one deck (`?deck=`) and „Heute lernen“ over all of them
+ * (`?today=1`). Decks are made, imported and edited on
  * the web („Inhalte → Karteikarten“); here they are studied. Titles and
  * descriptions are written by people, so they are shown as plain text.
  */
@@ -28,7 +29,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useFlashcardDecks } from "./flashcards";
-import { StudySession } from "./StudySession";
+import { examLabel, StudySession } from "./StudySession";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
@@ -68,7 +69,13 @@ const useStyles = makeStyles({
   emptyIcon: { fontSize: "32px", color: tokens.colorBrandForeground1 },
 });
 
-export function FlashcardsView({ deckId }: { deckId?: string | undefined }) {
+export function FlashcardsView({
+  deckId,
+  today = false,
+}: {
+  deckId?: string | undefined;
+  today?: boolean;
+}) {
   const { t } = useTranslation();
   const config = useClientConfig();
   if (config.isSuccess && config.data.features.flashcards !== true) {
@@ -81,6 +88,7 @@ export function FlashcardsView({ deckId }: { deckId?: string | undefined }) {
     );
   }
   if (deckId !== undefined) return <StudySession key={deckId} deckId={deckId} />;
+  if (today) return <StudySession key="today" />;
   return <DeckList />;
 }
 
@@ -95,7 +103,7 @@ function DeckCard({
 }) {
   const styles = useStyles();
   const surface = useSurfaceStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const titleId = `deck-${deck.id}-title`;
   const { counts } = deck;
   const nothingDue = counts.due + counts.new === 0;
@@ -131,6 +139,11 @@ function DeckCard({
                   review: counts.review,
                 })}
           </Caption1>
+          {deck.exam_date != null && (
+            <Caption1 className={styles.muted}>
+              {examLabel(deck.exam_date, t, i18n.language)}
+            </Caption1>
+          )}
         </span>
         <span className={styles.actions}>
           <Button
@@ -170,7 +183,20 @@ function DeckList() {
 
   return (
     <div className={styles.root}>
-      <PageHeader title={t("flashcards.title")} lead={t("flashcards.lead")} />
+      <PageHeader
+        title={t("flashcards.title")}
+        lead={t("flashcards.lead")}
+        actions={
+          decks.isSuccess && decks.data.decks.length > 0 ? (
+            <Button
+              appearance="primary"
+              onClick={() => void navigate({ to: "/karteikarten", search: { today: true } })}
+            >
+              {t("flashcards.studyToday")}
+            </Button>
+          ) : undefined
+        }
+      />
       {openError !== null && <ErrorState error={openError} />}
       {decks.isPending ? (
         <Spinner label={t("flashcards.loading")} />

@@ -817,6 +817,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/flashcards/today/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * „Heute lernen“, the next items of every deck the person studies.
+     * @description The person's own decks and the course decks they have begun and may
+     *     still open. Items due again come first, then new ones, each deck
+     *     within the person's daily limits. Every item names its deck
+     *     (`deck_id`, `deck_title`); its rating goes to that deck's
+     *     `rateFlashcard`, its help to that deck's `assistFlashcard`, its
+     *     images to that deck's `getFlashcardMedia`. `counts` adds up all
+     *     decks. An empty `items` means nothing is due today.
+     */
+    get: operations["getFlashcardToday"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/flashcards/decks/{deck_id}/session/": {
     parameters: {
       query?: never;
@@ -828,7 +854,8 @@ export interface paths {
      * The next items of a deck to study, with the four interval previews.
      * @description Items due again (learning, then review) come first, then new ones
      *     up to the person's daily limits. An empty `items` means nothing is
-     *     due today. A card's sides are Markdown; an image is named
+     *     due today. Here `deck` also carries `forecast`, the items coming
+     *     due on each of the next days. A card's sides are Markdown; an image is named
      *     `medien/<name>` and loaded with `getFlashcardMedia`. The app renders
      *     the Markdown as untrusted text. A deck the person may not open
      *     answers `404 flashcard_deck_not_found`.
@@ -2697,6 +2724,18 @@ export interface components {
        * @description The deck's study page on the web.
        */
       web_url: string;
+      /**
+       * Format: date
+       * @description The exam date the person set for this deck on the web, while it is today or ahead. Until then its cards come more often and none is scheduled past it.
+       */
+      exam_date?: string | null;
+      /** @description Only in `getFlashcardSession`: items already begun that come due on each of the next days, the first day with everything overdue. New items are not counted. */
+      forecast?: components["schemas"]["FlashcardForecastDay"][];
+    };
+    FlashcardForecastDay: {
+      /** Format: date */
+      date: string;
+      count: number;
     };
     FlashcardDeckList: components["schemas"]["Success"] & {
       decks: components["schemas"]["FlashcardDeck"][];
@@ -2726,6 +2765,15 @@ export interface components {
     FlashcardSession: components["schemas"]["Success"] & {
       deck: components["schemas"]["FlashcardDeck"];
       items: components["schemas"]["FlashcardItem"][];
+      counts: components["schemas"]["FlashcardCounts"];
+    };
+    FlashcardTodayItem: components["schemas"]["FlashcardItem"] & {
+      /** @description The item's deck, for `rateFlashcard`, `assistFlashcard` and `getFlashcardMedia`. */
+      deck_id: string;
+      deck_title: string;
+    };
+    FlashcardToday: components["schemas"]["Success"] & {
+      items: components["schemas"]["FlashcardTodayItem"][];
       counts: components["schemas"]["FlashcardCounts"];
     };
     FlashcardRating: {
@@ -4557,6 +4605,33 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["FlashcardDeckList"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getFlashcardToday: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The next items of all decks. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlashcardToday"];
         };
       };
       401: components["responses"]["Unauthorized"];

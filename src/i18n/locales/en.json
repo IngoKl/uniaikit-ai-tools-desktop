@@ -699,7 +699,17 @@
       "check_answer": "Check Answer"
     },
     "assistLoading": "The model is writing …",
-    "assistNote": "Written by the model; it can be wrong."
+    "assistNote": "Written by the model; it can be wrong.",
+    "studyToday": "Study today",
+    "todayTitle": "Study today",
+    "todayLead": "What is due in your decks today, reviews first, then new cards.",
+    "doneTextToday": "Nothing in your decks is due right now. Check back later.",
+    "fromDeck": "From “{{title}}”",
+    "exam": "Exam on {{date}}",
+    "forecastTitle_one": "Due tomorrow",
+    "forecastTitle_other": "Due in the next {{count}} days",
+    "today": "Today",
+    "tomorrow": "Tomorrow"
   },
   "dictation": {
     "title": "Dictation",

@@ -1,13 +1,19 @@
 /**
  * Mock of the `flashcards` operations: two personal decks and a course's
- * frozen one, a session of the due and new items, ratings that take an
- * item out of today's session, one image and the model's help. Errors as
+ * frozen one (the first with an exam date), a session of the due and new
+ * items with a forecast, „Heute lernen“ over every deck, ratings that take
+ * an item out of today's session, one image and the model's help. Errors as
  * the contract names them: `flashcard_deck_not_found`,
  * `flashcard_item_not_found`, `validation_error`. Spread into
  * `createHandlers` (`handlers.ts`); `resetFlashcards` restores the decks.
  */
 import { HttpResponse, http } from "msw";
-import type { FlashcardCounts, FlashcardDeck, FlashcardItem } from "@/api/types";
+import type {
+  FlashcardCounts,
+  FlashcardDeck,
+  FlashcardForecastDay,
+  FlashcardItem,
+} from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 
 interface MockCard {
@@ -23,6 +29,7 @@ interface MockDeck {
   title: string;
   description: string;
   kind: "personal" | "frozen";
+  examInDays?: number;
   cards: MockCard[];
 }
 
@@ -43,6 +50,7 @@ function initialDecks(): MockDeck[] {
       title: "Zellbiologie",
       description: "Organellen und ihre Aufgaben.",
       kind: "personal",
+      examInDays: 12,
       cards: [
         {
           key: "c-mito",
@@ -108,8 +116,23 @@ function counts(deck: MockDeck): FlashcardCounts {
   return { new: fresh, learning: 0, review, due: review, total: deck.cards.length };
 }
 
+function isoDay(offset: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() + offset);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}
+
+function forecast(deck: MockDeck): FlashcardForecastDay[] {
+  const begun = deck.cards.filter((card) => !card.isNew).length;
+  return Array.from({ length: 7 }, (_, offset) => ({
+    date: isoDay(offset),
+    count: offset === 0 ? begun : offset === 3 ? 1 : 0,
+  }));
+}
+
 function deckPayload(deck: MockDeck): FlashcardDeck {
   return {
+    exam_date: deck.examInDays !== undefined ? isoDay(deck.examInDays) : null,
     id: deck.id,
     title: deck.title,
     description: deck.description,
@@ -168,9 +191,33 @@ export function flashcardHandlers(
         .map(itemPayload);
       return HttpResponse.json({
         success: true,
-        deck: deckPayload(deck),
+        deck: { ...deckPayload(deck), forecast: forecast(deck) },
         items,
         counts: counts(deck),
+      });
+    }),
+
+    http.get(`${base}/api/v1/flashcards/today/`, ({ request }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const open = decks.flatMap((deck) =>
+        deck.cards
+          .filter((card) => !rated.has(`${deck.id}/${card.key}`))
+          .map((card) => ({ ...itemPayload(card), deck_id: deck.id, deck_title: deck.title })),
+      );
+      const items = [...open.filter((item) => !item.is_new), ...open.filter((item) => item.is_new)];
+      const all = decks.map(counts);
+      const sum = (pick: (entry: FlashcardCounts) => number) =>
+        all.reduce((total, entry) => total + pick(entry), 0);
+      return HttpResponse.json({
+        success: true,
+        items,
+        counts: {
+          new: sum((entry) => entry.new),
+          learning: sum((entry) => entry.learning),
+          review: sum((entry) => entry.review),
+          due: sum((entry) => entry.due),
+          total: sum((entry) => entry.total),
+        },
       });
     }),
 

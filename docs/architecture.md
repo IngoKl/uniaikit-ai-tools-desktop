@@ -279,6 +279,13 @@ and edited on the web.
   never from an address in the Markdown.
 - **Help that gives the answer away waits for the back.** Before „Antwort
   zeigen“ only checking a typed answer is offered.
+- **„Heute lernen“** (`?today=1`, `getFlashcardToday`) is the same session
+  over every deck the person studies; each item names its deck
+  (`deck_id`), and its rating, help and images go to that deck's
+  operations.
+- A deck's `exam_date` (set on the web) shows in the list and the session;
+  the session's `deck.forecast` (items coming due over the next days)
+  shows once the batch is done.
 - Space shows the answer and 1–4 rate it, except while a text field has
   focus.
 

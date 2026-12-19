@@ -140,14 +140,17 @@ const appsRoute = createRoute({
 const flashcardsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/karteikarten",
-  // `deck`: the deck being studied; none for the list.
-  validateSearch: (search: Record<string, unknown>): { deck?: string } => {
+  // `deck`: the deck being studied; `today`: „Heute lernen“; neither for the list.
+  validateSearch: (search: Record<string, unknown>): { deck?: string; today?: true } => {
     const deck = nonEmpty(search.deck);
-    return deck !== undefined ? { deck } : {};
+    if (deck !== undefined) return { deck };
+    return search.today === true || search.today === "1" || search.today === 1
+      ? { today: true }
+      : {};
   },
   component: function FlashcardsRoute() {
-    const { deck } = flashcardsRoute.useSearch();
-    return <FlashcardsView deckId={deck} />;
+    const { deck, today } = flashcardsRoute.useSearch();
+    return <FlashcardsView deckId={deck} today={today === true} />;
   },
 });
 const nibRoute = createRoute({

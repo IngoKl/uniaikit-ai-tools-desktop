@@ -197,6 +197,46 @@ describe("Karteikarten", () => {
     expect(await screen.findByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
   });
 
+  it("studies today across every deck and rates each item in its own deck", async () => {
+    const user = userEvent.setup();
+    const ratings: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/reviews/")) ratings.push(path);
+    });
+    const { router } = await renderApp({ path: "/karteikarten" });
+    await user.click(await screen.findByRole("button", { name: "Heute lernen" }));
+    expect(await screen.findByRole("heading", { name: "Heute lernen", level: 1 })).toBeVisible();
+    expect(router.state.location.search).toEqual({ today: true });
+    expect(screen.getByText("Aus „Zellbiologie“")).toBeVisible();
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(ratings).toHaveLength(1));
+    expect(ratings[0]).toBe(`/api/v1/flashcards/decks/${MOCK_DECK_ID}/reviews/`);
+    // The next card shows once the rating is answered.
+    expect(await screen.findByRole("button", { name: "Antwort zeigen" })).toBeVisible();
+  });
+
+  it("shows a deck's exam date and, when done, what comes due next", async () => {
+    const user = userEvent.setup();
+    const result = await renderApp({ path: "/karteikarten" });
+    const list = await screen.findByRole("list", { name: "Deine Stapel" });
+    const biology = within(list).getByRole("region", { name: "Zellbiologie" });
+    expect(within(biology).getByText(/^Prüfung am /)).toBeInTheDocument();
+    await result.router.navigate({ to: "/karteikarten", search: { deck: MOCK_DECK_ID } });
+    expect(await screen.findByText(/^Prüfung am /)).toBeVisible();
+    await result.router.navigate({
+      to: "/karteikarten",
+      search: { deck: "e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03" },
+    });
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    expect(await screen.findByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
+    const forecast = screen.getByRole("region", { name: "Fällig in den nächsten 7 Tagen" });
+    expect(within(forecast).getByText("Heute")).toBeInTheDocument();
+    expect(within(forecast).getByText("Morgen")).toBeInTheDocument();
+  });
+
   it("shows the server's reason for a deck it cannot open", async () => {
     await renderApp({ path: "/karteikarten?deck=gibt-es-nicht" });
     expect(await screen.findByRole("alert")).toHaveTextContent(
