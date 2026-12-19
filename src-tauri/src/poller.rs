@@ -297,6 +297,10 @@ pub struct Engine {
     sink: Box<dyn Sink>,
     entries: Vec<Entry>,
     features: Option<(Instant, serde_json::Value)>,
+    /// After a failed re-read of the switches (old ones kept): not before
+    /// this. Backs off with `setup`, so an erroring server is not asked
+    /// every second.
+    config_retry: Option<Instant>,
     setup: Schedule,
 }
 
@@ -311,7 +315,15 @@ impl Engine {
             .into_iter()
             .map(|target| Entry { target, due: None, schedule: Schedule::default(), active: None })
             .collect();
-        Self { fetch, store, sink, entries, features: None, setup: Schedule::default() }
+        Self {
+            fetch,
+            store,
+            sink,
+            entries,
+            features: None,
+            config_retry: None,
+            setup: Schedule::default(),
+        }
     }
 
     /// One pass: account, switches, then every target that is due.
@@ -323,24 +335,35 @@ impl Engine {
                 Err(error) => return Step::Sleep(self.setup.failure(&error)),
             }
         }
-        let stale = self.features.as_ref().is_none_or(|(at, _)| now >= *at + CONFIG_TTL);
+        let stale = self.features.as_ref().is_none_or(|(at, _)| now >= *at + CONFIG_TTL)
+            && self.config_retry.is_none_or(|retry| now >= retry);
         if stale {
             match read_features(self.fetch.as_ref()).await {
-                Ok(features) => self.features = Some((now, features)),
+                Ok(features) => {
+                    self.features = Some((now, features));
+                    self.config_retry = None;
+                }
                 Err(PollError::SignedOut) => return Step::Stop,
-                // Keep the switches we had; without any, wait and try again.
+                // Without any switches, wait and try again.
                 Err(error) if self.features.is_none() => {
                     return Step::Sleep(self.setup.failure(&error));
                 }
-                Err(_) => {}
+                // Keep the switches we had and back off (a 429 waits its
+                // `Retry-After`); their TTL is already past.
+                Err(error) => {
+                    log::debug!("reading the switches failed ({error:?}); backing off");
+                    self.config_retry = Some(now + self.setup.failure(&error));
+                }
             }
         }
-        self.setup = Schedule::default();
+        if self.config_retry.is_none() {
+            self.setup = Schedule::default();
+        }
         let (config_at, features) = match &self.features {
             Some((at, features)) => (*at, features.clone()),
             None => return Step::Sleep(DEFAULT_INTERVAL),
         };
-        let recheck = config_at + CONFIG_TTL;
+        let recheck = self.config_retry.unwrap_or(config_at + CONFIG_TTL);
         let ctx = Ctx { fetch: self.fetch.as_ref(), store: &self.store, sink: self.sink.as_ref() };
         for entry in &mut self.entries {
             if entry.due.is_some_and(|due| due > now) {
@@ -1452,6 +1475,43 @@ mod tests {
         let configs = fetch.seen().iter().filter(|p| p.starts_with("api/v1/client/")).count();
         assert_eq!(configs, 2);
         assert_eq!(*lock(&sink.counts), [Some(0)]);
+    }
+
+    #[tokio::test]
+    async fn a_failing_switch_reread_backs_off_and_honors_retry_after() {
+        let dir = TempDir::new();
+        let sink = FakeSink::default();
+        let fetch =
+            FakeFetch { retry_after: Some(Duration::from_secs(120)), ..FakeFetch::default() };
+        fetch.on("api/v1/me/", Ok((200, ME)));
+        fetch.on("api/v1/client/config/", Ok((200, CONFIG_OFF)));
+        fetch.on("api/v1/client/config/", Ok((500, "{}")));
+        let (mut engine, _store) = make_engine(&dir, &fetch, &sink);
+        let start = Instant::now();
+        let configs = || fetch.seen().iter().filter(|p| p.starts_with("api/v1/client/")).count();
+
+        engine.tick(start).await;
+        let after_ttl = start + CONFIG_TTL;
+        let first = engine.tick(after_ttl).await;
+        assert_eq!(first, Step::Sleep(DEFAULT_INTERVAL));
+        assert_eq!(configs(), 2);
+        // Not asked again before the backoff runs out, then backing off further.
+        engine.tick(after_ttl + Duration::from_secs(1)).await;
+        assert_eq!(configs(), 2);
+        let second = engine.tick(after_ttl + DEFAULT_INTERVAL).await;
+        assert_eq!(second, Step::Sleep(DEFAULT_INTERVAL * 2));
+        assert_eq!(configs(), 3);
+
+        let dir = TempDir::new();
+        let fetch =
+            FakeFetch { retry_after: Some(Duration::from_secs(120)), ..FakeFetch::default() };
+        fetch.on("api/v1/me/", Ok((200, ME)));
+        fetch.on("api/v1/client/config/", Ok((200, CONFIG_OFF)));
+        fetch.on("api/v1/client/config/", Ok((429, "{}")));
+        let (mut engine, _store) = make_engine(&dir, &fetch, &sink);
+        engine.tick(start).await;
+        let step = engine.tick(start + CONFIG_TTL).await;
+        assert_eq!(step, Step::Sleep(Duration::from_secs(120)));
     }
 
     /// A `/me` that answers for alice only after she signed out: the store
