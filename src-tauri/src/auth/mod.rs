@@ -221,15 +221,22 @@ impl AuthManager {
         Ok(previous)
     }
 
-    /// Forgets the grant locally, then revokes it on the server (best effort).
+    /// Forgets the grant locally, then revokes it on the server (best
+    /// effort). The grant is revoked even when the Credential Manager
+    /// cannot delete the stored token, so a token left behind is dead on
+    /// the server and the next start is signed out; that error is returned
+    /// after the revoke.
     pub async fn sign_out(&self) -> AppResult<()> {
         let _gate = self.refresh_gate.lock().await;
         let refresh_token = self.store.load()?;
-        self.forget()?;
+        let forgotten = self.forget();
         if let Some(token) = refresh_token {
             self.oauth.revoke(&token).await;
         }
-        Ok(())
+        if let Err(error) = &forgotten {
+            log::warn!("the stored grant could not be deleted on sign-out: {error}");
+        }
+        forgotten
     }
 }
 
@@ -284,6 +291,64 @@ mod tests {
         });
         manager.sign_out().await?;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+        Ok(())
+    }
+
+    /// A store whose delete fails, as the Credential Manager may.
+    #[derive(Default)]
+    struct UndeletableStore(store::MemoryStore);
+
+    impl RefreshTokenStore for UndeletableStore {
+        fn load(&self) -> AppResult<Option<String>> {
+            self.0.load()
+        }
+        fn save(&self, token: &str) -> AppResult<()> {
+            self.0.save(token)
+        }
+        fn delete(&self) -> AppResult<()> {
+            Err(AppError::CredentialStore("delete refused".into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn signing_out_revokes_even_when_the_delete_fails() -> AppResult<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let server = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+        let port = server.local_addr().map_err(|e| AppError::Internal(e.to_string()))?.port();
+        let seen = tokio::spawn(async move {
+            let (mut socket, _) = server.accept().await.ok()?;
+            let mut buffer = vec![0; 4096];
+            let read = socket.read(&mut buffer).await.ok()?;
+            let reply = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+            socket.write_all(reply.as_bytes()).await.ok()?;
+            Some(String::from_utf8_lossy(&buffer[..read]).into_owned())
+        });
+
+        let platform =
+            Url::parse(&format!("http://127.0.0.1:{port}")).unwrap_or_else(|_| unreachable!());
+        let store = UndeletableStore::default();
+        store.save("r1")?;
+        let manager =
+            AuthManager::new(platform, "desktop/0.0.0 (test; caps=)".into(), Box::new(store))?;
+        manager.set_cached(Some(CachedToken::new("a1".into(), 900, Instant::now())));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        manager.on_signed_out(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+
+        let result = manager.sign_out().await;
+        assert!(matches!(result, Err(AppError::CredentialStore(_))));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(manager.cached().is_none());
+        let request = seen.await.map_err(|e| AppError::Internal(e.to_string()))?;
+        let request = request.unwrap_or_default();
+        assert!(request.starts_with("POST /oauth/revoke"), "{request}");
         Ok(())
     }
 
