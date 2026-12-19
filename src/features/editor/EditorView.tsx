@@ -207,6 +207,13 @@ export function EditorView() {
     attempt(() => session.saveAsLocal(doc.id, formats, t("editor.defaultName")));
   const canSave = doc.source.kind !== "scratch" && !readOnly && doc.status !== "saving";
 
+  // The AI button and Ctrl+Alt+K alike: over the preview the panel opens
+  // (or stays open); otherwise it toggles.
+  const toggleHelp = () => {
+    setPreview(false);
+    setPanelOpen((open) => !(open && !preview));
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && event.key.toLowerCase() === "s") {
@@ -215,8 +222,7 @@ export function EditorView() {
       else if (canSave) void session.save(doc.id);
     } else if (mod && event.altKey && event.key.toLowerCase() === "k" && helpAllowed) {
       event.preventDefault();
-      setPreview(false);
-      setPanelOpen((open) => !open);
+      toggleHelp();
     }
   };
 
@@ -306,10 +312,7 @@ export function EditorView() {
             appearance={showPanel ? "primary" : "subtle"}
             icon={<SparkleRegular />}
             checked={showPanel}
-            onClick={() => {
-              setPreview(false);
-              setPanelOpen((open) => !(open && !preview));
-            }}
+            onClick={toggleHelp}
             title={t("editor.ai.shortcut")}
           >
             {t("editor.ai.title")}

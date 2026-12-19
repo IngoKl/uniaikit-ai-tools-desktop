@@ -128,6 +128,23 @@ describe("Texteditor", () => {
     );
   });
 
+  it("opens the AI help over the preview with the shortcut as with the button", async () => {
+    const user = userEvent.setup();
+    const { text } = await openEditor();
+    await user.type(text, "Wir planen das Seminar.");
+    await user.click(await screen.findByRole("button", { name: /KI-Hilfe/ }));
+    await screen.findByRole("region", { name: "KI-Hilfe" });
+    await user.click(screen.getByRole("button", { name: "Vorschau" }));
+    expect(screen.queryByRole("region", { name: "KI-Hilfe" })).not.toBeInTheDocument();
+
+    await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
+    expect(await screen.findByRole("region", { name: "KI-Hilfe" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Text von Notizblock" })).toBeInTheDocument();
+
+    await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
+    expect(screen.queryByRole("region", { name: "KI-Hilfe" })).not.toBeInTheDocument();
+  });
+
   it("does not put a suggestion where the text has changed since", async () => {
     const user = userEvent.setup();
     const { text } = await openEditor();
