@@ -10,15 +10,19 @@
  * where the UI can tell: `createMeeting` of a known id is `409
  * meeting_exists`, `updateMeeting` on an old revision is `409
  * meeting_conflict` with `current`, a save raises the revision by one.
+ * `listMeetings?q=` searches title, speakers, transcript and notes as the
+ * platform does, each hit with its `match`.
  */
 import { HttpResponse, http } from "msw";
 import type { components } from "@/api/generated/schema";
 import type { MeetingRecorder, Tool } from "@/api/types";
+import { excerpt, searchWords } from "@/features/meetings/search";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { tools } from "./fixtures";
 
 type MeetingDocument = components["schemas"]["MeetingDocument"];
 type MeetingSummary = components["schemas"]["MeetingSummary"];
+type MeetingMatch = components["schemas"]["MeetingMatch"];
 
 export const transcriptionTool: Tool = {
   id: "transcription-v1",
@@ -165,6 +169,36 @@ function meetingSummary(meeting: MeetingDocument): MeetingSummary {
   };
 }
 
+/** The platform's search over one meeting (`meetings/search.py`), or `null`. */
+function meetingMatch(meeting: MeetingDocument, words: readonly string[]): MeetingMatch | null {
+  const label = (id: string | null | undefined) =>
+    meeting.speakers.find((speaker) => speaker.id === id)?.label ?? "";
+  const parts: [string, string][] = [
+    ["title", meeting.header.title],
+    ...meeting.speakers.map((speaker): [string, string] => ["speaker", speaker.label]),
+    ...meeting.transcript.turns.map((turn): [string, string] => {
+      const name = label(turn.speaker);
+      return ["transcript", name ? `${name}: ${turn.text}` : turn.text];
+    }),
+    ...meeting.notes.map((note): [string, string] => [
+      "note",
+      note.title ? `${note.title}\n${note.markdown}` : note.markdown,
+    ]),
+  ];
+  const count = (text: string) => {
+    const lower = text.normalize("NFC").toLocaleLowerCase();
+    return words.filter((word) => lower.includes(word)).length;
+  };
+  if (count(parts.map(([, text]) => text).join(" ")) < words.length) return null;
+  let best: [string, string, number] = ["title", meeting.header.title, -1];
+  for (const [where, text] of parts) {
+    const found = count(text);
+    if (found > best[2]) best = [where, text, found];
+    if (found === words.length) break;
+  }
+  return { in: best[0], excerpt: excerpt(best[1], words) };
+}
+
 function meetingError(status: number, error: string, extra: Record<string, unknown> = {}) {
   return HttpResponse.json({ success: false, error, detail: "", ...extra }, { status });
 }
@@ -191,9 +225,17 @@ export function meetingSyncHandlers(
   return [
     http.get(`${base}/api/v1/meetings/`, ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
-      const meetings = [...store.values()]
-        .sort((a, b) => b.header.created_at.localeCompare(a.header.created_at))
-        .map(meetingSummary);
+      const sorted = [...store.values()].sort((a, b) =>
+        b.header.created_at.localeCompare(a.header.created_at),
+      );
+      const words = searchWords(new URL(request.url).searchParams.get("q") ?? "");
+      const meetings =
+        words.length === 0
+          ? sorted.map(meetingSummary)
+          : sorted.flatMap((meeting) => {
+              const match = meetingMatch(meeting, words);
+              return match === null ? [] : [{ ...meetingSummary(meeting), match }];
+            });
       return HttpResponse.json({ success: true, meetings });
     }),
     http.post(`${base}/api/v1/meetings/`, async ({ request }) => {

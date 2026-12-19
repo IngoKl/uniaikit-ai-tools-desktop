@@ -251,6 +251,16 @@ shared**; it stays on this PC.
   with who spoke and the notes; editing and naming speakers happen on the
   web („Im Browser öffnen“).
 - Stopping sharing leaves the platform's copy; the person deletes it there.
+- **Search** (`features/meetings/search.ts`). The box above the list
+  filters both lists by the same rule: every word must occur, case and the
+  spelling of umlauts ignored. The platform searches its meetings
+  (`listMeetings?q=`: title, speakers, transcript, notes) and says where
+  each matched (`match`). A recording on this PC is searched here, in its
+  title (or date) and transcript; the transcripts load only once a search
+  runs and share the recording page's cache. A shared recording also
+  matches through its platform copy. Each hit shows where it matched and
+  an excerpt; when the platform's search fails, this PC's recordings are
+  still searched and a warning says so.
 
 ### Nib on the Desktop
 

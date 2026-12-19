@@ -734,6 +734,11 @@ export interface paths {
      *     `403 meeting_recorder_disabled` while
      *     `ClientConfig.features.meeting_recorder` is off, as every
      *     `meetings` operation does.
+     *
+     *     With `q`, only the meetings in which every word occurs somewhere:
+     *     in the title, a speaker's name, the transcript or a note (case
+     *     ignored). Each of them then carries `match`: the part that holds
+     *     the most of the words and a short excerpt of it.
      */
     get: operations["listMeetings"];
     put?: never;
@@ -2521,6 +2526,14 @@ export interface components {
        * @description The meeting's page on the web.
        */
       web_url: string;
+      match?: components["schemas"]["MeetingMatch"];
+    };
+    /** @description Where a meeting matched `listMeetings`' `q`; only sent with `q`. */
+    MeetingMatch: {
+      /** @description *Open*: `title`, `speaker`, `transcript`, `note`. */
+      in: string;
+      /** @description About 160 characters of that part on one line, around the first word found; `…` where cut. */
+      excerpt: string;
     };
     MeetingList: components["schemas"]["Success"] & {
       meetings: components["schemas"]["MeetingSummary"][];
@@ -4121,7 +4134,10 @@ export interface operations {
   };
   listMeetings: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Search in titles, speakers, transcripts and notes; every word must occur. */
+        q?: string;
+      };
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];

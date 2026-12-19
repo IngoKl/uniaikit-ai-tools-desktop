@@ -1013,6 +1013,22 @@
       "empty": "No recordings yet.",
       "choose": "Choose a recording from the list."
     },
+    "search": {
+      "label": "Search Meetings",
+      "placeholder": "Title, transcript, notes …",
+      "pending": "Searching …",
+      "count_one": "{{count}} match",
+      "count_other": "{{count}} matches",
+      "noMatches": "No meeting matches “{{query}}”.",
+      "platformFailed": "The meetings on the platform couldn't be searched: {{reason}} The recordings on this PC were searched.",
+      "in": {
+        "title": "In the title",
+        "speaker": "Among the speakers",
+        "transcript": "In the transcript",
+        "note": "In a note",
+        "other": "Found"
+      }
+    },
     "badge": {
       "recording": "Recording",
       "paused": "Paused",

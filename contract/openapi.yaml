@@ -1109,8 +1109,17 @@ paths:
         `403 meeting_recorder_disabled` while
         `ClientConfig.features.meeting_recorder` is off, as every
         `meetings` operation does.
+
+        With `q`, only the meetings in which every word occurs somewhere:
+        in the title, a speaker's name, the transcript or a note (case
+        ignored). Each of them then carries `match`: the part that holds
+        the most of the words and a short excerpt of it.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
+        - name: q
+          in: query
+          description: Search in titles, speakers, transcripts and notes; every word must occur.
+          schema: { type: string, maxLength: 200 }
       responses:
         "200":
           description: The meetings.
@@ -3552,6 +3561,16 @@ components:
         turn_count: { type: integer, minimum: 0 }
         note_count: { type: integer, minimum: 0 }
         web_url: { type: string, format: uri, description: "The meeting's page on the web." }
+        match: { $ref: "#/components/schemas/MeetingMatch" }
+    MeetingMatch:
+      type: object
+      description: Where a meeting matched `listMeetings`' `q`; only sent with `q`.
+      required: [in, excerpt]
+      properties:
+        in: { type: string, description: "*Open*: `title`, `speaker`, `transcript`, `note`." }
+        excerpt:
+          type: string
+          description: About 160 characters of that part on one line, around the first word found; `…` where cut.
     MeetingList:
       allOf:
         - $ref: "#/components/schemas/Success"

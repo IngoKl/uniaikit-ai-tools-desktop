@@ -3,7 +3,7 @@
  * on this PC, transcribe it with the platform and analyze the transcript
  * with its text tools (tag `meetings`). Recordings the person
  * shares, and meetings made on the web, are in the platform's „Meetings“
- * (`sync.ts`).
+ * (`sync.ts`). The search box filters both lists (`search.ts`).
  */
 import {
   Badge,
@@ -14,6 +14,7 @@ import {
   MessageBarBody,
   makeStyles,
   mergeClasses,
+  SearchBox,
   Spinner,
   Subtitle2,
   shorthands,
@@ -23,6 +24,7 @@ import {
 import { ArrowLeftRegular, MicRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
@@ -42,6 +44,7 @@ import {
 import { PlatformMeetingView } from "./PlatformMeetingView";
 import { RecorderPanel } from "./RecorderPanel";
 import { RecordingDetail } from "./RecordingDetail";
+import { type MeetingMatch, useMeetingSearch } from "./search";
 import { type MeetingSummary, useMeetingSync, usePlatformMeetings } from "./sync";
 
 const useStyles = makeStyles({
@@ -85,6 +88,15 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
   },
   muted: { color: tokens.colorNeutralForeground3 },
+  excerpt: {
+    color: tokens.colorNeutralForeground2,
+    overflowWrap: "anywhere",
+    display: "-webkit-box",
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+  },
+  searchStatus: { minHeight: tokens.lineHeightBase200, color: tokens.colorNeutralForeground3 },
 });
 
 export function MeetingsView({
@@ -109,6 +121,7 @@ export function MeetingsView({
   const recordings = useRecordings();
   const platform = usePlatformMeetings(switchedOn);
   const sync = useMeetingSync(recordings.data, platform.data);
+  const [query, setQuery] = useState("");
 
   const select = (id: string | undefined) =>
     void navigate({ to: "/meetings", search: id === undefined ? {} : { r: id } });
@@ -120,6 +133,21 @@ export function MeetingsView({
   const summaries = platform.data ?? [];
   const linked = new Set(list.map((recording) => recording.share.platformId));
   const platformOnly = summaries.filter((meeting) => !linked.has(meeting.id));
+  const search = useMeetingSearch(query, list, switchedOn, i18n.language);
+  const searching = search.query !== "";
+  const shownRecordings = searching
+    ? list.flatMap((recording) => {
+        const match = search.recording(recording);
+        return match === null ? [] : [{ recording, match }];
+      })
+    : list.map((recording) => ({ recording, match: null }));
+  const shownPlatform = searching
+    ? platformOnly.flatMap((meeting) => {
+        const match = search.platform(meeting.id);
+        return match === null ? [] : [{ meeting, match }];
+      })
+    : platformOnly.map((meeting) => ({ meeting, match: null }));
+  const matchCount = shownRecordings.length + shownPlatform.length;
   const selectedPlatform =
     selected === null ? (platformOnly.find((meeting) => meeting.id === platformId) ?? null) : null;
   // `undefined` while the tools load; `null` when the platform offers none.
@@ -204,6 +232,31 @@ export function MeetingsView({
       )}
       <div className={styles.columns}>
         <Surface aria-labelledby="meetings-list">
+          <SearchBox
+            value={query}
+            onChange={(_, data) => setQuery(data.value)}
+            placeholder={t("meetings.search.placeholder")}
+            aria-label={t("meetings.search.label")}
+            dismiss={{ "aria-label": t("app.clearSearch") }}
+          />
+          <Caption1 role="status" className={styles.searchStatus}>
+            {!searching
+              ? null
+              : search.pending
+                ? t("meetings.search.pending")
+                : matchCount === 0
+                  ? t("meetings.search.noMatches", { query: search.query })
+                  : t("meetings.search.count", { count: matchCount })}
+          </Caption1>
+          {searching && search.platformError !== null && (
+            <MessageBar intent="warning">
+              <MessageBarBody>
+                {t("meetings.search.platformFailed", {
+                  reason: errorMessage(t, search.platformError),
+                })}
+              </MessageBarBody>
+            </MessageBar>
+          )}
           <Subtitle2 as="h2" id="meetings-list">
             {t("meetings.list.title")}
           </Subtitle2>
@@ -213,12 +266,13 @@ export function MeetingsView({
             <ErrorState error={recordings.error} onRetry={() => void recordings.refetch()} />
           ) : list.length === 0 ? (
             <Text className={styles.muted}>{t("meetings.list.empty")}</Text>
-          ) : (
+          ) : shownRecordings.length === 0 ? null : (
             <ul className={styles.list} aria-labelledby="meetings-list">
-              {list.map((recording) => (
+              {shownRecordings.map(({ recording, match }) => (
                 <li key={recording.id}>
                   <RecordingItem
                     recording={recording}
+                    match={match}
                     current={recording.id === selected?.id}
                     locale={i18n.language}
                     onOpen={() => select(recording.id)}
@@ -227,16 +281,17 @@ export function MeetingsView({
               ))}
             </ul>
           )}
-          {platformOnly.length > 0 && (
+          {shownPlatform.length > 0 && (
             <>
               <Subtitle2 as="h2" id="meetings-platform">
                 {t("meetings.platform.title")}
               </Subtitle2>
               <ul className={styles.list} aria-labelledby="meetings-platform">
-                {platformOnly.map((meeting) => (
+                {shownPlatform.map(({ meeting, match }) => (
                   <li key={meeting.id}>
                     <PlatformItem
                       meeting={meeting}
+                      match={match}
                       current={meeting.id === selectedPlatform?.id}
                       locale={i18n.language}
                       onOpen={() => selectPlatform(meeting.id)}
@@ -283,11 +338,13 @@ export function MeetingsView({
 
 function RecordingItem({
   recording,
+  match,
   current,
   locale,
   onOpen,
 }: {
   recording: MeetingRecording;
+  match: MeetingMatch | null;
   current: boolean;
   locale: string;
   onOpen: () => void;
@@ -321,17 +378,20 @@ function RecordingItem({
           </Badge>
         )}
       </Caption1>
+      <MatchLine match={match} />
     </Button>
   );
 }
 
 function PlatformItem({
   meeting,
+  match,
   current,
   locale,
   onOpen,
 }: {
   meeting: MeetingSummary;
+  match: MeetingMatch | null;
   current: boolean;
   locale: string;
   onOpen: () => void;
@@ -363,8 +423,34 @@ function PlatformItem({
             : t("meetings.platform.badgePlatform")}
         </Badge>
       </Caption1>
+      <MatchLine match={match} />
     </Button>
   );
+}
+
+/** Where a search hit lies; a hit in the title needs no line, the title shows it. */
+function MatchLine({ match }: { match: MeetingMatch | null }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  if (match === null || match.in === "title") return null;
+  return (
+    <Caption1 className={styles.excerpt}>{`${matchPlace(t, match.in)}: ${match.excerpt}`}</Caption1>
+  );
+}
+
+function matchPlace(t: TFunction, place: string): string {
+  switch (place) {
+    case "speaker":
+      return t("meetings.search.in.speaker");
+    case "transcript":
+      return t("meetings.search.in.transcript");
+    case "note":
+      return t("meetings.search.in.note");
+    case "title":
+      return t("meetings.search.in.title");
+    default:
+      return t("meetings.search.in.other");
+  }
 }
 
 function statusBadge(

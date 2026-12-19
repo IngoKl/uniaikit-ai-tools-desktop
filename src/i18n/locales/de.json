@@ -1013,6 +1013,22 @@
       "empty": "Noch keine Aufnahmen.",
       "choose": "Wähle eine Aufnahme aus der Liste."
     },
+    "search": {
+      "label": "Meetings durchsuchen",
+      "placeholder": "Titel, Transkript, Notizen …",
+      "pending": "Suche läuft …",
+      "count_one": "{{count}} Treffer",
+      "count_other": "{{count}} Treffer",
+      "noMatches": "Kein Meeting passt zu „{{query}}“.",
+      "platformFailed": "Die Meetings auf der Plattform konnten nicht durchsucht werden: {{reason}} Die Aufnahmen auf diesem PC sind durchsucht.",
+      "in": {
+        "title": "Im Titel",
+        "speaker": "Bei den Sprechenden",
+        "transcript": "Im Transkript",
+        "note": "In einer Notiz",
+        "other": "Gefunden"
+      }
+    },
     "badge": {
       "recording": "Aufnahme",
       "paused": "Pausiert",

@@ -83,6 +83,8 @@ export const queryKeys = {
   /** The person's meetings on the platform (`listMeetings`). */
   platformMeetings: ["platform-meetings"] as const,
   platformMeeting: (id: string) => ["platform-meetings", id] as const,
+  /** `listMeetings?q=`; under `platformMeetings`, so a sync's invalidation reaches it. */
+  platformMeetingSearch: (query: string) => ["platform-meetings", "search", query] as const,
   /** Whether a newer app version is out (docs/architecture.md#updates); `update://available` invalidates it. */
   update: ["update"] as const,
 };

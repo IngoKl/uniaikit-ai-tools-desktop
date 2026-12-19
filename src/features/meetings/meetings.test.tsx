@@ -400,6 +400,76 @@ describe("Shared meetings", () => {
     );
   });
 
+  it("searches the recordings on this PC and the platform's meetings", async () => {
+    const user = userEvent.setup();
+    fresh(createMeetingStore([webMeeting()]));
+    const meetings = createFakeMeetings({
+      recordings: [
+        transcribed(),
+        transcribed({ id: "rec-2", title: "Mensa", createdAtMs: CREATED - 86_400_000 }),
+      ],
+      transcripts: { "rec-1": "Wir besprechen den Haushalt.", "rec-2": "Es gibt Suppe." },
+    });
+    await renderApp({ path: "/meetings", meetings });
+    await screen.findByRole("list", { name: "Auf der Plattform" });
+    const box = screen.getByRole("searchbox", { name: "Meetings durchsuchen" });
+
+    await user.type(box, "haushalt");
+    expect(await screen.findByText("1 Treffer")).toBeInTheDocument();
+    const local = screen.getByRole("list", { name: "Aufnahmen" });
+    expect(within(local).getAllByRole("listitem")).toHaveLength(1);
+    expect(
+      within(local).getByText("Im Transkript: Wir besprechen den Haushalt."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Auf der Plattform" })).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "beschlüsse");
+    const platform = await screen.findByRole("list", { name: "Auf der Plattform" });
+    expect(
+      within(platform).getByText(/^In einer Notiz: Protokoll ## Beschlüsse/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Aufnahmen" })).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "nirgends");
+    expect(await screen.findByText("Kein Meeting passt zu „nirgends“.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Suche leeren" }));
+    expect(await screen.findByRole("list", { name: "Aufnahmen" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "Aufnahmen" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
+  });
+
+  it("still searches this PC when the platform's search fails", async () => {
+    const user = userEvent.setup();
+    fresh();
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/meetings/`, ({ request }) =>
+        new URL(request.url).searchParams.has("q")
+          ? HttpResponse.json(
+              { success: false, error: "server_error", detail: "" },
+              { status: 500 },
+            )
+          : HttpResponse.json({ success: true, meetings: [] }),
+      ),
+    );
+    const meetings = createFakeMeetings({
+      recordings: [transcribed()],
+      transcripts: { "rec-1": "Wir besprechen den Haushalt." },
+    });
+    await renderApp({ path: "/meetings", meetings });
+    await user.type(
+      await screen.findByRole("searchbox", { name: "Meetings durchsuchen" }),
+      "haushalt",
+    );
+    expect(
+      await screen.findByText(/Die Meetings auf der Plattform konnten nicht durchsucht werden/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Im Transkript: Wir besprechen den Haushalt.")).toBeInTheDocument();
+  });
+
   it("asks which version applies when both sides changed", async () => {
     const user = userEvent.setup();
     fresh(createMeetingStore([webMeeting()]));
