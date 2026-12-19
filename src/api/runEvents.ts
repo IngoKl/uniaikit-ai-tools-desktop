@@ -12,7 +12,7 @@
  *   is waited out for its `Retry-After` and counts as a failed attempt.
  */
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import { ApiError, apiErrorFromResponse, CLIENT_ERROR_CODES } from "./errors";
+import { ApiError, apiErrorFromResponse, CLIENT_ERROR_CODES, networkError } from "./errors";
 import type { FetchLike } from "./http";
 import type { RunEvent, RunEventType } from "./types";
 
@@ -159,8 +159,12 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
         continue;
       }
       throw new ApiError({ status: 0, code: CLIENT_ERROR_CODES.network, detail: "" });
-    } catch (error) {
+    } catch (caught) {
       if (options.signal?.aborted) throw options.signal.reason;
+      // The wrapped fetch maps a failed request to a network ApiError, but a
+      // body that breaks off mid-read throws whatever the transport throws:
+      // that is a dropped connection too, and resumes with Last-Event-ID.
+      const error = caught instanceof ApiError ? caught : networkError(caught);
       if (!isRetryable(error) || failures >= maxReconnects) throw error;
       failures += 1;
       const retryAfter = error instanceof ApiError ? error.retryAfterSeconds : undefined;

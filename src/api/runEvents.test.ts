@@ -142,6 +142,34 @@ describe("readRunEvents", () => {
     expect(requests[1]?.headers.get("Last-Event-ID")).toBe("2");
   });
 
+  it("reconnects with Last-Event-ID when the body breaks off mid-read", async () => {
+    const encoder = new TextEncoder();
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(frame(1, "delta", { text: "A" })));
+      },
+      pull(controller) {
+        controller.error(new TypeError("connection reset"));
+      },
+    });
+    const requests: Request[] = [];
+    const responses = [
+      new Response(broken, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+      sseResponse([frame(2, "delta", { text: "B" }), frame(3, "done", { status: "succeeded" })]),
+    ];
+    const http: FetchLike = async (request) => {
+      requests.push(request);
+      const next = responses.shift();
+      if (next === undefined) throw new Error("unexpected request");
+      return next;
+    };
+
+    const events = await collect(readRunEvents({ http, url: URL_, backoffMs: noDelay }));
+
+    expect(events.map((e) => e.type)).toEqual(["delta", "delta", "done"]);
+    expect(requests[1]?.headers.get("Last-Event-ID")).toBe("1");
+  });
+
   it("resumes at once after the server's time limit closes a quiet stream", async () => {
     let clock = 0;
     const sleeps = vi.fn(() => 0);

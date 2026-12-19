@@ -60,9 +60,16 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
       controllerRef.current = controller;
       runIdRef.current = null;
       dispatch({ type: "start" });
+      // Credits moved and the run lists changed.
+      const invalidateRunQueries = () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.runs });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      };
+      let accepted = false;
 
       try {
         const run = await begin(controller.signal);
+        accepted = true;
         runIdRef.current = run.id;
         dispatch({ type: "accepted", runId: run.id });
 
@@ -76,12 +83,15 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
           }
         }
       } catch (error) {
-        if (isAbort(error, controller.signal)) return;
+        if (isAbort(error, controller.signal)) {
+          // Leaving the view stops only the reading: a run the server accepted
+          // goes on and is charged, so balance and run list still go stale.
+          if (accepted) invalidateRunQueries();
+          return;
+        }
         dispatch({ type: "failed", error: toRunError(error) });
       }
-      // Credits moved and the run lists changed.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.runs });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      invalidateRunQueries();
       onSettledRef.current?.(runIdRef.current);
     },
     [http, appInfo.platformUrl, queryClient],
