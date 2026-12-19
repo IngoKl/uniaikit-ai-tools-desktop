@@ -1,0 +1,229 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { clientConfig } from "@/mocks/fixtures";
+import { MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { mockServer, renderApp } from "@/test/renderApp";
+import { mediaName } from "./flashcards";
+
+beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
+afterEach(() => {
+  mockServer.resetHandlers();
+  mockServer.events.removeAllListeners();
+  resetFlashcards();
+  vi.restoreAllMocks();
+});
+afterAll(() => mockServer.close());
+
+const DECK_URL = `${MOCK_PLATFORM_URL}/api/v1/flashcards/decks/${MOCK_DECK_ID}`;
+
+function studyDeck() {
+  return renderApp({ path: `/karteikarten?deck=${MOCK_DECK_ID}` });
+}
+
+/** Every rating the app sends, in order. */
+function recordRatings() {
+  const ratings: unknown[] = [];
+  mockServer.events.on("request:start", async ({ request }) => {
+    if (new URL(request.url).pathname.endsWith("/reviews/")) {
+      ratings.push(await request.clone().json());
+    }
+  });
+  return ratings;
+}
+
+describe("Karteikarten", () => {
+  it("lists the decks with what is due and opens one on the web", async () => {
+    const user = userEvent.setup();
+    const result = await renderApp({ path: "/karteikarten" });
+    const openExternal = vi.spyOn(result.services.bridge, "openExternal").mockResolvedValue();
+
+    const list = await screen.findByRole("list", { name: "Deine Stapel" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    const biology = within(list).getByRole("region", { name: "Zellbiologie" });
+    expect(within(biology).getByText("3 Karten")).toBeInTheDocument();
+    expect(within(biology).getByText("Neu: 2 · Lernen: 0 · Wiederholen: 1")).toBeInTheDocument();
+    const english = within(list).getByRole("region", { name: "Englisch Unit 3" });
+    expect(within(english).getByText("Heute nichts fällig")).toBeInTheDocument();
+    expect(within(english).getByText("Ohne Beschreibung")).toBeInTheDocument();
+    const course = within(list).getByRole("region", { name: "Statistik-Grundlagen" });
+    expect(within(course).getByText("Aus einem Kurs")).toBeInTheDocument();
+
+    await user.click(
+      within(biology).getByRole("button", { name: "Im Browser öffnen: Zellbiologie" }),
+    );
+    expect(openExternal).toHaveBeenCalledWith(
+      `${MOCK_PLATFORM_URL}/user/content/flashcards/${MOCK_DECK_ID}/study/`,
+    );
+  });
+
+  it("opens a deck's session from the list", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/karteikarten" });
+    await user.click(await screen.findByRole("button", { name: "Lernen: Zellbiologie" }));
+    expect(await screen.findByRole("heading", { name: "Zellbiologie", level: 1 })).toBeVisible();
+    expect(router.state.location.search).toEqual({ deck: MOCK_DECK_ID });
+
+    await user.click(screen.getByRole("button", { name: "Zurück zu den Stapeln" }));
+    expect(await screen.findByRole("list", { name: "Deine Stapel" })).toBeVisible();
+  });
+
+  it("shows the front, reveals the back and sends the person's own rating", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    await studyDeck();
+
+    expect(await screen.findByText("Mitochondrien")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Rückseite" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Gut/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    expect(screen.getByText("Sie stellen durch Zellatmung ATP bereit.")).toBeVisible();
+    const group = screen.getByRole("group", { name: "Wie gut wusstest du es?" });
+    const good = within(group).getByRole("button", { name: "Gut 10 Min." });
+    expect(good).toHaveFocus();
+    expect(within(group).getAllByRole("button")).toHaveLength(4);
+
+    await user.click(within(group).getByRole("button", { name: "Einfach 4 T." }));
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Karte 2 von 3" })).toHaveFocus();
+    expect(ratings).toHaveLength(1);
+    expect(ratings[0]).toMatchObject({ key: "c-mito", rating: 4 });
+  });
+
+  it("studies with the keyboard: Space shows the answer, 1–4 rate it", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+
+    // A rating key does nothing before the back is shown.
+    await user.keyboard("3");
+    expect(ratings).toHaveLength(0);
+
+    await user.keyboard(" ");
+    expect(screen.getByRole("group", { name: "Wie gut wusstest du es?" })).toBeVisible();
+    await user.keyboard("2");
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    await waitFor(() => expect(ratings).toHaveLength(1));
+    expect(ratings[0]).toMatchObject({ key: "c-mito", rating: 2 });
+  });
+
+  it("does not take keys meant for the answer box", async () => {
+    const user = userEvent.setup();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    const box = screen.getByRole("textbox", { name: "Deine Antwort (optional)" });
+    await user.type(box, "ATP 1");
+    expect(box).toHaveValue("ATP 1");
+    expect(screen.queryByRole("group", { name: "Wie gut wusstest du es?" })).toBeNull();
+  });
+
+  it("asks the model to check a typed answer before the back is shown", async () => {
+    const user = userEvent.setup();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    // Help that would give the answer away waits for the back.
+    expect(screen.queryByRole("button", { name: "Erklär mir die Karte" })).toBeNull();
+
+    await user.type(screen.getByRole("textbox", { name: "Deine Antwort (optional)" }), "Energie");
+    await user.click(screen.getByRole("button", { name: "Antwort prüfen" }));
+    const help = await screen.findByText(/Deine Antwort „Energie“ trifft den Kern/);
+    expect(help).toBeVisible();
+    expect(screen.getByText("Vom Modell geschrieben; es kann sich irren.")).toBeVisible();
+  });
+
+  it("explains a card once the back is shown", async () => {
+    const user = userEvent.setup();
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: "Erklär mir die Karte" }));
+    expect(await screen.findByText("Erklärung:")).toBeVisible();
+  });
+
+  it("shows the server's reason when the model's help is refused", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.post(`${DECK_URL}/assist/`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: "insufficient_credits",
+            detail: "Dein Guthaben reicht dafür nicht.",
+          },
+          { status: 402 },
+        ),
+      ),
+    );
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: "Beispiel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dein Guthaben reicht dafür nicht.");
+  });
+
+  it("loads a card's image through the platform client", async () => {
+    const user = userEvent.setup();
+    // jsdom has no object URLs; give the class a pair for this test only.
+    Object.assign(URL, { createObjectURL: () => "blob:mock/ribosom", revokeObjectURL: () => {} });
+    onTestFinished(() => {
+      Reflect.deleteProperty(URL, "createObjectURL");
+      Reflect.deleteProperty(URL, "revokeObjectURL");
+    });
+    const requested: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      if (request.url.includes("/media/")) requested.push(new URL(request.url).pathname);
+    });
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+
+    const back = screen.getByRole("region", { name: "Rückseite" });
+    await waitFor(() =>
+      expect(back.querySelector("img")?.getAttribute("src")).toBe("blob:mock/ribosom"),
+    );
+    expect(requested).toEqual([`/api/v1/flashcards/decks/${MOCK_DECK_ID}/media/ribosom.png`]);
+    // The Markdown's own image is not loaded; its description stands in.
+    expect(within(back).getByText("[Ribosom]")).toBeInTheDocument();
+  });
+
+  it("says so when nothing is due and fetches again after the last card", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/karteikarten?deck=e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03" });
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+    expect(await screen.findByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
+  });
+
+  it("shows the server's reason for a deck it cannot open", async () => {
+    await renderApp({ path: "/karteikarten?deck=gibt-es-nicht" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Diesen Stapel gibt es nicht oder du darfst ihn nicht öffnen.",
+    );
+    expect(screen.getByRole("button", { name: "Zurück zu den Stapeln" })).toBeVisible();
+  });
+
+  it("says so when flashcards are switched off", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+        HttpResponse.json({
+          ...clientConfig,
+          features: { ...clientConfig.features, flashcards: false },
+        }),
+      ),
+    );
+    await renderApp({ path: "/karteikarten" });
+    expect(
+      await screen.findByText("Karteikarten sind auf UniAiKit (Mock) ausgeschaltet."),
+    ).toBeVisible();
+  });
+});
+
+describe("mediaName", () => {
+  it("takes the name after medien/", () => {
+    expect(mediaName("medien/ribosom.png")).toBe("ribosom.png");
+    expect(mediaName("bild.png")).toBe("bild.png");
+  });
+});

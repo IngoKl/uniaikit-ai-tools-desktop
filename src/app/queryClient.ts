@@ -72,6 +72,11 @@ export const queryKeys = {
   apps: ["apps"] as const,
   /** The apps, searched by `query` (empty: all). */
   appList: (query: string) => ["apps", "list", query] as const,
+  /** Every flashcard query; a rating invalidates the deck list. */
+  flashcards: ["flashcards"] as const,
+  flashcardDecks: ["flashcards", "decks"] as const,
+  flashcardSession: (deckId: string) => ["flashcards", "session", deckId] as const,
+  flashcardMedia: (deckId: string, name: string) => ["flashcards", "media", deckId, name] as const,
   /** The meeting recorder's tools and limits (`getMeetingRecorder`). */
   meetingRecorder: ["meeting-recorder"] as const,
   /** Every query on recordings kept by the native core; `meeting://changed` invalidates it. */

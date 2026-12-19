@@ -31,6 +31,7 @@ export const clientConfig: ClientConfig = {
     nib: true,
     learning_assistant: true,
     apps: true,
+    flashcards: true,
     dictation: true,
     dictation_server: true,
     dictation_cleanup: true,

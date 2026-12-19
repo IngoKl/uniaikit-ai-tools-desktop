@@ -98,7 +98,7 @@ state) live in one store in the core (`store.rs`):
 | `app/`        | Providers, router, shell, theme, query client (`queryClient.ts` holds all query keys) |
 | `runs/`       | `runReducer` folds run events into state; `useStreamedRun` follows any run            |
 | `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, …             |
-| `features/`   | One folder per view (tools, chats, history, inbox, editor, meetings, dictation, …)    |
+| `features/`   | One folder per view (tools, chats, history, inbox, editor, meetings, flashcards, …)   |
 | `mocks/`      | The mock platform (MSW) with contract-typed fixtures                                  |
 
 Server state lives in TanStack Query; local UI state stays in components.
@@ -261,6 +261,26 @@ shared**; it stays on this PC.
   matches through its platform copy. Each hit shows where it matched and
   an excerpt; when the platform's search fails, this PC's recordings are
   still searched and a warning says so.
+
+### Flashcards
+
+„Karteikarten“ (`features/flashcards/`, route `/karteikarten`, switch
+`flashcards`) studies the person's decks online; decks are made, imported
+and edited on the web.
+
+- **The platform owns the schedule.** A session (`getFlashcardSession`) is
+  the next batch with each rating's next interval; the app sends the
+  person's own rating (`rateFlashcard`, 1–4, with an `Idempotency-Key`) and
+  asks for the next batch when this one is done. Nothing is queued or kept
+  offline: a rating that fails stays on screen with the server's reason.
+- **Card text is untrusted.** Sides and the model's help (`assistFlashcard`)
+  render through `MarkdownView`. A card's images (`side.media`) load through
+  the platform client as object URLs (`getFlashcardMedia`; CSP `blob:`),
+  never from an address in the Markdown.
+- **Help that gives the answer away waits for the back.** Before „Antwort
+  zeigen“ only checking a typed answer is offered.
+- Space shows the answer and 1–4 rate it, except while a text field has
+  focus.
 
 ### Nib on the Desktop
 

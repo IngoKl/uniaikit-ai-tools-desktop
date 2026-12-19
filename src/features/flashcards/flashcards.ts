@@ -1,0 +1,135 @@
+/**
+ * Data for the Karteikarten view: the person's decks (`listFlashcardDecks`),
+ * a deck's next items (`getFlashcardSession`), the person's own rating
+ * (`rateFlashcard`), a deck's images (`getFlashcardMedia`) and the model's
+ * help with one item (`assistFlashcard`). The schedule lives on the
+ * platform; the app only shows what it is sent and sends the rating back.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { unwrap } from "@/api/client";
+import type {
+  FlashcardAssistAnswer,
+  FlashcardAssistMode,
+  FlashcardRated,
+  FlashcardRatingValue,
+} from "@/api/types";
+import { queryKeys } from "@/app/queryClient";
+import { useServices } from "@/app/services";
+
+/** The four ratings in the order the buttons show them, with their keys 1–4. */
+export const RATINGS: readonly FlashcardRatingValue[] = [1, 2, 3, 4];
+
+export const ASSIST_MODES: readonly FlashcardAssistMode[] = [
+  "explain",
+  "mnemonic",
+  "example",
+  "check_answer",
+];
+
+export function useFlashcardDecks() {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: queryKeys.flashcardDecks,
+    queryFn: () => unwrap(api.GET("/api/v1/flashcards/decks/")),
+  });
+}
+
+export function useFlashcardSession(deckId: string) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: queryKeys.flashcardSession(deckId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/flashcards/decks/{deck_id}/session/", {
+          params: { path: { deck_id: deckId } },
+        }),
+      ),
+    // A session is a snapshot of what is due; refetching it while the person
+    // studies would reshuffle the card on screen.
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export interface RateInput {
+  key: string;
+  rating: FlashcardRatingValue;
+  durationMs: number;
+}
+
+export function useRateFlashcard(deckId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, rating, durationMs }: RateInput): Promise<FlashcardRated> =>
+      unwrap(
+        api.POST("/api/v1/flashcards/decks/{deck_id}/reviews/", {
+          params: {
+            path: { deck_id: deckId },
+            header: { "Idempotency-Key": crypto.randomUUID() },
+          },
+          body: { key, rating, duration_ms: Math.max(0, Math.round(durationMs)) },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks }),
+  });
+}
+
+export interface AssistInput {
+  key: string;
+  mode: FlashcardAssistMode;
+  answer?: string;
+}
+
+export function useAssistFlashcard(deckId: string) {
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: ({ key, mode, answer }: AssistInput): Promise<FlashcardAssistAnswer> =>
+      unwrap(
+        api.POST("/api/v1/flashcards/decks/{deck_id}/assist/", {
+          params: { path: { deck_id: deckId } },
+          body: { key, mode, ...(answer !== undefined && { answer }) },
+        }),
+      ),
+  });
+}
+
+/** The image's name in the deck: what follows `medien/` in a card's Markdown. */
+export function mediaName(reference: string): string {
+  return reference.replace(/^medien\//, "");
+}
+
+/**
+ * One of the deck's images as an object URL, or null while it loads or when
+ * it cannot be shown. The bytes come through the platform client like every
+ * other request; the URL is revoked when the image leaves the screen.
+ */
+export function useFlashcardImage(deckId: string, reference: string): string | null {
+  const { api } = useServices();
+  const name = mediaName(reference);
+  const image = useQuery({
+    queryKey: queryKeys.flashcardMedia(deckId, name),
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/v1/flashcards/decks/{deck_id}/media/{name}", {
+        params: { path: { deck_id: deckId, name } },
+        parseAs: "blob",
+      });
+      if (!response.ok || data === undefined) throw new Error(`media ${response.status}`);
+      return data as Blob;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (image.data === undefined || typeof URL.createObjectURL !== "function") return;
+    const created = URL.createObjectURL(image.data);
+    setUrl(created);
+    return () => {
+      URL.revokeObjectURL(created);
+      setUrl(null);
+    };
+  }, [image.data]);
+  return url;
+}

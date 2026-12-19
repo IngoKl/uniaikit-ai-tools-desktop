@@ -23,6 +23,7 @@ import {
 import {
   AppsRegular,
   BotSparkleRegular,
+  CardUiPortraitFlipRegular,
   ChatMultipleRegular,
   DocumentEditRegular,
   HatGraduationRegular,
@@ -120,6 +121,7 @@ type NavKey =
   | "editor"
   | "meetings"
   | "apps"
+  | "flashcards"
   | "history"
   | "nib"
   | "learning"
@@ -140,6 +142,7 @@ const NAV: NavItem[] = [
   { key: "editor", to: "/editor", icon: <DocumentEditRegular /> },
   { key: "meetings", to: "/meetings", icon: <MicRecordRegular /> },
   { key: "apps", to: "/apps", icon: <AppsRegular /> },
+  { key: "flashcards", to: "/karteikarten", icon: <CardUiPortraitFlipRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
 ];
 /** The second group, „Assistenten“: each entry only while its switch is on. */
@@ -154,6 +157,7 @@ const ALL_NAV = [...NAV, ...ASSISTANTS, SETTINGS];
 const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
   inbox: "inbox",
   apps: "apps",
+  flashcards: "flashcards",
   editor: "editor",
   meetings: "meeting_recorder",
   chats: "chats",

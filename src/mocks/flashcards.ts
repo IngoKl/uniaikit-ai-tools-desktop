@@ -1,0 +1,236 @@
+/**
+ * Mock of the `flashcards` operations: two personal decks and a course's
+ * frozen one, a session of the due and new items, ratings that take an
+ * item out of today's session, one image and the model's help. Errors as
+ * the contract names them: `flashcard_deck_not_found`,
+ * `flashcard_item_not_found`, `validation_error`. Spread into
+ * `createHandlers` (`handlers.ts`); `resetFlashcards` restores the decks.
+ */
+import { HttpResponse, http } from "msw";
+import type { FlashcardCounts, FlashcardDeck, FlashcardItem } from "@/api/types";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+
+interface MockCard {
+  key: string;
+  front: string;
+  back: string;
+  media?: string[];
+  isNew: boolean;
+}
+
+interface MockDeck {
+  id: string;
+  title: string;
+  description: string;
+  kind: "personal" | "frozen";
+  cards: MockCard[];
+}
+
+/** A 1×1 PNG, enough for an `<img>`. */
+const PIXEL = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  ),
+  (char) => char.charCodeAt(0),
+);
+
+export const MOCK_DECK_ID = "5b0f3a52-8d0e-4c1a-9f1e-2a7c4d3b9e01";
+
+function initialDecks(): MockDeck[] {
+  return [
+    {
+      id: MOCK_DECK_ID,
+      title: "Zellbiologie",
+      description: "Organellen und ihre Aufgaben.",
+      kind: "personal",
+      cards: [
+        {
+          key: "c-mito",
+          front: "Welche Aufgabe haben **Mitochondrien**?",
+          back: "Sie stellen durch Zellatmung ATP bereit.",
+          isNew: false,
+        },
+        {
+          key: "c-ribo",
+          front: "Wo findet die Proteinbiosynthese statt?",
+          back: "An den Ribosomen.\n\n![Ribosom](medien/ribosom.png)",
+          media: ["medien/ribosom.png"],
+          isNew: true,
+        },
+        {
+          key: "c-kern",
+          front: "Was enthält der Zellkern?",
+          back: "Die DNA, also die Erbinformation der Zelle.",
+          isNew: true,
+        },
+      ],
+    },
+    {
+      id: "8c2d6e14-3f7a-4b59-a0c1-6e9d2b8f4a02",
+      title: "Englisch Unit 3",
+      description: "",
+      kind: "personal",
+      cards: [],
+    },
+    {
+      id: "e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03",
+      title: "Statistik-Grundlagen",
+      description: "Aus dem Kurs „Methoden I“.",
+      kind: "frozen",
+      cards: [
+        {
+          key: "s-median",
+          front: "Was ist der Median?",
+          back: "Der Wert in der Mitte der geordneten Daten.",
+          isNew: true,
+        },
+      ],
+    },
+  ];
+}
+
+let decks = initialDecks();
+/** Items rated in this mock leave today's session until the decks are reset. */
+const rated = new Set<string>();
+
+/** Restores the decks and forgets every rating, for tests that study again. */
+export function resetFlashcards() {
+  decks = initialDecks();
+  rated.clear();
+}
+
+const PREVIEW_INTERVALS = ["1 Min.", "6 Min.", "10 Min.", "4 T."];
+const PREVIEW_LABELS = ["Nochmal", "Schwer", "Gut", "Einfach"];
+
+function counts(deck: MockDeck): FlashcardCounts {
+  const fresh = deck.cards.filter((card) => card.isNew).length;
+  const review = deck.cards.length - fresh;
+  return { new: fresh, learning: 0, review, due: review, total: deck.cards.length };
+}
+
+function deckPayload(deck: MockDeck): FlashcardDeck {
+  return {
+    id: deck.id,
+    title: deck.title,
+    description: deck.description,
+    kind: deck.kind,
+    editable: deck.kind === "personal",
+    card_count: deck.cards.length,
+    counts: counts(deck),
+    web_url: `${MOCK_PLATFORM_URL}/user/content/flashcards/${deck.id}/study/`,
+  };
+}
+
+function itemPayload(card: MockCard): FlashcardItem {
+  return {
+    key: card.key,
+    card_id: card.key,
+    is_new: card.isNew,
+    front: { markdown: card.front, media: [] },
+    back: { markdown: card.back, media: card.media ?? [] },
+    previews: PREVIEW_LABELS.map((label, index) => ({
+      rating: index + 1,
+      label,
+      interval: PREVIEW_INTERVALS[index] ?? "",
+    })),
+  };
+}
+
+function refusal(status: number, error: string, detail: string) {
+  return HttpResponse.json({ success: false, error, detail }, { status });
+}
+
+const deckNotFound = () =>
+  refusal(
+    404,
+    "flashcard_deck_not_found",
+    "Diesen Stapel gibt es nicht oder du darfst ihn nicht öffnen.",
+  );
+
+export function flashcardHandlers(
+  base: string,
+  isAuthorized: (request: Request) => boolean,
+  unauthorized: () => Response,
+) {
+  const findDeck = (id: unknown) => decks.find((deck) => deck.id === id);
+  return [
+    http.get(`${base}/api/v1/flashcards/decks/`, ({ request }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      return HttpResponse.json({ success: true, decks: decks.map(deckPayload) });
+    }),
+
+    http.get(`${base}/api/v1/flashcards/decks/:deckId/session/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const deck = findDeck(params.deckId);
+      if (deck === undefined) return deckNotFound();
+      const items = deck.cards
+        .filter((card) => !rated.has(`${deck.id}/${card.key}`))
+        .map(itemPayload);
+      return HttpResponse.json({
+        success: true,
+        deck: deckPayload(deck),
+        items,
+        counts: counts(deck),
+      });
+    }),
+
+    http.post(`${base}/api/v1/flashcards/decks/:deckId/reviews/`, async ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const deck = findDeck(params.deckId);
+      if (deck === undefined) return deckNotFound();
+      const body = (await request.json()) as { key?: unknown; rating?: unknown };
+      if (typeof body.rating !== "number" || ![1, 2, 3, 4].includes(body.rating)) {
+        return refusal(400, "validation_error", "Bewerte die Karte mit 1 bis 4.");
+      }
+      const card = deck.cards.find((entry) => entry.key === body.key);
+      if (card === undefined) {
+        return refusal(404, "flashcard_item_not_found", "Diese Karte gibt es in dem Stapel nicht.");
+      }
+      // „Nochmal“ keeps the card in today's session, as the learning step would.
+      if (body.rating !== 1) rated.add(`${deck.id}/${card.key}`);
+      card.isNew = false;
+      return HttpResponse.json({
+        success: true,
+        key: card.key,
+        due: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        counts: counts(deck),
+      });
+    }),
+
+    http.get(`${base}/api/v1/flashcards/decks/:deckId/media/:name`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const deck = findDeck(params.deckId);
+      if (deck === undefined) return deckNotFound();
+      const known = deck.cards.some((card) => card.media?.includes(`medien/${params.name}`));
+      if (!known) {
+        return refusal(
+          404,
+          "flashcard_media_not_found",
+          "Dieses Bild gibt es in dem Stapel nicht.",
+        );
+      }
+      return new HttpResponse(PIXEL, { headers: { "Content-Type": "image/png" } });
+    }),
+
+    http.post(`${base}/api/v1/flashcards/decks/:deckId/assist/`, async ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const deck = findDeck(params.deckId);
+      if (deck === undefined) return deckNotFound();
+      const body = (await request.json()) as { key?: unknown; mode?: unknown; answer?: unknown };
+      const card = deck.cards.find((entry) => entry.key === body.key);
+      if (card === undefined) {
+        return refusal(404, "flashcard_item_not_found", "Diese Karte gibt es in dem Stapel nicht.");
+      }
+      const mode = typeof body.mode === "string" ? body.mode : "explain";
+      const markdown =
+        mode === "check_answer"
+          ? `Deine Antwort „${String(body.answer ?? "")}“ trifft den Kern. Auf der Karte steht: ${card.back}`
+          : mode === "mnemonic"
+            ? "**Eselsbrücke:** Mitochondrien sind die *Kraftwerke* der Zelle."
+            : mode === "example"
+              ? "Ein Beispiel: Muskelzellen haben besonders viele Mitochondrien."
+              : `**Erklärung:** ${card.back}`;
+      return HttpResponse.json({ success: true, mode, markdown });
+    }),
+  ];
+}

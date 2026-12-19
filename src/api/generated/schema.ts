@@ -793,6 +793,128 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/flashcards/decks/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's flashcard decks, with what is due today.
+     * @description Every deck in the person's folder „Karteikarten“ („Inhalte →
+     *     Karteikarten“ on the web). A course's deck is not listed; the app
+     *     opens it by its id when a course links it. Answers
+     *     `403 flashcards_disabled` while `ClientConfig.features.flashcards`
+     *     is off, as every `flashcards` operation does.
+     */
+    get: operations["listFlashcardDecks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/flashcards/decks/{deck_id}/session/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The next items of a deck to study, with the four interval previews.
+     * @description Items due again (learning, then review) come first, then new ones
+     *     up to the person's daily limits. An empty `items` means nothing is
+     *     due today. A card's sides are Markdown; an image is named
+     *     `medien/<name>` and loaded with `getFlashcardMedia`. The app renders
+     *     the Markdown as untrusted text. A deck the person may not open
+     *     answers `404 flashcard_deck_not_found`.
+     */
+    get: operations["getFlashcardSession"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/flashcards/decks/{deck_id}/reviews/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record the person's own rating of one item.
+     * @description `rating` is the person's own: 1 Nochmal, 2 Schwer, 3 Gut, 4 Einfach.
+     *     The schedule moves the item and answers when it comes due again and
+     *     the deck's new counts. An item the deck does not hold answers
+     *     `404 flashcard_item_not_found`; a rating outside 1–4
+     *     `400 validation_error`.
+     */
+    post: operations["rateFlashcard"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/flashcards/decks/{deck_id}/media/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One image of a deck.
+     * @description `name` is what follows `medien/` in a card's Markdown. Only images
+     *     (png, jpeg, gif, webp) are kept in a deck. An image the deck does not
+     *     hold answers `404 flashcard_media_not_found`.
+     */
+    get: operations["getFlashcardMedia"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/flashcards/decks/{deck_id}/assist/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * The model's help with one item, as Markdown.
+     * @description `mode` (open set): `explain` („Erklär mir die Karte“), `mnemonic`
+     *     (Eselsbrücke), `example`, `check_answer` (feedback on the typed
+     *     `answer`; it records no rating) and `improve` (a suggested wording,
+     *     also as `suggestion`; saving it is done on the web). The answer is
+     *     the model's and may be wrong; the app renders it as untrusted
+     *     Markdown and says it came from a model. Costs credits where credits
+     *     are on (`402`). A refusal the person can act on is
+     *     `400 flashcard_assist_failed` with a German `detail`.
+     */
+    post: operations["assistFlashcard"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/calendar/upcoming/": {
     parameters: {
       query?: never;
@@ -1578,6 +1700,8 @@ export interface components {
         editor?: boolean;
         /** @description Whether the app offers the meeting recorder; recordings stay on the PC until the person has them transcribed. */
         meeting_recorder?: boolean;
+        /** @description Whether the app offers the person's flashcards to study (`listFlashcardDecks`). */
+        flashcards?: boolean;
         /** @description Whether the app may remind of the person's appointments (`listUpcomingAppointments`); with a token, whether the person has the calendar. */
         calendar_reminders?: boolean;
         /** @description Whether the platform collects anonymous usage reports (`reportTelemetry`); the app asks the person only while it is on. */
@@ -2543,6 +2667,106 @@ export interface components {
       /** Format: uri */
       web_url: string;
     };
+    FlashcardCounts: {
+      /** @description New items not studied yet. */
+      new: number;
+      /** @description Items in their learning steps that are due now. */
+      learning: number;
+      /** @description Learned items that are due now. */
+      review: number;
+      /** @description `learning` plus `review`. */
+      due: number;
+      /** @description Every item of the deck. */
+      total: number;
+    };
+    FlashcardDeck: {
+      id: string;
+      title: string;
+      description: string;
+      /**
+       * @description *Open.* `personal` (the person's own) or `frozen` (a course's copy, read only).
+       * @example personal
+       * @example frozen
+       */
+      kind: string;
+      editable: boolean;
+      card_count: number;
+      counts: components["schemas"]["FlashcardCounts"];
+      /**
+       * Format: uri
+       * @description The deck's study page on the web.
+       */
+      web_url: string;
+    };
+    FlashcardDeckList: components["schemas"]["Success"] & {
+      decks: components["schemas"]["FlashcardDeck"][];
+    };
+    FlashcardSide: {
+      /** @description The side in Markdown; render it as untrusted text. */
+      markdown: string;
+      /** @description The image names the side shows (`medien/<name>`), for `getFlashcardMedia`. */
+      media: string[];
+    };
+    FlashcardPreview: {
+      rating: number;
+      /** @description The rating's German name: Nochmal, Schwer, Gut, Einfach. */
+      label: string;
+      /** @description When the item comes again after this rating, e.g. „10 Min.“ or „4 T.“. */
+      interval: string;
+    };
+    FlashcardItem: {
+      /** @description The item's key, sent back with `rateFlashcard` and `assistFlashcard`. */
+      key: string;
+      card_id: string;
+      is_new: boolean;
+      front: components["schemas"]["FlashcardSide"];
+      back: components["schemas"]["FlashcardSide"];
+      previews: components["schemas"]["FlashcardPreview"][];
+    };
+    FlashcardSession: components["schemas"]["Success"] & {
+      deck: components["schemas"]["FlashcardDeck"];
+      items: components["schemas"]["FlashcardItem"][];
+      counts: components["schemas"]["FlashcardCounts"];
+    };
+    FlashcardRating: {
+      key: string;
+      rating: number;
+      /** @description How long the person looked at the item. */
+      duration_ms?: number;
+    };
+    FlashcardRated: components["schemas"]["Success"] & {
+      key: string;
+      /**
+       * Format: date-time
+       * @description When the item comes due again.
+       */
+      due: string;
+      counts: components["schemas"]["FlashcardCounts"];
+    };
+    FlashcardAssistRequest: {
+      key: string;
+      /**
+       * @description *Open.*
+       * @example explain
+       * @example mnemonic
+       * @example example
+       * @example check_answer
+       * @example improve
+       */
+      mode: string;
+      /** @description The person's typed answer, for `check_answer`. */
+      answer?: string;
+    };
+    FlashcardAssistAnswer: components["schemas"]["Success"] & {
+      mode: string;
+      /** @description The model's help; render it as untrusted Markdown. */
+      markdown: string;
+      /** @description Only for `improve`: the suggested wording. */
+      suggestion?: {
+        front: string;
+        back: string;
+      };
+    };
     MeetingCreate: {
       meeting: components["schemas"]["MeetingDocument"];
     };
@@ -3045,6 +3269,8 @@ export interface components {
     FolderPath: string;
     /** @description `MeetingDocument.header.id`. */
     MeetingId: string;
+    /** @description `FlashcardDeck.id`. */
+    FlashcardDeckId: string;
     /** @description A memory's opaque `NibMemory.id`. */
     NibMemoryId: string;
     /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
@@ -4308,6 +4534,177 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  listFlashcardDecks: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The decks. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlashcardDeckList"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getFlashcardSession: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `FlashcardDeck.id`. */
+        deck_id: components["parameters"]["FlashcardDeckId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The deck and its next items. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlashcardSession"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  rateFlashcard: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description `FlashcardDeck.id`. */
+        deck_id: components["parameters"]["FlashcardDeckId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FlashcardRating"];
+      };
+    };
+    responses: {
+      /** @description The rating is recorded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlashcardRated"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getFlashcardMedia: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `FlashcardDeck.id`. */
+        deck_id: components["parameters"]["FlashcardDeckId"];
+        /** @description The image's name in the deck. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The image. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": string;
+          "image/jpeg": string;
+          "image/gif": string;
+          "image/webp": string;
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  assistFlashcard: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `FlashcardDeck.id`. */
+        deck_id: components["parameters"]["FlashcardDeckId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FlashcardAssistRequest"];
+      };
+    };
+    responses: {
+      /** @description The model's help. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlashcardAssistAnswer"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };

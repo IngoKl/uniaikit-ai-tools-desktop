@@ -25,6 +25,7 @@ import {
   storedConversations,
   tools,
 } from "./fixtures";
+import { flashcardHandlers } from "./flashcards";
 import { createInboxHandlers } from "./inbox";
 import { learningHandlers } from "./learning";
 import { meetingHandlers, meetingToolIds } from "./meetings";
@@ -400,6 +401,7 @@ export function createHandlers(options: MockOptions = {}) {
     ...learningHandlers(base, frameDelayMs),
     ...dictationHandlers(base, isAuthorized, unauthorized),
     ...appsHandlers(base, isAuthorized, unauthorized),
+    ...flashcardHandlers(base, isAuthorized, unauthorized),
     ...meetingHandlers(base, isAuthorized, unauthorized),
     ...editorHandlers(base, isAuthorized, unauthorized),
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),

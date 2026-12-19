@@ -116,3 +116,17 @@ export type InboxSummary = Schemas["InboxSummary"];
 // The App Builder's apps (tag `apps`).
 export type BuilderApp = Schemas["App"];
 export type AppPage = Schemas["AppPage"];
+
+// Flashcards (tag `flashcards`).
+export type FlashcardCounts = Schemas["FlashcardCounts"];
+export type FlashcardDeck = Schemas["FlashcardDeck"];
+export type FlashcardSide = Schemas["FlashcardSide"];
+export type FlashcardPreview = Schemas["FlashcardPreview"];
+export type FlashcardItem = Schemas["FlashcardItem"];
+export type FlashcardSession = Schemas["FlashcardSession"];
+export type FlashcardRated = Schemas["FlashcardRated"];
+export type FlashcardAssistAnswer = Schemas["FlashcardAssistAnswer"];
+/** The person's own rating: 1 Nochmal, 2 Schwer, 3 Gut, 4 Einfach. */
+export type FlashcardRatingValue = 1 | 2 | 3 | 4;
+/** `FlashcardAssistRequest.mode` is an open set; these are the ones the app offers. */
+export type FlashcardAssistMode = "explain" | "mnemonic" | "example" | "check_answer";

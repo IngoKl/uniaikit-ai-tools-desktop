@@ -14,6 +14,7 @@ import { AppsView } from "@/features/apps/AppsView";
 import { ChatsView } from "@/features/chats/ChatsView";
 import { DictationSettingsView } from "@/features/dictation/DictationSettingsView";
 import { EditorView } from "@/features/editor/EditorView";
+import { FlashcardsView } from "@/features/flashcards/FlashcardsView";
 import { HistoryView } from "@/features/history/HistoryView";
 import { RunDetailView } from "@/features/history/RunDetailView";
 import { InboxView } from "@/features/inbox/InboxView";
@@ -136,6 +137,19 @@ const appsRoute = createRoute({
   path: "/apps",
   component: AppsView,
 });
+const flashcardsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/karteikarten",
+  // `deck`: the deck being studied; none for the list.
+  validateSearch: (search: Record<string, unknown>): { deck?: string } => {
+    const deck = nonEmpty(search.deck);
+    return deck !== undefined ? { deck } : {};
+  },
+  component: function FlashcardsRoute() {
+    const { deck } = flashcardsRoute.useSearch();
+    return <FlashcardsView deckId={deck} />;
+  },
+});
 const nibRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/nib",
@@ -182,6 +196,7 @@ const routeTree = rootRoute.addChildren([
   runRoute,
   inboxRoute,
   appsRoute,
+  flashcardsRoute,
   nibRoute,
   learningRoute,
   settingsRoute,
