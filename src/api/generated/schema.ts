@@ -499,7 +499,9 @@ export interface paths {
      *     `tool_request` events and waits for `postToolResult`. Every write is
      *     proposed (`approval_request`) unless `folder_mode` is `auto`: then
      *     every call the turn would propose runs unasked (writes, metered
-     *     tools, deletes). Refusals stay refusals, and a local folder not
+     *     tools), but a deletion or a write that may replace a file on the PC
+     *     comes with `confirm` on its `tool_request`, and a destructive call
+     *     on a platform folder is still proposed. Refusals stay refusals, and a local folder not
      *     marked `writable` is never written. Local folders need the switch `features.local_folders` and
      *     the KI-Chat's „Ordner“ Fähigkeit; otherwise the turn is refused with
      *     `409 local_folders_unavailable`.
@@ -802,8 +804,8 @@ export interface paths {
     };
     /**
      * The person's flashcard decks, with what is due today.
-     * @description Every deck in the person's folder „Karteikarten“ („Inhalte →
-     *     Karteikarten“ on the web). A course's deck is not listed; the app
+     * @description Every deck in the person's folder „Lernkarten“ („Inhalte →
+     *     Lernkarten“ on the web). A course's deck is not listed; the app
      *     opens it by its id when a course links it. Answers
      *     `403 flashcards_disabled` while `ClientConfig.features.flashcards`
      *     is off, as every `flashcards` operation does.
@@ -1913,7 +1915,7 @@ export interface components {
     RunStatus: string;
     CreateRunForm: {
       tool_id: string;
-      /** @description Typed, pasted or selected text. */
+      /** @description Typed, pasted or selected text. Sent with a file, it is the text typed beside that file: a tool that reads both (the learning plan's goal) gets it, every other tool runs on the file alone. */
       text?: string;
       /** @description Field name → value, JSON-encoded in the multipart part. */
       fields?: {
@@ -2124,6 +2126,13 @@ export interface components {
      *
      *     `version` is an opaque string the client derives from the file
      *     (modified time and size).
+     *
+     *     `confirm` (only in `folder_mode: auto`, where the platform asked
+     *     nobody) tells the client to ask the person before it runs the call:
+     *     `always` (a `delete_files`) or `if_replacing` (a `write_file` that
+     *     would replace an existing file; a new file runs unasked). Declined,
+     *     the client changes nothing and answers `outcome: error`, code
+     *     `not_confirmed`. Absent: run the call as sent.
      */
     RunEventToolRequest: {
       /**
@@ -2150,6 +2159,12 @@ export interface components {
       };
       /** @description How long the turn waits for `postToolResult`. */
       timeout_seconds: number;
+      /**
+       * @description Open set: `always`, `if_replacing`. Absent when the call needs no confirmation on the PC.
+       * @example always
+       * @example if_replacing
+       */
+      confirm?: string;
     };
     /** @description The change the turn proposes; the turn's `result` follows. */
     RunEventApprovalRequest: {
@@ -2210,7 +2225,7 @@ export interface components {
       result?: {
         [key: string]: unknown;
       };
-      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`. */
+      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). */
       error_code?: string;
       /** @description For logs and the model; not shown as is. */
       error_message?: string;

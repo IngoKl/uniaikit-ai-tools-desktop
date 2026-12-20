@@ -813,7 +813,9 @@ paths:
         `tool_request` events and waits for `postToolResult`. Every write is
         proposed (`approval_request`) unless `folder_mode` is `auto`: then
         every call the turn would propose runs unasked (writes, metered
-        tools, deletes). Refusals stay refusals, and a local folder not
+        tools), but a deletion or a write that may replace a file on the PC
+        comes with `confirm` on its `tool_request`, and a destructive call
+        on a platform folder is still proposed. Refusals stay refusals, and a local folder not
         marked `writable` is never written. Local folders need the switch `features.local_folders` and
         the KI-Chat's „Ordner“ Fähigkeit; otherwise the turn is refused with
         `409 local_folders_unavailable`.
@@ -1266,8 +1268,8 @@ paths:
       operationId: listFlashcardDecks
       summary: The person's flashcard decks, with what is due today.
       description: |
-        Every deck in the person's folder „Karteikarten“ („Inhalte →
-        Karteikarten“ on the web). A course's deck is not listed; the app
+        Every deck in the person's folder „Lernkarten“ („Inhalte →
+        Lernkarten“ on the web). A course's deck is not listed; the app
         opens it by its id when a course links it. Answers
         `403 flashcards_disabled` while `ClientConfig.features.flashcards`
         is off, as every `flashcards` operation does.
@@ -2969,7 +2971,12 @@ components:
       required: [tool_id]
       properties:
         tool_id: { type: string }
-        text: { type: string, description: "Typed, pasted or selected text." }
+        text:
+          type: string
+          description: >-
+            Typed, pasted or selected text. Sent with a file, it is the text
+            typed beside that file: a tool that reads both (the learning
+            plan's goal) gets it, every other tool runs on the file alone.
         fields:
           type: object
           description: Field name → value, JSON-encoded in the multipart part.
@@ -3193,6 +3200,13 @@ components:
 
         `version` is an opaque string the client derives from the file
         (modified time and size).
+
+        `confirm` (only in `folder_mode: auto`, where the platform asked
+        nobody) tells the client to ask the person before it runs the call:
+        `always` (a `delete_files`) or `if_replacing` (a `write_file` that
+        would replace an existing file; a new file runs unasked). Declined,
+        the client changes nothing and answers `outcome: error`, code
+        `not_confirmed`. Absent: run the call as sent.
       required: [type, call_id, tool, grant, args, timeout_seconds]
       properties:
         type: { type: string, const: tool_request }
@@ -3214,6 +3228,10 @@ components:
         args: { type: object, additionalProperties: true }
         timeout_seconds:
           { type: integer, description: "How long the turn waits for `postToolResult`." }
+        confirm:
+          type: string
+          description: "Open set: `always`, `if_replacing`. Absent when the call needs no confirmation on the PC."
+          examples: [always, if_replacing]
     RunEventApprovalRequest:
       type: object
       description: The change the turn proposes; the turn's `result` follows.
@@ -3270,7 +3288,7 @@ components:
           description: JSON-encoded in the multipart part; per tool, see `RunEventToolRequest`.
         error_code:
           type: string
-          description: "With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`."
+          description: "With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed)."
         error_message: { type: string, description: For logs and the model; not shown as is. }
         file: { type: string, format: binary, description: "`read_file` only: the raw file." }
     ApprovalDecision:
