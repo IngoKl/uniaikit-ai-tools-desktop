@@ -170,6 +170,17 @@ describe("readRunEvents", () => {
     expect(requests[1]?.headers.get("Last-Event-ID")).toBe("1");
   });
 
+  it("does not retry a programming error outside reading the stream", async () => {
+    // Not a stream: setting up the frame reader throws a TypeError of its own.
+    const notAResponse = { ok: true, status: 200, body: {} } as unknown as Response;
+    const http: FetchLike = vi.fn(async () => notAResponse);
+
+    await expect(
+      collect(readRunEvents({ http, url: URL_, backoffMs: noDelay })),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
   it("resumes at once after the server's time limit closes a quiet stream", async () => {
     let clock = 0;
     const sleeps = vi.fn(() => 0);

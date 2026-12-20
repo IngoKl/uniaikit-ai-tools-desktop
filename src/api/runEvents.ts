@@ -111,6 +111,24 @@ function isRetryable(error: unknown): boolean {
   );
 }
 
+/**
+ * The stream's frames. Reading the body is the transport: whatever it
+ * throws (a connection reset is a `TypeError`) is a dropped connection, a
+ * network error that resumes with Last-Event-ID.
+ */
+async function* readFrames(body: ReadableStream<Uint8Array>) {
+  const frames = body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream());
+  // Only `yield` runs in here besides the reads: the caller's code never
+  // throws into this generator, and stopping early cancels the body.
+  try {
+    for await (const frame of frames) yield frame;
+  } catch (error) {
+    throw networkError(error);
+  }
+}
+
 export function defaultRetryAfterMs(seconds: number): number {
   return seconds * 1000;
 }
@@ -140,11 +158,7 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
         });
       }
 
-      const frames = response.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new EventSourceParserStream());
-
-      for await (const frame of frames) {
+      for await (const frame of readFrames(response.body)) {
         if (frame.id !== undefined) lastEventId = frame.id;
         const event = parseRunEvent(frame.event, frame.data);
         if (event === null) continue;
@@ -161,13 +175,13 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
       throw new ApiError({ status: 0, code: CLIENT_ERROR_CODES.network, detail: "" });
     } catch (caught) {
       if (options.signal?.aborted) throw options.signal.reason;
-      // The wrapped fetch maps a failed request to a network ApiError, but a
-      // body that breaks off mid-read throws whatever the transport throws:
-      // that is a dropped connection too, and resumes with Last-Event-ID.
-      const error = caught instanceof ApiError ? caught : networkError(caught);
-      if (!isRetryable(error) || failures >= maxReconnects) throw error;
+      // The wrapped fetch maps a failed request to a network ApiError and
+      // readFrames a body that breaks off mid-read. Anything else is a bug,
+      // which a retry cannot fix.
+      if (!(caught instanceof ApiError)) throw caught;
+      if (!isRetryable(caught) || failures >= maxReconnects) throw caught;
       failures += 1;
-      const retryAfter = error instanceof ApiError ? error.retryAfterSeconds : undefined;
+      const retryAfter = caught.retryAfterSeconds;
       const delay = retryAfter === undefined ? backoffMs(failures) : retryAfterMs(retryAfter);
       await sleep(delay, options.signal);
     }
