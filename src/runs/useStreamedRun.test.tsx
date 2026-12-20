@@ -24,9 +24,13 @@ function hangingHttp(): Services["http"] {
 function setup() {
   const queryClient = new QueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  const post = vi.fn(async (_path: string, _init: unknown) => ({
+    data: { success: true, run },
+    response: new Response(null, { status: 200 }),
+  }));
   const services = {
     http: hangingHttp(),
-    api: {},
+    api: { POST: post },
     appInfo: { platformUrl: PLATFORM },
   } as unknown as Services;
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -34,7 +38,7 @@ function setup() {
       <ServicesProvider services={services}>{children}</ServicesProvider>
     </QueryClientProvider>
   );
-  return { invalidate, ...renderHook(() => useStreamedRun(), { wrapper }) };
+  return { invalidate, post, ...renderHook(() => useStreamedRun(), { wrapper }) };
 }
 
 const run = { id: "r1", events_url: "/api/v1/runs/r1/events/" } as Run;
@@ -74,5 +78,32 @@ describe("useStreamedRun", () => {
     await started;
 
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("cancels on the server a run the server accepts after an early cancel", async () => {
+    const { result, unmount, post } = setup();
+    let accept: (value: Run) => void = () => {};
+    let started: Promise<void> | undefined;
+    act(() => {
+      started = result.current.start(
+        (signal) =>
+          new Promise<Run>((resolve, reject) => {
+            accept = resolve;
+            signal.addEventListener("abort", () => reject(signal.reason));
+          }),
+      );
+    });
+
+    // Stopped (and the panel closed) before the server answered the start.
+    await act(() => result.current.cancel());
+    expect(result.current.state.phase).toBe("canceled");
+    unmount();
+    expect(post).not.toHaveBeenCalled();
+
+    accept(run);
+    await started;
+    expect(post).toHaveBeenCalledWith("/api/v1/runs/{run_id}/cancel/", {
+      params: { path: { run_id: "r1" } },
+    });
   });
 });

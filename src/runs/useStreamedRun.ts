@@ -5,6 +5,11 @@
  * The caller's `begin` makes the request that answers 202 with the run; the
  * hook then reads `events_url` until `done`. Leaving the view aborts the
  * stream; the run itself continues on the server.
+ *
+ * `cancel` stops the run on the server (`cancelRun`). Asked before the
+ * server answered `begin`, it lets that request finish and cancels the run
+ * as soon as its id is known: aborting the request would leave a run the
+ * server may already have accepted running, and charged.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useReducer, useRef } from "react";
@@ -46,6 +51,8 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
   const [state, dispatch] = useReducer(runReducer, initialRunState);
   const controllerRef = useRef<AbortController | null>(null);
   const runIdRef = useRef<string | null>(null);
+  /** The current start; `cancelWanted` once `cancel` came before its run id. */
+  const attemptRef = useRef<{ cancelWanted: boolean } | null>(null);
   const onSettledRef = useRef(options.onSettled);
   onSettledRef.current = options.onSettled;
   const onToolRequestRef = useRef(options.onToolRequest);
@@ -59,6 +66,14 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
       const controller = new AbortController();
       controllerRef.current = controller;
       runIdRef.current = null;
+      const attempt = { cancelWanted: false };
+      attemptRef.current = attempt;
+      // The request that creates the run is aborted with the stream, except
+      // after a cancel: then it finishes, so the run can be canceled.
+      const beginController = new AbortController();
+      controller.signal.addEventListener("abort", () => {
+        if (!attempt.cancelWanted) beginController.abort(controller.signal.reason);
+      });
       dispatch({ type: "start" });
       // Credits moved and the run lists changed.
       const invalidateRunQueries = () => {
@@ -68,7 +83,14 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
       let accepted = false;
 
       try {
-        const run = await begin(controller.signal);
+        const run = await begin(beginController.signal);
+        if (attempt.cancelWanted) {
+          await unwrap(
+            api.POST("/api/v1/runs/{run_id}/cancel/", { params: { path: { run_id: run.id } } }),
+          ).catch(() => {});
+          invalidateRunQueries();
+          return;
+        }
         accepted = true;
         runIdRef.current = run.id;
         dispatch({ type: "accepted", runId: run.id });
@@ -83,7 +105,7 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
           }
         }
       } catch (error) {
-        if (isAbort(error, controller.signal)) {
+        if (attempt.cancelWanted || isAbort(error, controller.signal)) {
           // Leaving the view stops only the reading: a run the server accepted
           // goes on and is charged, so balance and run list still go stale.
           if (accepted) invalidateRunQueries();
@@ -94,13 +116,14 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
       invalidateRunQueries();
       onSettledRef.current?.(runIdRef.current);
     },
-    [http, appInfo.platformUrl, queryClient],
+    [api, http, appInfo.platformUrl, queryClient],
   );
 
   /** Asks the server to stop; the stream then ends with `error{canceled}` and `done`. */
   const cancel = useCallback(async () => {
     const runId = runIdRef.current;
     if (runId === null) {
+      if (attemptRef.current !== null) attemptRef.current.cancelWanted = true;
       controllerRef.current?.abort();
       dispatch({ type: "event", event: { type: "done", status: "canceled" } });
       return;
