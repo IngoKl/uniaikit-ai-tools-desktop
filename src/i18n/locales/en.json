@@ -277,7 +277,8 @@
     "generic": "Unexpected error. Please try again.",
     "retry": "Try again",
     "desktopNotAllowed": "Your account may not use the desktop app. Contact the people who run your UniAiKit.",
-    "accountDeactivated": "Your account is deactivated. Contact the people who run your UniAiKit."
+    "accountDeactivated": "Your account is deactivated. Contact the people who run your UniAiKit.",
+    "credentialStore": "Your sign-in can't be stored or read securely on this PC. Restart the app and sign in again."
   },
   "assistants": {
     "cancel": "Cancel",

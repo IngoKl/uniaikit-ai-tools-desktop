@@ -7,9 +7,14 @@ import { isBridgeError } from "@/platform/bridge";
  *
  * The server's `detail` is already written for the person in their
  * language, so it wins. The client words only what it knows better: no
- * connection, an expired sign-in, rate limits, and anything without detail.
+ * connection, an expired sign-in, rate limits, the native core's credential
+ * store failing, and anything without detail.
  */
 export function errorMessage(t: TFunction, error: unknown): string {
+  // The native core could not keep or read the refresh token (Credential Manager).
+  if (isBridgeError(error) && error.code === "credential_store_error") {
+    return t("errors.credentialStore");
+  }
   if (!isApiError(error)) return t("errors.generic");
   if (error.isNetwork) return t("errors.network");
   if (error.isUnauthorized) return t("errors.unauthorized");

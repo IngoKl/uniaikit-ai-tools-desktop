@@ -81,6 +81,21 @@ describe("AuthGate refusals", () => {
   });
 });
 
+describe("Sign-in errors", () => {
+  it("words a failing credential store instead of a generic error", async () => {
+    const user = userEvent.setup();
+    const result = await renderApp({ signedIn: false });
+    vi.spyOn(result.services.bridge.auth, "signIn").mockRejectedValue({
+      code: "credential_store_error",
+      message: "Credential Manager refused the write",
+    });
+    await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Deine Anmeldung lässt sich auf diesem PC nicht sicher speichern oder lesen.",
+    );
+  });
+});
+
 describe("downloadUrlOf", () => {
   const outdated = (download_url: unknown) =>
     new ApiError({
