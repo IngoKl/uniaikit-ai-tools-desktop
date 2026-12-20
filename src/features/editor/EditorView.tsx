@@ -314,6 +314,7 @@ export function EditorView() {
             checked={showPanel}
             onClick={toggleHelp}
             title={t("editor.ai.shortcut")}
+            aria-keyshortcuts="Control+Alt+K"
           >
             {t("editor.ai.title")}
           </ToggleButton>

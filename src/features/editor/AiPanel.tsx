@@ -259,12 +259,20 @@ export function AiPanel({
     }
   };
 
+  // Closing stops a run still writing: its text could no longer be applied.
+  const close = () => {
+    if (busy) void cancel();
+    onClose();
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+    const mod = event.ctrlKey || event.metaKey;
+    // Escape, and Ctrl+Alt+K from inside the panel (the editor's toggle would
+    // unmount it with focus in it), close it and put focus back in the text.
+    if (event.key === "Escape" || (mod && event.altKey && event.key.toLowerCase() === "k")) {
       event.preventDefault();
       event.stopPropagation();
-      if (busy) void cancel();
-      onClose();
+      close();
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && succeeded) {
       event.preventDefault();
       apply("replace");
@@ -300,7 +308,7 @@ export function AiPanel({
           appearance="subtle"
           icon={<DismissRegular />}
           aria-label={t("editor.ai.close")}
-          onClick={onClose}
+          onClick={close}
         />
       </div>
 

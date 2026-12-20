@@ -143,6 +143,14 @@ describe("Texteditor", () => {
 
     await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
     expect(screen.queryByRole("region", { name: "KI-Hilfe" })).not.toBeInTheDocument();
+
+    // From inside the panel the shortcut closes it and focus goes back to the text.
+    await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
+    const panel = await screen.findByRole("region", { name: "KI-Hilfe" });
+    within(panel).getByRole("button", { name: "KI-Hilfe schließen" }).focus();
+    await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
+    expect(screen.queryByRole("region", { name: "KI-Hilfe" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Text von Notizblock" })).toHaveFocus();
   });
 
   it("does not put a suggestion where the text has changed since", async () => {
