@@ -8,10 +8,11 @@ import { AuthGate } from "@/auth/AuthGate";
 import { useClientConfig } from "@/auth/session";
 import { InstanceView } from "@/features/instance/InstanceView";
 import type { PlatformBridge } from "@/platform";
+import { useAtmosphereStyles } from "./atmosphere";
 import { primaryFromConfig } from "./brand";
 import type { AppRouter } from "./router";
 import { type Services, ServicesProvider } from "./services";
-import { createThemes, usePrefersDark } from "./theme";
+import { createThemes, useThemeMode } from "./theme";
 
 export interface AppProps {
   services: Services;
@@ -40,21 +41,27 @@ const DEFAULT_THEMES = createThemes(null);
 
 /** First start: no instance chosen yet, so no platform to talk to. */
 export function InstanceSetupApp({ bridge, i18n }: { bridge: PlatformBridge; i18n: i18n }) {
-  const dark = usePrefersDark();
+  const mode = useThemeMode();
+  const atmosphere = useAtmosphereStyles();
   return (
     <I18nextProvider i18n={i18n}>
-      <FluentProvider theme={dark ? DEFAULT_THEMES.dark : DEFAULT_THEMES.light}>
+      <FluentProvider theme={DEFAULT_THEMES[mode]} className={atmosphere[mode]}>
         <InstanceView instance={bridge.instance} />
       </FluentProvider>
     </I18nextProvider>
   );
 }
 
-/** Light or dark as Windows says, in the deployment's color. */
+/** Light, dark or high contrast as Windows says, in the deployment's color. */
 export function ThemeRoot({ children }: { children: ReactNode }) {
-  const dark = usePrefersDark();
+  const mode = useThemeMode();
   const config = useClientConfig();
   const primary = primaryFromConfig(config.data);
   const themes = useMemo(() => createThemes(primary), [primary]);
-  return <FluentProvider theme={dark ? themes.dark : themes.light}>{children}</FluentProvider>;
+  const atmosphere = useAtmosphereStyles();
+  return (
+    <FluentProvider theme={themes[mode]} className={atmosphere[mode]}>
+      {children}
+    </FluentProvider>
+  );
 }

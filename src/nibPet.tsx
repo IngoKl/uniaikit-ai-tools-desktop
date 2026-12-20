@@ -4,7 +4,7 @@ import { FluentProvider } from "@fluentui/react-components";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
-import { createThemes, usePrefersDark } from "@/app/theme";
+import { createThemes, useThemeMode } from "@/app/theme";
 import { NibPet } from "@/features/nib/pet/NibPet";
 import { createI18n } from "@/i18n";
 import { createNibPetBridge } from "@/platform/nibPet";
@@ -13,13 +13,10 @@ const THEMES = createThemes(null);
 const bridge = createNibPetBridge();
 
 function Window() {
-  const dark = usePrefersDark();
+  const mode = useThemeMode();
   return (
     // Transparent: only Nib shows on the desktop, not a window around it.
-    <FluentProvider
-      theme={dark ? THEMES.dark : THEMES.light}
-      style={{ height: "100%", backgroundColor: "transparent" }}
-    >
+    <FluentProvider theme={THEMES[mode]} style={{ height: "100%", backgroundColor: "transparent" }}>
       <NibPet bridge={bridge} />
     </FluentProvider>
   );

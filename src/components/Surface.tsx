@@ -1,10 +1,11 @@
 /**
- * A card surface as on the web app: card background, hairline warm border,
- * 12 px corners and a soft resting shadow. Border is structure, shadow is
- * elevation; neither at full strength.
+ * A card surface as on the web app: card background under a fine paper grain,
+ * hairline warm border, 12 px corners and a soft two-layer resting shadow.
+ * Border is structure, shadow is elevation; neither at full strength.
  */
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import type { HTMLAttributes, ReactNode } from "react";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 
 export const useSurfaceStyles = makeStyles({
   surface: {
@@ -13,6 +14,7 @@ export const useSurfaceStyles = makeStyles({
     gap: tokens.spacingVerticalL,
     padding: tokens.spacingHorizontalXXL,
     backgroundColor: tokens.colorNeutralBackground1,
+    backgroundImage: SURFACE_GRAIN,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusXLarge,
     boxShadow: tokens.shadow4,

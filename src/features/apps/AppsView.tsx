@@ -20,12 +20,13 @@ import {
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { AppsRegular, OpenRegular } from "@fluentui/react-icons";
+import { OpenRegular } from "@fluentui/react-icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BuilderApp } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
@@ -77,8 +78,6 @@ const useStyles = makeStyles({
   },
   muted: { color: tokens.colorNeutralForeground3 },
   more: { alignSelf: "flex-start" },
-  empty: { alignItems: "flex-start" },
-  emptyIcon: { fontSize: "32px", color: tokens.colorBrandForeground1 },
 });
 
 function AppCard({ app, onOpen }: { app: BuilderApp; onOpen: (app: BuilderApp) => void }) {
@@ -143,7 +142,6 @@ export function AppsView() {
 
 function AppList() {
   const styles = useStyles();
-  const surface = useSurfaceStyles();
   const { t } = useTranslation();
   const { bridge } = useServices();
   const [query, setQuery] = useState("");
@@ -199,19 +197,22 @@ function AppList() {
         searching ? (
           <Body1 role="status">{t("apps.noMatches", { query: search.trim() })}</Body1>
         ) : (
-          <section
-            className={mergeClasses(surface.surface, styles.empty)}
-            aria-labelledby="apps-empty"
-          >
-            <AppsRegular className={styles.emptyIcon} aria-hidden />
-            <Subtitle2 id="apps-empty">{t("apps.emptyTitle")}</Subtitle2>
-            <Body1>{t("apps.emptyText")}</Body1>
-            {builderUrl !== undefined && (
-              <Button appearance="primary" icon={<OpenRegular />} onClick={() => open(builderUrl)}>
-                {t("apps.openBuilder")}
-              </Button>
-            )}
-          </section>
+          <EmptyState
+            sketch="empty-shelf"
+            title={t("apps.emptyTitle")}
+            text={t("apps.emptyText")}
+            action={
+              builderUrl !== undefined && (
+                <Button
+                  appearance="primary"
+                  icon={<OpenRegular />}
+                  onClick={() => open(builderUrl)}
+                >
+                  {t("apps.openBuilder")}
+                </Button>
+              )
+            }
+          />
         )
       ) : (
         <>

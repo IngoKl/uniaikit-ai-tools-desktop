@@ -1,5 +1,4 @@
 import {
-  Body1,
   Body1Strong,
   Button,
   Caption1,
@@ -29,6 +28,7 @@ import type { InboxKind, InboxMessage } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
@@ -226,13 +226,14 @@ function InboxList({
       ) : list.isError && !list.isFetchNextPageError ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : messages.length === 0 ? (
-        <Body1>
-          {filter.kind === null && !filter.unread
-            ? t("inbox.empty")
-            : filter.unread
-              ? t("inbox.emptyUnread")
-              : t("inbox.emptyFilter")}
-        </Body1>
+        filter.kind === null && !filter.unread ? (
+          <EmptyState sketch="quiet-inbox" title={t("inbox.emptyTitle")} text={t("inbox.empty")} />
+        ) : (
+          <EmptyState
+            sketch={filter.unread ? "quiet-inbox" : "nothing-found"}
+            title={filter.unread ? t("inbox.emptyUnread") : t("inbox.emptyFilter")}
+          />
+        )
       ) : (
         <>
           <ul ref={listRef} className={styles.list} aria-label={t("inbox.listLabel")}>

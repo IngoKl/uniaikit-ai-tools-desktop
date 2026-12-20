@@ -6,9 +6,9 @@ import {
   Body1,
   Caption1,
   makeStyles,
+  mergeClasses,
   SearchBox,
   Spinner,
-  shorthands,
   Text,
   ToggleButton,
   tokens,
@@ -17,6 +17,9 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
+import { staggerClass, useMotionStyles } from "@/app/motion";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { ToolIconChip } from "@/components/ToolIcon";
@@ -59,24 +62,13 @@ const useStyles = makeStyles({
     textDecoration: "none",
     color: tokens.colorNeutralForeground1,
     backgroundColor: tokens.colorNeutralBackground1,
+    backgroundImage: SURFACE_GRAIN,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusXLarge,
     boxShadow: tokens.shadow4,
-    transitionProperty: "box-shadow, transform, border-color",
-    transitionDuration: tokens.durationNormal,
-    transitionTimingFunction: tokens.curveEasyEase,
-    ":hover": {
-      boxShadow: tokens.shadow8,
-      transform: "translateY(-2px)",
-      ...shorthands.borderColor(tokens.colorBrandStroke2),
-    },
     ":focus-visible": {
       outline: `${tokens.strokeWidthThick} solid ${tokens.colorStrokeFocus2}`,
       outlineOffset: "2px",
-    },
-    "@media (prefers-reduced-motion: reduce)": {
-      transitionDuration: "0s",
-      ":hover": { transform: "none" },
     },
   },
   chipPosition: { marginBottom: tokens.spacingVerticalXS },
@@ -102,6 +94,7 @@ function acceptsLabel(tool: Tool, textLabel: string): string {
 
 export function ToolsView() {
   const styles = useStyles();
+  const motionStyles = useMotionStyles();
   const { t } = useTranslation();
   const catalog = useToolCatalog();
   const [query, setQuery] = useState("");
@@ -150,11 +143,22 @@ export function ToolsView() {
       </fieldset>
 
       {visible.length === 0 ? (
-        <Body1>{t("tools.empty")}</Body1>
+        query.trim() === "" && category === ALL ? (
+          <EmptyState sketch="seedling" title={t("tools.noneTitle")} text={t("tools.none")} />
+        ) : (
+          <EmptyState
+            sketch="nothing-found"
+            title={t("tools.emptyTitle")}
+            text={t("tools.empty")}
+          />
+        )
       ) : (
         <ul className={styles.grid}>
-          {visible.map((tool) => (
-            <li key={tool.id}>
+          {visible.map((tool, index) => (
+            <li
+              key={tool.id}
+              className={mergeClasses(motionStyles.enter, staggerClass(motionStyles, index))}
+            >
               <ToolCard tool={tool} />
             </li>
           ))}
@@ -166,13 +170,14 @@ export function ToolsView() {
 
 function ToolCard({ tool }: { tool: Tool }) {
   const styles = useStyles();
+  const motionStyles = useMotionStyles();
   const { t } = useTranslation();
   const id = useId();
   return (
     <Link
       to="/tools/$toolId"
       params={{ toolId: tool.id }}
-      className={styles.card}
+      className={mergeClasses(styles.card, motionStyles.lift)}
       aria-labelledby={`${id}-name`}
       aria-describedby={`${id}-description`}
     >

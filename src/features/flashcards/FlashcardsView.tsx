@@ -18,13 +18,14 @@ import {
   Subtitle2,
   tokens,
 } from "@fluentui/react-components";
-import { CardUiPortraitFlipRegular, OpenRegular } from "@fluentui/react-icons";
+import { OpenRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FlashcardDeck } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
@@ -67,8 +68,6 @@ const useStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
     marginTop: "auto",
   },
-  empty: { alignItems: "flex-start" },
-  emptyIcon: { fontSize: "32px", color: tokens.colorBrandForeground1 },
 });
 
 export function FlashcardsView({
@@ -171,7 +170,6 @@ function DeckCard({
 
 function DeckList() {
   const styles = useStyles();
-  const surface = useSurfaceStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { bridge } = useServices();
@@ -205,16 +203,11 @@ function DeckList() {
       ) : decks.isError ? (
         <ErrorState error={decks.error} onRetry={() => void decks.refetch()} />
       ) : decks.data.decks.length === 0 ? (
-        <section
-          className={mergeClasses(surface.surface, styles.empty)}
-          aria-labelledby="flashcards-empty"
-        >
-          <CardUiPortraitFlipRegular className={styles.emptyIcon} aria-hidden />
-          <Subtitle2 as="h2" id="flashcards-empty">
-            {t("flashcards.emptyTitle")}
-          </Subtitle2>
-          <Body1>{t("flashcards.emptyText")}</Body1>
-        </section>
+        <EmptyState
+          sketch="seedling"
+          title={t("flashcards.emptyTitle")}
+          text={t("flashcards.emptyText")}
+        />
       ) : (
         <ul className={styles.grid} aria-label={t("flashcards.listLabel")}>
           {decks.data.decks.map((deck) => (

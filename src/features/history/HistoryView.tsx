@@ -1,5 +1,4 @@
 import {
-  Body1,
   Button,
   Caption1,
   makeStyles,
@@ -17,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Run } from "@/api/types";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { ToolIcon } from "@/components/ToolIcon";
@@ -68,7 +68,7 @@ export function HistoryView() {
       ) : page.isError ? (
         <ErrorState error={page.error} onRetry={() => void page.refetch()} />
       ) : page.data.runs.length === 0 && offset === 0 ? (
-        <Body1>{t("history.empty")}</Body1>
+        <EmptyState sketch="blank-page" title={t("history.emptyTitle")} text={t("history.empty")} />
       ) : (
         <>
           <div className={styles.scroller}>

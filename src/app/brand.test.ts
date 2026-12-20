@@ -113,4 +113,31 @@ describe("createThemes", () => {
     expect(textOn("#E48500")).toBe("#000000");
     expect(createThemes("#E48500").light.colorNeutralForegroundOnBrand).toBe("#000000");
   });
+  it.each(PRIMARIES)("keeps the high-contrast theme black, white and yellow for %s", (primary) => {
+    const { contrast: hc } = createThemes(primary);
+    // The deployment's color never reaches the high-contrast theme.
+    expect(hc.colorBrandBackground).toBe("#FFFF00");
+    expect(contrast(hc.colorNeutralForeground1, hc.colorNeutralBackground1)).toBe(21);
+    expect(contrast(hc.colorNeutralForeground3, hc.colorNeutralBackground2)).toBe(21);
+    expect(
+      contrast(hc.colorNeutralForegroundOnBrand, hc.colorBrandBackground),
+    ).toBeGreaterThanOrEqual(7);
+    expect(
+      contrast(hc.colorBrandForegroundLink, hc.colorNeutralBackground1),
+    ).toBeGreaterThanOrEqual(7);
+    expect(contrast(hc.colorNeutralStroke1, hc.colorNeutralBackground1)).toBe(21);
+    expect(hc.borderRadiusXLarge).toBe("0px");
+    expect(hc.shadow4).toBe("none");
+  });
+
+  it("draws every shadow in two warm layers in light and dark", () => {
+    const { light, dark } = createThemes(null);
+    for (const theme of [light, dark]) {
+      for (const shadow of [theme.shadow4, theme.shadow8, theme.shadow16, theme.shadow28]) {
+        expect(shadow.split("),").length).toBe(2);
+        expect(shadow).toContain("color-mix");
+      }
+    }
+    expect(light.shadow4).toContain("#52381C");
+  });
 });

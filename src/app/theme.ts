@@ -1,15 +1,23 @@
 /**
- * Light and dark themes that follow Windows and resemble the web app.
+ * Light, dark and high-contrast themes that follow Windows and resemble the
+ * web app.
  *
  * The controls are Fluent (native Windows behavior, Narrator support); the
  * look borrows the platform's design tokens (uniaikitutilities/tokens.css in
  * the platform repo): warm paper surfaces under white cards, hairline warm
- * borders, soft warm shadows, the deployment's primary (default Pico azure),
- * Hanken Grotesk for text and Instrument Serif for page titles. Surface values
- * are copied, not shared at runtime; the primary may come from the platform
- * (a deployment's color). See docs/architecture.md#look-and-feel.
+ * borders, soft two-layer warm shadows, the deployment's primary (default Pico
+ * azure), Hanken Grotesk for text and Instrument Serif for page titles. The
+ * high-contrast theme is the platform's: black, white and yellow, square
+ * corners, no shadows. Surface values are copied, not shared at runtime; the
+ * primary may come from the platform (a deployment's color). See
+ * docs/architecture.md#look-and-feel.
  */
-import { createDarkTheme, createLightTheme, type Theme } from "@fluentui/react-components";
+import {
+  createDarkTheme,
+  createLightTheme,
+  type Theme,
+  teamsHighContrastTheme,
+} from "@fluentui/react-components";
 import { useSyncExternalStore } from "react";
 import { brandRamp, DEFAULT_PRIMARY, normalizeHex, textOn, withContrast } from "./brand";
 
@@ -63,9 +71,6 @@ const lightNeutrals: Partial<Theme> = {
   colorNeutralStroke2: "#CCC5B9",
   colorNeutralStroke3: "#E3DDD3",
   colorNeutralStrokeAccessible: "#5B616E",
-  // Elevation: warm ink, resting and raised.
-  shadow4: "0 8px 22px -8px rgba(54, 70, 78, 0.18)",
-  shadow8: "0 18px 40px -10px rgba(54, 70, 78, 0.26)",
 };
 
 /** Neutral surfaces, text and borders of the dark theme. */
@@ -97,8 +102,87 @@ const darkNeutrals: Partial<Theme> = {
   colorNeutralStroke2: "#4A4138",
   colorNeutralStroke3: "#3A332C",
   colorNeutralStrokeAccessible: "#A39A8A",
-  shadow4: "0 8px 22px -8px rgba(0, 0, 0, 0.45)",
-  shadow8: "0 18px 40px -10px rgba(0, 0, 0, 0.55)",
+};
+
+/** Shadow strengths (percent of the ink): contact, resting, raised, dialog. */
+const LIGHT_SHADOW_ALPHAS = [8, 16, 24, 32] as const;
+const DARK_SHADOW_ALPHAS = [30, 40, 50, 60] as const;
+
+/**
+ * Two-layer shadows, as on the web app: a tight contact shadow under a long,
+ * faint ambient one, so a card reads as paper resting on paper. The ink is a
+ * warm brown (light) or near-black (dark) mixed with the primary.
+ */
+function warmShadows(
+  ink: string,
+  alphas: readonly [number, number, number, number],
+): Partial<Theme> {
+  const [contact, resting, raised, dialog] = alphas.map(
+    (alpha) => `color-mix(in srgb, ${ink} ${alpha}%, transparent)`,
+  ) as [string, string, string, string];
+  const ramp = {
+    shadow2: `0 1px 2px ${contact}`,
+    shadow4: `0 1px 2px ${contact}, 0 8px 24px -10px ${resting}`,
+    shadow8: `0 2px 4px ${contact}, 0 18px 40px -12px ${raised}`,
+    shadow16: `0 4px 8px ${contact}, 0 22px 48px -14px ${raised}`,
+    shadow28: `0 6px 12px ${resting}, 0 28px 64px -16px ${dialog}`,
+    shadow64: `0 8px 16px ${resting}, 0 36px 80px -18px ${dialog}`,
+  };
+  return {
+    ...ramp,
+    shadow2Brand: ramp.shadow2,
+    shadow4Brand: ramp.shadow4,
+    shadow8Brand: ramp.shadow8,
+    shadow16Brand: ramp.shadow16,
+    shadow28Brand: ramp.shadow28,
+    shadow64Brand: ramp.shadow64,
+  };
+}
+
+/** The high-contrast palette: black, white and a yellow accent, no depth. */
+const contrastTheme: Theme = {
+  ...teamsHighContrastTheme,
+  fontFamilyBase: fonts.base,
+  fontFamilyMonospace: fonts.mono,
+  borderRadiusSmall: "0px",
+  borderRadiusMedium: "0px",
+  borderRadiusLarge: "0px",
+  borderRadiusXLarge: "0px",
+  colorNeutralBackground1: "#000000",
+  colorNeutralBackground2: "#000000",
+  colorNeutralBackground3: "#000000",
+  colorNeutralForeground1: "#FFFFFF",
+  colorNeutralForeground2: "#FFFFFF",
+  colorNeutralForeground3: "#FFFFFF",
+  colorNeutralForeground4: "#FFFFFF",
+  colorNeutralStroke1: "#FFFFFF",
+  colorNeutralStroke2: "#FFFFFF",
+  colorNeutralStrokeAccessible: "#FFFFFF",
+  colorBrandBackground: "#FFFF00",
+  colorBrandBackgroundHover: "#FFFF66",
+  colorBrandBackgroundPressed: "#FFFF66",
+  colorBrandBackgroundSelected: "#FFFF00",
+  colorNeutralForegroundOnBrand: "#000000",
+  colorBrandForeground1: "#FFFF00",
+  colorBrandForeground2: "#FFFF00",
+  colorBrandForegroundLink: "#FFFF00",
+  colorBrandForegroundLinkHover: "#FFFF66",
+  colorBrandForegroundLinkPressed: "#FFFF66",
+  colorBrandStroke1: "#FFFF00",
+  colorCompoundBrandStroke: "#FFFF00",
+  colorCompoundBrandBackground: "#FFFF00",
+  shadow2: "none",
+  shadow4: "none",
+  shadow8: "none",
+  shadow16: "none",
+  shadow28: "none",
+  shadow64: "none",
+  shadow2Brand: "none",
+  shadow4Brand: "none",
+  shadow8Brand: "none",
+  shadow16Brand: "none",
+  shadow28Brand: "none",
+  shadow64Brand: "none",
 };
 
 /**
@@ -121,7 +205,11 @@ function filledBrand(primary: string, ramp: ReturnType<typeof brandRamp>): Parti
 export interface Themes {
   light: Theme;
   dark: Theme;
+  contrast: Theme;
 }
+
+/** The theme Windows asks for. */
+export type ThemeMode = "light" | "dark" | "contrast";
 
 /**
  * Both themes for a primary color (`#RRGGBB`); anything else means the
@@ -139,6 +227,7 @@ export function createThemes(primary: string | null | undefined): Themes {
     ...createLightTheme(ramp),
     ...shape,
     ...lightNeutrals,
+    ...warmShadows(`color-mix(in oklab, #52381C 65%, ${base} 35%)`, LIGHT_SHADOW_ALPHAS),
     ...filledBrand(base, ramp),
     colorBrandForeground1: lightText,
     colorBrandForeground2: lightTextStrong,
@@ -158,6 +247,7 @@ export function createThemes(primary: string | null | undefined): Themes {
     ...createDarkTheme(ramp),
     ...shape,
     ...darkNeutrals,
+    ...warmShadows(`color-mix(in oklab, #000000 75%, ${base} 25%)`, DARK_SHADOW_ALPHAS),
     ...filledBrand(base, ramp),
     colorBrandForeground1: darkText,
     colorBrandForeground2: darkTextStrong,
@@ -171,22 +261,27 @@ export function createThemes(primary: string | null | undefined): Themes {
     colorCompoundBrandBackgroundHover: darkTextStrong,
   };
 
-  return { light, dark };
+  return { light, dark, contrast: contrastTheme };
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+/** A Windows contrast theme; the same query the web app and stylesheets use. */
+export const CONTRAST_QUERY = "(forced-colors: active), (prefers-contrast: more)";
 
-function subscribe(onChange: () => void): () => void {
-  const media = window.matchMedia(DARK_QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+function currentMode(): ThemeMode {
+  if (window.matchMedia(CONTRAST_QUERY).matches) return "contrast";
+  return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
 }
 
-/** Follows the Windows light/dark setting live. */
-export function usePrefersDark(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(DARK_QUERY).matches,
-    () => false,
-  );
+function subscribe(onChange: () => void): () => void {
+  const lists = [window.matchMedia(DARK_QUERY), window.matchMedia(CONTRAST_QUERY)];
+  for (const list of lists) list.addEventListener("change", onChange);
+  return () => {
+    for (const list of lists) list.removeEventListener("change", onChange);
+  };
+}
+
+/** Follows the Windows light, dark and contrast settings live. */
+export function useThemeMode(): ThemeMode {
+  return useSyncExternalStore(subscribe, currentMode, () => "light");
 }

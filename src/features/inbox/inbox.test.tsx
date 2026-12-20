@@ -256,7 +256,7 @@ describe("Nachrichten", () => {
     mockServer.use(...createInboxHandlers({ messages: [] }));
     await renderApp({ path: "/inbox" });
 
-    expect(await screen.findByText("Du hast noch keine Nachrichten.")).toBeVisible();
+    expect(await screen.findByText("Noch keine Nachrichten")).toBeVisible();
     expect(screen.getByRole("button", { name: "Alle gelesen" })).toBeDisabled();
   });
 

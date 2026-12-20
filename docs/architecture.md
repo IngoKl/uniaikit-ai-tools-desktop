@@ -407,12 +407,39 @@ agrees, and „Einstellungen → Nutzungsdaten“ changes the answer.
 
 ### Look and Feel
 
+The rules (what the app should look like and how it should behave) are the
+family's, in the meta repo's `design/` (`experience/`, `visual-design/`,
+`language-design/`; `implementations.md` maps them onto this app). This
+section is how the app implements them.
+
 The app should feel like the web app but behave like Windows: Fluent UI v9
-controls (keyboard, focus, Narrator, light/dark) dressed in the web app's
-colors, fonts and shapes (`app/theme.ts`, copied by hand from the platform's
-`tokens.css`). The primary color is the instance's (`ClientConfig.theme.primary`);
-the app adjusts its shade where it misses contrast. Fonts are bundled, so
-nothing loads from the network.
+controls (keyboard, focus, Narrator) dressed in the web app's colors, fonts
+and shapes (`app/theme.ts`, copied by hand from the platform's
+`tokens.css`). Windows picks one of three themes (`useThemeMode`): light,
+dark, or high contrast under a Windows contrast theme, which is the
+platform's black, white and yellow with square corners and no shadows. The
+primary color is the instance's (`ClientConfig.theme.primary`); the app
+adjusts its shade where it misses contrast, and high contrast ignores it.
+Shadows are two warm layers, a contact shadow and a faint ambient one.
+
+- **Atmosphere** (`app/atmosphere.ts`): a fine paper grain on the page and
+  on every surface, a dot grid and a soft glow in the primary, none in high
+  contrast. The theme root sets the grain per mode as two custom
+  properties; a surface reads `SURFACE_GRAIN`.
+- **Motion** (`app/motion.ts`): the platform's motion tokens and shared
+  classes (enter, fade, press, lift, draw, a stagger of at most six). A
+  view arrives with `enter` when the top-level route changes. Components
+  compose these classes instead of writing keyframes; under reduced motion
+  a movement keeps its fade and loses its travel.
+- **Empty states** (`components/EmptyState.tsx`): a sketch that draws
+  itself once, a title in the italic display serif and one sentence.
+  The sketches (`components/Sketch.tsx`) are read from their SVG files at
+  build time; no markup is injected.
+
+The fonts, the grain, the dot grid and the sketches are byte-identical
+copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
+`graphics/dot-grid.svg`, `graphics/sketches/`), bundled under
+`src/assets/`, so nothing loads from the network.
 
 ## Security Notes
 

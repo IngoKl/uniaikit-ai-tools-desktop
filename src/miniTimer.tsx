@@ -4,7 +4,7 @@ import { FluentProvider } from "@fluentui/react-components";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
-import { createThemes, usePrefersDark } from "@/app/theme";
+import { createThemes, useThemeMode } from "@/app/theme";
 import { MiniTimer } from "@/features/learning/timer/MiniTimer";
 import { createI18n } from "@/i18n";
 import { createMiniTimerBridge } from "@/platform/miniTimer";
@@ -13,9 +13,9 @@ const THEMES = createThemes(null);
 const bridge = createMiniTimerBridge();
 
 function Window() {
-  const dark = usePrefersDark();
+  const mode = useThemeMode();
   return (
-    <FluentProvider theme={dark ? THEMES.dark : THEMES.light} style={{ height: "100%" }}>
+    <FluentProvider theme={THEMES[mode]} style={{ height: "100%" }}>
       <MiniTimer bridge={bridge} />
     </FluentProvider>
   );

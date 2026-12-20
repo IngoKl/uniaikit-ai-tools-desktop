@@ -2,7 +2,8 @@
  * The main window frame, modeled on the web app: a warm page carrying the
  * wordmark, credits and account on top, the navigation rail on the left and
  * the current view on a card surface. Below about 900 px the rail shows icons
- * only.
+ * only. Behind it all sit the page grain, a dot grid and a soft glow
+ * (`atmosphere.ts`); a view arrives with the shared enter motion.
  */
 import {
   Avatar,
@@ -50,7 +51,9 @@ import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDia
 import { useTelemetryReporter } from "@/features/telemetry/telemetry";
 import { creditCount, formatCredits } from "@/lib/format";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
-import { fonts } from "./theme";
+import { PAGE_GRAIN, useAtmosphereStyles } from "./atmosphere";
+import { useMotionStyles } from "./motion";
+import { fonts, useThemeMode } from "./theme";
 
 const NARROW = "@media (max-width: 900px)";
 
@@ -64,7 +67,10 @@ const useStyles = makeStyles({
     boxSizing: "border-box",
     padding: `0 ${tokens.spacingHorizontalM} ${tokens.spacingVerticalM} 0`,
     backgroundColor: tokens.colorNeutralBackground2,
+    backgroundImage: PAGE_GRAIN,
+    isolation: "isolate",
   },
+  view: { height: "100%" },
   header: {
     gridColumn: "1 / 3",
     display: "flex",
@@ -175,6 +181,9 @@ function currentKey(pathname: string): NavKey {
 export function AppShell() {
   const styles = useStyles();
   const surface = useSurfaceStyles();
+  const atmosphere = useAtmosphereStyles();
+  const motionStyles = useMotionStyles();
+  const mode = useThemeMode();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -236,6 +245,12 @@ export function AppShell() {
 
   return (
     <div className={styles.root}>
+      {mode !== "contrast" && (
+        <div className={atmosphere.layers} aria-hidden="true">
+          <div className={mergeClasses(atmosphere.dots, mode === "dark" && atmosphere.dotsDark)} />
+          <div className={mergeClasses(atmosphere.glow, mode === "dark" && atmosphere.glowDark)} />
+        </div>
+      )}
       <TelemetryConsentDialog />
       <header className={styles.header}>
         <span className={styles.wordmark}>{t("app.name")}</span>
@@ -297,7 +312,13 @@ export function AppShell() {
       <main className={mergeClasses(surface.surface, styles.main)}>
         {/* The editor's open documents outlive a switch to another view. */}
         <EditorSessionProvider>
-          <Outlet />
+          {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
+          <div
+            key={pathname.split("/")[1] ?? ""}
+            className={mergeClasses(styles.view, motionStyles.enter)}
+          >
+            <Outlet />
+          </div>
         </EditorSessionProvider>
       </main>
     </div>

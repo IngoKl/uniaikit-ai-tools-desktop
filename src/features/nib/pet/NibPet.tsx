@@ -26,6 +26,7 @@ import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-compon
 import { DismissRegular, MailRegular, MicRegular } from "@fluentui/react-icons";
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { usePrefersReducedMotion } from "@/app/motion";
 import type {
   NibPetBridge,
   NibPetBubble,
@@ -65,19 +66,6 @@ function remainingOf(countdown: NibPetCountdown | null, at: number, now: number)
   if (countdown === null) return 0;
   if (countdown.paused) return countdown.remainingSeconds;
   return Math.max(0, countdown.remainingSeconds - Math.floor((now - at) / 1000));
-}
-
-function usePrefersReducedMotion(): boolean {
-  const query = "(prefers-reduced-motion: reduce)";
-  const [reduced, setReduced] = useState(() => window.matchMedia?.(query).matches ?? false);
-  useEffect(() => {
-    const list = window.matchMedia?.(query);
-    if (list === undefined) return;
-    const change = () => setReduced(list.matches);
-    list.addEventListener("change", change);
-    return () => list.removeEventListener("change", change);
-  }, []);
-  return reduced;
 }
 
 const hop = {

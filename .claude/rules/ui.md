@@ -11,14 +11,26 @@ paths:
 
 Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-feel).
 
+- **The rules** are the family's: the meta repo's `design/experience/`
+  (how a view behaves; the reviewer's questions), `design/visual-design/`
+  and `design/language-design/`. Review a view against them.
 - **Theme** (`src/app/theme.ts`, `brand.ts`): warm paper page
   (`colorNeutralBackground2`) under card surfaces (`colorNeutralBackground1`),
-  hairline `colorNeutralStroke2` borders, radii 6/8/12 px, Hanken Grotesk,
-  Instrument Serif for page titles, Fraunces for the wordmark (fonts bundled
-  in `src/assets/fonts/`). The primary comes from the instance
-  (`createThemes(primary)`, contrast-checked); never hard-code a color in a
-  component, use `tokens.*`.
-- **Building blocks:** `PageHeader` (serif h1, lead, actions), `Surface`
+  hairline `colorNeutralStroke2` borders, radii 6/8/12 px, two-layer warm
+  shadows, Hanken Grotesk, Instrument Serif for page titles (its italic for
+  empty-state titles), Fraunces for the wordmark (fonts bundled in
+  `src/assets/fonts/`). Three themes by `useThemeMode`: light, dark, high
+  contrast. The primary comes from the instance (`createThemes(primary)`,
+  contrast-checked); never hard-code a color in a component, use `tokens.*`.
+- **Atmosphere** (`src/app/atmosphere.ts`): a surface of its own takes
+  `backgroundImage: SURFACE_GRAIN`; the page grain, dots and glow belong to
+  `AppShell`.
+- **Motion** (`src/app/motion.ts`): compose `useMotionStyles()` (enter,
+  fade, press, lift, draw, `staggerClass`) and `motion.*` timings; no
+  keyframes or durations of a component's own. An entrance plays when a
+  node mounts, never on a re-render.
+- **Building blocks:** `PageHeader` (serif h1, lead, actions), `EmptyState`
+  (sketch, italic title, one sentence, one action), `Surface`
   (raised card; `useSurfaceStyles` for elements that need their own tag),
   `ToolIconChip`, `ErrorState`, `MarkdownView` (the only way model text is
   rendered), `ResultActions` (Kopieren, Als Datei speichern, credits; for
@@ -35,6 +47,6 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
 - **Accessibility:** accessible names on every control, visible label inside
   the accessible name, groups as `fieldset` + `legend`, live regions for
   progress (`role="status"`), errors as `role="alert"`. Motion respects
-  `prefers-reduced-motion`.
+  `prefers-reduced-motion` through `motion.ts`.
 - Check a visual change in the browser (`npm run dev:mock`, port 1430) in
   light and dark, wide and below 900 px.
