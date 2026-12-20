@@ -23,7 +23,7 @@ describe("Verlauf", () => {
     ).toBeVisible();
     expect(rows[0]).toHaveTextContent("Projektbericht.pdf");
     expect(rows[0]).toHaveTextContent("Fertig");
-    expect(rows[0]).toHaveTextContent("1.50");
+    expect(rows[0]).toHaveTextContent("1,50");
     expect(rows[1]).toHaveTextContent("Fehlgeschlagen");
     expect(rows[2]).toHaveTextContent("Abgebrochen");
     expect(screen.getByText("1–3 von 3")).toBeVisible();
@@ -83,7 +83,7 @@ describe("Verlauf", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Zusammenfassung" })).toBeVisible();
     const result = screen.getByRole("region", { name: "Ergebnis" });
     expect(within(result).getByText("wichtigsten Ergebnisse")).toBeVisible();
-    expect(within(result).getByText("1.50 Credits verbraucht")).toBeVisible();
+    expect(within(result).getByText("1,50 Credits verbraucht")).toBeVisible();
     expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
     expect(screen.getByText("Eingabe: Projektbericht.pdf")).toBeVisible();
   });

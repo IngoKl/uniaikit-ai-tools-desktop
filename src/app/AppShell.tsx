@@ -48,6 +48,7 @@ import { EditorSessionProvider } from "@/features/editor/session";
 import { useLearningName } from "@/features/learning/learning";
 import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
 import { useTelemetryReporter } from "@/features/telemetry/telemetry";
+import { formatCredits } from "@/lib/format";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { fonts } from "./theme";
 
@@ -174,7 +175,7 @@ function currentKey(pathname: string): NavKey {
 export function AppShell() {
   const styles = useStyles();
   const surface = useSurfaceStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const me = useMe();
@@ -239,7 +240,9 @@ export function AppShell() {
       <header className={styles.header}>
         <span className={styles.wordmark}>{t("app.name")}</span>
         {balance !== undefined && (
-          <Caption1 className={styles.credits}>{t("app.credits", { balance })}</Caption1>
+          <Caption1 className={styles.credits}>
+            {t("app.credits", { balance: formatCredits(balance, i18n.language) })}
+          </Caption1>
         )}
         {me.data && (
           <Menu>

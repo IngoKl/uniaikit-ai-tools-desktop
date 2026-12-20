@@ -30,6 +30,7 @@ import { useTranslation } from "react-i18next";
 import type { ProposalCard } from "@/api/types";
 import { useServices } from "@/app/services";
 import { visuallyHidden } from "@/components/visuallyHidden";
+import { formatCredits } from "@/lib/format";
 import { documentKind, lineDiff, transferPairs } from "./localFolders";
 
 const PREVIEW_LINES = 12;
@@ -264,7 +265,7 @@ export function ApprovalCard({
   onDismiss,
 }: ApprovalCardProps) {
   const styles = useStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const titleId = useId();
   const destructive = proposal.effect === "destructive";
   const trash = proposal.tool === "delete_files";
@@ -293,7 +294,9 @@ export function ApprovalCard({
       {trash && <Body1>{t("chats.folders.approval.trashNote")}</Body1>}
       {proposal.credits != null && (
         <Caption1 className={styles.meta}>
-          {t("chats.folders.approval.credits", { credits: proposal.credits })}
+          {t("chats.folders.approval.credits", {
+            credits: formatCredits(proposal.credits, i18n.language),
+          })}
         </Caption1>
       )}
       {error && (

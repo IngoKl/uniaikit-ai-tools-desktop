@@ -8,6 +8,7 @@ import { CheckmarkRegular, CopyRegular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
+import { formatCredits } from "@/lib/format";
 import { SaveButton, SaveStatusMessage, useSaveAction } from "./SaveResult";
 
 const useStyles = makeStyles({
@@ -34,7 +35,7 @@ export function ResultActions({
   size?: "small" | "medium";
 }) {
   const styles = useStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState(false);
   const saving = useSaveAction(result, fileName ?? t("save.defaultName"));
 
@@ -65,7 +66,11 @@ export function ResultActions({
           onSave={() => void saving.save()}
         />
         <span className={styles.grow} />
-        {credits != null && <Caption1>{t("result.credits", { credits })}</Caption1>}
+        {credits != null && (
+          <Caption1>
+            {t("result.credits", { credits: formatCredits(credits, i18n.language) })}
+          </Caption1>
+        )}
       </div>
       <SaveStatusMessage status={saving.status} />
     </div>

@@ -82,7 +82,7 @@ describe("Chats", () => {
 
     expect(await screen.findByText("Think-Pair-Share")).toBeVisible();
     expect(questions()).toHaveLength(1);
-    expect(await screen.findByText("1.00 Credits verbraucht")).toBeVisible();
+    expect(await screen.findByText("1 Credits verbraucht")).toBeVisible();
     expect(box).toHaveValue("");
     // Stored with the first message, named after it, and now the open chat.
     await waitFor(() =>
@@ -101,11 +101,11 @@ describe("Chats", () => {
     const box = await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
     expect(questions()).toHaveLength(1);
     await user.type(box, "Und für die zweite Sitzung?{Enter}");
-    await screen.findByText("1.00 Credits verbraucht");
+    await screen.findByText("1 Credits verbraucht");
 
     await user.type(box, "Danke!{Enter}");
     await waitFor(() => expect(questions()).toHaveLength(3));
-    await waitFor(() => expect(screen.getAllByText("1.00 Credits verbraucht")).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByText("1 Credits verbraucht")).toHaveLength(1));
     expect(answers()).toHaveLength(3);
     expect(questions().map((question) => question.textContent)).toEqual([
       "Wie starte ich ein Seminar mit 30 Studierenden?",

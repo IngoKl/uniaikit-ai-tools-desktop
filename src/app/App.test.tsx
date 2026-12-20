@@ -23,7 +23,7 @@ describe("UniAiKit Desktop", () => {
 
     await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
 
-    expect(await screen.findByText("120.00 Credits")).toBeVisible();
+    expect(await screen.findByText("120 Credits")).toBeVisible();
     expect(screen.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
   });
 
@@ -35,7 +35,7 @@ describe("UniAiKit Desktop", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
     await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
 
-    expect(await screen.findByText("120.00 Credits")).toBeVisible();
+    expect(await screen.findByText("120 Credits")).toBeVisible();
   });
 
   it("lists the desktop tools and filters them", async () => {
@@ -75,7 +75,7 @@ describe("UniAiKit Desktop", () => {
     );
     expect(within(result).getByRole("heading", { name: "Zusammenfassung" })).toBeVisible();
     expect(within(result).getByText("wichtigsten Ergebnisse")).toBeVisible();
-    expect(within(result).getByText("1.00 Credits verbraucht")).toBeVisible();
+    expect(within(result).getByText("1 Credits verbraucht")).toBeVisible();
   });
 
   it("asks for input instead of running an empty form", async () => {

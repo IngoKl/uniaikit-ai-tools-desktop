@@ -20,6 +20,7 @@ import type { Run } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { ToolIcon } from "@/components/ToolIcon";
+import { formatCredits } from "@/lib/format";
 import { formatRunDate, HISTORY_PAGE_SIZE, useRunPage } from "./history";
 import { RunStatusBadge } from "./RunStatusBadge";
 
@@ -139,7 +140,11 @@ function RunRow({ run }: { run: Run }) {
         <RunStatusBadge status={run.status} />
       </TableCell>
       <TableCell>
-        {run.credits_charged ?? <span className={styles.muted}>{t("history.none")}</span>}
+        {run.credits_charged != null ? (
+          formatCredits(run.credits_charged, i18n.language)
+        ) : (
+          <span className={styles.muted}>{t("history.none")}</span>
+        )}
       </TableCell>
       <TableCell>{formatRunDate(run.created_at, i18n.language)}</TableCell>
     </TableRow>
