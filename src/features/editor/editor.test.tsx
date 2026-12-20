@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import type { createFakeDocuments } from "@/platform/fakeDocuments";
@@ -244,6 +244,26 @@ describe("Texteditor", () => {
     await user.click(screen.getByRole("button", { name: "Trotzdem speichern" }));
     await screen.findByText("Gespeichert");
     expect(documents.disk.files.get("Projektskizze.md")).toMatch(/Neu\. Mehr\.$/);
+  });
+
+  it("does nothing on Ctrl+S while there is nothing to save, like the disabled button", async () => {
+    const user = userEvent.setup();
+    const { services } = await openEditor();
+    const documents = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
+    const save = vi.spyOn(documents, "save");
+
+    await user.click(screen.getByRole("button", { name: "Öffnen" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Datei auf diesem PC …" }));
+    const text = await screen.findByRole("textbox", { name: "Text von Projektskizze.md" });
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
+
+    // Changed elsewhere, unchanged here: a save would only report a conflict.
+    documents.disk.writeExternally("Projektskizze.md", "Von woanders.");
+    await user.click(text);
+    await user.keyboard("{Control>}s{/Control}");
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByText(/inzwischen geändert/)).not.toBeInTheDocument();
+    expect(documents.disk.files.get("Projektskizze.md")).toBe("Von woanders.");
   });
 
   it("says when a file on this PC is not text", async () => {

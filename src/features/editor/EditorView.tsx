@@ -219,7 +219,8 @@ export function EditorView() {
     if (mod && !event.altKey && event.key.toLowerCase() === "s") {
       event.preventDefault();
       if (doc.source.kind === "scratch") void saveAsLocal();
-      else if (canSave) void session.save(doc.id);
+      // Like the Speichern button: nothing to save, nothing happens.
+      else if (canSave && isDirty(doc)) void session.save(doc.id);
     } else if (mod && event.altKey && event.key.toLowerCase() === "k" && helpAllowed) {
       event.preventDefault();
       toggleHelp();
