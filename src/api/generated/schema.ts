@@ -937,7 +937,9 @@ export interface paths {
      *     the model's and may be wrong; the app renders it as untrusted
      *     Markdown and says it came from a model. Costs credits where credits
      *     are on (`402`). A refusal the person can act on is
-     *     `400 flashcard_assist_failed` with a German `detail`.
+     *     `400 flashcard_assist_failed` with a German `detail` (the site's
+     *     word blocklist answers this way too); `503 model_unavailable` says
+     *     that no model is set up for the help.
      */
     post: operations["assistFlashcard"];
     delete?: never;
@@ -4829,6 +4831,15 @@ export interface operations {
       413: components["responses"]["PayloadTooLarge"];
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
+      /** @description No model is set up for the help (`model_unavailable`); the German `detail` says so. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
     };
   };
   speakFlashcard: {
