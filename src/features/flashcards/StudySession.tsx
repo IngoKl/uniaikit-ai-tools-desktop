@@ -45,6 +45,7 @@ import { useSurfaceStyles } from "@/components/Surface";
 import {
   ASSIST_MODES,
   type FlashcardSideName,
+  isRatingAlreadyRecorded,
   RATINGS,
   useAssistFlashcard,
   useFlashcardMediaUrl,
@@ -389,20 +390,26 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
   const submit = useCallback(
     (rating: FlashcardRatingValue) => {
       if (item === undefined || rate.isPending) return;
+      const advance = () => {
+        setRevealed(false);
+        shownAt.current = Date.now();
+        if (index + 1 < items.length) {
+          setIndex(index + 1);
+        } else {
+          // The batch is done; the platform says what is due now (a card
+          // rated „Nochmal“ may already be back).
+          setIndex(0);
+          void session.refetch();
+        }
+      };
       rate.mutate(
         { deckId: itemDeckId, key: item.key, rating, durationMs: Date.now() - shownAt.current },
         {
-          onSuccess: () => {
-            setRevealed(false);
-            shownAt.current = Date.now();
-            if (index + 1 < items.length) {
-              setIndex(index + 1);
-            } else {
-              // The batch is done; the platform says what is due now (a card
-              // rated „Nochmal“ may already be back).
-              setIndex(0);
-              void session.refetch();
-            }
+          onSuccess: advance,
+          onError: (error) => {
+            if (!isRatingAlreadyRecorded(error)) return;
+            rate.reset();
+            advance();
           },
         },
       );

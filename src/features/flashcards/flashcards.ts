@@ -8,8 +8,9 @@
  * platform; the app only shows what it is sent and sends the rating back.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { unwrap } from "@/api/client";
+import { isApiError } from "@/api/errors";
 import type {
   FlashcardAssistAnswer,
   FlashcardAssistMode,
@@ -79,21 +80,47 @@ export interface RateInput {
   durationMs: number;
 }
 
+/**
+ * The platform already holds this item's rating: a press after a lost answer
+ * repeated the attempt with another rating, and the first one stands.
+ */
+export function isRatingAlreadyRecorded(error: unknown): boolean {
+  return isApiError(error) && error.code === "idempotency_key_reused";
+}
+
 export function useRateFlashcard() {
   const { api } = useServices();
   const queryClient = useQueryClient();
+  // One key per attempt at an item, kept until the platform answers it, so a
+  // second press after a lost answer or a server error is recorded once.
+  const attempts = useRef(new Map<string, string>());
+  const attemptKey = (deckId: string, key: string): string => {
+    const attempt = `${deckId}/${key}`;
+    let idempotencyKey = attempts.current.get(attempt);
+    if (idempotencyKey === undefined) {
+      idempotencyKey = crypto.randomUUID();
+      attempts.current.set(attempt, idempotencyKey);
+    }
+    return idempotencyKey;
+  };
   return useMutation({
     mutationFn: ({ deckId, key, rating, durationMs }: RateInput): Promise<FlashcardRated> =>
       unwrap(
         api.POST("/api/v1/flashcards/decks/{deck_id}/reviews/", {
           params: {
             path: { deck_id: deckId },
-            header: { "Idempotency-Key": crypto.randomUUID() },
+            header: { "Idempotency-Key": attemptKey(deckId, key) },
           },
           body: { key, rating, duration_ms: Math.max(0, Math.round(durationMs)) },
         }),
       ),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks }),
+    onSuccess: (_rated, { deckId, key }) => {
+      attempts.current.delete(`${deckId}/${key}`);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks });
+    },
+    onError: (error, { deckId, key }) => {
+      if (isRatingAlreadyRecorded(error)) attempts.current.delete(`${deckId}/${key}`);
+    },
   });
 }
 

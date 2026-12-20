@@ -130,6 +130,65 @@ describe("Karteikarten", () => {
     expect(fetched).toBe(2);
   });
 
+  it("repeats a rating after a server error under the same Idempotency-Key", async () => {
+    const user = userEvent.setup();
+    const keys: (string | null)[] = [];
+    mockServer.use(
+      http.post(`${DECK_URL}/reviews/`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        if (keys.length > 1) return undefined;
+        return HttpResponse.json(
+          { success: false, error: "server_error", detail: "Gerade geht es nicht." },
+          { status: 503 },
+        );
+      }),
+    );
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Gerade geht es nicht.");
+
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("moves on when the platform already holds the card's rating", async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    mockServer.use(
+      http.post(`${DECK_URL}/reviews/`, () => {
+        calls += 1;
+        return calls === 1
+          ? HttpResponse.json(
+              { success: false, error: "server_error", detail: "Gerade geht es nicht." },
+              { status: 503 },
+            )
+          : HttpResponse.json(
+              {
+                success: false,
+                error: "idempotency_key_reused",
+                detail: "Diese Anfrage kam schon einmal mit anderem Inhalt.",
+              },
+              { status: 422 },
+            );
+      }),
+    );
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("leaves Space to a focused button", async () => {
     const user = userEvent.setup();
     await studyDeck();
