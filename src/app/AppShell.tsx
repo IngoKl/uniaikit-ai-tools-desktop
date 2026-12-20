@@ -48,7 +48,7 @@ import { EditorSessionProvider } from "@/features/editor/session";
 import { useLearningName } from "@/features/learning/learning";
 import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
 import { useTelemetryReporter } from "@/features/telemetry/telemetry";
-import { formatCredits } from "@/lib/format";
+import { creditCount, formatCredits } from "@/lib/format";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { fonts } from "./theme";
 
@@ -241,7 +241,10 @@ export function AppShell() {
         <span className={styles.wordmark}>{t("app.name")}</span>
         {balance !== undefined && (
           <Caption1 className={styles.credits}>
-            {t("app.credits", { balance: formatCredits(balance, i18n.language) })}
+            {t("app.credits", {
+              count: creditCount(balance),
+              balance: formatCredits(balance, i18n.language),
+            })}
           </Caption1>
         )}
         {me.data && (

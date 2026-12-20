@@ -75,7 +75,7 @@ describe("UniAiKit Desktop", () => {
     );
     expect(within(result).getByRole("heading", { name: "Zusammenfassung" })).toBeVisible();
     expect(within(result).getByText("wichtigsten Ergebnisse")).toBeVisible();
-    expect(within(result).getByText("1 Credits verbraucht")).toBeVisible();
+    expect(within(result).getByText("1 Credit verbraucht")).toBeVisible();
   });
 
   it("asks for input instead of running an empty form", async () => {

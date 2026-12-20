@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import type { WritingHelp } from "@/api/types";
 import { useServices } from "@/app/services";
 import { runErrorMessage } from "@/lib/errorMessage";
-import { formatCredits } from "@/lib/format";
+import { creditCount, formatCredits } from "@/lib/format";
 import { isRunActive } from "@/runs/runState";
 import { useToolRun } from "@/runs/useToolRun";
 import { insertText } from "./textInsert";
@@ -513,6 +513,7 @@ export function AiPanel({
           {succeeded && state.creditsCharged !== null && (
             <Caption1 className={styles.muted}>
               {t("result.credits", {
+                count: creditCount(state.creditsCharged),
                 credits: formatCredits(state.creditsCharged, i18n.language),
               })}
             </Caption1>

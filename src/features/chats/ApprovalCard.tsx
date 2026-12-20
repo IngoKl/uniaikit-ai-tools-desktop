@@ -30,7 +30,7 @@ import { useTranslation } from "react-i18next";
 import type { ProposalCard } from "@/api/types";
 import { useServices } from "@/app/services";
 import { visuallyHidden } from "@/components/visuallyHidden";
-import { formatCredits } from "@/lib/format";
+import { creditCount, formatCredits } from "@/lib/format";
 import { documentKind, lineDiff, transferPairs } from "./localFolders";
 
 const PREVIEW_LINES = 12;
@@ -295,6 +295,7 @@ export function ApprovalCard({
       {proposal.credits != null && (
         <Caption1 className={styles.meta}>
           {t("chats.folders.approval.credits", {
+            count: creditCount(proposal.credits),
             credits: formatCredits(proposal.credits, i18n.language),
           })}
         </Caption1>

@@ -8,7 +8,7 @@ import { CheckmarkRegular, CopyRegular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
-import { formatCredits } from "@/lib/format";
+import { creditCount, formatCredits } from "@/lib/format";
 import { SaveButton, SaveStatusMessage, useSaveAction } from "./SaveResult";
 
 const useStyles = makeStyles({
@@ -68,7 +68,10 @@ export function ResultActions({
         <span className={styles.grow} />
         {credits != null && (
           <Caption1>
-            {t("result.credits", { credits: formatCredits(credits, i18n.language) })}
+            {t("result.credits", {
+              count: creditCount(credits),
+              credits: formatCredits(credits, i18n.language),
+            })}
           </Caption1>
         )}
       </div>

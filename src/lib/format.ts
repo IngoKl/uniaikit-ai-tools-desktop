@@ -21,3 +21,11 @@ export function formatCredits(amount: string, locale: string): string {
     maximumFractionDigits: 2,
   }).format(value);
 }
+
+/**
+ * What picks the plural form of a credit amount („1 Credit“, „2 Credits“):
+ * the amount as a number, `NaN` (the „other“ form) when it is none.
+ */
+export function creditCount(amount: string): number {
+  return amount.trim() === "" ? Number.NaN : Number(amount);
+}

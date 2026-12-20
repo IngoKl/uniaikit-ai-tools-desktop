@@ -2,7 +2,8 @@
   "app": {
     "name": "UniAiKit",
     "loading": "Wird geladen …",
-    "credits": "{{balance}} Credits",
+    "credits_one": "{{balance}} Credit",
+    "credits_other": "{{balance}} Credits",
     "clearSearch": "Suche leeren"
   },
   "nav": {
@@ -96,7 +97,8 @@
     },
     "reasoning": "Gedankengang",
     "canceled": "Abgebrochen.",
-    "credits": "{{credits}} Credits verbraucht"
+    "credits_one": "{{credits}} Credit verbraucht",
+    "credits_other": "{{credits}} Credits verbraucht"
   },
   "save": {
     "defaultName": "Ergebnis",
@@ -246,7 +248,8 @@
         "documentPreview": "Inhalt als Text anzeigen",
         "transfers": "Diese Dateien",
         "folders": "Diese Ordner",
-        "credits": "Kostet etwa {{credits}} Credits.",
+        "credits_one": "Kostet etwa {{credits}} Credit.",
+        "credits_other": "Kostet etwa {{credits}} Credits.",
         "confirmed": "Ausführen: {{summary}}",
         "changeHint": "Bitte stattdessen: ",
         "destructiveTitle": "Der Chat möchte Dateien löschen",
