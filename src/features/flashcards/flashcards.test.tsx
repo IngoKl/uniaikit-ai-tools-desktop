@@ -414,6 +414,36 @@ describe("Karteikarten", () => {
     expect(await screen.findByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
   });
 
+  it("labels cards handed out ahead of time instead of counting zero", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/flashcards/today/`, () =>
+        HttpResponse.json({
+          success: true,
+          items: [
+            {
+              key: "c-mito",
+              card_id: "c-mito",
+              is_new: false,
+              deck_id: MOCK_DECK_ID,
+              deck_title: "Zellbiologie",
+              front: { markdown: "Welche Aufgabe haben Mitochondrien?", media: [], audio: [] },
+              back: { markdown: "ATP", media: [] },
+              previews: [],
+            },
+          ],
+          counts: { new: 0, learning: 0, review: 0, due: 0, total: 3 },
+          speech: false,
+        }),
+      ),
+    );
+    await renderApp({ path: "/karteikarten?today=true" });
+    expect(await screen.findByText("Welche Aufgabe haben Mitochondrien?")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Vorauslernen: Gerade ist nichts fällig. Diese Karten kämen in wenigen Minuten wieder dran.",
+    );
+    expect(screen.queryByText(/Neu: 0/)).not.toBeInTheDocument();
+  });
+
   it("studies today across every deck and rates each item in its own deck", async () => {
     const user = userEvent.setup();
     const ratings: string[] = [];

@@ -672,6 +672,7 @@
     "cards_one": "{{count}} card",
     "cards_other": "{{count}} cards",
     "counts": "New: {{new}} · Learning: {{learning}} · Review: {{review}}",
+    "ahead": "Learning ahead: nothing is due right now. These cards would come back in a few minutes.",
     "dueNone": "Nothing due today",
     "study": "Study",
     "studyDeck": "Study: {{title}}",

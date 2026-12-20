@@ -512,11 +512,15 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
       )}
       {counts !== undefined && (
         <Text role="status" className={styles.status}>
-          {t("flashcards.counts", {
-            new: counts.new,
-            learning: counts.learning,
-            review: counts.review,
-          })}
+          {/* Nothing is due, yet the platform hands out learning cards due
+              within minutes: say so, or the zeros contradict the card shown. */}
+          {item !== undefined && counts.new + counts.learning + counts.review === 0
+            ? t("flashcards.ahead")
+            : t("flashcards.counts", {
+                new: counts.new,
+                learning: counts.learning,
+                review: counts.review,
+              })}
         </Text>
       )}
       {item === undefined || session.isFetching ? (

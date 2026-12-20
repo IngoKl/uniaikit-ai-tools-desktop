@@ -672,6 +672,7 @@
     "cards_one": "{{count}} Karte",
     "cards_other": "{{count}} Karten",
     "counts": "Neu: {{new}} · Lernen: {{learning}} · Wiederholen: {{review}}",
+    "ahead": "Vorauslernen: Gerade ist nichts fällig. Diese Karten kämen in wenigen Minuten wieder dran.",
     "dueNone": "Heute nichts fällig",
     "study": "Lernen",
     "studyDeck": "Lernen: {{title}}",
