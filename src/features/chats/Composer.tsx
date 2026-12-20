@@ -133,7 +133,7 @@ export function Composer({
           size: formatBytes(problem.maxBytes, i18n.language),
         });
       case "too_many_files":
-        return t("form.tooManyFiles", { max: problem.max });
+        return t("form.tooManyFiles", { count: problem.max });
     }
   };
 

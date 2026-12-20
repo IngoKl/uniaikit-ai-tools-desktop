@@ -90,7 +90,7 @@ describe("Texteditor", () => {
     expect(suggestion.querySelector("ins")).toHaveTextContent("The");
     await user.click(changes);
     expect(suggestion).toHaveTextContent(/^The meeting is on Monday\.$/);
-    expect(within(panel).getByText(/von einer KI erzeugt/)).toBeInTheDocument();
+    expect(within(panel).getByText(/hat ein Modell erzeugt/)).toBeInTheDocument();
 
     expect(sent).toEqual([
       {

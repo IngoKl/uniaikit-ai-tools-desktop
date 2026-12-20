@@ -81,7 +81,7 @@ export function ToolForm({
       case "required":
         return t("form.required");
       case "too_many_files":
-        return t("form.tooManyFiles", { max: problem.max });
+        return t("form.tooManyFiles", { count: problem.max });
       case "file_type":
         return t("form.fileType", { file: problem.file });
       case "file_too_large":
