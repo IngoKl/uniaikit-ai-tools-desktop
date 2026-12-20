@@ -151,17 +151,20 @@ const NAV: NavItem[] = [
   { key: "editor", to: "/editor", icon: <DocumentEditRegular /> },
   { key: "meetings", to: "/meetings", icon: <MicRecordRegular /> },
   { key: "apps", to: "/apps", icon: <AppsRegular /> },
-  { key: "flashcards", to: "/karteikarten", icon: <CardUiPortraitFlipRegular /> },
-  { key: "courses", to: "/kurse", icon: <BookOpenRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
 ];
-/** The second group, „Assistenten“: each entry only while its switch is on. */
+/** The second group, „Lernen“: each entry only while its switch is on. */
+const LEARN: NavItem[] = [
+  { key: "flashcards", to: "/karteikarten", icon: <CardUiPortraitFlipRegular /> },
+  { key: "courses", to: "/kurse", icon: <BookOpenRegular /> },
+];
+/** The third group, „Assistenten“: each entry only while its switch is on. */
 const ASSISTANTS: NavItem[] = [
   { key: "nib", to: "/nib", icon: <BotSparkleRegular /> },
   { key: "learning", to: "/lernen", icon: <HatGraduationRegular /> },
 ];
 const SETTINGS: NavItem = { key: "settings", to: "/settings", icon: <SettingsRegular /> };
-const ALL_NAV = [...NAV, ...ASSISTANTS, SETTINGS];
+const ALL_NAV = [...NAV, ...LEARN, ...ASSISTANTS, SETTINGS];
 
 /** The `ClientConfig.features` switch behind an entry; entries without one always show. */
 const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
@@ -214,6 +217,7 @@ export function AppShell() {
   const nav = NAV.filter(
     (item) => switchedOn(item) && (item.key !== "kiChat" || (chatsOn && kiChat)),
   );
+  const learn = LEARN.filter(switchedOn);
   const assistants = ASSISTANTS.filter(switchedOn);
   const unreadCount = unread ?? 0;
 
@@ -292,6 +296,21 @@ export function AppShell() {
           <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
             {nav.map(tab)}
           </TabList>
+          {learn.length > 0 && (
+            <div>
+              <Caption1 id="nav-learn" className={styles.groupHeading}>
+                {t("nav.learn")}
+              </Caption1>
+              <TabList
+                vertical
+                aria-labelledby="nav-learn"
+                selectedValue={selected}
+                onTabSelect={(_, data) => go(data.value)}
+              >
+                {learn.map(tab)}
+              </TabList>
+            </div>
+          )}
           {assistants.length > 0 && (
             <div>
               <Caption1 id="nav-assistants" className={styles.groupHeading}>

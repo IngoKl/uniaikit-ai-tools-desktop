@@ -39,6 +39,22 @@ describe("the rail", () => {
     expect(within(nav).queryByRole("tablist", { name: "Assistenten" })).not.toBeInTheDocument();
   });
 
+  it("groups Lernkarten and Kurse under „Lernen“, hidden while both switches are off", async () => {
+    withFeatures({ flashcards: true, courses: true });
+    const { unmount } = await renderApp();
+    const nav = await rail();
+    const learn = await within(nav).findByRole("tablist", { name: "Lernen" });
+    expect(within(learn).getByRole("tab", { name: "Lernkarten" })).toBeVisible();
+    expect(within(learn).getByRole("tab", { name: "Kurse" })).toBeVisible();
+    unmount();
+
+    withFeatures({ flashcards: false, courses: false });
+    await renderApp();
+    const bare = await rail();
+    await within(bare).findByRole("tab", { name: "Chats" });
+    expect(within(bare).queryByRole("tablist", { name: "Lernen" })).not.toBeInTheDocument();
+  });
+
   it("shows each entry when its switch is on", async () => {
     withFeatures({ inbox: true, apps: true, nib: true, learning_assistant: false });
     await renderApp();
