@@ -11,6 +11,7 @@ in [architecture: What Lives Where](architecture.md#what-lives-where).
 | [Architecture](architecture.md)     | understand how the app is built and which rules hold it together             |
 | [Building](building.md)             | build the installer, lock a build to one instance, build offline             |
 | [Releasing](releasing.md)           | publish a version that installed apps update to; the signing key and secrets |
+| [Open decisions](open-decisions.md) | see findings that wait for the owner before they are fixed                   |
 
 The rules for every change are in [AGENTS.md](../AGENTS.md) and, per area,
 in `.claude/rules/`. The API contract is
