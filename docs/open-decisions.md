@@ -11,11 +11,8 @@ The most-used views were measured against the experience principles in
 the meta repository (`design/experience/README.md`). The low-risk findings
 were fixed in `d0aae8e`; the AI Act notice in chats, the line on where files
 go and the refusal of unusable files at the drop were decided and added
-since. Principle numbers are those of that page.
-
-1. **One word for stopping the model, on both surfaces (principle 10).**
-   The app and the web now say „Stopp“ for stopping a run. The learning
-   timer says „Beenden“, which stops a timer, not the model, so it may stay.
+since. Principle numbers are those of that page. Every finding of this
+review is decided; none waits.
 
 ## Decided to Keep
 
@@ -23,3 +20,6 @@ since. Principle numbers are those of that page.
   as they are: the quick bar's shortcut and clipboard controls remain
   visible (disabled while the quick bar is off), the two notification
   switches and the open per-kind inbox checkboxes remain.
+- **„Stopp“ and „Beenden“ (principle 10), 2026-12-20.** The app and the web
+  say „Stopp“ for stopping a run; the learning timer keeps „Beenden“, since
+  it stops a timer, not the model.
