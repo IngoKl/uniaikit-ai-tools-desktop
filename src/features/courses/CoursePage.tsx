@@ -29,15 +29,22 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { CourseOutlineStep, CourseView } from "@/api/types";
+import type { CourseDeck, CourseOutlineStep, CourseView } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
-import { useFlashcardDecks, useFlashcardsEnabled } from "@/features/flashcards/flashcards";
+import { useFlashcardsEnabled } from "@/features/flashcards/flashcards";
 import { OpenInBrowser } from "./BlockFrame";
 import { formatShare } from "./courseBlocks";
-import { courseLevel, useCourse, useCourseResults, useStartCourse } from "./courses";
+import {
+  courseLevel,
+  isNothingToSwitch,
+  useCourse,
+  useCourseResults,
+  useStartCourse,
+  useSwitchCourseVersion,
+} from "./courses";
 import { formatPoints } from "./VerdictPanel";
 
 const useStyles = makeStyles({
@@ -197,6 +204,11 @@ export function CoursePage({ courseId }: { courseId: string }) {
             {level}
           </Badge>
         )}
+        {data.version !== null && (
+          <Caption1 className={styles.muted}>
+            {t("courses.version.yours", { version: data.version })}
+          </Caption1>
+        )}
         {data.duration_minutes !== null && (
           <Caption1 className={styles.muted}>
             {t("courses.duration", { minutes: data.duration_minutes })}
@@ -222,6 +234,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
           </Caption1>
         </div>
       )}
+      <NewVersion course={data} />
       {data.reviewing && (
         <Body1 role="status" className={styles.note}>
           {t("courses.reviewing")}
@@ -229,7 +242,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       <Completion course={data} completed={completed} />
       <Outline course={data} onOpen={toStep} />
-      <Decks deckIds={data.deck_ids} />
+      <Decks decks={data.decks} />
       {data.results_page && <Results courseId={courseId} />}
     </div>
   );
@@ -387,48 +400,104 @@ function Outline({ course, onOpen }: { course: CourseView; onOpen: (stepId: stri
 }
 
 /**
- * The flashcard decks the course hands out (`CourseView.deck_ids`), studied in
- * the flashcards view. The ids come from the course; a title comes from the
- * person's own decks where the list holds the deck (and where it cannot be read
- * at all), else the deck is numbered.
- * Where flashcards are off on the platform there is nothing to open.
+ * The flashcard decks the course hands out (`CourseView.decks`, with the
+ * titles the platform names), studied in the flashcards view. Where
+ * flashcards are off on the platform there is nothing to open.
  */
-function Decks({ deckIds }: { deckIds: string[] }) {
+function Decks({ decks }: { decks: CourseDeck[] }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const enabled = useFlashcardsEnabled();
-  const decks = useFlashcardDecks(enabled && deckIds.length > 0);
-  if (!enabled || deckIds.length === 0) return null;
-  const titles = new Map((decks.data?.decks ?? []).map((deck) => [deck.id, deck.title]));
+  if (!enabled || decks.length === 0) return null;
   return (
     <section className={styles.outline} aria-labelledby="course-decks">
       <Subtitle1 as="h2" id="course-decks">
         {t("courses.flashcards.title")}
       </Subtitle1>
-      {decks.isPending ? (
-        <Spinner size="tiny" label={t("flashcards.loading")} />
-      ) : (
-        <ul className={styles.rows} aria-label={t("courses.flashcards.title")}>
-          {deckIds.map((deckId, index) => {
-            const title =
-              titles.get(deckId) ?? t("courses.flashcards.deckFallback", { number: index + 1 });
-            return (
-              <li key={deckId} className={styles.deck}>
-                <Body1>{title}</Body1>
-                <Button
-                  appearance="secondary"
-                  aria-label={t("courses.flashcards.openDeck", { title })}
-                  onClick={() => void navigate({ to: "/karteikarten", search: { deck: deckId } })}
-                >
-                  {t("courses.flashcards.open")}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className={styles.rows} aria-label={t("courses.flashcards.title")}>
+        {decks.map((deck) => (
+          <li key={deck.id} className={styles.deck}>
+            <Body1>{deck.title}</Body1>
+            <Button
+              appearance="secondary"
+              aria-label={t("courses.flashcards.openDeck", { title: deck.title })}
+              onClick={() => void navigate({ to: "/karteikarten", search: { deck: deck.id } })}
+            >
+              {t("courses.flashcards.open")}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </section>
+  );
+}
+
+/**
+ * A newer version of the course. With `switch` the run in progress can move
+ * there and the platform says what carries over; a completed run has none
+ * (`switch` is null) and takes the newer version by starting again, which the
+ * page's „Kurs wiederholen“ does. Nothing to move any more (`409`) is said
+ * plainly after the page read the course again.
+ */
+function NewVersion({ course }: { course: CourseView }) {
+  const styles = useStyles();
+  const surface = useSurfaceStyles();
+  const { t } = useTranslation();
+  const change = useSwitchCourseVersion(course.id);
+  const { newer_version: newer, switch: move } = course;
+  const nothing = isNothingToSwitch(change.error);
+  if (change.isSuccess && course.switch === null) {
+    return (
+      <Body1 role="status" className={styles.note}>
+        {t("courses.version.switched", { version: course.version })}
+      </Body1>
+    );
+  }
+  if (nothing) {
+    return (
+      <Body1 role="status" className={styles.note}>
+        {t("courses.version.nothingToSwitch")}
+      </Body1>
+    );
+  }
+  if (move !== null) {
+    return (
+      <section
+        className={mergeClasses(surface.surface, surface.compact, styles.panel)}
+        aria-labelledby="course-version-new"
+      >
+        <Subtitle2 as="h2" id="course-version-new">
+          {t("courses.version.newTitle", { version: move.version })}
+        </Subtitle2>
+        <Caption1 className={styles.muted}>{t("courses.version.keptIntro")}</Caption1>
+        <ul className={styles.list}>
+          <li>{t("courses.version.stepsKept", { count: move.steps_kept })}</li>
+          <li>{t("courses.version.answersKept", { count: move.answers_kept })}</li>
+          <li>{t("courses.version.answersOpen", { count: move.answers_open })}</li>
+        </ul>
+        <span>
+          <Button
+            appearance="primary"
+            disabledFocusable={change.isPending}
+            onClick={() => change.mutate()}
+          >
+            {change.isPending
+              ? t("courses.version.switching")
+              : t("courses.version.switch", { version: move.version })}
+          </Button>
+        </span>
+        {change.isError && <ErrorState error={change.error} />}
+      </section>
+    );
+  }
+  if (newer === null) return null;
+  return (
+    <Body1 role="status" className={styles.note}>
+      {course.may_retake
+        ? t("courses.version.newerRetake", { version: newer })
+        : t("courses.version.newer", { version: newer })}
+    </Body1>
   );
 }
 

@@ -772,11 +772,27 @@
     "transcript": "Transkript",
     "flashcards": {
       "title": "Lernkarten zum Kurs",
-      "deckFallback": "Lernkarten {{number}}",
       "open": "Lernkarten öffnen",
       "openDeck": "Lernkarten öffnen: {{title}}",
       "required_one": "Zum Abschluss musst du {{count}} Karte gelernt haben",
       "required_other": "Zum Abschluss musst du {{count}} Karten gelernt haben"
+    },
+    "version": {
+      "yours": "Version {{version}}",
+      "newTitle": "Neue Version verfügbar: Version {{version}}",
+      "keptIntro": "Beim Wechsel gilt:",
+      "stepsKept_one": "{{count}} gesehener Schritt bleibt erhalten",
+      "stepsKept_other": "{{count}} gesehene Schritte bleiben erhalten",
+      "answersKept_one": "{{count}} Antwort bleibt erhalten",
+      "answersKept_other": "{{count}} Antworten bleiben erhalten",
+      "answersOpen_one": "{{count}} Aufgabe hat sich geändert und ist wieder offen",
+      "answersOpen_other": "{{count}} Aufgaben haben sich geändert und sind wieder offen",
+      "switch": "Zu Version {{version}} wechseln",
+      "switching": "Du wechselst …",
+      "switched": "Du bist jetzt auf Version {{version}}.",
+      "nothingToSwitch": "Es gibt nichts zu wechseln: Dein Kurs läuft schon auf der neuesten Version.",
+      "newer": "Version {{version}} ist verfügbar.",
+      "newerRetake": "Version {{version}} ist verfügbar. Wenn du den Kurs wiederholst, startest du darauf."
     },
     "tone": {
       "info": "Hinweis",

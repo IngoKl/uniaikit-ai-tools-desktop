@@ -772,11 +772,27 @@
     "transcript": "Transcript",
     "flashcards": {
       "title": "Flashcards for the Course",
-      "deckFallback": "Flashcards {{number}}",
       "open": "Open Flashcards",
       "openDeck": "Open Flashcards: {{title}}",
       "required_one": "To finish the course, you need to have learned {{count}} card",
       "required_other": "To finish the course, you need to have learned {{count}} cards"
+    },
+    "version": {
+      "yours": "Version {{version}}",
+      "newTitle": "New Version Available: Version {{version}}",
+      "keptIntro": "When you switch:",
+      "stepsKept_one": "{{count}} step you have seen is kept",
+      "stepsKept_other": "{{count}} steps you have seen are kept",
+      "answersKept_one": "{{count}} answer is kept",
+      "answersKept_other": "{{count}} answers are kept",
+      "answersOpen_one": "{{count}} task has changed and is open again",
+      "answersOpen_other": "{{count}} tasks have changed and are open again",
+      "switch": "Switch to Version {{version}}",
+      "switching": "Switching …",
+      "switched": "You are now on version {{version}}.",
+      "nothingToSwitch": "There is nothing to switch: your course already runs on the newest version.",
+      "newer": "Version {{version}} is available.",
+      "newerRetake": "Version {{version}} is available. If you take the course again, you start on it."
     },
     "tone": {
       "info": "Note",

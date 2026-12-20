@@ -83,6 +83,39 @@ export function useStartCourse(courseId: string) {
   });
 }
 
+/** Whether an error is `409 course_nothing_to_switch`: there is no run in progress on an older version. */
+export function isNothingToSwitch(error: unknown): boolean {
+  return isApiError(error) && error.code === "course_nothing_to_switch";
+}
+
+/**
+ * Moving the run in progress to the newer version (`switchCourseVersion`);
+ * the platform decides what carries over (`CourseView.switch` counts it in
+ * advance). When there is nothing to move (the run changed elsewhere), the
+ * course is read again, so the page shows how the run stands.
+ */
+export function useSwitchCourseVersion(courseId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (): Promise<CourseDetail> =>
+      unwrap(
+        api.POST("/api/v1/courses/{course_id}/version/", {
+          params: { path: { course_id: courseId } },
+        }),
+      ),
+    onSuccess: (course) => {
+      queryClient.setQueryData(queryKeys.course(courseId), course);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.courseList });
+    },
+    onError: (error) => {
+      if (isNothingToSwitch(error)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.course(courseId) });
+      }
+    },
+  });
+}
+
 /**
  * A step. Fetching one is a visit on the platform, so it is read once per
  * opening: no refetch on focus or remount, dropped when the step closes.

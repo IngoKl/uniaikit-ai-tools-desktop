@@ -343,12 +343,22 @@ person; they are made and edited on the web.
   browser (`web_url`); that fallback stays, because a later platform adds
   kinds. Only the verdict's extras (`CourseVerdict`) are still read
   defensively.
-- **Decks.** `CourseView.deck_ids` lists the course's flashcard decks, each a
-  `deck_id` of the flashcards operations. The course page offers them
-  (titles from the person's decks, else numbered) and opens the deck in the
-  flashcards view; a `flashcards` block with a `deck_key` does the same.
-  Without a key (the person may not open the deck) or with the `flashcards`
-  switch off, the step opens in the browser.
+- **Decks.** `CourseView.decks` names the course's flashcard decks, each
+  with its `title` and the `id` that is a `deck_id` of the flashcards
+  operations (`deck_ids` is the same list of ids). The course page offers
+  them and opens the deck in the flashcards view; a `flashcards` block with a
+  `deck_key` does the same. The app never looks a title up in the person's
+  own decks: a course deck need not be among them. Without a key (the person
+  may not open the deck) or with the `flashcards` switch off, the step opens
+  in the browser.
+- **Versions.** The course page shows the run's `version`. While `switch` is
+  set (a run in progress on an older version) it offers „Zu Version N
+  wechseln“ with what carries over (`steps_kept`, `answers_kept`,
+  `answers_open`, counted by the platform in advance) and calls
+  `switchCourseVersion`; `409 course_nothing_to_switch` (the run changed
+  elsewhere) reads the course again and says there is nothing to switch.
+  With `newer_version` but no `switch` (a completed run) the page only names
+  the newer version: the existing „Kurs wiederholen“ (`retake`) starts on it.
 - **Untrusted text.** Prompts, feedback and explanations render through
   `MarkdownView`; a cloze text outside its gaps and an ordering's entries
   are plain text. A block that lets the model read shows its `notice` lines

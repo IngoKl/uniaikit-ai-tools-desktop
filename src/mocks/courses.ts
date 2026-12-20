@@ -8,7 +8,7 @@
  * contract's per-kind `data` schemas. Errors as the contract names them:
  * `course_not_found`, `course_not_started`, `course_step_unavailable`,
  * `course_step_not_found`, `course_step_pending` (with `pending`, `failed`,
- * `waiting`), `course_block_in_browser`, `attempts_used`, `validation_error`.
+ * `waiting`), `course_nothing_to_switch`, `course_block_in_browser`, `attempts_used`, `validation_error`.
  * Spread into `createHandlers` (`handlers.ts`); `resetCourses` restores the runs.
  */
 import { HttpResponse, http } from "msw";
@@ -17,10 +17,11 @@ import type {
   CourseEnrollment,
   CourseLesson,
   CourseResultRow,
+  CourseSwitch,
   CourseView,
 } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
-import { MOCK_COURSE_DECK_ID } from "./flashcards";
+import { MOCK_COURSE_DECK_ID, MOCK_COURSE_DECK_TITLE } from "./flashcards";
 
 export const MOCK_COURSE_ID = "c0a1b2c3-0001-4a00-8000-00000000c001";
 export const MOCK_DONE_COURSE_ID = "c0a1b2c3-0002-4a00-8000-00000000c002";
@@ -401,6 +402,10 @@ interface Run {
   current: string;
   picks: Record<string, string>;
   answers: Map<string, Answer>;
+  /** The version the run is on; a run begun here is on 1. */
+  version: number;
+  /** What `switchCourseVersion` would do, while the run is on an older version. */
+  switchInfo: CourseSwitch | null;
 }
 
 function newRun(): Run {
@@ -411,6 +416,8 @@ function newRun(): Run {
     current: "",
     picks: {},
     answers: new Map(),
+    version: 1,
+    switchInfo: null,
   };
 }
 
@@ -424,6 +431,16 @@ export function resetCourses() {
   };
 }
 resetCourses();
+
+/**
+ * Makes a newer version available to the run seeded for the course: the
+ * person's run stays on version 1 and `switch` counts what would carry over.
+ */
+export function seedNewerVersion(courseId: string, info: CourseSwitch) {
+  const run = runs[courseId];
+  if (run === undefined) throw new Error("seed the run first");
+  run.switchInfo = info;
+}
 
 /** Puts the person's run at a step, as if they had come that far (for tests that start midway). */
 export function seedCourseRun(courseId: string, current: string, seen: string[] = []) {
@@ -551,6 +568,9 @@ function doneEnrollment(): CourseEnrollment {
   };
 }
 
+/** The version „Methoden I“ offers to the person who finished version 1. */
+const DONE_NEWER_VERSION = 2;
+
 /** „Methoden I“ is finished until the person takes it again. */
 function isDone(course: MockCourse): boolean {
   return course.id === MOCK_DONE_COURSE_ID && runs[course.id]?.started !== true;
@@ -625,7 +645,12 @@ function viewOf(course: MockCourse): CourseView {
     may_retake: done || run?.completedAt != null,
     certificate_url: done ? `${MOCK_PLATFORM_URL}/user/courses/${course.id}/certificate/` : null,
     badge_url: null,
+    // A finished run offers the newer version without a switch: it starts again.
+    version: done ? 1 : run?.started === true ? run.version : null,
+    newer_version: done ? DONE_NEWER_VERSION : (run?.switchInfo?.version ?? null),
+    switch: done ? null : (run?.switchInfo ?? null),
     deck_ids: course.deckIds,
+    decks: course.deckIds.map((id) => ({ id, title: MOCK_COURSE_DECK_TITLE })),
   };
 }
 
@@ -755,8 +780,27 @@ export function courseHandlers(
         const fresh = newRun();
         fresh.started = true;
         fresh.current = pathOf(course, fresh)[0] ?? "end";
+        // A finished course starts again on the newer version it offers.
+        fresh.version = isDone(course) ? DONE_NEWER_VERSION : 1;
         runs[course.id] = fresh;
       }
+      return HttpResponse.json({ success: true, ...viewOf(course) });
+    }),
+
+    http.post(`${base}/api/v1/courses/:courseId/version/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const course = find(params.courseId);
+      if (course === undefined) return notFound();
+      const run = runs[course.id];
+      if (run === undefined || !run.started || run.switchInfo === null) {
+        return refusal(
+          409,
+          "course_nothing_to_switch",
+          "Es gibt keine neue Version, zu der dein Kurs wechseln könnte.",
+        );
+      }
+      run.version = run.switchInfo.version;
+      run.switchInfo = null;
       return HttpResponse.json({ success: true, ...viewOf(course) });
     }),
 

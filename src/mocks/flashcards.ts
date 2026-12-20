@@ -49,6 +49,7 @@ const MP3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x00, 0x00, 0x0
 export const MOCK_DECK_ID = "5b0f3a52-8d0e-4c1a-9f1e-2a7c4d3b9e01";
 /** The deck „Wissenschaftliches Arbeiten“ hands out (`CourseView.deck_ids`). */
 export const MOCK_COURSE_DECK_ID = "e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03";
+export const MOCK_COURSE_DECK_TITLE = "Statistik-Grundlagen";
 
 function initialDecks(): MockDeck[] {
   return [
@@ -90,7 +91,7 @@ function initialDecks(): MockDeck[] {
     },
     {
       id: MOCK_COURSE_DECK_ID,
-      title: "Statistik-Grundlagen",
+      title: MOCK_COURSE_DECK_TITLE,
       description: "Aus dem Kurs „Wissenschaftliches Arbeiten“.",
       kind: "frozen",
       cards: [

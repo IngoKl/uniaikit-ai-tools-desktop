@@ -8,6 +8,7 @@ import {
   MOCK_SHORT_COURSE_ID,
   resetCourses,
   seedCourseRun,
+  seedNewerVersion,
 } from "@/mocks/courses";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_COURSE_DECK_ID } from "@/mocks/flashcards";
@@ -1002,7 +1003,11 @@ describe("Kurse: flashcard decks", () => {
     expect(router.state.location.search).toEqual({ deck: MOCK_COURSE_DECK_ID });
   });
 
-  it("numbers a deck the person's list does not hold", async () => {
+  it("names a deck by the course's own titles, not the person's deck list", async () => {
+    const lookups: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      lookups.push(new URL(request.url).pathname);
+    });
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/flashcards/decks/`, () =>
         HttpResponse.json({ success: true, decks: [] }),
@@ -1011,8 +1016,11 @@ describe("Kurse: flashcard decks", () => {
     await renderApp({ path: COURSE_PATH });
     const section = await screen.findByRole("region", { name: "Lernkarten zum Kurs" });
     expect(
-      await within(section).findByRole("button", { name: "Lernkarten öffnen: Lernkarten 1" }),
+      within(section).getByRole("button", {
+        name: "Lernkarten öffnen: Statistik-Grundlagen",
+      }),
     ).toBeVisible();
+    expect(lookups).not.toContain("/api/v1/flashcards/decks/");
   });
 
   it("offers no decks for a course without flashcards", async () => {
@@ -1079,5 +1087,107 @@ describe("Kurse: flashcard decks", () => {
     expect(openExternal).toHaveBeenCalledWith(
       `${MOCK_PLATFORM_URL}/user/content/courses/${MOCK_COURSE_ID}/steps/s-start/`,
     );
+  });
+});
+
+describe("Kurse: versions", () => {
+  const SWITCH = { version: 3, steps_kept: 4, answers_kept: 2, answers_open: 1 };
+
+  it("shows the version of the run", async () => {
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    await renderApp({ path: COURSE_PATH });
+    await heading("Wissenschaftliches Arbeiten");
+    expect(await screen.findByText("Version 1")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /wechseln/ })).not.toBeInTheDocument();
+  });
+
+  it("shows no version before a run begins", async () => {
+    await renderApp({ path: COURSE_PATH });
+    await heading("Wissenschaftliches Arbeiten");
+    expect(screen.queryByText(/^Version \d/)).not.toBeInTheDocument();
+  });
+
+  it("offers the switch with what is kept and moves the run", async () => {
+    const user = userEvent.setup();
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    seedNewerVersion(MOCK_COURSE_ID, SWITCH);
+    const posts: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      if (request.method === "POST") posts.push(new URL(request.url).pathname);
+    });
+    await renderApp({ path: COURSE_PATH });
+    const panel = await screen.findByRole("region", {
+      name: "Neue Version verfügbar: Version 3",
+    });
+    expect(within(panel).getByText("4 gesehene Schritte bleiben erhalten")).toBeVisible();
+    expect(within(panel).getByText("2 Antworten bleiben erhalten")).toBeVisible();
+    expect(
+      within(panel).getByText("1 Aufgabe hat sich geändert und ist wieder offen"),
+    ).toBeVisible();
+    expect(screen.getByText("Version 1")).toBeVisible();
+
+    await user.click(within(panel).getByRole("button", { name: "Zu Version 3 wechseln" }));
+    expect(await screen.findByText("Du bist jetzt auf Version 3.")).toBeVisible();
+    expect(screen.getByText("Version 3")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /wechseln/ })).not.toBeInTheDocument();
+    expect(posts).toEqual([`/api/v1/courses/${MOCK_COURSE_ID}/version/`]);
+  });
+
+  it("says there is nothing to switch when the platform refuses and reads the course again", async () => {
+    const user = userEvent.setup();
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    seedNewerVersion(MOCK_COURSE_ID, SWITCH);
+    let reads = 0;
+    mockServer.events.on("request:start", ({ request }) => {
+      if (
+        request.method === "GET" &&
+        new URL(request.url).pathname === `/api/v1/courses/${MOCK_COURSE_ID}/`
+      ) {
+        reads += 1;
+      }
+    });
+    await renderApp({ path: COURSE_PATH });
+    const button = await screen.findByRole("button", { name: "Zu Version 3 wechseln" });
+    // The run moved on elsewhere: the platform has nothing to switch any more.
+    resetCourses();
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    await user.click(button);
+    expect(
+      await screen.findByText(
+        "Es gibt nichts zu wechseln: Dein Kurs läuft schon auf der neuesten Version.",
+      ),
+    ).toBeVisible();
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    expect(screen.queryByRole("button", { name: /wechseln/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the switch fails otherwise", async () => {
+    const user = userEvent.setup();
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    seedNewerVersion(MOCK_COURSE_ID, SWITCH);
+    mockServer.use(
+      http.post(`${API}/:courseId/version/`, () =>
+        HttpResponse.json(
+          { success: false, error: "server_error", detail: "Gerade nicht erreichbar." },
+          { status: 500 },
+        ),
+      ),
+    );
+    await renderApp({ path: COURSE_PATH });
+    await user.click(await screen.findByRole("button", { name: "Zu Version 3 wechseln" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Gerade nicht erreichbar.");
+    expect(screen.getByRole("button", { name: "Zu Version 3 wechseln" })).toBeVisible();
+  });
+
+  it("shows a newer version of a finished course without a switch", async () => {
+    await renderApp({ path: `/kurse/${MOCK_DONE_COURSE_ID}` });
+    expect(
+      await screen.findByText(
+        "Version 2 ist verfügbar. Wenn du den Kurs wiederholst, startest du darauf.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Version 1")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /wechseln/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kurs wiederholen" })).toBeVisible();
   });
 });
