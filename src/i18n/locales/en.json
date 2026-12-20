@@ -663,7 +663,7 @@
   },
   "flashcards": {
     "title": "Flashcards",
-    "lead": "Study your decks with spaced repetition. You create, import and edit decks on the website under “Inhalte → Karteikarten”.",
+    "lead": "Study your decks with spaced repetition. You create, import and edit decks on the website under “Inhalte → Lernkarten”.",
     "loading": "Loading your decks …",
     "listLabel": "Your Decks",
     "emptyTitle": "No Decks Yet",

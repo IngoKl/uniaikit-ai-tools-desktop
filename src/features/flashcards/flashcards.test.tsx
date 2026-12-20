@@ -34,7 +34,7 @@ function recordRatings() {
   return ratings;
 }
 
-describe("Karteikarten", () => {
+describe("Lernkarten", () => {
   it("lists the decks with what is due and opens one on the web", async () => {
     const user = userEvent.setup();
     const result = await renderApp({ path: "/karteikarten" });
@@ -596,7 +596,7 @@ describe("Karteikarten", () => {
     );
     await renderApp({ path: "/karteikarten" });
     expect(
-      await screen.findByText("Karteikarten sind auf UniAiKit (Mock) ausgeschaltet."),
+      await screen.findByText("Lernkarten sind auf UniAiKit (Mock) ausgeschaltet."),
     ).toBeVisible();
   });
 });

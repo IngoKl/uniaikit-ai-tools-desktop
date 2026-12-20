@@ -1,5 +1,5 @@
 /**
- * Data for the Karteikarten view: the person's decks (`listFlashcardDecks`),
+ * Data for the Lernkarten view: the person's decks (`listFlashcardDecks`),
  * a deck's next items (`getFlashcardSession`), the next items of every deck
  * („Heute lernen“, `getFlashcardToday`), the person's own rating
  * (`rateFlashcard`), a deck's images and sounds (`getFlashcardMedia`), reading aloud

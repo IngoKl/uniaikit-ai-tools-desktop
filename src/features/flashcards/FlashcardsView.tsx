@@ -1,8 +1,8 @@
 /**
- * Karteikarten: the person's decks with what is due today, the study
+ * Lernkarten: the person's decks with what is due today, the study
  * session of one deck (`?deck=`) and „Heute lernen“ over all of them
  * (`?today=1`). Decks are made, imported and edited on
- * the web („Inhalte → Karteikarten“); here they are studied. Titles and
+ * the web („Inhalte → Lernkarten“); here they are studied. Titles and
  * descriptions are written by people, so they are shown as plain text.
  */
 import {

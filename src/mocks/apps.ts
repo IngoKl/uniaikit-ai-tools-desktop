@@ -13,7 +13,7 @@ export const builderApps: BuilderApp[] = [
   {
     id: "7d0c1c52-0b55-4c39-9d1f-1f8c3a2e8a01",
     name: "Vokabeltrainer Englisch",
-    description: "Übt Vokabeln aus Unit 3 mit Karteikarten und einem kleinen Quiz.",
+    description: "Übt Vokabeln aus Unit 3 mit Lernkarten und einem kleinen Quiz.",
     owner_name: "Dana Beispiel",
     shared: false,
     published: true,
