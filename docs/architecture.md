@@ -274,9 +274,14 @@ and edited on the web.
   asks for the next batch when this one is done. Nothing is queued or kept
   offline: a rating that fails stays on screen with the server's reason.
 - **Card text is untrusted.** Sides and the model's help (`assistFlashcard`)
-  render through `MarkdownView`. A card's images (`side.media`) load through
-  the platform client as object URLs (`getFlashcardMedia`; CSP `blob:`),
-  never from an address in the Markdown.
+  render through `MarkdownView`. A card's images (`side.media`) and sounds
+  (`side.audio`, played with `<audio>`) load through the platform client as
+  object URLs (`getFlashcardMedia`; CSP `img-src` and `media-src` allow
+  `blob:`), never from an address in the Markdown.
+- **„Vorlesen“** shows while the session's `speech` is true: the app sends
+  the item's key and the side (`speakFlashcard`), never text, and plays the
+  answer once the person asked for it; a refusal stays on screen with the
+  server's reason.
 - **Help that gives the answer away waits for the back.** Before „Antwort
   zeigen“ only checking a typed answer is offered.
 - **„Heute lernen“** (`?today=1`, `getFlashcardToday`) is the same session

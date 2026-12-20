@@ -831,8 +831,9 @@ export interface paths {
      *     within the person's daily limits. Every item names its deck
      *     (`deck_id`, `deck_title`); its rating goes to that deck's
      *     `rateFlashcard`, its help to that deck's `assistFlashcard`, its
-     *     images to that deck's `getFlashcardMedia`. `counts` adds up all
-     *     decks. An empty `items` means nothing is due today.
+     *     images and sounds to that deck's `getFlashcardMedia`, „Vorlesen“ to
+     *     that deck's `speakFlashcard`. `counts` adds up all decks. An empty
+     *     `items` means nothing is due today.
      */
     get: operations["getFlashcardToday"];
     put?: never;
@@ -856,9 +857,11 @@ export interface paths {
      *     up to the person's daily limits. An empty `items` means nothing is
      *     due today. Here `deck` also carries `forecast`, the items coming
      *     due on each of the next days. A card's sides are Markdown; an image is named
-     *     `medien/<name>` and loaded with `getFlashcardMedia`. The app renders
-     *     the Markdown as untrusted text. A deck the person may not open
-     *     answers `404 flashcard_deck_not_found`.
+     *     `medien/<name>` and loaded with `getFlashcardMedia`, and so is each
+     *     sound a side lists in `audio`. The app renders the Markdown as
+     *     untrusted text. `speech` says whether `speakFlashcard` reads sides
+     *     aloud for this person. A deck the person may not open answers
+     *     `404 flashcard_deck_not_found`.
      */
     get: operations["getFlashcardSession"];
     put?: never;
@@ -901,10 +904,11 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * One image of a deck.
-     * @description `name` is what follows `medien/` in a card's Markdown. Only images
-     *     (png, jpeg, gif, webp) are kept in a deck. An image the deck does not
-     *     hold answers `404 flashcard_media_not_found`.
+     * One image or sound of a deck.
+     * @description `name` is what follows `medien/` in a card's Markdown, or a name
+     *     from a side's `audio`. Only images (png, jpeg, gif, webp) and sounds
+     *     (mp3, ogg, m4a) are kept in a deck. A file the deck does not hold
+     *     answers `404 flashcard_media_not_found`.
      */
     get: operations["getFlashcardMedia"];
     put?: never;
@@ -936,6 +940,35 @@ export interface paths {
      *     `400 flashcard_assist_failed` with a German `detail`.
      */
     post: operations["assistFlashcard"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/flashcards/decks/{deck_id}/speak/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * One side of an item read aloud, as audio.
+     * @description Reads the `front` or the `back` of the item `key` with the site's
+     *     voice, in the format the site's voice uses (`Content-Type` names
+     *     it). The words are the deck's own, without markup or sounds; the
+     *     request carries no text. Offered while `speech` in the session is
+     *     true; otherwise `403 flashcard_speech_unavailable`. Costs credits
+     *     where credits are on (`402`) and counts against the person's voice
+     *     limit (`429`). An item the deck does not hold answers
+     *     `404 flashcard_item_not_found`; a side with nothing to read,
+     *     `400 validation_error`; a voice service that fails,
+     *     `502 flashcard_speech_failed`.
+     */
+    post: operations["speakFlashcard"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2745,6 +2778,8 @@ export interface components {
       markdown: string;
       /** @description The image names the side shows (`medien/<name>`), for `getFlashcardMedia`. */
       media: string[];
+      /** @description The sounds the side plays, in order, each a name for `getFlashcardMedia`. The Markdown does not mention them. */
+      audio?: string[];
     };
     FlashcardPreview: {
       rating: number;
@@ -2766,15 +2801,24 @@ export interface components {
       deck: components["schemas"]["FlashcardDeck"];
       items: components["schemas"]["FlashcardItem"][];
       counts: components["schemas"]["FlashcardCounts"];
+      /** @description Whether `speakFlashcard` reads this person's cards aloud. */
+      speech?: boolean;
     };
     FlashcardTodayItem: components["schemas"]["FlashcardItem"] & {
-      /** @description The item's deck, for `rateFlashcard`, `assistFlashcard` and `getFlashcardMedia`. */
+      /** @description The item's deck, for `rateFlashcard`, `assistFlashcard`, `getFlashcardMedia` and `speakFlashcard`. */
       deck_id: string;
       deck_title: string;
     };
     FlashcardToday: components["schemas"]["Success"] & {
       items: components["schemas"]["FlashcardTodayItem"][];
       counts: components["schemas"]["FlashcardCounts"];
+      /** @description Whether `speakFlashcard` reads this person's cards aloud. */
+      speech?: boolean;
+    };
+    FlashcardSpeakRequest: {
+      key: string;
+      /** @enum {string} */
+      side: "front" | "back";
     };
     FlashcardRating: {
       key: string;
@@ -4720,14 +4764,14 @@ export interface operations {
       path: {
         /** @description `FlashcardDeck.id`. */
         deck_id: components["parameters"]["FlashcardDeckId"];
-        /** @description The image's name in the deck. */
+        /** @description The file's name in the deck. */
         name: string;
       };
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description The image. */
+      /** @description The image or sound. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -4737,6 +4781,9 @@ export interface operations {
           "image/jpeg": string;
           "image/gif": string;
           "image/webp": string;
+          "audio/mpeg": string;
+          "audio/ogg": string;
+          "audio/mp4": string;
         };
       };
       401: components["responses"]["Unauthorized"];
@@ -4782,6 +4829,53 @@ export interface operations {
       413: components["responses"]["PayloadTooLarge"];
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
+    };
+  };
+  speakFlashcard: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `FlashcardDeck.id`. */
+        deck_id: components["parameters"]["FlashcardDeckId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FlashcardSpeakRequest"];
+      };
+    };
+    responses: {
+      /** @description The side, spoken. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "audio/*": string;
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+      /** @description The voice service failed (`flashcard_speech_failed`); retry later. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
     };
   };
   listUpcomingAppointments: {

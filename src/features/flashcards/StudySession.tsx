@@ -21,7 +21,12 @@ import {
   Textarea,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowLeftRegular, CheckmarkCircleRegular, SparkleRegular } from "@fluentui/react-icons";
+import {
+  ArrowLeftRegular,
+  CheckmarkCircleRegular,
+  SparkleRegular,
+  Speaker2Regular,
+} from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -39,12 +44,14 @@ import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
 import {
   ASSIST_MODES,
+  type FlashcardSideName,
   RATINGS,
   useAssistFlashcard,
-  useFlashcardImage,
+  useFlashcardMediaUrl,
   useFlashcardSession,
   useFlashcardToday,
   useRateFlashcard,
+  useSpeakFlashcard,
 } from "./flashcards";
 
 const useStyles = makeStyles({
@@ -107,10 +114,67 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function CardImage({ deckId, reference }: { deckId: string; reference: string }) {
   const styles = useStyles();
-  const url = useFlashcardImage(deckId, reference);
+  const url = useFlashcardMediaUrl(deckId, reference);
   if (url === null) return null;
   // The card's Markdown carries the image's description; the picture repeats it.
   return <img className={styles.image} src={url} alt="" />;
+}
+
+function CardSound({ deckId, name, label }: { deckId: string; name: string; label: string }) {
+  const url = useFlashcardMediaUrl(deckId, name);
+  if (url === null) return null;
+  // biome-ignore lint/a11y/useMediaCaption: an Anki recording carries no transcript to caption it with
+  return <audio controls preload="none" src={url} aria-label={label} />;
+}
+
+function SpeakButton({
+  deckId,
+  itemKey,
+  side,
+  label,
+}: {
+  deckId: string;
+  itemKey: string;
+  side: FlashcardSideName;
+  label: string;
+}) {
+  const { t } = useTranslation();
+  const speak = useSpeakFlashcard();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      if (url !== null) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+  return (
+    <>
+      <Button
+        appearance="secondary"
+        size="small"
+        icon={<Speaker2Regular />}
+        disabledFocusable={speak.isPending}
+        onClick={() =>
+          speak.mutate(
+            { deckId, key: itemKey, side },
+            {
+              onSuccess: (blob) => {
+                if (typeof URL.createObjectURL === "function") setUrl(URL.createObjectURL(blob));
+              },
+            },
+          )
+        }
+      >
+        {label}
+      </Button>
+      {/* Plays once the person asked for it; the controls let them stop or repeat. */}
+      {url !== null && (
+        // biome-ignore lint/a11y/useMediaCaption: it speaks the side's text, shown right above
+        <audio controls autoPlay src={url} aria-label={t("flashcards.spoken")} />
+      )}
+      {speak.isError && <ErrorState error={speak.error} />}
+    </>
+  );
 }
 
 function CardSide({
@@ -118,13 +182,17 @@ function CardSide({
   side,
   label,
   labelId,
+  speak,
 }: {
   deckId: string;
   side: FlashcardSide;
   label: string;
   labelId: string;
+  speak: { itemKey: string; side: FlashcardSideName; label: string } | undefined;
 }) {
   const styles = useStyles();
+  const { t } = useTranslation();
+  const sounds = side.audio ?? [];
   return (
     <section className={styles.side} aria-labelledby={labelId}>
       <Caption1 as="h2" id={labelId} className={styles.sideLabel}>
@@ -134,6 +202,25 @@ function CardSide({
       {side.media.map((reference) => (
         <CardImage key={reference} deckId={deckId} reference={reference} />
       ))}
+      {sounds.map((name, position) => (
+        <CardSound
+          key={name}
+          deckId={deckId}
+          name={name}
+          label={t("flashcards.sound", { side: label, number: position + 1 })}
+        />
+      ))}
+      {speak !== undefined && (
+        <span className={styles.row}>
+          <SpeakButton
+            key={`${speak.itemKey}/${speak.side}`}
+            deckId={deckId}
+            itemKey={speak.itemKey}
+            side={speak.side}
+            label={speak.label}
+          />
+        </span>
+      )}
     </section>
   );
 }
@@ -225,7 +312,7 @@ function useStudySource(deckId: string | undefined) {
   const source = deckId === undefined ? today : deckSession;
   const deck: FlashcardDeck | undefined = deckId !== undefined ? deckSession.data?.deck : undefined;
   const items: StudyItem[] = source.data?.items ?? [];
-  return { source, deck, items, counts: source.data?.counts };
+  return { source, deck, items, counts: source.data?.counts, speech: source.data?.speech === true };
 }
 
 function dayLabel(iso: string, index: number, t: TFunction, locale: string) {
@@ -271,7 +358,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
   const surface = useSurfaceStyles();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { source: session, deck, items, counts } = useStudySource(deckId);
+  const { source: session, deck, items, counts, speech } = useStudySource(deckId);
   const rate = useRateFlashcard();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -429,6 +516,11 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
               side={item.front}
               label={t("flashcards.front")}
               labelId="flashcard-front"
+              speak={
+                speech
+                  ? { itemKey: item.key, side: "front", label: t("flashcards.speakFront") }
+                  : undefined
+              }
             />
             {revealed ? (
               <>
@@ -438,6 +530,11 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
                   side={item.back}
                   label={t("flashcards.backSide")}
                   labelId="flashcard-back"
+                  speak={
+                    speech
+                      ? { itemKey: item.key, side: "back", label: t("flashcards.speakBack") }
+                      : undefined
+                  }
                 />
                 <fieldset ref={ratingsRef} className={styles.ratings}>
                   <legend className={styles.legend}>

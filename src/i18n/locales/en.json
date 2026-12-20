@@ -709,7 +709,11 @@
     "forecastTitle_one": "Due tomorrow",
     "forecastTitle_other": "Due in the next {{count}} days",
     "today": "Today",
-    "tomorrow": "Tomorrow"
+    "tomorrow": "Tomorrow",
+    "speakFront": "Read the front aloud",
+    "speakBack": "Read the back aloud",
+    "spoken": "Read aloud",
+    "sound": "{{side}}: recording {{number}}"
   },
   "dictation": {
     "title": "Dictation",

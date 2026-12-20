@@ -1285,8 +1285,9 @@ paths:
         within the person's daily limits. Every item names its deck
         (`deck_id`, `deck_title`); its rating goes to that deck's
         `rateFlashcard`, its help to that deck's `assistFlashcard`, its
-        images to that deck's `getFlashcardMedia`. `counts` adds up all
-        decks. An empty `items` means nothing is due today.
+        images and sounds to that deck's `getFlashcardMedia`, „Vorlesen“ to
+        that deck's `speakFlashcard`. `counts` adds up all decks. An empty
+        `items` means nothing is due today.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
@@ -1310,9 +1311,11 @@ paths:
         up to the person's daily limits. An empty `items` means nothing is
         due today. Here `deck` also carries `forecast`, the items coming
         due on each of the next days. A card's sides are Markdown; an image is named
-        `medien/<name>` and loaded with `getFlashcardMedia`. The app renders
-        the Markdown as untrusted text. A deck the person may not open
-        answers `404 flashcard_deck_not_found`.
+        `medien/<name>` and loaded with `getFlashcardMedia`, and so is each
+        sound a side lists in `audio`. The app renders the Markdown as
+        untrusted text. `speech` says whether `speakFlashcard` reads sides
+        aloud for this person. A deck the person may not open answers
+        `404 flashcard_deck_not_found`.
       parameters:
         - $ref: "#/components/parameters/FlashcardDeckId"
         - $ref: "#/components/parameters/ClientHeader"
@@ -1366,22 +1369,23 @@ paths:
     get:
       tags: [flashcards]
       operationId: getFlashcardMedia
-      summary: One image of a deck.
+      summary: One image or sound of a deck.
       description: |
-        `name` is what follows `medien/` in a card's Markdown. Only images
-        (png, jpeg, gif, webp) are kept in a deck. An image the deck does not
-        hold answers `404 flashcard_media_not_found`.
+        `name` is what follows `medien/` in a card's Markdown, or a name
+        from a side's `audio`. Only images (png, jpeg, gif, webp) and sounds
+        (mp3, ogg, m4a) are kept in a deck. A file the deck does not hold
+        answers `404 flashcard_media_not_found`.
       parameters:
         - $ref: "#/components/parameters/FlashcardDeckId"
         - name: name
           in: path
           required: true
-          description: The image's name in the deck.
+          description: The file's name in the deck.
           schema: { type: string, maxLength: 255 }
         - $ref: "#/components/parameters/ClientHeader"
       responses:
         "200":
-          description: The image.
+          description: The image or sound.
           content:
             image/png:
               schema: { type: string, format: binary }
@@ -1390,6 +1394,12 @@ paths:
             image/gif:
               schema: { type: string, format: binary }
             image/webp:
+              schema: { type: string, format: binary }
+            audio/mpeg:
+              schema: { type: string, format: binary }
+            audio/ogg:
+              schema: { type: string, format: binary }
+            audio/mp4:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1433,6 +1443,50 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/flashcards/decks/{deck_id}/speak/:
+    post:
+      tags: [flashcards]
+      operationId: speakFlashcard
+      summary: One side of an item read aloud, as audio.
+      description: |
+        Reads the `front` or the `back` of the item `key` with the site's
+        voice, in the format the site's voice uses (`Content-Type` names
+        it). The words are the deck's own, without markup or sounds; the
+        request carries no text. Offered while `speech` in the session is
+        true; otherwise `403 flashcard_speech_unavailable`. Costs credits
+        where credits are on (`402`) and counts against the person's voice
+        limit (`429`). An item the deck does not hold answers
+        `404 flashcard_item_not_found`; a side with nothing to read,
+        `400 validation_error`; a voice service that fails,
+        `502 flashcard_speech_failed`.
+      parameters:
+        - $ref: "#/components/parameters/FlashcardDeckId"
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FlashcardSpeakRequest" }
+      responses:
+        "200":
+          description: The side, spoken.
+          content:
+            audio/*:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The voice service failed (`flashcard_speech_failed`); retry later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/calendar/upcoming/:
     get:
@@ -3841,6 +3895,10 @@ components:
           type: array
           description: The image names the side shows (`medien/<name>`), for `getFlashcardMedia`.
           items: { type: string }
+        audio:
+          type: array
+          description: The sounds the side plays, in order, each a name for `getFlashcardMedia`. The Markdown does not mention them.
+          items: { type: string }
     FlashcardPreview:
       type: object
       required: [rating, label, interval]
@@ -3871,13 +3929,14 @@ components:
               type: array
               items: { $ref: "#/components/schemas/FlashcardItem" }
             counts: { $ref: "#/components/schemas/FlashcardCounts" }
+            speech: { type: boolean, description: "Whether `speakFlashcard` reads this person's cards aloud." }
     FlashcardTodayItem:
       allOf:
         - $ref: "#/components/schemas/FlashcardItem"
         - type: object
           required: [deck_id, deck_title]
           properties:
-            deck_id: { type: string, description: "The item's deck, for `rateFlashcard`, `assistFlashcard` and `getFlashcardMedia`." }
+            deck_id: { type: string, description: "The item's deck, for `rateFlashcard`, `assistFlashcard`, `getFlashcardMedia` and `speakFlashcard`." }
             deck_title: { type: string }
     FlashcardToday:
       allOf:
@@ -3889,6 +3948,13 @@ components:
               type: array
               items: { $ref: "#/components/schemas/FlashcardTodayItem" }
             counts: { $ref: "#/components/schemas/FlashcardCounts" }
+            speech: { type: boolean, description: "Whether `speakFlashcard` reads this person's cards aloud." }
+    FlashcardSpeakRequest:
+      type: object
+      required: [key, side]
+      properties:
+        key: { type: string, maxLength: 48 }
+        side: { type: string, enum: [front, back] }
     FlashcardRating:
       type: object
       required: [key, rating]

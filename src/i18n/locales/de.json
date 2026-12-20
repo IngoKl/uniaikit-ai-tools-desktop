@@ -709,7 +709,11 @@
     "forecastTitle_one": "Fällig am nächsten Tag",
     "forecastTitle_other": "Fällig in den nächsten {{count}} Tagen",
     "today": "Heute",
-    "tomorrow": "Morgen"
+    "tomorrow": "Morgen",
+    "speakFront": "Vorderseite vorlesen",
+    "speakBack": "Rückseite vorlesen",
+    "spoken": "Vorgelesen",
+    "sound": "{{side}}: Tonaufnahme {{number}}"
   },
   "dictation": {
     "title": "Diktieren",

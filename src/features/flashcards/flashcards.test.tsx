@@ -189,6 +189,65 @@ describe("Karteikarten", () => {
     expect(within(back).getByText("[Ribosom]")).toBeInTheDocument();
   });
 
+  it("plays a card's sound and reads a side aloud on request", async () => {
+    const user = userEvent.setup();
+    let made = 0;
+    Object.assign(URL, {
+      createObjectURL: () => {
+        made += 1;
+        return `blob:mock/${made}`;
+      },
+      revokeObjectURL: () => {},
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(URL, "createObjectURL");
+      Reflect.deleteProperty(URL, "revokeObjectURL");
+    });
+    const spoken: unknown[] = [];
+    mockServer.events.on("request:start", async ({ request }) => {
+      if (new URL(request.url).pathname.endsWith("/speak/")) {
+        spoken.push(await request.clone().json());
+      }
+    });
+    await studyDeck();
+    for (let card = 0; card < 2; card += 1) {
+      await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+      await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    }
+    const front = await screen.findByRole("region", { name: "Vorderseite" });
+    await waitFor(() =>
+      expect(within(front).getByLabelText("Vorderseite: Tonaufnahme 1")).toHaveAttribute(
+        "src",
+        expect.stringMatching(/^blob:mock\//),
+      ),
+    );
+    await user.click(within(front).getByRole("button", { name: "Vorderseite vorlesen" }));
+    expect(await within(front).findByLabelText("Vorgelesen")).toHaveAttribute(
+      "src",
+      expect.stringMatching(/^blob:mock\//),
+    );
+    expect(spoken).toEqual([{ key: "c-kern", side: "front" }]);
+
+    mockServer.use(
+      http.post(`${DECK_URL}/speak/`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: "flashcard_speech_unavailable",
+            detail: "Vorlesen ist hier nicht verfügbar.",
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    const back = screen.getByRole("region", { name: "Rückseite" });
+    await user.click(within(back).getByRole("button", { name: "Rückseite vorlesen" }));
+    expect(await within(back).findByRole("alert")).toHaveTextContent(
+      "Vorlesen ist hier nicht verfügbar.",
+    );
+  });
+
   it("says so when nothing is due and fetches again after the last card", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/karteikarten?deck=e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03" });

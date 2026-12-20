@@ -21,6 +21,8 @@ interface MockCard {
   front: string;
   back: string;
   media?: string[];
+  /** Sounds the front plays, as names for `getFlashcardMedia`. */
+  sounds?: string[];
   isNew: boolean;
 }
 
@@ -40,6 +42,9 @@ const PIXEL = Uint8Array.from(
   ),
   (char) => char.charCodeAt(0),
 );
+
+/** The first bytes of an MP3 file, enough for an `<audio>` source. */
+const MP3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
 export const MOCK_DECK_ID = "5b0f3a52-8d0e-4c1a-9f1e-2a7c4d3b9e01";
 
@@ -69,6 +74,7 @@ function initialDecks(): MockDeck[] {
           key: "c-kern",
           front: "Was enthält der Zellkern?",
           back: "Die DNA, also die Erbinformation der Zelle.",
+          sounds: ["zellkern.mp3"],
           isNew: true,
         },
       ],
@@ -149,7 +155,7 @@ function itemPayload(card: MockCard): FlashcardItem {
     key: card.key,
     card_id: card.key,
     is_new: card.isNew,
-    front: { markdown: card.front, media: [] },
+    front: { markdown: card.front, media: [], audio: card.sounds ?? [] },
     back: { markdown: card.back, media: card.media ?? [] },
     previews: PREVIEW_LABELS.map((label, index) => ({
       rating: index + 1,
@@ -194,6 +200,7 @@ export function flashcardHandlers(
         deck: { ...deckPayload(deck), forecast: forecast(deck) },
         items,
         counts: counts(deck),
+        speech: true,
       });
     }),
 
@@ -218,6 +225,7 @@ export function flashcardHandlers(
           due: sum((entry) => entry.due),
           total: sum((entry) => entry.total),
         },
+        speech: true,
       });
     }),
 
@@ -248,15 +256,33 @@ export function flashcardHandlers(
       if (!isAuthorized(request)) return unauthorized();
       const deck = findDeck(params.deckId);
       if (deck === undefined) return deckNotFound();
-      const known = deck.cards.some((card) => card.media?.includes(`medien/${params.name}`));
+      const name = String(params.name);
+      if (deck.cards.some((card) => card.sounds?.includes(name))) {
+        return new HttpResponse(MP3, { headers: { "Content-Type": "audio/mpeg" } });
+      }
+      const known = deck.cards.some((card) => card.media?.includes(`medien/${name}`));
       if (!known) {
         return refusal(
           404,
           "flashcard_media_not_found",
-          "Dieses Bild gibt es in dem Stapel nicht.",
+          "Dieses Bild oder diese Tonaufnahme gibt es im Stapel nicht.",
         );
       }
       return new HttpResponse(PIXEL, { headers: { "Content-Type": "image/png" } });
+    }),
+
+    http.post(`${base}/api/v1/flashcards/decks/:deckId/speak/`, async ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const deck = findDeck(params.deckId);
+      if (deck === undefined) return deckNotFound();
+      const body = (await request.json()) as { key?: unknown; side?: unknown };
+      if (body.side !== "front" && body.side !== "back") {
+        return refusal(400, "validation_error", "Wähle die Vorder- oder die Rückseite.");
+      }
+      if (!deck.cards.some((entry) => entry.key === body.key)) {
+        return refusal(404, "flashcard_item_not_found", "Diese Karte gibt es in dem Stapel nicht.");
+      }
+      return new HttpResponse(MP3, { headers: { "Content-Type": "audio/mpeg" } });
     }),
 
     http.post(`${base}/api/v1/flashcards/decks/:deckId/assist/`, async ({ request, params }) => {

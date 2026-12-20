@@ -2,7 +2,8 @@
  * Data for the Karteikarten view: the person's decks (`listFlashcardDecks`),
  * a deck's next items (`getFlashcardSession`), the next items of every deck
  * („Heute lernen“, `getFlashcardToday`), the person's own rating
- * (`rateFlashcard`), a deck's images (`getFlashcardMedia`) and the model's
+ * (`rateFlashcard`), a deck's images and sounds (`getFlashcardMedia`), reading aloud
+ * (`speakFlashcard`) and the model's
  * help with one item (`assistFlashcard`). The schedule lives on the
  * platform; the app only shows what it is sent and sends the rating back.
  */
@@ -113,17 +114,41 @@ export function useAssistFlashcard() {
   });
 }
 
-/** The image's name in the deck: what follows `medien/` in a card's Markdown. */
+/** One side of an item `speakFlashcard` reads aloud. */
+export type FlashcardSideName = "front" | "back";
+
+interface SpeakInput {
+  deckId: string;
+  key: string;
+  side: FlashcardSideName;
+}
+
+/** The side read aloud with the site's voice, as audio. */
+export function useSpeakFlashcard() {
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: async ({ deckId, key, side }: SpeakInput): Promise<Blob> =>
+      (await unwrap(
+        api.POST("/api/v1/flashcards/decks/{deck_id}/speak/", {
+          params: { path: { deck_id: deckId } },
+          body: { key, side },
+          parseAs: "blob",
+        }),
+      )) as Blob,
+  });
+}
+
+/** The file's name in the deck: what follows `medien/` in a card's Markdown. */
 export function mediaName(reference: string): string {
   return reference.replace(/^medien\//, "");
 }
 
 /**
- * One of the deck's images as an object URL, or null while it loads or when
- * it cannot be shown. The bytes come through the platform client like every
- * other request; the URL is revoked when the image leaves the screen.
+ * One of the deck's images or sounds as an object URL, or null while it loads
+ * or when it cannot be shown. The bytes come through the platform client like
+ * every other request; the URL is revoked when the file leaves the screen.
  */
-export function useFlashcardImage(deckId: string, reference: string): string | null {
+export function useFlashcardMediaUrl(deckId: string, reference: string): string | null {
   const { api } = useServices();
   const name = mediaName(reference);
   const image = useQuery({
