@@ -17,6 +17,7 @@ import {
 import { OpenRegular } from "@fluentui/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
 import { meetingErrorMessage } from "@/lib/errorMessage";
 import type { MeetingRecording } from "@/platform/meetings";
@@ -30,6 +31,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
     borderRadius: tokens.borderRadiusXLarge,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   row: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS, alignItems: "center" },
 });

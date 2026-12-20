@@ -32,6 +32,7 @@ import {
 } from "@fluentui/react-icons";
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
@@ -53,6 +54,7 @@ export const useCardStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
     maxWidth: "640px",
   },
   destructive: {

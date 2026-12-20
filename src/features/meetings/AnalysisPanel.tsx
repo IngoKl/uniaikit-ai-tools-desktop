@@ -21,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { RunResultView, resultOf } from "@/components/RunResultView";
@@ -40,6 +41,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
     borderRadius: tokens.borderRadiusXLarge,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
 });
 

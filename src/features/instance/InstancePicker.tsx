@@ -19,6 +19,7 @@ import {
 import { CheckmarkCircleRegular, PlugConnectedRegular } from "@fluentui/react-icons";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { instanceErrorMessage } from "@/lib/errorMessage";
 import type { InstanceBridge, InstanceCandidate } from "@/platform";
@@ -49,6 +50,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   foundName: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   foundIcon: { color: tokens.colorPaletteGreenForeground1, flexShrink: 0 },

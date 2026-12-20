@@ -17,6 +17,7 @@ import { BotRegular } from "@fluentui/react-icons";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useClientConfig, useMe } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -55,6 +56,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   sectionHeader: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalM },
   heading: { margin: 0, flexGrow: 1 },
@@ -88,6 +90,7 @@ const useStyles = makeStyles({
     textDecoration: "none",
     color: tokens.colorNeutralForeground1,
     backgroundColor: tokens.colorNeutralBackground1,
+    backgroundImage: SURFACE_GRAIN,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusLarge,
     transitionProperty: "box-shadow, border-color",

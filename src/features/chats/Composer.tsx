@@ -17,6 +17,7 @@ import {
 import { AttachRegular, DismissRegular, DocumentRegular, SendRegular } from "@fluentui/react-icons";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { FilesDataLine } from "@/components/FilesDataLine";
 import { fileKey } from "@/components/toolForm/dropRules";
 import { FileRefusals, type Refusals } from "@/components/toolForm/FileRefusals";
@@ -32,6 +33,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusXLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   dragging: {
     border: `${tokens.strokeWidthThick} dashed ${tokens.colorBrandStroke1}`,

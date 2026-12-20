@@ -25,7 +25,8 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
   The values follow the platform's `tokens.css`: after `npm run tokens:sync`,
   `src/app/tokens.test.ts` names any value that drifted; change the theme,
   never `contract/tokens.css`.
-- **Atmosphere** (`src/app/atmosphere.ts`): a surface of its own takes
+- **Atmosphere** (`src/app/atmosphere.ts`): a surface of its own (a card, an inset,
+  a tile, a panel) takes
   `backgroundImage: SURFACE_GRAIN`; the page grain, dots and glow belong to
   `AppShell`.
 - **Motion** (`src/app/motion.ts`): compose `useMotionStyles()` (enter,

@@ -39,6 +39,7 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingRecorder } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useDictationState } from "@/features/dictation/useDictation";
@@ -72,6 +73,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
     borderRadius: tokens.borderRadiusXLarge,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
   header: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS },

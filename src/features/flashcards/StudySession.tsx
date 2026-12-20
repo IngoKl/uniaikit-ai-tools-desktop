@@ -38,6 +38,7 @@ import type {
   FlashcardRatingValue,
   FlashcardSide,
 } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
@@ -89,6 +90,7 @@ const useStyles = makeStyles({
   row: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
   assist: {
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
     borderRadius: tokens.borderRadiusLarge,
     padding: tokens.spacingHorizontalL,
     display: "flex",

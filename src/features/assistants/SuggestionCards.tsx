@@ -8,6 +8,7 @@ import { OpenRegular, WrenchRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { useToolCatalog } from "@/features/tools/catalog";
@@ -31,6 +32,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground1,
+    backgroundImage: SURFACE_GRAIN,
   },
   text: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column" },
   name: { overflowWrap: "anywhere" },

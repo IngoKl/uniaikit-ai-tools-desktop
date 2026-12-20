@@ -20,6 +20,7 @@ import { DeleteRegular, EditRegular } from "@fluentui/react-icons";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -38,6 +39,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
     borderRadius: tokens.borderRadiusXLarge,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   list: {
     listStyle: "none",

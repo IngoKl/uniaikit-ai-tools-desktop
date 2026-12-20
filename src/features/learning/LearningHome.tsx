@@ -31,6 +31,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AssistantResult, LearningAssistantState, LearningMessage } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { ErrorState } from "@/components/ErrorState";
@@ -110,6 +111,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   chips: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
   fieldset: { margin: 0, minWidth: 0 },

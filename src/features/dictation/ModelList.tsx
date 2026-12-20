@@ -12,6 +12,7 @@ import {
 } from "@fluentui/react-components";
 import { ArrowDownloadRegular, DeleteRegular, DismissRegular } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { dictationErrorMessage } from "@/lib/errorMessage";
 import type { DictationModelProgress, DictationModelStatus } from "@/platform/dictation";
 import { useModelActions, useModelProgress } from "./useDictation";
@@ -30,6 +31,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalM,
     borderRadius: tokens.borderRadiusLarge,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
   },
   head: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: tokens.spacingHorizontalS },
   actions: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },

@@ -26,6 +26,7 @@ import { DismissRegular, SparkleRegular } from "@fluentui/react-icons";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WritingHelp } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { creditCount, formatCredits } from "@/lib/format";
@@ -60,6 +61,7 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
     borderRadius: tokens.borderRadiusXLarge,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
     [NARROW]: { maxHeight: "50vh" },
   },
   head: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },

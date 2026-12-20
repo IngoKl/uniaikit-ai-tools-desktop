@@ -21,6 +21,7 @@ import {
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { isRunActive, type RunState } from "@/runs/runState";
 import { MarkdownView } from "./MarkdownView";
 import { ResultActions } from "./ResultActions";
@@ -35,6 +36,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: SURFACE_GRAIN,
     scrollMarginTop: tokens.spacingVerticalL,
   },
   header: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },

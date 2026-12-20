@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { Chatbot } from "@/api/types";
+import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -53,6 +54,7 @@ const useStyles = makeStyles({
     textDecoration: "none",
     color: tokens.colorNeutralForeground1,
     backgroundColor: tokens.colorNeutralBackground1,
+    backgroundImage: SURFACE_GRAIN,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusXLarge,
     boxShadow: tokens.shadow2,
