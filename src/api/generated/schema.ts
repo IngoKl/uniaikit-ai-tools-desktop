@@ -153,7 +153,7 @@ export interface paths {
      *
      *     `activities` sorts the tools by what a person wants to do, as the
      *     web catalog does: each tool's `activity` names one of them, or none.
-     *     `categories` are the technical types. A platform before 0.7.0 sends
+     *     `categories` are the technical types. An older platform sends
      *     neither `activity` nor `activities`.
      */
     get: operations["listTools"];

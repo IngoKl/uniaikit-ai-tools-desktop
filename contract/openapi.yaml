@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 0.7.0
+  version: 0.5.0
   summary: The versioned API between the Desktop App and the UniAiKit platform.
   description: |
     Contract for the Desktop App (the separate `uniaikit-ai-tools-desktop`
     repository).
 
-    **Status:** 0.7.0. The canonical copy is `rest_api/openapi/v1.yaml` in
+    **Status:** 0.5.0. The canonical copy is `rest_api/openapi/v1.yaml` in
     the platform repository, served unchanged at `/api/v1/openapi.yaml`.
     Every operation here has a server route. The contract grows only in the
     ways the open-set convention below allows; a change that breaks a client
@@ -304,7 +304,7 @@ paths:
 
         `activities` sorts the tools by what a person wants to do, as the
         web catalog does: each tool's `activity` names one of them, or none.
-        `categories` are the technical types. A platform before 0.7.0 sends
+        `categories` are the technical types. An older platform sends
         neither `activity` nor `activities`.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
