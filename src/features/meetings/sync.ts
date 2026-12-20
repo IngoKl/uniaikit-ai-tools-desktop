@@ -142,6 +142,48 @@ export async function syncRecording(
   return { kind: "pulled" };
 }
 
+export interface Conflict {
+  recordingId: string;
+  platform: MeetingDocument;
+}
+
+/** What one pass over all recordings did. */
+export interface SyncReport {
+  conflicts: Conflict[];
+  /** Recordings whose sync failed; the others were synced all the same. */
+  failures: { recordingId: string; error: unknown }[];
+  /** Something was written to the platform or to this PC. */
+  wrote: boolean;
+}
+
+/**
+ * Syncs every recording in turn. One that fails is reported and skipped,
+ * so it cannot hold back the others; a switched-off recorder stops the pass.
+ */
+export async function syncAll(
+  deps: SyncDeps,
+  recordings: readonly MeetingRecording[],
+  platform: readonly MeetingSummary[],
+): Promise<SyncReport> {
+  const report: SyncReport = { conflicts: [], failures: [], wrote: false };
+  for (const recording of recordings) {
+    let outcome: SyncOutcome;
+    try {
+      outcome = await syncRecording(deps, recording, platform);
+    } catch (error) {
+      if (isCode(error, "meeting_recorder_disabled")) throw error;
+      report.failures.push({ recordingId: recording.id, error });
+      continue;
+    }
+    if (outcome.kind === "conflict") {
+      report.conflicts.push({ recordingId: recording.id, platform: outcome.platform });
+    } else if (outcome.kind !== "skipped" && outcome.kind !== "unchanged") {
+      report.wrote = true;
+    }
+  }
+  return report;
+}
+
 /** The person's answer to a conflict. */
 export type ConflictChoice = "platform" | "mine";
 
@@ -184,15 +226,10 @@ export function useShareDefault() {
   return useLocalSetting(STORE_KEYS.meetingShare, (raw) => raw === true);
 }
 
-export interface Conflict {
-  recordingId: string;
-  platform: MeetingDocument;
-}
-
 export interface MeetingSync {
   /** Recordings whose both versions changed; the person picks one. */
   conflicts: Conflict[];
-  /** The last sync failed (other than a switched-off recorder). */
+  /** The last sync failed for at least one recording (other than a switched-off recorder). */
   error: unknown;
   resolve(recordingId: string, choice: ConflictChoice): Promise<void>;
 }
@@ -225,23 +262,18 @@ export function useMeetingSync(
         again.current = false;
         const { recordings: local, platform: remote } = latest.current;
         if (local === undefined || remote === undefined) break;
-        const deps = { api, meetings: bridge.meetings };
-        const found: Conflict[] = [];
-        let wrote = false;
-        for (const recording of local) {
-          const outcome = await syncRecording(deps, recording, remote);
-          if (outcome.kind === "conflict") {
-            found.push({ recordingId: recording.id, platform: outcome.platform });
-          } else if (outcome.kind !== "skipped" && outcome.kind !== "unchanged") {
-            wrote = true;
+        // Caught per pass, so a failed pass keeps a re-run asked for meanwhile.
+        try {
+          const report = await syncAll({ api, meetings: bridge.meetings }, local, remote);
+          setConflicts(report.conflicts);
+          setError(report.failures[0]?.error ?? null);
+          if (report.wrote) {
+            await queryClient.invalidateQueries({ queryKey: queryKeys.platformMeetings });
           }
+        } catch (caught) {
+          setError(isCode(caught, "meeting_recorder_disabled") ? null : caught);
         }
-        setConflicts(found);
-        setError(null);
-        if (wrote) await queryClient.invalidateQueries({ queryKey: queryKeys.platformMeetings });
       } while (again.current);
-    } catch (caught) {
-      if (!isCode(caught, "meeting_recorder_disabled")) setError(caught);
     } finally {
       running.current = false;
     }

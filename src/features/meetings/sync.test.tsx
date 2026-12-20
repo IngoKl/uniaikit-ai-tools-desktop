@@ -1,12 +1,23 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/api/client";
+import { type Services, ServicesProvider } from "@/app/services";
 import { createMeetingStore, type MeetingStore, meetingSyncHandlers } from "@/mocks/meetings";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { createFakeMeetings } from "@/platform/fakeMeetings";
 import type { MeetingRecording, MeetingsBridge } from "@/platform/meetings";
 import { mockServer } from "@/test/renderApp";
-import { type MeetingSummary, resolveConflict, type SyncDeps, syncRecording } from "./sync";
+import {
+  type MeetingSummary,
+  resolveConflict,
+  type SyncDeps,
+  syncAll,
+  syncRecording,
+  useMeetingSync,
+} from "./sync";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
 afterEach(() => mockServer.resetHandlers());
@@ -147,5 +158,76 @@ describe("syncRecording", () => {
       platformId: null,
       revision: null,
     });
+  });
+});
+
+/** A bridge whose `document` fails once for `failing`, after `gate` opens. */
+function failingOnce(
+  meetings: MeetingsBridge,
+  failing: string,
+  gate: Promise<void> = Promise.resolve(),
+) {
+  let failed = false;
+  const document = vi.fn(async (id: string) => {
+    if (id === failing && !failed) {
+      failed = true;
+      await gate;
+      throw new Error("disk read failed");
+    }
+    return meetings.document(id);
+  });
+  return { bridge: { ...meetings, document } as MeetingsBridge, document };
+}
+
+function twoRecordings() {
+  return createFakeMeetings({
+    recordings: [recording(), recording({ id: "rec-2", title: "Planung" })],
+    transcripts: { "rec-1": "Hallo zusammen.", "rec-2": "Wir planen." },
+  });
+}
+
+describe("syncAll", () => {
+  it("skips a recording that fails, reports it and syncs the rest", async () => {
+    const { store } = setup();
+    const meetings = twoRecordings();
+    const { bridge } = failingOnce(meetings, "rec-1");
+    const report = await syncAll({ api, meetings: bridge }, await meetings.list(), []);
+    expect(report.failures.map((f) => f.recordingId)).toEqual(["rec-1"]);
+    expect(report.wrote).toBe(true);
+    expect([...store.values()].map((m) => m.header.title)).toEqual(["Planung"]);
+    expect((await meetings.get("rec-2")).share.revision).toBe(1);
+  });
+});
+
+describe("useMeetingSync", () => {
+  it("runs the re-run asked for during a pass in which a recording failed", async () => {
+    const { store } = setup();
+    const meetings = twoRecordings();
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const { bridge, document } = failingOnce(meetings, "rec-1", gate);
+    const services = { api, bridge: { meetings: bridge } } as unknown as Services;
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <ServicesProvider services={services}>{children}</ServicesProvider>
+      </QueryClientProvider>
+    );
+    const first = await meetings.list();
+    const { result, rerender } = renderHook(
+      ({ recordings }: { recordings: MeetingRecording[] }) => useMeetingSync(recordings, []),
+      { wrapper, initialProps: { recordings: first } },
+    );
+    await waitFor(() => expect(document).toHaveBeenCalledWith("rec-1"));
+
+    // A change while the first pass waits: queued for one more pass.
+    rerender({ recordings: first.map((r) => ({ ...r, title: `${r.title} (neu)` })) });
+    open();
+
+    await waitFor(() => expect(store.size).toBe(2));
+    expect(document.mock.calls.filter(([id]) => id === "rec-1")).toHaveLength(2);
+    await waitFor(() => expect(result.current.error).toBeNull());
   });
 });
