@@ -9,6 +9,7 @@ import { Button, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-
 import { AttachRegular, DismissRegular, DocumentRegular } from "@fluentui/react-icons";
 import { type DragEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatBytes } from "@/lib/format";
 
 const useStyles = makeStyles({
   zone: {
@@ -38,6 +39,8 @@ export interface FileDropZoneProps {
   files: readonly File[];
   extensions: readonly string[];
   maxCount: number;
+  /** The largest file the platform takes, when it says. */
+  maxBytes?: number | undefined;
   onChange: (files: File[]) => void;
 }
 
@@ -46,9 +49,15 @@ export function fileKey(file: File): string {
   return `${file.name}|${file.size}|${file.lastModified}`;
 }
 
-export function FileDropZone({ files, extensions, maxCount, onChange }: FileDropZoneProps) {
+export function FileDropZone({
+  files,
+  extensions,
+  maxCount,
+  maxBytes,
+  onChange,
+}: FileDropZoneProps) {
   const styles = useStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -81,7 +90,14 @@ export function FileDropZone({ files, extensions, maxCount, onChange }: FileDrop
       <legend className={styles.legend}>
         <Text>{t("form.dropFiles")}</Text>
       </legend>
-      <Text size={200}>{t("form.acceptedTypes", { types: extensions.join(", ") })}</Text>
+      <Text size={200}>
+        {maxBytes === undefined
+          ? t("form.acceptedTypes", { types: extensions.join(", ") })
+          : t("form.acceptedTypesAndSize", {
+              types: extensions.join(", "),
+              size: formatBytes(maxBytes, i18n.language),
+            })}
+      </Text>
       <Button icon={<AttachRegular />} onClick={() => inputRef.current?.click()}>
         {t("form.chooseFiles")}
       </Button>

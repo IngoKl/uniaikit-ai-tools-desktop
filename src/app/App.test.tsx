@@ -1,14 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Tool, ToolPage } from "@/api/types";
 import { activities, categories, tools } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
-afterEach(() => mockServer.resetHandlers());
+afterEach(() => {
+  mockServer.resetHandlers();
+  vi.restoreAllMocks();
+});
 afterAll(() => mockServer.close());
 
 const ownTool: Tool = {
@@ -143,6 +146,37 @@ describe("UniAiKit Desktop", () => {
     expect(within(result).getByRole("heading", { name: "Zusammenfassung" })).toBeVisible();
     expect(within(result).getByText("wichtigsten Ergebnisse")).toBeVisible();
     expect(within(result).getByText("1 Credit verbraucht")).toBeVisible();
+    expect(
+      within(result).getByText(
+        "Dieses Ergebnis wurde von einer KI erzeugt und kann Fehler enthalten.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says so when copying the result fails", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/tools/summary-v1" });
+
+    await user.type(await screen.findByRole("textbox", { name: "Text" }), "Ein langer Bericht …");
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    const result = await screen.findByRole("region", { name: "Ergebnis" });
+    const copy = await within(result).findByRole("button", { name: "Kopieren" });
+
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+    await user.click(copy);
+
+    expect(await within(result).findByRole("alert")).toHaveTextContent(
+      "Kopieren hat nicht geklappt.",
+    );
+    expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
+  });
+
+  it("names the file types and the size a tool takes", async () => {
+    await renderApp({ path: "/tools/summary-v1" });
+
+    expect(
+      await screen.findByText(/^Erlaubt: \.pdf, \.docx, \.txt, je Datei bis 25/),
+    ).toBeVisible();
   });
 
   it("asks for input instead of running an empty form", async () => {

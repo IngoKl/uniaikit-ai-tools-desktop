@@ -116,11 +116,7 @@ export function ConversationList({
 
   return (
     <div className={mergeClasses(styles.root, className)}>
-      <Button
-        appearance="primary"
-        icon={<ComposeRegular />}
-        onClick={() => void navigate({ to: path })}
-      >
+      <Button icon={<ComposeRegular />} onClick={() => void navigate({ to: path })}>
         {kiChat ? t("kiChat.newChat") : t("chats.newChat")}
       </Button>
       <SearchBox

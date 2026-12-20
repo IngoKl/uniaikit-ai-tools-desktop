@@ -96,6 +96,7 @@ export function RunResultView({
         <ProgressStatus state={state} />
       </div>
       <RunBody state={state} errorText={errorText} fileName={fileName} />
+      {state.phase === "succeeded" && <Caption1>{t("result.aiNotice")}</Caption1>}
     </section>
   );
 }

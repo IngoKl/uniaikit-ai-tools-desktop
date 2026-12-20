@@ -37,6 +37,7 @@ export function ResultActions({
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const saving = useSaveAction(result, fileName ?? t("save.defaultName"));
 
   useEffect(() => {
@@ -46,8 +47,13 @@ export function ResultActions({
   }, [copied]);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(result.markdown);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(result.markdown);
+      setCopyFailed(false);
+      setCopied(true);
+    } catch {
+      setCopyFailed(true);
+    }
   };
 
   return (
@@ -75,6 +81,7 @@ export function ResultActions({
           </Caption1>
         )}
       </div>
+      {copyFailed && <Caption1 role="alert">{t("result.copyFailed")}</Caption1>}
       <SaveStatusMessage status={saving.status} />
     </div>
   );

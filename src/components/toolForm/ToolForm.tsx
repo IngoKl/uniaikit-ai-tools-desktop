@@ -128,6 +128,7 @@ export function ToolForm({
           files={draft.files}
           extensions={tool.accepts.files.extensions}
           maxCount={tool.accepts.files.max_count}
+          maxBytes={maxFileBytes}
           onChange={(files) => onDraftChange({ ...draft, files })}
         />
       )}
@@ -153,7 +154,7 @@ export function ToolForm({
       <div className={styles.actions}>
         {running ? (
           <Button icon={<StopRegular />} onClick={onCancel} disabled={onCancel === undefined}>
-            {t("form.cancel")}
+            {t("form.stop")}
           </Button>
         ) : (
           <Button type="submit" appearance="primary" icon={<PlayRegular />}>

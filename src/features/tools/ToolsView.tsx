@@ -15,6 +15,7 @@ import {
   ToggleButton,
   tokens,
 } from "@fluentui/react-components";
+import { CheckmarkRegular } from "@fluentui/react-icons";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -138,7 +139,8 @@ export function ToolsView() {
             key={pill.id}
             shape="circular"
             size="small"
-            appearance={group === pill.id ? "primary" : "outline"}
+            appearance="outline"
+            icon={group === pill.id ? <CheckmarkRegular /> : null}
             checked={group === pill.id}
             onClick={() => setGroup(pill.id)}
           >

@@ -22,6 +22,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { formatShortDate } from "@/lib/dates";
+import { phaseOfStatus } from "@/runs/runState";
 import { chatPathFor } from "../chats/chats";
 import { RunStatusBadge } from "../history/RunStatusBadge";
 import { useToolCatalog } from "../tools/catalog";
@@ -238,7 +239,9 @@ function RecentResults() {
                     ].join(" · ")}
                   </Caption1>
                 </span>
-                <RunStatusBadge status={run.status} />
+                {phaseOfStatus(run.status) !== "succeeded" && (
+                  <RunStatusBadge status={run.status} />
+                )}
               </Link>
             </li>
           ))}

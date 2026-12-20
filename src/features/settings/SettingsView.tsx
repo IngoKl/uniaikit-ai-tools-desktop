@@ -1,4 +1,8 @@
 import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
   Body1,
   Button,
   Caption1,
@@ -143,20 +147,26 @@ export function SettingsView() {
         <Caption1 className={styles.muted}>
           {t("settings.version", { version: appInfo.version, platform: appInfo.platformUrl })}
         </Caption1>
-        <Body1 id="settings-notices">{t("settings.notices")}</Body1>
-        <ul className={styles.notices} aria-labelledby="settings-notices">
-          {THIRD_PARTY_NOTICES.map((notice) => (
-            <li key={notice.name}>
-              <Caption1>
-                {t("settings.notice", {
-                  name: notice.name,
-                  by: notice.by,
-                  license: notice.license,
-                })}
-              </Caption1>
-            </li>
-          ))}
-        </ul>
+        <Accordion collapsible>
+          <AccordionItem value="notices">
+            <AccordionHeader size="small">{t("settings.notices")}</AccordionHeader>
+            <AccordionPanel>
+              <ul className={styles.notices}>
+                {THIRD_PARTY_NOTICES.map((notice) => (
+                  <li key={notice.name}>
+                    <Caption1>
+                      {t("settings.notice", {
+                        name: notice.name,
+                        by: notice.by,
+                        license: notice.license,
+                      })}
+                    </Caption1>
+                  </li>
+                ))}
+              </ul>
+            </AccordionPanel>
+          </AccordionItem>
+        </Accordion>
       </Surface>
     </div>
   );
