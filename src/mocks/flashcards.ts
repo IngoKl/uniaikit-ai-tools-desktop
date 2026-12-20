@@ -116,9 +116,11 @@ export function resetFlashcards() {
 const PREVIEW_INTERVALS = ["1 Min.", "6 Min.", "10 Min.", "4 T."];
 const PREVIEW_LABELS = ["Nochmal", "Schwer", "Gut", "Einfach"];
 
+/** What is due now: a card rated in this mock is no longer due today. */
 function counts(deck: MockDeck): FlashcardCounts {
-  const fresh = deck.cards.filter((card) => card.isNew).length;
-  const review = deck.cards.length - fresh;
+  const open = deck.cards.filter((card) => !rated.has(`${deck.id}/${card.key}`));
+  const fresh = open.filter((card) => card.isNew).length;
+  const review = open.length - fresh;
   return { new: fresh, learning: 0, review, due: review, total: deck.cards.length };
 }
 

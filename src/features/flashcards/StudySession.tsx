@@ -83,6 +83,8 @@ const useStyles = makeStyles({
   legend: { padding: 0, marginBottom: tokens.spacingVerticalS },
   rating: { display: "flex", flexDirection: "column", height: "auto" },
   interval: { color: tokens.colorNeutralForeground3 },
+  // On the filled „Gut“ the interval takes the button's own text color.
+  intervalOnPrimary: { color: "inherit" },
   row: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
   assist: {
     backgroundColor: tokens.colorNeutralBackground3,
@@ -110,6 +112,17 @@ const useStyles = makeStyles({
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
+/**
+ * Space keeps its own meaning on a control: it presses a focused button
+ * („Vorderseite vorlesen“, „Zurück“) and plays or pauses a sound.
+ */
+function isControlTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest("button, a[href], audio, video, [role='button'], [role='link']") !== null
+  );
 }
 
 function CardImage({ deckId, reference }: { deckId: string; reference: string }) {
@@ -401,7 +414,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
     const onKey = (event: KeyboardEvent) => {
       if (item === undefined || event.repeat || isTypingTarget(event.target)) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (!revealed && event.key === " ") {
+      if (!revealed && event.key === " " && !isControlTarget(event.target)) {
         event.preventDefault();
         reveal();
         return;
@@ -422,6 +435,12 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
     if (revealed) ratingsRef.current?.querySelector<HTMLElement>('[data-rating="3"]')?.focus();
     else cardRef.current?.focus();
   }, [item, revealed]);
+
+  // The time a rating reports runs from when its card shows, not from when the
+  // view opened (the first card waits for the session to load).
+  useEffect(() => {
+    if (item !== undefined) shownAt.current = Date.now();
+  }, [item]);
 
   const backButton = (
     <Button
@@ -554,7 +573,11 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
                       >
                         <span>{t(`flashcards.rating.${rating}`)}</span>
                         {preview !== undefined && (
-                          <Caption1 className={styles.interval}>{preview.interval}</Caption1>
+                          <Caption1
+                            className={rating === 3 ? styles.intervalOnPrimary : styles.interval}
+                          >
+                            {preview.interval}
+                          </Caption1>
                         )}
                       </Button>
                     );

@@ -44,6 +44,8 @@ const useStyles = makeStyles({
   card: { height: "100%", boxSizing: "border-box", gap: tokens.spacingVerticalS },
   head: { display: "flex", alignItems: "flex-start", gap: tokens.spacingHorizontalS },
   title: { flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" },
+  // The badge keeps its one line; the title wraps beside it.
+  badge: { flexShrink: 0, whiteSpace: "nowrap" },
   description: {
     color: tokens.colorNeutralForeground2,
     overflowWrap: "anywhere",
@@ -118,7 +120,7 @@ function DeckCard({
             {deck.title}
           </Subtitle2>
           {deck.kind === "frozen" && (
-            <Badge appearance="tint" color="informative">
+            <Badge appearance="tint" color="informative" className={styles.badge}>
               {t("flashcards.frozen")}
             </Badge>
           )}

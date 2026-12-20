@@ -111,6 +111,17 @@ describe("Karteikarten", () => {
     expect(ratings[0]).toMatchObject({ key: "c-mito", rating: 2 });
   });
 
+  it("leaves Space to a focused button", async () => {
+    const user = userEvent.setup();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    screen.getByRole("button", { name: "Zurück zu den Stapeln" }).focus();
+    await user.keyboard(" ");
+    // The button took the key: back on the list, the answer never shown.
+    expect(await screen.findByRole("list", { name: "Deine Stapel" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Wie gut wusstest du es?" })).toBeNull();
+  });
+
   it("does not take keys meant for the answer box", async () => {
     const user = userEvent.setup();
     await studyDeck();
