@@ -14,8 +14,12 @@ import { isApiError } from "@/api/errors";
 import type {
   FlashcardAssistAnswer,
   FlashcardAssistMode,
+  FlashcardCounts,
+  FlashcardDeck,
   FlashcardRated,
   FlashcardRatingValue,
+  FlashcardSession,
+  FlashcardToday,
 } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
@@ -96,6 +100,26 @@ function isRatingAtWork(error: unknown): boolean {
   return isApiError(error) && error.code === "idempotency_in_progress";
 }
 
+/**
+ * „Heute lernen“ counts every deck: one deck's counts went from `before` to
+ * `after`, so the sum moves by the difference (never below zero).
+ */
+export function shiftCounts(
+  total: FlashcardCounts,
+  before: FlashcardCounts,
+  after: FlashcardCounts,
+): FlashcardCounts {
+  const shift = (key: keyof FlashcardCounts) =>
+    Math.max(0, total[key] - before[key] + after[key]);
+  return {
+    new: shift("new"),
+    learning: shift("learning"),
+    review: shift("review"),
+    due: shift("due"),
+    total: shift("total"),
+  };
+}
+
 const AT_WORK_RETRIES = 3;
 const AT_WORK_RETRY_DELAY_MS = 500;
 
@@ -127,8 +151,35 @@ export function useRateFlashcard() {
       ),
     retry: (failureCount, error) => failureCount < AT_WORK_RETRIES && isRatingAtWork(error),
     retryDelay: AT_WORK_RETRY_DELAY_MS,
-    onSuccess: (_rated, { deckId, key }) => {
+    onSuccess: (rated, { deckId, key }) => {
       attempts.current.delete(`${deckId}/${key}`);
+      // The counts on screen follow each rating at once (`FlashcardRated.counts`
+      // is the deck's after it). Only the counts change: the items stay, so
+      // the card on screen does not reshuffle.
+      type DeckList = { decks: FlashcardDeck[] };
+      const before = queryClient
+        .getQueryData<DeckList>(queryKeys.flashcardDecks)
+        ?.decks.find((deck) => deck.id === deckId)?.counts;
+      queryClient.setQueryData<FlashcardSession>(queryKeys.flashcardSession(deckId), (old) =>
+        old === undefined
+          ? old
+          : { ...old, counts: rated.counts, deck: { ...old.deck, counts: rated.counts } },
+      );
+      if (before !== undefined) {
+        queryClient.setQueryData<FlashcardToday>(queryKeys.flashcardToday, (old) =>
+          old === undefined ? old : { ...old, counts: shiftCounts(old.counts, before, rated.counts) },
+        );
+      }
+      queryClient.setQueryData<DeckList>(queryKeys.flashcardDecks, (old) =>
+        old === undefined
+          ? old
+          : {
+              ...old,
+              decks: old.decks.map((deck) =>
+                deck.id === deckId ? { ...deck, counts: rated.counts } : deck,
+              ),
+            },
+      );
       void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks });
     },
     onError: (error, { deckId, key }) => {

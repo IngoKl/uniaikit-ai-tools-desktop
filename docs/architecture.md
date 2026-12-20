@@ -276,6 +276,11 @@ and edited on the web.
   person's own rating (`rateFlashcard`, 1–4, with an `Idempotency-Key`) and
   asks for the next batch when this one is done. Nothing is queued or kept
   offline: a rating that fails stays on screen with the server's reason.
+- **Counts follow each rating.** The rating's answer carries the deck's
+  counts (`FlashcardRated.counts`); they replace the session's counts and
+  the deck's in the list at once, without refetching the batch (that would
+  reshuffle the card on screen). „Heute lernen“ moves its sum by the
+  deck's change against the deck list's last counts.
 - **Card text is untrusted.** Sides and the model's help (`assistFlashcard`)
   render through `MarkdownView`. A card's images (`side.media`) and sounds
   (`side.audio`, played with `<audio>`) load through the platform client as

@@ -6,7 +6,7 @@ import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
-import { mediaName } from "./flashcards";
+import { mediaName, shiftCounts } from "./flashcards";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
@@ -91,6 +91,47 @@ describe("Karteikarten", () => {
     expect(screen.getByRole("region", { name: "Karte 2 von 3" })).toHaveFocus();
     expect(ratings).toHaveLength(1);
     expect(ratings[0]).toMatchObject({ key: "c-mito", rating: 4 });
+  });
+
+  it("updates the counts after each rating without reshuffling the cards", async () => {
+    const user = userEvent.setup();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Neu: 2 · Lernen: 0 · Wiederholen: 1");
+
+    await user.keyboard(" ");
+    await user.keyboard("4");
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    await waitFor(() => expect(status).toHaveTextContent("Neu: 2 · Lernen: 0 · Wiederholen: 0"));
+    expect(screen.getByRole("region", { name: "Karte 2 von 3" })).toBeVisible();
+  });
+
+  it("updates today's counts by the rated deck's change", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/karteikarten" });
+    await user.click(await screen.findByRole("button", { name: "Heute lernen" }));
+    await screen.findByRole("heading", { name: "Heute lernen", level: 1 });
+    const status = screen.getByRole("status");
+    const before = status.textContent;
+    await user.keyboard(" ");
+    await user.keyboard("4");
+    await waitFor(() => expect(status.textContent).not.toBe(before));
+    expect(status).toHaveTextContent(/Wiederholen: \d+/);
+  });
+
+  it("shifts a sum of counts by one deck's change", () => {
+    const counts = (n: number, l: number, r: number) => ({
+      new: n,
+      learning: l,
+      review: r,
+      due: l + r,
+      total: 10,
+    });
+    expect(shiftCounts(counts(5, 1, 4), counts(2, 0, 1), counts(1, 1, 0))).toEqual(
+      counts(4, 2, 3),
+    );
+    expect(shiftCounts(counts(0, 0, 0), counts(1, 0, 0), counts(0, 0, 0)).new).toBe(0);
   });
 
   it("studies with the keyboard: Space shows the answer, 1–4 rate it", async () => {
