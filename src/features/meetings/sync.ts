@@ -226,6 +226,14 @@ export function useShareDefault() {
   return useLocalSetting(STORE_KEYS.meetingShare, (raw) => raw === true);
 }
 
+const RETRY_FIRST_MS = 15_000;
+const RETRY_MAX_MS = 5 * 60_000;
+
+/** How long to wait before the `attempt`-th (from 0) re-run after a failed pass: doubling, capped. */
+export function syncRetryDelay(attempt: number): number {
+  return Math.min(RETRY_FIRST_MS * 2 ** Math.min(attempt, 20), RETRY_MAX_MS);
+}
+
 export interface MeetingSync {
   /** Recordings whose both versions changed; the person picks one. */
   conflicts: Conflict[];
@@ -250,6 +258,13 @@ export function useMeetingSync(
   const again = useRef(false);
   const latest = useRef({ recordings, platform });
   latest.current = { recordings, platform };
+  // A failed recording is tried again after a backoff, since nothing else
+  // starts a pass while the fingerprint stays the same.
+  const retry = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({
+    timer: null,
+    attempt: 0,
+  });
+  const mounted = useRef(false);
 
   const run = useCallback(async () => {
     if (running.current) {
@@ -257,9 +272,11 @@ export function useMeetingSync(
       return;
     }
     running.current = true;
+    let failed = false;
     try {
       do {
         again.current = false;
+        failed = false;
         const { recordings: local, platform: remote } = latest.current;
         if (local === undefined || remote === undefined) break;
         // Caught per pass, so a failed pass keeps a re-run asked for meanwhile.
@@ -267,15 +284,29 @@ export function useMeetingSync(
           const report = await syncAll({ api, meetings: bridge.meetings }, local, remote);
           setConflicts(report.conflicts);
           setError(report.failures[0]?.error ?? null);
+          failed = report.failures.length > 0;
           if (report.wrote) {
             await queryClient.invalidateQueries({ queryKey: queryKeys.platformMeetings });
           }
         } catch (caught) {
-          setError(isCode(caught, "meeting_recorder_disabled") ? null : caught);
+          const disabled = isCode(caught, "meeting_recorder_disabled");
+          setError(disabled ? null : caught);
+          failed = !disabled;
         }
       } while (again.current);
     } finally {
       running.current = false;
+    }
+    const state = retry.current;
+    if (!failed) {
+      state.attempt = 0;
+    } else if (mounted.current && state.timer === null) {
+      const delay = syncRetryDelay(state.attempt);
+      state.attempt += 1;
+      state.timer = setTimeout(() => {
+        state.timer = null;
+        void run();
+      }, delay);
     }
   }, [api, bridge, queryClient]);
 
@@ -288,7 +319,16 @@ export function useMeetingSync(
   ]);
   useEffect(() => {
     void fingerprint;
+    mounted.current = true;
     void run();
+    const state = retry.current;
+    return () => {
+      // A change starts a pass of its own, with a fresh backoff.
+      mounted.current = false;
+      if (state.timer !== null) clearTimeout(state.timer);
+      state.timer = null;
+      state.attempt = 0;
+    };
   }, [fingerprint, run]);
 
   const resolve = useCallback(

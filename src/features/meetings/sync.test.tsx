@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/api/client";
 import { type Services, ServicesProvider } from "@/app/services";
 import { createMeetingStore, type MeetingStore, meetingSyncHandlers } from "@/mocks/meetings";
@@ -16,6 +16,7 @@ import {
   type SyncDeps,
   syncAll,
   syncRecording,
+  syncRetryDelay,
   useMeetingSync,
 } from "./sync";
 
@@ -229,5 +230,59 @@ describe("useMeetingSync", () => {
     await waitFor(() => expect(store.size).toBe(2));
     expect(document.mock.calls.filter(([id]) => id === "rec-1")).toHaveLength(2);
     await waitFor(() => expect(result.current.error).toBeNull());
+  });
+
+  describe("after a failed recording", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function renderSync(bridge: MeetingsBridge, recordings: MeetingRecording[]) {
+      const services = { api, bridge: { meetings: bridge } } as unknown as Services;
+      const queryClient = new QueryClient();
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          <ServicesProvider services={services}>{children}</ServicesProvider>
+        </QueryClientProvider>
+      );
+      return renderHook(() => useMeetingSync(recordings, []), { wrapper });
+    }
+
+    it("tries the failed recording again after a backoff, though nothing changed", async () => {
+      const { store } = setup();
+      const meetings = twoRecordings();
+      const { bridge, document } = failingOnce(meetings, "rec-1");
+      const { result } = renderSync(bridge, await meetings.list());
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+      expect(store.size).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(syncRetryDelay(0));
+      await waitFor(() => expect(store.size).toBe(2));
+      expect(document.mock.calls.filter(([id]) => id === "rec-1")).toHaveLength(2);
+      await waitFor(() => expect(result.current.error).toBeNull());
+    });
+
+    it("stops trying once unmounted", async () => {
+      setup();
+      const meetings = twoRecordings();
+      const { bridge, document } = failingOnce(meetings, "rec-1");
+      const { result, unmount } = renderSync(bridge, await meetings.list());
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+      const calls = document.mock.calls.length;
+      unmount();
+      await vi.advanceTimersByTimeAsync(syncRetryDelay(10));
+      expect(document.mock.calls).toHaveLength(calls);
+    });
+  });
+});
+
+describe("syncRetryDelay", () => {
+  it("doubles and stops at a cap", () => {
+    expect(syncRetryDelay(1)).toBe(2 * syncRetryDelay(0));
+    expect(syncRetryDelay(50)).toBe(syncRetryDelay(20));
+    expect(syncRetryDelay(50)).toBeLessThanOrEqual(10 * 60_000);
   });
 });
