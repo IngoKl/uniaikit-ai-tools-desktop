@@ -23,6 +23,7 @@ import {
 } from "@fluentui/react-components";
 import {
   AppsRegular,
+  BookOpenRegular,
   BotSparkleRegular,
   CardUiPortraitFlipRegular,
   ChatMultipleRegular,
@@ -129,6 +130,7 @@ type NavKey =
   | "meetings"
   | "apps"
   | "flashcards"
+  | "courses"
   | "history"
   | "nib"
   | "learning"
@@ -150,6 +152,7 @@ const NAV: NavItem[] = [
   { key: "meetings", to: "/meetings", icon: <MicRecordRegular /> },
   { key: "apps", to: "/apps", icon: <AppsRegular /> },
   { key: "flashcards", to: "/karteikarten", icon: <CardUiPortraitFlipRegular /> },
+  { key: "courses", to: "/kurse", icon: <BookOpenRegular /> },
   { key: "history", to: "/history", icon: <HistoryRegular /> },
 ];
 /** The second group, „Assistenten“: each entry only while its switch is on. */
@@ -165,6 +168,7 @@ const FEATURE: Partial<Record<NavKey, FeatureSwitch>> = {
   inbox: "inbox",
   apps: "apps",
   flashcards: "flashcards",
+  courses: "courses",
   editor: "editor",
   meetings: "meeting_recorder",
   chats: "chats",

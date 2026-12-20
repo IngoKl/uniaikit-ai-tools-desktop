@@ -12,6 +12,7 @@ import {
 import { ErrorState } from "@/components/ErrorState";
 import { AppsView } from "@/features/apps/AppsView";
 import { ChatsView } from "@/features/chats/ChatsView";
+import { CoursesView } from "@/features/courses/CoursesView";
 import { DictationSettingsView } from "@/features/dictation/DictationSettingsView";
 import { EditorView } from "@/features/editor/EditorView";
 import { FlashcardsView } from "@/features/flashcards/FlashcardsView";
@@ -153,6 +154,28 @@ const flashcardsRoute = createRoute({
     return <FlashcardsView deckId={deck} today={today === true} />;
   },
 });
+// Kurse: the list, one course and one step of it.
+const coursesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kurse",
+  component: CoursesView,
+});
+const courseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kurse/$courseId",
+  component: function CourseRoute() {
+    const { courseId } = courseRoute.useParams();
+    return <CoursesView courseId={courseId} />;
+  },
+});
+const courseStepRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kurse/$courseId/$stepId",
+  component: function CourseStepRoute() {
+    const { courseId, stepId } = courseStepRoute.useParams();
+    return <CoursesView courseId={courseId} stepId={stepId} />;
+  },
+});
 const nibRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/nib",
@@ -200,6 +223,9 @@ const routeTree = rootRoute.addChildren([
   inboxRoute,
   appsRoute,
   flashcardsRoute,
+  coursesRoute,
+  courseRoute,
+  courseStepRoute,
   nibRoute,
   learningRoute,
   settingsRoute,

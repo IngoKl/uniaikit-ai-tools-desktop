@@ -97,15 +97,15 @@ state) live in one store in the core (`store.rs`):
 
 ## UI (`src/`)
 
-| Folder        | What it does                                                                          |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `api/`        | Generated client, HTTP layer (401 → one shared refresh → retry), errors, SSE reader   |
-| `platform/`   | The bridge to the core; a browser stand-in for `dev:mock` and tests                   |
-| `app/`        | Providers, router, shell, theme, query client (`queryClient.ts` holds all query keys) |
-| `runs/`       | `runReducer` folds run events into state; `useStreamedRun` follows any run            |
-| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, …             |
-| `features/`   | One folder per view (tools, chats, history, inbox, editor, meetings, flashcards, …)   |
-| `mocks/`      | The mock platform (MSW) with contract-typed fixtures                                  |
+| Folder        | What it does                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `api/`        | Generated client, HTTP layer (401 → one shared refresh → retry), errors, SSE reader          |
+| `platform/`   | The bridge to the core; a browser stand-in for `dev:mock` and tests                          |
+| `app/`        | Providers, router, shell, theme, query client (`queryClient.ts` holds all query keys)        |
+| `runs/`       | `runReducer` folds run events into state; `useStreamedRun` follows any run                   |
+| `components/` | Shared UI: `ToolForm` (schema-driven), `RunResultView`, `MarkdownView`, …                    |
+| `features/`   | One folder per view (tools, chats, history, inbox, editor, meetings, flashcards, courses, …) |
+| `mocks/`      | The mock platform (MSW) with contract-typed fixtures                                         |
 
 Server state lives in TanStack Query; local UI state stays in components.
 **Nothing is persisted in the web view.**
@@ -315,6 +315,42 @@ and edited on the web.
   shows once the batch is done.
 - Space shows the answer and 1–4 rate it, except while a text field has
   focus.
+
+### Courses
+
+„Kurse“ (`features/courses/`, routes `/kurse`, `/kurse/<id>` and
+`/kurse/<id>/<step>`, switch `courses`) takes the courses that reach the
+person; they are made and edited on the web.
+
+- **The platform decides everything but the look.** Which courses and steps
+  are shown (`available`, `on_path`), when the course is complete
+  (`completion`), every grade and every refusal. The app renders them and
+  sends answers (`answerCourseBlock`) and the picks of a choice
+  (`advanceCourse`, `picks`); it holds no answer key and no grading rule.
+- **A step is a visit.** Fetching one is recorded on the platform, so
+  `useCourseStep` reads it once per opening (no refetch on focus, dropped
+  on close). `409 course_step_pending` (with `pending`, `failed`, `waiting`)
+  marks the blocks that held „Weiter“ back.
+- **Block `data` is an open set** the contract leaves untyped.
+  `courseBlocks.ts` reads each kind defensively (text, image, video,
+  callout, quiz with its six subtypes, choice, essay); a kind or subtype it
+  does not know, and every block with `supported: false`, opens the step in
+  the browser (`web_url`). The shapes are those of the platform's
+  `client_payload` (`courses/blocks/kinds.py`); asking the platform to put
+  them in the contract is an open item.
+- **Untrusted text.** Prompts, feedback and explanations render through
+  `MarkdownView`; a cloze text outside its gaps and an ordering's entries
+  are plain text. A block that lets the model read shows its `notice` lines
+  above the field, before anything is sent.
+- **Files** (`media_url`, `cover_url`) load through the platform client as
+  object URLs (`getCourseMedia`, the id taken off the URL); a video loads
+  when the person asks, because the whole file comes through the client. A
+  video from another site opens in the browser.
+- **Keyboard and screen reader.** The step's title takes the focus when a
+  step opens; a verdict lands in a live region; an ordering moves with
+  arrow buttons that keep the focus on the moved entry.
+- The course's results (`getCourseResults`) show on request while
+  `results_page` is true; the certificate and badge open in the browser.
 
 ### Nib on the Desktop
 

@@ -80,6 +80,14 @@ export const queryKeys = {
   flashcardSession: (deckId: string) => ["flashcards", "session", deckId] as const,
   flashcardToday: ["flashcards", "today"] as const,
   flashcardMedia: (deckId: string, name: string) => ["flashcards", "media", deckId, name] as const,
+  /** Every course query; a start or an advance invalidates the list. */
+  courses: ["courses"] as const,
+  courseList: ["courses", "list"] as const,
+  course: (courseId: string) => ["courses", "detail", courseId] as const,
+  courseStep: (courseId: string, stepId: string) => ["courses", "step", courseId, stepId] as const,
+  courseResults: (courseId: string) => ["courses", "results", courseId] as const,
+  courseMedia: (courseId: string, assetId: string) =>
+    ["courses", "media", courseId, assetId] as const,
   /** The meeting recorder's tools and limits (`getMeetingRecorder`). */
   meetingRecorder: ["meeting-recorder"] as const,
   /** Every query on recordings kept by the native core; `meeting://changed` invalidates it. */

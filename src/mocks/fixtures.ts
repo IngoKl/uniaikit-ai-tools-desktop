@@ -33,6 +33,7 @@ export const clientConfig: ClientConfig = {
     learning_assistant: true,
     apps: true,
     flashcards: true,
+    courses: true,
     dictation: true,
     dictation_server: true,
     dictation_cleanup: true,

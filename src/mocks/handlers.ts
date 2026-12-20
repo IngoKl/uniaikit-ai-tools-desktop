@@ -9,6 +9,7 @@ import { delay, HttpResponse, http } from "msw";
 import type { LocalFolder, Message, ProposalCard, Run, UpcomingAppointments } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { appsHandlers } from "./apps";
+import { courseHandlers } from "./courses";
 import { dictationHandlers } from "./dictation";
 import { editorHandlers, type WritingInput, writingFrames, writingTool } from "./editor";
 import {
@@ -403,6 +404,7 @@ export function createHandlers(options: MockOptions = {}) {
     ...dictationHandlers(base, isAuthorized, unauthorized),
     ...appsHandlers(base, isAuthorized, unauthorized),
     ...flashcardHandlers(base, isAuthorized, unauthorized),
+    ...courseHandlers(base, isAuthorized, unauthorized),
     ...meetingHandlers(base, isAuthorized, unauthorized),
     ...editorHandlers(base, isAuthorized, unauthorized),
     http.get(`${base}/api/v1/client/config/`, () => HttpResponse.json(clientConfig)),

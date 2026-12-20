@@ -1,0 +1,214 @@
+/**
+ * Data for the Kurse views: the courses the person may take (`listCourses`),
+ * one with its outline and run (`getCourse`), beginning or resuming it
+ * (`startCourse`), a step with its blocks (`getCourseStep`), an answer
+ * (`answerCourseBlock`), going on (`advanceCourse`) and a block's image or
+ * video (`getCourseMedia`). The app takes courses and never authors one; the
+ * platform decides what is shown, which step is open and every grade.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
+import { useEffect, useState } from "react";
+import { unwrap } from "@/api/client";
+import { isApiError } from "@/api/errors";
+import type { CourseAdvance, CourseDetail, CourseStep, CourseVerdict } from "@/api/types";
+import { queryKeys } from "@/app/queryClient";
+import { useServices } from "@/app/services";
+import { assetIdFromUrl, type QuizAnswer } from "./courseBlocks";
+
+export function useCourses(enabled = true) {
+  const { api } = useServices();
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.courseList,
+    queryFn: () => unwrap(api.GET("/api/v1/courses/")),
+    // Progress changes while the person takes a course elsewhere in the app.
+    staleTime: 0,
+  });
+}
+
+export function useCourse(courseId: string) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: queryKeys.course(courseId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/courses/{course_id}/", { params: { path: { course_id: courseId } } }),
+      ),
+    staleTime: 0,
+  });
+}
+
+/** The level word for `CourseSummary.level` (an open set: an empty or unknown one shows nothing). */
+export function courseLevel(level: string, t: TFunction): string | null {
+  switch (level) {
+    case "intro":
+      return t("courses.level.intro");
+    case "advanced":
+      return t("courses.level.advanced");
+    case "deep":
+      return t("courses.level.deep");
+    default:
+      return null;
+  }
+}
+
+/** Whether an error is the platform's „courses are off“ (`403 courses_disabled`). */
+export function isCoursesDisabled(error: unknown): boolean {
+  return isApiError(error) && error.code === "courses_disabled";
+}
+
+/** Beginning the course, resuming the run or (`retake`) starting a finished one again. */
+export function useStartCourse(courseId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (retake: boolean): Promise<CourseDetail> =>
+      unwrap(
+        api.POST("/api/v1/courses/{course_id}/enrollment/", {
+          params: { path: { course_id: courseId } },
+          body: retake ? { retake: true } : {},
+        }),
+      ),
+    onSuccess: (course) => {
+      queryClient.setQueryData(queryKeys.course(courseId), course);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.courseList });
+    },
+  });
+}
+
+/**
+ * A step. Fetching one is a visit on the platform, so it is read once per
+ * opening: no refetch on focus or remount, dropped when the step closes.
+ */
+export function useCourseStep(courseId: string, stepId: string) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: queryKeys.courseStep(courseId, stepId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/courses/{course_id}/steps/{step_id}/", {
+          params: { path: { course_id: courseId, step_id: stepId } },
+        }),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export interface AnswerInput {
+  blockId: string;
+  answer: QuizAnswer | string;
+}
+
+/** Handing in an answer; the server grades and answers with the verdict. */
+export function useAnswerBlock(courseId: string, stepId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ blockId, answer }: AnswerInput): Promise<CourseVerdict> =>
+      (
+        await unwrap(
+          api.POST("/api/v1/courses/{course_id}/steps/{step_id}/blocks/{block_id}/answer/", {
+            params: { path: { course_id: courseId, step_id: stepId, block_id: blockId } },
+            body: { answer },
+          }),
+        )
+      ).verdict,
+    onSuccess: (verdict, { blockId, answer }) => {
+      // The step on screen carries the new state, so a pending mark clears and
+      // a reopened block shows its verdict; the course's progress is stale now.
+      queryClient.setQueryData<CourseStep>(queryKeys.courseStep(courseId, stepId), (old) =>
+        old === undefined
+          ? old
+          : {
+              ...old,
+              blocks: old.blocks.map((block) =>
+                block.id === blockId ? { ...block, state: { answer, verdict } } : block,
+              ),
+            },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.course(courseId) });
+    },
+  });
+}
+
+/** Going on from a step with the options picked in its choice blocks. */
+export function useAdvanceCourse(courseId: string, stepId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (picks: Record<string, string>): Promise<CourseAdvance> =>
+      unwrap(
+        api.POST("/api/v1/courses/{course_id}/steps/{step_id}/next/", {
+          params: { path: { course_id: courseId, step_id: stepId } },
+          body: { picks },
+        }),
+      ),
+    onSuccess: (advance) => {
+      // `course` says how the run stands now, at the end too.
+      queryClient.setQueryData<CourseDetail>(queryKeys.course(courseId), {
+        success: true,
+        ...advance.course,
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.courseList });
+    },
+  });
+}
+
+/**
+ * A course file (image, video) as an object URL, or null while it loads or
+ * when it cannot be shown. The bytes come through the platform client like
+ * every other request; the URL is revoked when the file leaves the screen.
+ * `enabled` false waits (a video loads when the person asks for it).
+ */
+export function useCourseMediaUrl(
+  courseId: string,
+  mediaUrl: string | null | undefined,
+  enabled = true,
+): { url: string | null; failed: boolean; loading: boolean } {
+  const { api } = useServices();
+  const assetId = assetIdFromUrl(mediaUrl);
+  const media = useQuery({
+    enabled: enabled && assetId !== null,
+    queryKey: queryKeys.courseMedia(courseId, assetId ?? ""),
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/v1/courses/{course_id}/media/{asset_id}", {
+        params: { path: { course_id: courseId, asset_id: assetId ?? "" } },
+        parseAs: "blob",
+      });
+      if (!response.ok || data === undefined) throw new Error(`media ${response.status}`);
+      return data as Blob;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (media.data === undefined || typeof URL.createObjectURL !== "function") return;
+    const created = URL.createObjectURL(media.data);
+    setUrl(created);
+    return () => {
+      URL.revokeObjectURL(created);
+      setUrl(null);
+    };
+  }, [media.data]);
+  return { url, failed: media.isError, loading: media.isFetching };
+}
+
+/** The person's results page (`getCourseResults`), read when they ask for it. */
+export function useCourseResults(courseId: string, enabled: boolean) {
+  const { api } = useServices();
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.courseResults(courseId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/courses/{course_id}/results/", {
+          params: { path: { course_id: courseId } },
+        }),
+      ),
+    staleTime: 0,
+  });
+}

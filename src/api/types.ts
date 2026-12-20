@@ -134,3 +134,19 @@ export type FlashcardAssistAnswer = Schemas["FlashcardAssistAnswer"];
 export type FlashcardRatingValue = 1 | 2 | 3 | 4;
 /** `FlashcardAssistRequest.mode` is an open set; these are the ones the app offers. */
 export type FlashcardAssistMode = "explain" | "mnemonic" | "example" | "check_answer";
+
+// Courses (tag `courses`): taken in the app, authored on the web.
+export type CourseSummary = Schemas["CourseSummary"];
+export type CourseEnrollment = Schemas["CourseEnrollment"];
+export type CourseView = Schemas["CourseView"];
+export type CourseDetail = Schemas["CourseDetail"];
+export type CourseLesson = Schemas["CourseLesson"];
+export type CourseOutlineStep = Schemas["CourseOutlineStep"];
+export type CourseCompletion = Schemas["CourseCompletion"];
+export type CourseStep = Schemas["CourseStep"];
+export type CourseBlock = Schemas["CourseBlock"];
+export type CourseBlockState = Schemas["CourseBlockState"];
+export type CourseVerdict = Schemas["CourseVerdict"];
+export type CourseAdvance = Schemas["CourseAdvance"];
+export type CourseResults = Schemas["CourseResults"];
+export type CourseResultRow = Schemas["CourseResultRow"];

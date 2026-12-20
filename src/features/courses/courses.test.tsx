@@ -1,0 +1,799 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  MOCK_COURSE_ID,
+  MOCK_DONE_COURSE_ID,
+  MOCK_SHORT_COURSE_ID,
+  resetCourses,
+  seedCourseRun,
+} from "@/mocks/courses";
+import { clientConfig } from "@/mocks/fixtures";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { mockServer, renderApp } from "@/test/renderApp";
+
+beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
+afterEach(() => {
+  mockServer.resetHandlers();
+  mockServer.events.removeAllListeners();
+  resetCourses();
+  vi.restoreAllMocks();
+});
+afterAll(() => mockServer.close());
+
+const API = `${MOCK_PLATFORM_URL}/api/v1/courses`;
+const COURSE_PATH = `/kurse/${MOCK_COURSE_ID}`;
+
+function atStep(stepId: string, seen: string[] = []) {
+  seedCourseRun(MOCK_COURSE_ID, stepId, seen);
+  return renderApp({ path: `${COURSE_PATH}/${stepId}` });
+}
+
+function withConfig(courses: boolean) {
+  mockServer.use(
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+      HttpResponse.json({ ...clientConfig, features: { ...clientConfig.features, courses } }),
+    ),
+  );
+}
+
+/** The JSON bodies the app sends to a path ending in `suffix`, in order. */
+function recordBodies(suffix: string) {
+  const bodies: unknown[] = [];
+  mockServer.events.on("request:start", async ({ request }) => {
+    if (request.method === "POST" && new URL(request.url).pathname.endsWith(suffix)) {
+      bodies.push(await request.clone().json());
+    }
+  });
+  return bodies;
+}
+
+async function heading(name: string) {
+  return screen.findByRole("heading", { name, level: 1 });
+}
+
+describe("Kurse: the list", () => {
+  it("lists the courses with their level, length and where the person stands", async () => {
+    await renderApp({ path: "/kurse" });
+    const list = await screen.findByRole("list", { name: "Deine Kurse" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+
+    const science = within(list).getByRole("region", { name: "Wissenschaftliches Arbeiten" });
+    expect(within(science).getByText("Einführung")).toBeVisible();
+    expect(within(science).getByText("45 Min.")).toBeVisible();
+    expect(within(science).getByText("Noch nicht begonnen")).toBeVisible();
+    expect(within(science).getByRole("button", { name: /Kurs öffnen/ })).toBeVisible();
+
+    const methods = within(list).getByRole("region", { name: "Methoden I" });
+    expect(within(methods).getByText("Abgeschlossen")).toBeVisible();
+
+    const privacy = within(list).getByRole("region", { name: "Datenschutz im Studium" });
+    expect(within(privacy).queryByText("Min.", { exact: false })).not.toBeInTheDocument();
+  });
+
+  it("shows the progress of a course in the app", async () => {
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    await renderApp({ path: "/kurse" });
+    const card = await screen.findByRole("region", { name: "Wissenschaftliches Arbeiten" });
+    expect(within(card).getByText("1 von 6 Schritten gesehen")).toBeVisible();
+    expect(within(card).getByRole("progressbar")).toHaveAccessibleName("1 von 6 Schritten gesehen");
+    expect(within(card).getByRole("button", { name: /Kurs öffnen/ })).toHaveTextContent(
+      "Fortsetzen",
+    );
+  });
+
+  it("opens a course from the list", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/kurse" });
+    await user.click(
+      await screen.findByRole("button", { name: "Kurs öffnen: Wissenschaftliches Arbeiten" }),
+    );
+    expect(await heading("Wissenschaftliches Arbeiten")).toBeVisible();
+    expect(router.state.location.pathname).toBe(COURSE_PATH);
+  });
+
+  it("says so when there are no courses", async () => {
+    mockServer.use(http.get(`${API}/`, () => HttpResponse.json({ success: true, courses: [] })));
+    await renderApp({ path: "/kurse" });
+    expect(await screen.findByText("Noch keine Kurse")).toBeVisible();
+  });
+
+  it("says so when the platform answers courses_disabled", async () => {
+    mockServer.use(
+      http.get(`${API}/`, () =>
+        HttpResponse.json(
+          { success: false, error: "courses_disabled", detail: "Kurse sind ausgeschaltet." },
+          { status: 403 },
+        ),
+      ),
+    );
+    await renderApp({ path: "/kurse" });
+    expect(await screen.findByText("Kurse sind auf dieser Plattform ausgeschaltet.")).toBeVisible();
+  });
+
+  it("shows the server's reason when the list fails", async () => {
+    mockServer.use(
+      http.get(`${API}/`, () =>
+        HttpResponse.json(
+          { success: false, error: "server_error", detail: "Gerade nicht erreichbar." },
+          { status: 500 },
+        ),
+      ),
+    );
+    await renderApp({ path: "/kurse" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Gerade nicht erreichbar.");
+  });
+});
+
+describe("Kurse: the navigation", () => {
+  it("offers „Kurse“ while the switch is on and opens the list", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/" });
+    const nav = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+    await user.click(await within(nav).findByRole("tab", { name: "Kurse" }));
+    expect(await screen.findByRole("list", { name: "Deine Kurse" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/kurse");
+    expect(within(nav).getByRole("tab", { name: "Kurse" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("keeps „Kurse“ selected inside a course", async () => {
+    await renderApp({ path: COURSE_PATH });
+    const nav = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+    expect(await within(nav).findByRole("tab", { name: "Kurse" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("hides „Kurse“ while the switch is off", async () => {
+    withConfig(false);
+    await renderApp({ path: "/" });
+    const nav = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+    await within(nav).findByRole("tab", { name: "Start" });
+    expect(within(nav).queryByRole("tab", { name: "Kurse" })).not.toBeInTheDocument();
+  });
+
+  it("says so when the switch is off and a course is opened", async () => {
+    withConfig(false);
+    await renderApp({ path: COURSE_PATH });
+    expect(await screen.findByText("Kurse sind auf UniAiKit (Mock) ausgeschaltet.")).toBeVisible();
+  });
+});
+
+describe("Kurse: a course", () => {
+  it("shows the outline and offers to begin before the first start", async () => {
+    await renderApp({ path: COURSE_PATH });
+    expect(await heading("Wissenschaftliches Arbeiten")).toBeVisible();
+    expect(screen.getByText("Quellen finden, belegen und ehrlich damit umgehen.")).toBeVisible();
+    expect(screen.getByText("Beginne den Kurs, dann öffnen sich die Schritte.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Kurs beginnen" })).toBeVisible();
+
+    const outline = screen.getByRole("region", { name: "Inhalt" });
+    expect(within(outline).getByRole("heading", { name: "Grundlagen", level: 3 })).toBeVisible();
+    expect(within(outline).getAllByText("Abschlussprüfung")).toHaveLength(2);
+    // No step is open yet, so none is a button.
+    expect(within(outline).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(outline).getByText(/Teste dein Wissen/)).toBeVisible();
+  });
+
+  it("begins the course and opens its first step", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/enrollment/");
+    const { router } = await renderApp({ path: COURSE_PATH });
+    await user.click(await screen.findByRole("button", { name: "Kurs beginnen" }));
+    expect(await heading("Was ist gute wissenschaftliche Praxis?")).toBeVisible();
+    expect(router.state.location.pathname).toBe(`${COURSE_PATH}/s-start`);
+    expect(bodies).toEqual([{}]);
+  });
+
+  it("resumes where the platform says the run goes on", async () => {
+    const user = userEvent.setup();
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    const { router } = await renderApp({ path: COURSE_PATH });
+    expect(await screen.findByText("1 von 6 Schritten gesehen")).toBeVisible();
+    const outline = screen.getByRole("region", { name: "Inhalt" });
+    expect(
+      within(outline).getByRole("button", { name: /Was ist gute wissenschaftliche Praxis/ }),
+    ).toBeVisible();
+    expect(within(outline).getByRole("button", { name: /Teste dein Wissen/ })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Fortsetzen" }));
+    expect(await heading("Teste dein Wissen")).toBeVisible();
+    expect(router.state.location.pathname).toBe(`${COURSE_PATH}/s-quiz`);
+  });
+
+  it("opens an earlier step from the outline", async () => {
+    const user = userEvent.setup();
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    await renderApp({ path: COURSE_PATH });
+    await user.click(
+      await screen.findByRole("button", { name: /Was ist gute wissenschaftliche Praxis/ }),
+    );
+    expect(await heading("Was ist gute wissenschaftliche Praxis?")).toBeVisible();
+  });
+
+  it("shows a finished course with its certificate and takes it again on request", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/enrollment/");
+    const result = await renderApp({ path: `/kurse/${MOCK_DONE_COURSE_ID}` });
+    const openExternal = vi.spyOn(result.services.bridge, "openExternal").mockResolvedValue();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Gut gemacht, du hast den Kurs abgeschlossen.",
+        level: 2,
+      }),
+    ).toBeVisible();
+    expect(screen.getByText("Erreicht: 90 % der Punkte")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Zertifikat im Browser öffnen" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      `${MOCK_PLATFORM_URL}/user/courses/${MOCK_DONE_COURSE_ID}/certificate/`,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Kurs wiederholen" }));
+    expect(await heading("Deine Daten, deine Rechte")).toBeVisible();
+    expect(bodies).toEqual([{ retake: true }]);
+  });
+
+  it("opens the course on the web", async () => {
+    const user = userEvent.setup();
+    const result = await renderApp({ path: COURSE_PATH });
+    const openExternal = vi.spyOn(result.services.bridge, "openExternal").mockResolvedValue();
+    await user.click(await screen.findByRole("button", { name: "Im Browser öffnen" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      `${MOCK_PLATFORM_URL}/user/content/courses/${MOCK_COURSE_ID}/`,
+    );
+  });
+
+  it("shows the server's reason for a course it cannot open", async () => {
+    await renderApp({ path: "/kurse/gibt-es-nicht" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Diesen Kurs gibt es nicht oder du darfst ihn nicht öffnen.",
+    );
+    expect(screen.getByRole("button", { name: "Zurück zu den Kursen" })).toBeVisible();
+  });
+
+  it("lists the results where the course offers them", async () => {
+    const user = userEvent.setup();
+    seedCourseRun(MOCK_COURSE_ID, "s-cloze", ["s-start", "s-quiz"]);
+    await renderApp({ path: COURSE_PATH });
+    await user.click(await screen.findByRole("button", { name: "Ergebnisse anzeigen" }));
+    const list = await screen.findByRole("list", { name: "Ergebnisse" });
+    expect(within(list).getAllByRole("listitem").length).toBeGreaterThan(3);
+    expect(within(list).getAllByText(/noch nicht bearbeitet/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Kurse: a step", () => {
+  it("shows the blocks and moves focus to the step's title", async () => {
+    await atStep("s-start");
+    const title = await heading("Was ist gute wissenschaftliche Praxis?");
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(screen.getByText("Schritt 1 von 6", { exact: false })).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: "Schritt 1 von 6" })).toBeVisible();
+
+    const blocks = screen.getByRole("list", { name: "Inhalte dieses Schritts" });
+    expect(within(blocks).getByText("sorgfältig")).toBeVisible();
+    // The callout names its tone when the author gave no title.
+    expect(within(blocks).getByText("Tipp")).toBeVisible();
+    expect(within(blocks).getByText("früh")).toBeVisible();
+    expect(
+      await within(blocks).findByRole("img", {
+        name: "Ein Diagramm vom Weg einer Hypothese zur Veröffentlichung",
+      }),
+    ).toBeVisible();
+    expect(within(blocks).getByText("Vom Einfall zur Veröffentlichung")).toBeVisible();
+  });
+
+  it("loads a video when asked and offers its transcript", async () => {
+    const user = userEvent.setup();
+    const { container } = await atStep("s-start");
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    expect(container.querySelector("video")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Video laden: Zitieren in drei Minuten" }));
+    await waitFor(() => expect(container.querySelector("video")).not.toBeNull());
+    expect(container.querySelector("video")).toHaveAccessibleName("Zitieren in drei Minuten");
+    await user.click(screen.getByText("Transkript"));
+    expect(screen.getByText("wie")).toBeVisible();
+  });
+
+  it("goes on with Weiter and back with Zurück", async () => {
+    const user = userEvent.setup();
+    const { router } = await atStep("s-start");
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    expect(screen.queryByRole("button", { name: "Zurück" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await heading("Teste dein Wissen")).toBeVisible();
+    expect(router.state.location.pathname).toBe(`${COURSE_PATH}/s-quiz`);
+    await user.click(screen.getByRole("button", { name: "Zurück" }));
+    expect(await heading("Was ist gute wissenschaftliche Praxis?")).toBeVisible();
+  });
+
+  it("returns to the course page", async () => {
+    const user = userEvent.setup();
+    await atStep("s-start");
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    await user.click(screen.getByRole("button", { name: "Zurück zum Kurs" }));
+    expect(await heading("Wissenschaftliches Arbeiten")).toBeVisible();
+  });
+
+  it("explains a step that is not on the person's way", async () => {
+    seedCourseRun(MOCK_COURSE_ID, "s-start");
+    await renderApp({ path: `${COURSE_PATH}/s-final` });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Dieser Schritt liegt noch nicht auf deinem Weg.",
+    );
+    expect(screen.getByRole("button", { name: "Zurück zum Kurs" })).toBeVisible();
+  });
+
+  it("explains a course that was not started", async () => {
+    await renderApp({ path: `${COURSE_PATH}/s-start` });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Beginne den Kurs, bevor du einen Schritt öffnest.",
+    );
+  });
+
+  it("opens a block the app does not show in the browser", async () => {
+    const user = userEvent.setup();
+    const result = await atStep("s-essay", ["s-start"]);
+    const openExternal = vi.spyOn(result.services.bridge, "openExternal").mockResolvedValue();
+    await heading("Schreibe eine Reflexion");
+    const interview = (await screen.findByText("Diesen Teil machst du im Browser.")).closest(
+      "section",
+    ) as HTMLElement;
+    // The model's notice comes with the block.
+    expect(within(interview).getByText("Das Modell führt das Gespräch mit dir.")).toBeVisible();
+    await user.click(within(interview).getByRole("button", { name: "Im Browser öffnen" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      `${MOCK_PLATFORM_URL}/user/content/courses/${MOCK_COURSE_ID}/steps/s-essay/`,
+    );
+  });
+});
+
+describe("Kurse: quiz questions", () => {
+  it("refuses Weiter until the required questions are answered and marks them", async () => {
+    const user = userEvent.setup();
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Dieser Schritt ist noch nicht fertig");
+    expect(alert).toHaveTextContent("Bearbeite zuerst die offenen Aufgaben dieses Schritts.");
+    expect(screen.getAllByText("Noch offen")).toHaveLength(2);
+  });
+
+  it("sends the answer, shows the platform's verdict and allows another try", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/answer/");
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+    const single = screen
+      .getByRole("radiogroup", { name: /Wann musst du eine fremde Idee kenntlich machen\?/ })
+      .closest("section") as HTMLElement;
+
+    // Nothing to send before an answer is given.
+    expect(within(single).getByRole("button", { name: "Antwort prüfen" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(within(single).getByRole("radio", { name: "Nur bei wörtlichen Zitaten" }));
+    await user.click(within(single).getByRole("button", { name: "Antwort prüfen" }));
+    expect(await within(single).findByText("Das stimmt noch nicht.")).toBeVisible();
+    expect(within(single).getByText("1 von 1 Punkten".replace("1 von 1", "0 von 1"))).toBeVisible();
+    expect(within(single).getByText("Noch 1 Versuch")).toBeVisible();
+    expect(
+      within(single).getByText(
+        "„Nur bei wörtlichen Zitaten“: Auch eine Paraphrase braucht einen Beleg.",
+      ),
+    ).toBeVisible();
+    expect(bodies).toEqual([{ answer: "o1" }]);
+
+    await user.click(
+      within(single).getByRole("radio", { name: "Immer, auch bei sinngemäßer Wiedergabe" }),
+    );
+    await user.click(within(single).getByRole("button", { name: "Noch einmal prüfen" }));
+    expect(await within(single).findByText("Richtig.")).toBeVisible();
+    expect(within(single).getByText("Auch eine Paraphrase braucht einen Beleg.")).toBeVisible();
+    // Right: the answer rests.
+    expect(within(single).queryByRole("button", { name: /prüfen/ })).not.toBeInTheDocument();
+    expect(
+      within(single).getByRole("radio", { name: "Nur bei wörtlichen Zitaten" }),
+    ).toBeDisabled();
+  });
+
+  it("shows the solution once the attempts are used", async () => {
+    const user = userEvent.setup();
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+    const single = screen
+      .getByRole("radiogroup", { name: /Wann musst du eine fremde Idee/ })
+      .closest("section") as HTMLElement;
+    await user.click(
+      within(single).getByRole("radio", { name: "Nie, wenn sie allgemein bekannt ist" }),
+    );
+    await user.click(within(single).getByRole("button", { name: "Antwort prüfen" }));
+    await within(single).findByText("Noch 1 Versuch");
+    await user.click(within(single).getByRole("button", { name: "Noch einmal prüfen" }));
+    expect(await within(single).findByText("Du hast alle Versuche genutzt.")).toBeVisible();
+    expect(within(single).getByText("Richtig wäre:")).toBeVisible();
+    expect(
+      within(single).getByText("Immer, auch bei sinngemäßer Wiedergabe", { selector: "li" }),
+    ).toBeVisible();
+    expect(within(single).queryByRole("button", { name: /prüfen/ })).not.toBeInTheDocument();
+  });
+
+  it("answers multiple choice and true or false, then goes on", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/answer/");
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+
+    const single = screen
+      .getByRole("radiogroup", { name: /Wann musst du eine fremde Idee/ })
+      .closest("section") as HTMLElement;
+    await user.click(
+      within(single).getByRole("radio", { name: "Immer, auch bei sinngemäßer Wiedergabe" }),
+    );
+    await user.click(within(single).getByRole("button", { name: "Antwort prüfen" }));
+    await within(single).findByText("Richtig.");
+
+    const multiple = screen
+      .getByRole("group", { name: /Welche Angaben gehören in eine Quellenangabe\?/ })
+      .closest("section") as HTMLElement;
+    await user.click(within(multiple).getByRole("checkbox", { name: "Autor*in" }));
+    await user.click(within(multiple).getByRole("checkbox", { name: "Erscheinungsjahr" }));
+    await user.click(within(multiple).getByRole("button", { name: "Antwort prüfen" }));
+    await within(multiple).findByText("Richtig.");
+
+    const trueFalse = screen
+      .getByRole("radiogroup", { name: /Eine Quelle aus dem Internet/ })
+      .closest("section") as HTMLElement;
+    await user.click(within(trueFalse).getByRole("radio", { name: "Falsch" }));
+    await user.click(within(trueFalse).getByRole("button", { name: "Antwort prüfen" }));
+    await within(trueFalse).findByText("Richtig.");
+    expect(bodies).toEqual([{ answer: "o2" }, { answer: ["m1", "m2"] }, { answer: false }]);
+
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await heading("Lücken füllen und ordnen")).toBeVisible();
+  });
+
+  it("clears the mark of a question once it is answered", async () => {
+    const user = userEvent.setup();
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    await screen.findByRole("alert");
+    expect(screen.getAllByText("Noch offen")).toHaveLength(2);
+
+    const multiple = screen
+      .getByRole("group", { name: /Welche Angaben gehören/ })
+      .closest("section") as HTMLElement;
+    await user.click(within(multiple).getByRole("checkbox", { name: "Autor*in" }));
+    await user.click(within(multiple).getByRole("button", { name: "Antwort prüfen" }));
+    await within(multiple).findByText(/Das stimmt noch nicht|Richtig/);
+    expect(screen.getAllByText("Noch offen")).toHaveLength(1);
+  });
+
+  it("types a short answer, fills gaps and orders entries with the keyboard", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/answer/");
+    await atStep("s-cloze", ["s-start", "s-quiz"]);
+    await heading("Lücken füllen und ordnen");
+
+    const textEntry = screen
+      .getByRole("textbox", { name: /Wie heißt die Kurzform/ })
+      .closest("section") as HTMLElement;
+    await user.type(within(textEntry).getByRole("textbox"), "ET AL.");
+    await user.click(within(textEntry).getByRole("button", { name: "Antwort prüfen" }));
+    await within(textEntry).findByText("Richtig.");
+    expect(within(textEntry).getByRole("textbox")).toBeDisabled();
+
+    const cloze = screen
+      .getByRole("textbox", { name: "Lücke 1" })
+      .closest("section") as HTMLElement;
+    await user.type(within(cloze).getByRole("textbox", { name: "Lücke 1" }), "Abstract");
+    await user.selectOptions(
+      within(cloze).getByRole("combobox", { name: "Lücke 2" }),
+      "Einleitung",
+    );
+    await user.click(within(cloze).getByRole("button", { name: "Antwort prüfen" }));
+    expect(await within(cloze).findByText("Das stimmt noch nicht.")).toBeVisible();
+    // Which gap was right is said in words too, not only by an icon.
+    expect(within(cloze).getByText("Lücke 1: richtig")).toBeInTheDocument();
+    expect(within(cloze).getByText("Lücke 2: falsch")).toBeInTheDocument();
+
+    const ordering = screen.getByRole("list", {
+      name: /Reihenfolge einer Recherche|Bringe die Schritte/,
+    });
+    const items = () =>
+      within(ordering)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(items()).toEqual(["Quellen auswerten", "Fragestellung klären", "Literatur suchen"]);
+    const up = within(ordering).getByRole("button", { name: "„Fragestellung klären“ nach oben" });
+    up.focus();
+    await user.keyboard("{Enter}");
+    expect(items()[0]).toBe("Fragestellung klären");
+    expect(
+      screen.getByText("„Fragestellung klären“ steht jetzt an Position 1 von 3"),
+    ).toBeInTheDocument();
+    // The focus stays with the entry that moved.
+    await waitFor(() =>
+      expect(
+        within(ordering).getByRole("button", { name: "„Fragestellung klären“ nach unten" }),
+      ).toHaveFocus(),
+    );
+    await user.click(
+      within(ordering).getByRole("button", { name: "„Quellen auswerten“ nach unten" }),
+    );
+    await user.click(
+      within(ordering).getByRole("button", { name: "„Quellen auswerten“ nach unten" }),
+    );
+    expect(items()).toEqual(["Fragestellung klären", "Literatur suchen", "Quellen auswerten"]);
+    const section = ordering.closest("section") as HTMLElement;
+    await user.click(within(section).getByRole("button", { name: "Antwort prüfen" }));
+    expect(await within(section).findByText("Richtig.")).toBeVisible();
+    expect(bodies).toEqual([
+      { answer: "ET AL." },
+      { answer: { "luecke-1": "Abstract", "luecke-2": "Einleitung" } },
+      { answer: ["r1", "r2", "r3"] },
+    ]);
+  });
+
+  it("shows the server's reason when an answer is refused", async () => {
+    const user = userEvent.setup();
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, () =>
+        HttpResponse.json(
+          { success: false, error: "attempts_used", detail: "Du hast alle Versuche genutzt." },
+          { status: 409 },
+        ),
+      ),
+    );
+    const trueFalse = screen
+      .getByRole("radiogroup", { name: /Eine Quelle aus dem Internet/ })
+      .closest("section") as HTMLElement;
+    await user.click(within(trueFalse).getByRole("radio", { name: "Richtig" }));
+    await user.click(within(trueFalse).getByRole("button", { name: "Antwort prüfen" }));
+    expect(await within(trueFalse).findByRole("alert")).toHaveTextContent(
+      "Du hast alle Versuche genutzt.",
+    );
+  });
+});
+
+describe("Kurse: choosing a way and the essay", () => {
+  it("sends the pick with Weiter and follows the way the platform leads", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/next/");
+    await atStep("s-way", ["s-start", "s-quiz", "s-cloze"]);
+    await heading("Wähle deinen Weg");
+
+    // The pick is required: without it the platform refuses.
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("noch nicht fertig");
+    expect(screen.getByText("Noch offen")).toBeVisible();
+
+    const group = screen.getByRole("radiogroup", { name: "Wie möchtest du weitermachen?" });
+    const rules = within(group).getByRole("radio", { name: "Mit Regeln" });
+    expect(rules).toHaveAccessibleDescription("Kurz und systematisch.");
+    await user.click(rules);
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await heading("Die Regeln im Überblick")).toBeVisible();
+    expect(bodies.at(-1)).toEqual({ picks: { "b-choice": "c-b" } });
+  });
+
+  it("shows the lines the model's block must carry and hands in an essay", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/answer/");
+    await atStep("s-essay", ["s-start"]);
+    await heading("Schreibe eine Reflexion");
+    const essay = screen
+      .getByRole("textbox", { name: "Deine Antwort" })
+      .closest("section") as HTMLElement;
+    expect(within(essay).getByText("Hinweis zur KI-Nutzung")).toBeVisible();
+    expect(
+      within(essay).getByText("Das Modell bewertet deine Antwort. Es kann Fehler machen."),
+    ).toBeVisible();
+    expect(
+      within(essay).getByText("0 Wörter · mindestens 5 Wörter · höchstens 200 Wörter"),
+    ).toBeVisible();
+    await user.click(within(essay).getByText("Bewertungsraster"));
+    expect(within(essay).getByText("Vollständig")).toBeVisible();
+
+    const field = within(essay).getByRole("textbox", { name: "Deine Antwort" });
+    // The task and the word count are read with the field.
+    expect(field).toHaveAccessibleDescription(/Beschreibe in mindestens 5 Wörtern/);
+    expect(field).toHaveAccessibleDescription(/0 Wörter/);
+    expect(within(essay).getByRole("button", { name: "Antwort abgeben" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.type(field, "Ich nutze ein Programm zur Literaturverwaltung.");
+    expect(within(essay).getByText(/^6 Wörter/)).toBeVisible();
+    await user.click(within(essay).getByRole("button", { name: "Antwort abgeben" }));
+    expect(await within(essay).findByText("Bestanden.")).toBeVisible();
+    expect(within(essay).getByText("8 von 10 Punkten")).toBeVisible();
+    expect(within(essay).getByText("Vom Modell bewertet")).toBeVisible();
+    expect(within(essay).getByText("Nachvollziehbarkeit")).toBeVisible();
+    expect(within(essay).getByText("Ein Beispiel fehlt.")).toBeVisible();
+    expect(bodies).toEqual([{ answer: "Ich nutze ein Programm zur Literaturverwaltung." }]);
+    // Passed: the text rests.
+    expect(field).toHaveAttribute("readonly");
+    expect(within(essay).queryByRole("button", { name: /abgeben/ })).not.toBeInTheDocument();
+  });
+
+  it("shows an essay that waits for Lehrende", async () => {
+    const user = userEvent.setup();
+    await atStep("s-essay", ["s-start"]);
+    await heading("Schreibe eine Reflexion");
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, () =>
+        HttpResponse.json({
+          success: true,
+          verdict: {
+            status: "pending",
+            status_label: "Wartet auf Lehrende",
+            score: null,
+            max_score: null,
+            passed: null,
+            feedback: "",
+            criteria: [],
+            stored: true,
+          },
+        }),
+      ),
+    );
+    const essay = screen
+      .getByRole("textbox", { name: "Deine Antwort" })
+      .closest("section") as HTMLElement;
+    await user.type(within(essay).getByRole("textbox"), "Eins zwei drei vier fünf sechs");
+    await user.click(within(essay).getByRole("button", { name: "Antwort abgeben" }));
+    expect(
+      await within(essay).findByText("Deine Antwort wartet auf die Bewertung durch Lehrende."),
+    ).toBeVisible();
+    expect(within(essay).getByText("Wartet auf Lehrende")).toBeVisible();
+    expect(within(essay).queryByRole("button", { name: /abgeben/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the server's reason when an essay is refused", async () => {
+    const user = userEvent.setup();
+    await atStep("s-essay", ["s-start"]);
+    await heading("Schreibe eine Reflexion");
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: "course_essay_failed",
+            detail:
+              "Das Modell konnte deine Antwort nicht bewerten. Versuche es später noch einmal.",
+          },
+          { status: 502 },
+        ),
+      ),
+    );
+    const essay = screen
+      .getByRole("textbox", { name: "Deine Antwort" })
+      .closest("section") as HTMLElement;
+    await user.type(within(essay).getByRole("textbox"), "Eins zwei drei vier fünf sechs");
+    await user.click(within(essay).getByRole("button", { name: "Antwort abgeben" }));
+    expect(await within(essay).findByRole("alert")).toHaveTextContent(
+      "Das Modell konnte deine Antwort nicht bewerten.",
+    );
+    // Nothing was stored, so the person may hand in again.
+    expect(within(essay).getByRole("button", { name: "Antwort abgeben" })).toBeVisible();
+  });
+
+  it("marks the question that must be passed when Weiter is refused", async () => {
+    const user = userEvent.setup();
+    await atStep("s-final", ["s-start"]);
+    await heading("Abschlussfrage");
+    const question = screen
+      .getByRole("radiogroup", { name: /Wissenschaftliche Arbeit braucht/ })
+      .closest("section") as HTMLElement;
+    await user.click(within(question).getByRole("radio", { name: "Falsch" }));
+    await user.click(within(question).getByRole("button", { name: "Antwort prüfen" }));
+    await within(question).findByText("Das stimmt noch nicht.");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("noch nicht fertig");
+    expect(within(question).getByText("Noch nicht bestanden", { selector: "span" })).toBeVisible();
+  });
+});
+
+describe("Kurse: finishing", () => {
+  it("leads to the course page, which tells how the run stands", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: `/kurse/${MOCK_SHORT_COURSE_ID}` });
+    await user.click(await screen.findByRole("button", { name: "Kurs beginnen" }));
+    expect(await heading("Deine Daten, deine Rechte")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    expect(await heading("Datenschutz im Studium")).toBeVisible();
+    expect(router.state.location.pathname).toBe(`/kurse/${MOCK_SHORT_COURSE_ID}`);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Gut gemacht, du hast den Kurs abgeschlossen.",
+        level: 2,
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Kurs wiederholen" })).toBeVisible();
+  });
+
+  it("walks the whole way through the course", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: COURSE_PATH });
+    await user.click(await screen.findByRole("button", { name: "Kurs beginnen" }));
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Teste dein Wissen");
+    await user.click(screen.getByRole("radio", { name: "Immer, auch bei sinngemäßer Wiedergabe" }));
+    await user.click(
+      within(
+        screen.getByRole("radiogroup", { name: /Wann musst du/ }).closest("section") as HTMLElement,
+      ).getByRole("button", { name: "Antwort prüfen" }),
+    );
+    await screen.findByText("Richtig.");
+    await user.click(screen.getByRole("checkbox", { name: "Autor*in" }));
+    await user.click(screen.getByRole("checkbox", { name: "Erscheinungsjahr" }));
+    await user.click(
+      within(
+        screen.getByRole("group", { name: /Welche Angaben/ }).closest("section") as HTMLElement,
+      ).getByRole("button", { name: "Antwort prüfen" }),
+    );
+    await waitFor(() => expect(screen.getAllByText("Richtig.")).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Lücken füllen und ordnen");
+    await user.type(screen.getByRole("textbox", { name: /Wie heißt die Kurzform/ }), "et al.");
+    await user.click(
+      within(
+        screen
+          .getByRole("textbox", { name: /Wie heißt die Kurzform/ })
+          .closest("section") as HTMLElement,
+      ).getByRole("button", { name: "Antwort prüfen" }),
+    );
+    await screen.findByText("Richtig.");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Wähle deinen Weg");
+    await user.click(screen.getByRole("radio", { name: "Mit Beispielen" }));
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Beispiele aus der Praxis");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Schreibe eine Reflexion");
+    await user.type(
+      screen.getByRole("textbox", { name: "Deine Antwort" }),
+      "Ich nutze ein Programm zur Literaturverwaltung.",
+    );
+    await user.click(screen.getByRole("button", { name: "Antwort abgeben" }));
+    await screen.findByText("Bestanden.");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Abschlussfrage");
+    await user.click(screen.getByRole("radio", { name: "Richtig" }));
+    await user.click(screen.getByRole("button", { name: "Antwort prüfen" }));
+    await screen.findByText("Richtig.");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+
+    await heading("Wissenschaftliches Arbeiten");
+    expect(
+      await screen.findByRole("heading", {
+        name: "Gut gemacht, du hast den Kurs abgeschlossen.",
+        level: 2,
+      }),
+    ).toBeVisible();
+    expect(screen.getByText(/Erreicht: \d+ % der Punkte/)).toBeVisible();
+  }, 30_000);
+});
