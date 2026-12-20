@@ -141,6 +141,10 @@ function applyEvent(state: RunState, event: RunEvent): RunState {
         creditsCharged: event.credits_charged ?? null,
         creditBalance: event.credit_balance ?? null,
       };
+    default:
+      // Open set: `readRunEvents` already skips unknown types; one that gets
+      // here anyway (a newer server, another source) changes nothing.
+      return state;
   }
 }
 

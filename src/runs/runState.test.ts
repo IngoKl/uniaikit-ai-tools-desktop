@@ -82,6 +82,18 @@ describe("runReducer", () => {
     expect(state.phase).toBe("running");
   });
 
+  it("leaves the state as it is for an unknown event type (open set)", () => {
+    const before = fold([
+      { type: "start" },
+      { type: "accepted", runId: "r1" },
+      ev({ type: "delta", text: "Hallo" }),
+    ]);
+    const unknown = { type: "citation", source: "Bericht.pdf" } as unknown as RunEvent;
+    const after = runReducer(before, ev(unknown));
+    expect(after).toBe(before);
+    expect(fold([ev({ type: "delta", text: " Welt" })], after).text).toBe("Hallo Welt");
+  });
+
   it("marks a failed request", () => {
     const state = fold([
       { type: "start" },
