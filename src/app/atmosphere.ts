@@ -8,6 +8,11 @@
  * layer has no opacity of its own); at the worst speck muted text keeps 5:1.
  * The theme root sets the grain per mode as two custom properties, so every
  * surface takes the right one without knowing the mode.
+ *
+ * It also sets the page's ink, the values of the platform's tokens.css:
+ * selected text takes a warm highlighter, never the primary, so a selection
+ * never reads as a link or a pressed control; the scrollbar takes the
+ * paper's edge color. Forced colors replace both with the system's own.
  */
 import { makeStyles, tokens } from "@fluentui/react-components";
 import dotGrid from "@/assets/atmosphere/dot-grid.svg";
@@ -25,12 +30,21 @@ export const useAtmosphereStyles = makeStyles({
   light: {
     "--uak-page-grain": `url("${pageLight}")`,
     "--uak-surface-grain": `url("${surfaceLight}")`,
+    scrollbarColor: "#C9BFAF transparent",
+    "& ::selection": { backgroundColor: "#F2E2B6", color: "#23262C" },
   },
   dark: {
     "--uak-page-grain": `url("${pageDark}")`,
     "--uak-surface-grain": `url("${surfaceDark}")`,
+    scrollbarColor: "#5A4C3E transparent",
+    "& ::selection": { backgroundColor: "#5C4626", color: "#F5EDE0" },
   },
-  contrast: { "--uak-page-grain": "none", "--uak-surface-grain": "none" },
+  contrast: {
+    "--uak-page-grain": "none",
+    "--uak-surface-grain": "none",
+    scrollbarColor: "#FFFFFF transparent",
+    "& ::selection": { backgroundColor: "#FFFF00", color: "#000000" },
+  },
   /** Fixed behind everything in the window; render it only outside high contrast. */
   layers: {
     position: "fixed",
