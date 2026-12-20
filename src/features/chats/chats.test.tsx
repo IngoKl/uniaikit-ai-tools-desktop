@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Chatbot, Message } from "@/api/types";
 import { chatbots, clientConfig, sampleRun, storedConversations } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
@@ -18,6 +18,9 @@ afterAll(() => mockServer.close());
 // Blob, and the global File is Node's (src/test/setup.ts), so the name is set on a Blob.
 const named = (name: string, content: string): File =>
   Object.assign(new Blob([content]), { name }) as unknown as File;
+
+/** How long a debounced search may take to show its result. */
+const SEARCH_WAIT_MS = 5000;
 
 const answers = () => screen.getAllByRole("article", { name: /^Antwort von / });
 const questions = () => screen.getAllByRole("article", { name: "Deine Nachricht" });
@@ -169,10 +172,14 @@ describe("Chats", () => {
     await screen.findByRole("navigation", { name: "Deine Chats" });
     await user.type(screen.getByRole("searchbox", { name: "Chats durchsuchen" }), "gliederung");
 
-    await waitFor(() => expect(links()).toHaveLength(1));
+    // The search waits for a pause in typing (300 ms), then asks the server:
+    // more than the default second on a busy machine, so allow more.
+    await waitFor(() => expect(links()).toHaveLength(1), { timeout: SEARCH_WAIT_MS });
     expect(links()[0]).toHaveTextContent("Gliederung Projektbericht");
     await user.type(screen.getByRole("searchbox", { name: "Chats durchsuchen" }), "xyz");
-    expect(await screen.findByText("Keine Chats gefunden.")).toBeVisible();
+    expect(
+      await screen.findByText("Keine Chats gefunden.", {}, { timeout: SEARCH_WAIT_MS }),
+    ).toBeVisible();
   });
 
   it("retries a refused first message in the same new conversation", async () => {
@@ -296,14 +303,22 @@ describe("Chats", () => {
         return HttpResponse.json({ success: true, ...base, messages: [...base.messages, answer] });
       }),
     );
+    // The poll runs every few seconds; the test moves the clock instead of
+    // waiting for it, so a busy machine cannot outlast a fixed timeout.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     await renderApp({ path: "/chats?c=conv-1" });
 
     expect(await screen.findByText("Die Antwort wird noch geschrieben …")).toBeVisible();
+    await vi.advanceTimersByTimeAsync(3000);
     // The failed poll leaves the conversation in place, with a notice.
-    expect(await screen.findByText("Kurz nicht erreichbar.", {}, { timeout: 5000 })).toBeVisible();
+    expect(await screen.findByText("Kurz nicht erreichbar.")).toBeVisible();
     expect(questions()[0]).toHaveTextContent("Worum ging es in Sitzung 4?");
-    expect(await screen.findByText("Jetzt ist sie da.", {}, { timeout: 5000 })).toBeVisible();
-  }, 15_000);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByText("Jetzt ist sie da.")).toBeVisible();
+  });
 
   it("says when a chat is gone", async () => {
     await renderApp({ path: "/chats?c=missing" });
