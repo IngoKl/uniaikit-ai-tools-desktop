@@ -111,6 +111,25 @@ describe("Karteikarten", () => {
     expect(ratings[0]).toMatchObject({ key: "c-mito", rating: 2 });
   });
 
+  it("asks for the session again when a deck is reopened", async () => {
+    const user = userEvent.setup();
+    let fetched = 0;
+    mockServer.events.on("request:start", ({ request }) => {
+      if (new URL(request.url).pathname.endsWith("/session/")) fetched += 1;
+    });
+    await renderApp({ path: "/karteikarten" });
+    await user.click(await screen.findByRole("button", { name: "Lernen: Zellbiologie" }));
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Zurück zu den Stapeln" }));
+    await user.click(await screen.findByRole("button", { name: "Lernen: Zellbiologie" }));
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    expect(screen.queryByText("Mitochondrien")).not.toBeInTheDocument();
+    expect(fetched).toBe(2);
+  });
+
   it("leaves Space to a focused button", async () => {
     const user = userEvent.setup();
     await studyDeck();

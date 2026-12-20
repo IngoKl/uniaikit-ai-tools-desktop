@@ -51,6 +51,9 @@ export function useFlashcardSession(deckId: string, enabled = true) {
     // A session is a snapshot of what is due; refetching it while the person
     // studies would reshuffle the card on screen.
     staleTime: Number.POSITIVE_INFINITY,
+    // Dropped once the session closes, so reopening the deck asks afresh
+    // instead of showing cards already rated.
+    gcTime: 0,
     refetchOnWindowFocus: false,
   });
 }
