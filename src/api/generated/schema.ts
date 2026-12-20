@@ -1022,8 +1022,10 @@ export interface paths {
      *     nothing. `reviewing` marks a finished run looked at again, which
      *     records nothing. `completion` reads the run against the course's
      *     criteria; `certificate_url` and `badge_url` (web pages) appear once
-     *     the course is complete. A course the person may not read answers
-     *     `404 course_not_found`.
+     *     the course is complete. `deck_ids` names the flashcard decks the
+     *     course hands out, which `getFlashcardSession` and the other
+     *     `flashcards` operations open by id. A course the person may not read
+     *     answers `404 course_not_found`.
      */
     get: operations["getCourse"];
     put?: never;
@@ -1067,8 +1069,9 @@ export interface paths {
     /**
      * A step of the person's run, with every block and its state.
      * @description Fetching a step is a visit. A block's `data` is what the web player
-     *     receives: never an answer key, a reference answer or a hidden
-     *     rubric. Text fields are Markdown; render them as untrusted text. A
+     *     receives, typed per `kind` (`CourseBlock`): never an answer key, a
+     *     reference answer or a hidden rubric. Text fields are Markdown;
+     *     render them as untrusted text. A
      *     block with `supported: false` (an interview, a role-play, an AI
      *     checkpoint, an embed) is done in the browser at `web_url`. A block
      *     the model reads carries `notice`, the lines the platform must show
@@ -1127,10 +1130,14 @@ export interface paths {
      * @description The server grades: a quiz by its key, every check counted against
      *     the question's attempts (`409 attempts_used`); an essay by the
      *     model or, under the policy `human`, by Lehrende later (`verdict`
-     *     then has no score and `status: pending`). `answer` is a quiz's
-     *     answer as the web player sends it (an option id, a list of ids, a
-     *     text or a map of gaps) or the essay's text. Any other block answers
-     *     `409 course_block_in_browser` with its `web_url`.
+     *     then has no score and `status: pending`). `answer` is the shape the
+     *     block's kind and subtype takes (`CourseAnswer`): the essay's text,
+     *     or for a quiz an option id (`single`), a list of option ids
+     *     (`multiple`), a boolean (`true_false`), a text (`text_entry`), every
+     *     item id in the person's order (`ordering`) or a map of gap ids to
+     *     texts (`cloze`). Any other answer is `400 validation_error`; any
+     *     other block answers `409 course_block_in_browser` with its
+     *     `web_url`.
      */
     post: operations["answerCourseBlock"];
     delete?: never;
@@ -1173,9 +1180,10 @@ export interface paths {
     };
     /**
      * An image, a video or captions the course shows.
-     * @description The `media_url` of a block or the `cover_url` of a course. A
-     *     `Range` request answers `206` with the bytes asked for. An HTML
-     *     embed is never served here; it opens in the browser.
+     * @description The `media_url` of a block, the `media_url` of a video's
+     *     `caption_tracks` entry (WebVTT, `text/vtt`) or the `cover_url` of a
+     *     course. A `Range` request answers `206` with the bytes asked for. An
+     *     HTML embed is never served here; it opens in the browser.
      *     `404 course_media_not_found` for a file the person's version does
      *     not show.
      */
@@ -3605,6 +3613,16 @@ export interface components {
        * @description The Open Badge's certificate (a web page) once awarded.
        */
       badge_url: string | null;
+      /**
+       * @description The flashcard decks the course hands out on the version the
+       *     person's run is on (or would start on), each once, in the
+       *     order of the course's `flashcards` blocks. An id is a
+       *     `deck_id` of the `flashcards` operations; it opens for as
+       *     long as the person may read the course. A deck the person
+       *     cannot open is left out. Empty for a course without
+       *     flashcards.
+       */
+      deck_ids: string[];
     };
     /**
      * @description What the person may see of a grade (open set). A quiz's verdict adds
@@ -3626,22 +3644,56 @@ export interface components {
       [key: string]: unknown;
     };
     CourseBlockState: {
-      /** @description The person's stored answer. */
-      answer: unknown;
+      /** @description The person's stored answer; `null` for an essay not answered. */
+      answer: components["schemas"]["CourseAnswer"] | null;
       verdict: components["schemas"]["CourseVerdict"];
     };
-    CourseBlock: {
+    /**
+     * @description A person's answer to a block that takes one, by kind and subtype:
+     *     an essay takes its text; a quiz of subtype `single` an option id,
+     *     `multiple` a list of option ids (at least one, each once),
+     *     `true_false` a boolean, `text_entry` a text, `ordering` every item
+     *     id once in the person's order, `cloze` an object of gap id to the
+     *     text in that gap (a gap left out is empty; a gap with `options`
+     *     takes one of them). A shape the block does not take is
+     *     `400 validation_error`.
+     */
+    CourseAnswer:
+      | string
+      | boolean
+      | string[]
+      | {
+          [key: string]: string;
+        };
+    /**
+     * @description One block of a step. `kind` says what `data` holds (the schemas
+     *     carry no `discriminator` keyword: its implicit mapping would type the
+     *     open fallback's `kind` as its schema name). A kind this
+     *     contract does not describe (`interview`, `roleplay`, `checkpoint`,
+     *     `embed`, `svg`, a kind a later platform adds) is a `CourseOtherBlock`
+     *     with `supported: false`: its `data` is an open object a client
+     *     ignores, and the step opens in the browser.
+     */
+    CourseBlock:
+      | components["schemas"]["CourseTextBlock"]
+      | components["schemas"]["CourseImageBlock"]
+      | components["schemas"]["CourseVideoBlock"]
+      | components["schemas"]["CourseCalloutBlock"]
+      | components["schemas"]["CourseQuizBlock"]
+      | components["schemas"]["CourseChoiceBlock"]
+      | components["schemas"]["CourseEssayBlock"]
+      | components["schemas"]["CourseFlashcardsBlock"]
+      | components["schemas"]["CourseOtherBlock"];
+    CourseBlockFields: {
       id: string;
-      /** @description `text`, `image`, `video`, `callout`, `quiz`, `choice`, `essay`, `interview`, `roleplay`, `checkpoint`, `embed`, … (open set). */
       kind: string;
       label: string;
-      /** @description The kind's key-free fields, as the web player receives them (open set). */
       data: {
         [key: string]: unknown;
       };
       /**
        * Format: uri
-       * @description The block's file, for `getCourseMedia`.
+       * @description The block's file (`data.asset`), for `getCourseMedia`.
        */
       media_url: string | null;
       /** @description Whether the step waits for this block. */
@@ -3654,6 +3706,238 @@ export interface components {
       policy: string | null;
       notice: string[] | null;
       state: components["schemas"]["CourseBlockState"] | null;
+    };
+    CourseTextBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "text";
+      data: components["schemas"]["CourseTextData"];
+    };
+    CourseTextData: {
+      /** @description Markdown; render it as untrusted text. */
+      markdown?: string;
+    };
+    CourseImageBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "image";
+      data: components["schemas"]["CourseImageData"];
+    };
+    /** @description The picture is the block's `media_url`. */
+    CourseImageData: {
+      /** @description The file's id, as in the block's `media_url`. */
+      asset?: string;
+      /** @description What the picture shows, for people who do not see it. */
+      alt?: string;
+      /** @description Markdown. */
+      caption?: string;
+      /** @description The picture is decoration: it needs no `alt`, and a screen reader skips it. */
+      decorative?: boolean;
+    };
+    CourseVideoBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "video";
+      data: components["schemas"]["CourseVideoData"];
+    };
+    /**
+     * @description A video is either an uploaded file (`asset`, served at the block's
+     *     `media_url` with `Range` requests) or an address (`url`, https, on
+     *     the operator's list of video hosts) that the person opens in the
+     *     browser. The author may add captions and a transcript.
+     */
+    CourseVideoData: {
+      /** @description The video file's id, as in the block's `media_url`. */
+      asset?: string;
+      /**
+       * Format: uri
+       * @description A video on another server; open it in the browser, not in the app.
+       */
+      url?: string;
+      /**
+       * @description The ids of the video's captions, each a file of the course (WebVTT)
+       *     in the order the author set them. Use `caption_tracks`, which
+       *     carries each one's language and address.
+       */
+      captions: string[];
+      /** @description The captions of `captions` the person's version shows, in the same order; an id with no captions file is left out. */
+      caption_tracks: components["schemas"]["CourseCaptionTrack"][];
+      /** @description The video's text, plain text. */
+      transcript?: string;
+      /** @description The video's name, for screen readers and the caption under it. */
+      title?: string;
+    };
+    /** @description One WebVTT file of a video's captions. */
+    CourseCaptionTrack: {
+      /** @description The captions file's id, one of the video's `captions`. */
+      id: string;
+      /** @description The track's language as the author entered it, a language tag such as `de` or `en`; empty when the author set none (the web player then labels the track `de`). */
+      language: string;
+      /** @description The file's name, for a track menu; empty if unknown. */
+      label: string;
+      /**
+       * Format: uri
+       * @description The WebVTT file, for `getCourseMedia` (`text/vtt`).
+       */
+      media_url: string;
+    };
+    CourseCalloutBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "callout";
+      data: components["schemas"]["CourseCalloutData"];
+    };
+    CourseCalloutData: {
+      /** @description `info`, `tip`, `warning`, `important` (open set); `info` when absent. */
+      tone?: string;
+      title?: string;
+      /** @description Markdown; render it as untrusted text. */
+      markdown?: string;
+    };
+    CourseQuizBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "quiz";
+      data: components["schemas"]["CourseQuizData"];
+    };
+    /**
+     * @description A question, by `subtype`; `answerCourseBlock` grades it. The data
+     *     never holds the key, the explanation or the feedback: a verdict
+     *     carries what the person may see. `answer` of the request has the
+     *     shape each subtype names. A subtype this contract does not describe
+     *     is a `CourseQuizOtherData`; `subtype` says which variant holds.
+     */
+    CourseQuizData:
+      | components["schemas"]["CourseQuizSingleData"]
+      | components["schemas"]["CourseQuizMultipleData"]
+      | components["schemas"]["CourseQuizTrueFalseData"]
+      | components["schemas"]["CourseQuizTextEntryData"]
+      | components["schemas"]["CourseQuizOrderingData"]
+      | components["schemas"]["CourseQuizClozeData"]
+      | components["schemas"]["CourseQuizOtherData"];
+    CourseQuizFields: {
+      subtype: string;
+      /** @description The question, Markdown; empty for a `cloze`, whose text is `text`. */
+      prompt: string;
+      /** @description The points a right answer earns. */
+      points: number;
+      /** @description The author asks for a fresh order each time; the server sends the options in the author's order and a client may shuffle them. */
+      shuffle: boolean;
+      /** @description The checks the question allows; 0 for unlimited (`409 attempts_used` after the last). */
+      max_attempts: number;
+      /** @description Present and true when the step waits for a pass; as `CourseBlock.must_pass`. */
+      must_pass?: boolean;
+    };
+    CourseQuizOption: {
+      id: string;
+      /** @description Markdown. */
+      text: string;
+    };
+    /** @description One answer is right. `answer`: the option's `id`, a string. */
+    CourseQuizSingleData: components["schemas"]["CourseQuizFields"] & {
+      /** @constant */
+      subtype?: "single";
+      options: components["schemas"]["CourseQuizOption"][];
+    };
+    /** @description Several answers are right. `answer`: a list of option ids, at least one, each once. */
+    CourseQuizMultipleData: components["schemas"]["CourseQuizFields"] & {
+      /** @constant */
+      subtype?: "multiple";
+      options: components["schemas"]["CourseQuizOption"][];
+    };
+    /** @description `answer`: a boolean, `true` for „Richtig“. */
+    CourseQuizTrueFalseData: components["schemas"]["CourseQuizFields"] & {
+      /** @constant */
+      subtype?: "true_false";
+    };
+    /** @description `answer`: the person's text, a string. */
+    CourseQuizTextEntryData: components["schemas"]["CourseQuizFields"] & {
+      /** @constant */
+      subtype?: "text_entry";
+    };
+    /** @description `answer`: every item id once, as a list in the order the person puts them. */
+    CourseQuizOrderingData: components["schemas"]["CourseQuizFields"] & {
+      /** @constant */
+      subtype?: "ordering";
+      /** @description The items in an order that is never the right one. */
+      items: components["schemas"]["CourseQuizOption"][];
+    };
+    CourseQuizGap: {
+      id: string;
+      /** @description The words the gap offers, alphabetical; empty when the person types into the gap. */
+      options: string[];
+    };
+    /**
+     * @description A text with gaps. `answer`: an object of gap id to the text in that
+     *     gap (a string, one of the gap's `options` where it has any); a gap
+     *     left out counts as empty.
+     */
+    CourseQuizClozeData: components["schemas"]["CourseQuizFields"] & {
+      /** @constant */
+      subtype?: "cloze";
+      /** @description Markdown with a gap written `{{gap-id}}` where it belongs. */
+      text: string;
+      gaps: components["schemas"]["CourseQuizGap"][];
+    };
+    /** @description A subtype this contract does not describe; the common fields only. */
+    CourseQuizOtherData: components["schemas"]["CourseQuizFields"] & {
+      subtype?: string;
+    };
+    CourseChoiceBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "choice";
+      data: components["schemas"]["CourseChoiceData"];
+    };
+    /**
+     * @description The person picks the way on; `advanceCourse` takes the pick as
+     *     `picks[block id] = option id`. Where each option leads is never sent.
+     */
+    CourseChoiceData: {
+      /** @description Markdown. */
+      prompt: string;
+      options: {
+        id: string;
+        label: string;
+        /** @description Markdown; empty if the author wrote none. */
+        description: string;
+      }[];
+    };
+    CourseEssayBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "essay";
+      data: components["schemas"]["CourseEssayData"];
+    };
+    /** @description A free-text task. `answer`: the text, a string; the model or Lehrende grade it. */
+    CourseEssayData: {
+      /** @description Markdown. */
+      prompt: string;
+      /** @description 0 for no lower limit. */
+      min_words: number;
+      /** @description 0 for no upper limit. */
+      max_words: number;
+      /** @description The rubric as a Markdown table; absent where the author keeps it hidden. */
+      rubric_markdown?: string;
+      /** @description Present and true when the step waits for a pass; as `CourseBlock.must_pass`. */
+      must_pass?: boolean;
+    };
+    CourseFlashcardsBlock: components["schemas"]["CourseBlockFields"] & {
+      /** @constant */
+      kind: "flashcards";
+      data: components["schemas"]["CourseFlashcardsData"];
+    };
+    /**
+     * @description A deck of flashcards the course hands out; the block is
+     *     `supported: false`, and the app opens the deck with the flashcards
+     *     operations by `deck_key`. Never a card.
+     */
+    CourseFlashcardsData: {
+      /** @description The `deck_id` of the `flashcards` operations; empty when the person cannot open the deck. */
+      deck_key: string;
+      title: string;
+      card_count: number;
+      /** @description The deck on the web, a path on the platform; empty with `deck_key`. */
+      study_url: string;
+      /** @description The cards the person must have learned for the course to count as complete; 0 for none. */
+      required_cards: number;
+    };
+    /** @description A block of a kind this contract does not describe. */
+    CourseOtherBlock: components["schemas"]["CourseBlockFields"] & {
+      kind: string;
     };
     CourseStep: components["schemas"]["Success"] & {
       id: string;
@@ -5593,7 +5877,7 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          answer: unknown;
+          answer: components["schemas"]["CourseAnswer"];
         };
       };
     };

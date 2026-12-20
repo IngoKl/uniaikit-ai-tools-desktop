@@ -1559,8 +1559,10 @@ paths:
         nothing. `reviewing` marks a finished run looked at again, which
         records nothing. `completion` reads the run against the course's
         criteria; `certificate_url` and `badge_url` (web pages) appear once
-        the course is complete. A course the person may not read answers
-        `404 course_not_found`.
+        the course is complete. `deck_ids` names the flashcard decks the
+        course hands out, which `getFlashcardSession` and the other
+        `flashcards` operations open by id. A course the person may not read
+        answers `404 course_not_found`.
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - $ref: "#/components/parameters/ClientHeader"
@@ -1617,8 +1619,9 @@ paths:
       summary: A step of the person's run, with every block and its state.
       description: |
         Fetching a step is a visit. A block's `data` is what the web player
-        receives: never an answer key, a reference answer or a hidden
-        rubric. Text fields are Markdown; render them as untrusted text. A
+        receives, typed per `kind` (`CourseBlock`): never an answer key, a
+        reference answer or a hidden rubric. Text fields are Markdown;
+        render them as untrusted text. A
         block with `supported: false` (an interview, a role-play, an AI
         checkpoint, an embed) is done in the browser at `web_url`. A block
         the model reads carries `notice`, the lines the platform must show
@@ -1717,10 +1720,14 @@ paths:
         The server grades: a quiz by its key, every check counted against
         the question's attempts (`409 attempts_used`); an essay by the
         model or, under the policy `human`, by Lehrende later (`verdict`
-        then has no score and `status: pending`). `answer` is a quiz's
-        answer as the web player sends it (an option id, a list of ids, a
-        text or a map of gaps) or the essay's text. Any other block answers
-        `409 course_block_in_browser` with its `web_url`.
+        then has no score and `status: pending`). `answer` is the shape the
+        block's kind and subtype takes (`CourseAnswer`): the essay's text,
+        or for a quiz an option id (`single`), a list of option ids
+        (`multiple`), a boolean (`true_false`), a text (`text_entry`), every
+        item id in the person's order (`ordering`) or a map of gap ids to
+        texts (`cloze`). Any other answer is `400 validation_error`; any
+        other block answers `409 course_block_in_browser` with its
+        `web_url`.
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - $ref: "#/components/parameters/CourseStepId"
@@ -1734,7 +1741,7 @@ paths:
               type: object
               required: [answer]
               properties:
-                answer: {}
+                answer: { $ref: "#/components/schemas/CourseAnswer" }
       responses:
         "200":
           description: The verdict.
@@ -1798,9 +1805,10 @@ paths:
       operationId: getCourseMedia
       summary: An image, a video or captions the course shows.
       description: |
-        The `media_url` of a block or the `cover_url` of a course. A
-        `Range` request answers `206` with the bytes asked for. An HTML
-        embed is never served here; it opens in the browser.
+        The `media_url` of a block, the `media_url` of a video's
+        `caption_tracks` entry (WebVTT, `text/vtt`) or the `cover_url` of a
+        course. A `Range` request answers `206` with the bytes asked for. An
+        HTML embed is never served here; it opens in the browser.
         `404 course_media_not_found` for a file the person's version does
         not show.
       parameters:
@@ -4982,7 +4990,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/CourseSummary"
         - type: object
-          required: [started, reviewing, resume_step, lessons, completion, results_page, may_retake, certificate_url, badge_url]
+          required: [started, reviewing, resume_step, lessons, completion, results_page, may_retake, certificate_url, badge_url, deck_ids]
           properties:
             started: { type: boolean }
             reviewing: { type: boolean }
@@ -4998,6 +5006,17 @@ components:
             may_retake: { type: boolean }
             certificate_url: { type: [string, "null"], format: uri, description: The completion certificate (a web page) once the course is complete. }
             badge_url: { type: [string, "null"], format: uri, description: The Open Badge's certificate (a web page) once awarded. }
+            deck_ids:
+              type: array
+              description: |
+                The flashcard decks the course hands out on the version the
+                person's run is on (or would start on), each once, in the
+                order of the course's `flashcards` blocks. An id is a
+                `deck_id` of the `flashcards` operations; it opens for as
+                long as the person may read the course. A deck the person
+                cannot open is left out. Empty for a course without
+                flashcards.
+              items: { type: string }
     CourseVerdict:
       type: object
       description: |
@@ -5020,22 +5039,57 @@ components:
       type: object
       required: [answer, verdict]
       properties:
-        answer: { description: The person's stored answer. }
+        answer:
+          description: "The person's stored answer; `null` for an essay not answered."
+          oneOf:
+            - $ref: "#/components/schemas/CourseAnswer"
+            - type: "null"
         verdict: { $ref: "#/components/schemas/CourseVerdict" }
+    CourseAnswer:
+      description: |
+        A person's answer to a block that takes one, by kind and subtype:
+        an essay takes its text; a quiz of subtype `single` an option id,
+        `multiple` a list of option ids (at least one, each once),
+        `true_false` a boolean, `text_entry` a text, `ordering` every item
+        id once in the person's order, `cloze` an object of gap id to the
+        text in that gap (a gap left out is empty; a gap with `options`
+        takes one of them). A shape the block does not take is
+        `400 validation_error`.
+      oneOf:
+        - type: string
+        - type: boolean
+        - type: array
+          items: { type: string }
+        - type: object
+          additionalProperties: { type: string }
     CourseBlock:
+      description: |
+        One block of a step. `kind` says what `data` holds (the schemas
+        carry no `discriminator` keyword: its implicit mapping would type the
+        open fallback's `kind` as its schema name). A kind this
+        contract does not describe (`interview`, `roleplay`, `checkpoint`,
+        `embed`, `svg`, a kind a later platform adds) is a `CourseOtherBlock`
+        with `supported: false`: its `data` is an open object a client
+        ignores, and the step opens in the browser.
+      oneOf:
+        - $ref: "#/components/schemas/CourseTextBlock"
+        - $ref: "#/components/schemas/CourseImageBlock"
+        - $ref: "#/components/schemas/CourseVideoBlock"
+        - $ref: "#/components/schemas/CourseCalloutBlock"
+        - $ref: "#/components/schemas/CourseQuizBlock"
+        - $ref: "#/components/schemas/CourseChoiceBlock"
+        - $ref: "#/components/schemas/CourseEssayBlock"
+        - $ref: "#/components/schemas/CourseFlashcardsBlock"
+        - $ref: "#/components/schemas/CourseOtherBlock"
+    CourseBlockFields:
       type: object
       required: [id, kind, label, data, media_url, required, must_pass, supported, policy, notice, state]
       properties:
         id: { type: string }
-        kind:
-          type: string
-          description: "`text`, `image`, `video`, `callout`, `quiz`, `choice`, `essay`, `interview`, `roleplay`, `checkpoint`, `embed`, … (open set)."
+        kind: { type: string }
         label: { type: string }
-        data:
-          type: object
-          description: The kind's key-free fields, as the web player receives them (open set).
-          additionalProperties: true
-        media_url: { type: [string, "null"], format: uri, description: "The block's file, for `getCourseMedia`." }
+        data: { type: object, additionalProperties: true }
+        media_url: { type: [string, "null"], format: uri, description: "The block's file (`data.asset`), for `getCourseMedia`." }
         required: { type: boolean, description: Whether the step waits for this block. }
         must_pass:
           type: boolean
@@ -5049,6 +5103,287 @@ components:
           oneOf:
             - $ref: "#/components/schemas/CourseBlockState"
             - type: "null"
+    CourseTextBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: text }
+            data: { $ref: "#/components/schemas/CourseTextData" }
+    CourseTextData:
+      type: object
+      properties:
+        markdown: { type: string, description: Markdown; render it as untrusted text. }
+    CourseImageBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: image }
+            data: { $ref: "#/components/schemas/CourseImageData" }
+    CourseImageData:
+      type: object
+      description: The picture is the block's `media_url`.
+      properties:
+        asset: { type: string, description: "The file's id, as in the block's `media_url`." }
+        alt: { type: string, description: "What the picture shows, for people who do not see it." }
+        caption: { type: string, description: Markdown. }
+        decorative: { type: boolean, description: "The picture is decoration: it needs no `alt`, and a screen reader skips it." }
+    CourseVideoBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: video }
+            data: { $ref: "#/components/schemas/CourseVideoData" }
+    CourseVideoData:
+      type: object
+      description: |
+        A video is either an uploaded file (`asset`, served at the block's
+        `media_url` with `Range` requests) or an address (`url`, https, on
+        the operator's list of video hosts) that the person opens in the
+        browser. The author may add captions and a transcript.
+      required: [captions, caption_tracks]
+      properties:
+        asset: { type: string, description: "The video file's id, as in the block's `media_url`." }
+        url: { type: string, format: uri, description: "A video on another server; open it in the browser, not in the app." }
+        captions:
+          type: array
+          description: |
+            The ids of the video's captions, each a file of the course (WebVTT)
+            in the order the author set them. Use `caption_tracks`, which
+            carries each one's language and address.
+          items: { type: string }
+        caption_tracks:
+          type: array
+          description: "The captions of `captions` the person's version shows, in the same order; an id with no captions file is left out."
+          items: { $ref: "#/components/schemas/CourseCaptionTrack" }
+        transcript: { type: string, description: "The video's text, plain text." }
+        title: { type: string, description: "The video's name, for screen readers and the caption under it." }
+    CourseCaptionTrack:
+      type: object
+      description: One WebVTT file of a video's captions.
+      required: [id, language, label, media_url]
+      properties:
+        id: { type: string, description: "The captions file's id, one of the video's `captions`." }
+        language:
+          type: string
+          description: "The track's language as the author entered it, a language tag such as `de` or `en`; empty when the author set none (the web player then labels the track `de`)."
+        label: { type: string, description: "The file's name, for a track menu; empty if unknown." }
+        media_url: { type: string, format: uri, description: "The WebVTT file, for `getCourseMedia` (`text/vtt`)." }
+    CourseCalloutBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: callout }
+            data: { $ref: "#/components/schemas/CourseCalloutData" }
+    CourseCalloutData:
+      type: object
+      properties:
+        tone: { type: string, description: "`info`, `tip`, `warning`, `important` (open set); `info` when absent." }
+        title: { type: string }
+        markdown: { type: string, description: Markdown; render it as untrusted text. }
+    CourseQuizBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: quiz }
+            data: { $ref: "#/components/schemas/CourseQuizData" }
+    CourseQuizData:
+      description: |
+        A question, by `subtype`; `answerCourseBlock` grades it. The data
+        never holds the key, the explanation or the feedback: a verdict
+        carries what the person may see. `answer` of the request has the
+        shape each subtype names. A subtype this contract does not describe
+        is a `CourseQuizOtherData`; `subtype` says which variant holds.
+      oneOf:
+        - $ref: "#/components/schemas/CourseQuizSingleData"
+        - $ref: "#/components/schemas/CourseQuizMultipleData"
+        - $ref: "#/components/schemas/CourseQuizTrueFalseData"
+        - $ref: "#/components/schemas/CourseQuizTextEntryData"
+        - $ref: "#/components/schemas/CourseQuizOrderingData"
+        - $ref: "#/components/schemas/CourseQuizClozeData"
+        - $ref: "#/components/schemas/CourseQuizOtherData"
+    CourseQuizFields:
+      type: object
+      required: [subtype, prompt, points, shuffle, max_attempts]
+      properties:
+        subtype: { type: string }
+        prompt: { type: string, description: "The question, Markdown; empty for a `cloze`, whose text is `text`." }
+        points: { type: number, exclusiveMinimum: 0, description: The points a right answer earns. }
+        shuffle: { type: boolean, description: "The author asks for a fresh order each time; the server sends the options in the author's order and a client may shuffle them." }
+        max_attempts: { type: integer, minimum: 0, description: "The checks the question allows; 0 for unlimited (`409 attempts_used` after the last)." }
+        must_pass: { type: boolean, description: "Present and true when the step waits for a pass; as `CourseBlock.must_pass`." }
+    CourseQuizOption:
+      type: object
+      required: [id, text]
+      properties:
+        id: { type: string }
+        text: { type: string, description: Markdown. }
+    CourseQuizSingleData:
+      description: "One answer is right. `answer`: the option's `id`, a string."
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          required: [options]
+          properties:
+            subtype: { type: string, const: single }
+            options:
+              type: array
+              items: { $ref: "#/components/schemas/CourseQuizOption" }
+    CourseQuizMultipleData:
+      description: "Several answers are right. `answer`: a list of option ids, at least one, each once."
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          required: [options]
+          properties:
+            subtype: { type: string, const: multiple }
+            options:
+              type: array
+              items: { $ref: "#/components/schemas/CourseQuizOption" }
+    CourseQuizTrueFalseData:
+      description: "`answer`: a boolean, `true` for „Richtig“."
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          properties:
+            subtype: { type: string, const: true_false }
+    CourseQuizTextEntryData:
+      description: "`answer`: the person's text, a string."
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          properties:
+            subtype: { type: string, const: text_entry }
+    CourseQuizOrderingData:
+      description: "`answer`: every item id once, as a list in the order the person puts them."
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          required: [items]
+          properties:
+            subtype: { type: string, const: ordering }
+            items:
+              type: array
+              description: The items in an order that is never the right one.
+              items: { $ref: "#/components/schemas/CourseQuizOption" }
+    CourseQuizGap:
+      type: object
+      required: [id, options]
+      properties:
+        id: { type: string }
+        options:
+          type: array
+          description: "The words the gap offers, alphabetical; empty when the person types into the gap."
+          items: { type: string }
+    CourseQuizClozeData:
+      description: |
+        A text with gaps. `answer`: an object of gap id to the text in that
+        gap (a string, one of the gap's `options` where it has any); a gap
+        left out counts as empty.
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          required: [text, gaps]
+          properties:
+            subtype: { type: string, const: cloze }
+            text:
+              type: string
+              description: "Markdown with a gap written `{{gap-id}}` where it belongs."
+            gaps:
+              type: array
+              items: { $ref: "#/components/schemas/CourseQuizGap" }
+    CourseQuizOtherData:
+      description: "A subtype this contract does not describe; the common fields only."
+      allOf:
+        - $ref: "#/components/schemas/CourseQuizFields"
+        - type: object
+          properties:
+            subtype:
+              type: string
+              not: { enum: [single, multiple, true_false, text_entry, ordering, cloze] }
+    CourseChoiceBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: choice }
+            data: { $ref: "#/components/schemas/CourseChoiceData" }
+    CourseChoiceData:
+      type: object
+      description: |
+        The person picks the way on; `advanceCourse` takes the pick as
+        `picks[block id] = option id`. Where each option leads is never sent.
+      required: [prompt, options]
+      properties:
+        prompt: { type: string, description: Markdown. }
+        options:
+          type: array
+          items:
+            type: object
+            required: [id, label, description]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              description: { type: string, description: "Markdown; empty if the author wrote none." }
+    CourseEssayBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: essay }
+            data: { $ref: "#/components/schemas/CourseEssayData" }
+    CourseEssayData:
+      type: object
+      description: "A free-text task. `answer`: the text, a string; the model or Lehrende grade it."
+      required: [prompt, min_words, max_words]
+      properties:
+        prompt: { type: string, description: Markdown. }
+        min_words: { type: integer, minimum: 0, description: 0 for no lower limit. }
+        max_words: { type: integer, minimum: 0, description: 0 for no upper limit. }
+        rubric_markdown: { type: string, description: "The rubric as a Markdown table; absent where the author keeps it hidden." }
+        must_pass: { type: boolean, description: "Present and true when the step waits for a pass; as `CourseBlock.must_pass`." }
+    CourseFlashcardsBlock:
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind, data]
+          properties:
+            kind: { type: string, const: flashcards }
+            data: { $ref: "#/components/schemas/CourseFlashcardsData" }
+    CourseFlashcardsData:
+      type: object
+      description: |
+        A deck of flashcards the course hands out; the block is
+        `supported: false`, and the app opens the deck with the flashcards
+        operations by `deck_key`. Never a card.
+      required: [deck_key, title, card_count, study_url, required_cards]
+      properties:
+        deck_key: { type: string, description: "The `deck_id` of the `flashcards` operations; empty when the person cannot open the deck." }
+        title: { type: string }
+        card_count: { type: integer, minimum: 0 }
+        study_url: { type: string, description: "The deck on the web, a path on the platform; empty with `deck_key`." }
+        required_cards: { type: integer, minimum: 0, description: "The cards the person must have learned for the course to count as complete; 0 for none." }
+    CourseOtherBlock:
+      description: A block of a kind this contract does not describe.
+      allOf:
+        - $ref: "#/components/schemas/CourseBlockFields"
+        - type: object
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              not: { enum: [text, image, video, callout, quiz, choice, essay, flashcards] }
     CourseStep:
       allOf:
         - $ref: "#/components/schemas/Success"
