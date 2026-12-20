@@ -443,6 +443,20 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
     else cardRef.current?.focus();
   }, [item, revealed]);
 
+  // One sound at a time: a side read aloud or a recording pauses the others
+  // on the card.
+  useEffect(() => {
+    const onPlay = (event: Event) => {
+      const card = cardRef.current;
+      if (card === null || !(event.target instanceof Node) || !card.contains(event.target)) return;
+      for (const media of card.querySelectorAll("audio")) {
+        if (media !== event.target) media.pause();
+      }
+    };
+    document.addEventListener("play", onPlay, true);
+    return () => document.removeEventListener("play", onPlay, true);
+  }, []);
+
   // The time a rating reports runs from when its card shows, not from when the
   // view opened (the first card waits for the session to load).
   useEffect(() => {
@@ -537,7 +551,9 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
                 {t("flashcards.new")}
               </Badge>
             )}
+            {/* Keyed by item, so a sound still playing stops when the next card shows. */}
             <CardSide
+              key={`${itemDeckId}/${item.key}/front`}
               deckId={itemDeckId}
               side={item.front}
               label={t("flashcards.front")}
@@ -552,6 +568,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
               <>
                 <hr className={styles.divider} />
                 <CardSide
+                  key={`${itemDeckId}/${item.key}/back`}
                   deckId={itemDeckId}
                   side={item.back}
                   label={t("flashcards.backSide")}

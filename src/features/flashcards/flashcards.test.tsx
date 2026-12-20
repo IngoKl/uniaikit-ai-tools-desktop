@@ -337,6 +337,49 @@ describe("Karteikarten", () => {
     );
   });
 
+  it("plays one sound at a time and stops a card's sounds when the next card shows", async () => {
+    const user = userEvent.setup();
+    let made = 0;
+    Object.assign(URL, {
+      createObjectURL: () => {
+        made += 1;
+        return `blob:mock/${made}`;
+      },
+      revokeObjectURL: () => {},
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(URL, "createObjectURL");
+      Reflect.deleteProperty(URL, "revokeObjectURL");
+    });
+    const paused: HTMLMediaElement[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      paused.push(this);
+    });
+    await studyDeck();
+    const firstFront = await screen.findByRole("region", { name: "Vorderseite" });
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    await screen.findByText("Wo findet die Proteinbiosynthese statt?");
+    expect(firstFront.isConnected).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Einfach/ }));
+    const front = await screen.findByRole("region", { name: "Vorderseite" });
+    await user.click(within(front).getByRole("button", { name: "Vorderseite vorlesen" }));
+    const frontSpoken = await within(front).findByLabelText("Vorgelesen");
+    const recording = within(front).getByLabelText("Vorderseite: Tonaufnahme 1");
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    const back = screen.getByRole("region", { name: "Rückseite" });
+    await user.click(within(back).getByRole("button", { name: "Rückseite vorlesen" }));
+    const backSpoken = await within(back).findByLabelText("Vorgelesen");
+
+    backSpoken.dispatchEvent(new Event("play"));
+    expect(paused).toEqual(expect.arrayContaining([frontSpoken, recording]));
+    expect(paused).not.toContain(backSpoken);
+  });
+
   it("says so when nothing is due and fetches again after the last card", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/karteikarten?deck=e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03" });
