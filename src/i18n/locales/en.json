@@ -178,6 +178,7 @@
     "answerFrom": "Answer from {{name}}",
     "attachmentsLabel": "Attached files",
     "startHint": "Ask a question to start the chat.",
+    "aiNotice": "You are chatting with an AI. The answers are generated automatically and may contain errors.",
     "startHintFiles": "Ask a question or drop files here to start the chat.",
     "stillWriting": "The answer is still being written …",
     "noAnswer": "There is no answer to this message.",

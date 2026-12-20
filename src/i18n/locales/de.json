@@ -178,6 +178,7 @@
     "answerFrom": "Antwort von {{name}}",
     "attachmentsLabel": "Angehängte Dateien",
     "startHint": "Stell eine Frage, um den Chat zu beginnen.",
+    "aiNotice": "Du chattest mit einer KI. Die Antworten werden automatisch erzeugt und können Fehler enthalten.",
     "startHintFiles": "Stell eine Frage oder ziehe Dateien hierher, um den Chat zu beginnen.",
     "stillWriting": "Die Antwort wird noch geschrieben …",
     "noAnswer": "Auf diese Nachricht gibt es keine Antwort.",

@@ -7,6 +7,7 @@
 import {
   Body1,
   Button,
+  Caption1,
   MessageBar,
   MessageBarBody,
   makeStyles,
@@ -339,6 +340,8 @@ export function ConversationPane({
           </Button>
         )}
       </div>
+      {/* The transparency line of every AI chat (Art. 50 EU-KI-Verordnung), as on the web. */}
+      <Caption1 className={styles.hint}>{t("chats.aiNotice")}</Caption1>
 
       <div
         ref={scrollRef}

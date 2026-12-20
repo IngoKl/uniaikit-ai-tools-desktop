@@ -25,6 +25,9 @@ const SEARCH_WAIT_MS = 5000;
 const answers = () => screen.getAllByRole("article", { name: /^Antwort von / });
 const questions = () => screen.getAllByRole("article", { name: "Deine Nachricht" });
 
+const AI_NOTICE =
+  "Du chattest mit einer KI. Die Antworten werden automatisch erzeugt und können Fehler enthalten.";
+
 describe("Chats", () => {
   it("lists KI-Chat conversations under KI-Chat only, and moves one opened under Chats", async () => {
     const user = userEvent.setup();
@@ -62,6 +65,8 @@ describe("Chats", () => {
     );
     expect(questions()[0]).toHaveTextContent("Worum ging es in Sitzung 4?");
     expect(answers()[0]).toHaveTextContent("Feedback-Methoden");
+    // The AI Act line, once per chat, not under every answer.
+    expect(screen.getAllByText(AI_NOTICE)).toHaveLength(1);
     expect(
       within(answers()[0] as HTMLElement).getByRole("button", { name: "Kopieren" }),
     ).toBeVisible();
@@ -78,6 +83,7 @@ describe("Chats", () => {
     await user.click(await screen.findByRole("link", { name: "Didaktik-Coach" }));
     const box = await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
     expect(screen.getByText("Stell eine Frage, um den Chat zu beginnen.")).toBeVisible();
+    expect(screen.getByText(AI_NOTICE)).toBeVisible();
     // The Didaktik-Coach takes no files.
     expect(screen.queryByRole("button", { name: "Datei anhängen" })).not.toBeInTheDocument();
 
