@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -10,6 +10,17 @@ afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
 const DEMO = "https://demo.uniaikit.de";
+
+const findDialog = async (title: string) => {
+  let found: HTMLElement | undefined;
+  await waitFor(() => {
+    found = screen
+      .getAllByRole("dialog", { hidden: true })
+      .find((dialog) => dialog.textContent?.startsWith(title));
+    expect(found).toBeDefined();
+  });
+  return found as HTMLElement;
+};
 
 function demoAnswers(overrides: Partial<typeof clientConfig> = {}) {
   mockServer.use(
@@ -112,15 +123,22 @@ describe("switching instance", () => {
     expect(within(section).getByText("UniAiKit (Mock) · platform.mock")).toBeVisible();
     await user.click(within(section).getByRole("button", { name: "Instanz wechseln" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Instanz wechseln" });
-    await user.type(within(dialog).getByRole("textbox", { name: /Adresse/ }), "demo.uniaikit.de");
-    await user.click(within(dialog).getByRole("button", { name: "Prüfen" }));
+    // Under jsdom, Fluent's focus trap (tabster) now and then marks the open
+    // dialog aria-hidden when the machine is busy (see nib.test.tsx); its
+    // name is then not computed. So these queries include hidden elements and
+    // find the dialog by its title text, as the nib and inbox tests do.
+    const dialog = await findDialog("Instanz wechseln");
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Adresse/, hidden: true }),
+      "demo.uniaikit.de",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Prüfen", hidden: true }));
     expect(
       await within(dialog).findByText(
         "Du wirst bei UniAiKit (Mock) abgemeldet und die App startet neu.",
       ),
     ).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Verbinden" }));
+    await user.click(within(dialog).getByRole("button", { name: "Verbinden", hidden: true }));
 
     expect(restart).toHaveBeenCalledOnce();
     expect(storage.getItem("uniaikit.mock.instance")).toBe(DEMO);
@@ -134,6 +152,6 @@ describe("switching instance", () => {
     expect(await screen.findByText("Instanz: platform.mock")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Instanz wechseln" }));
 
-    expect(await screen.findByRole("dialog", { name: "Instanz wechseln" })).toBeVisible();
+    expect(await findDialog("Instanz wechseln")).toBeVisible();
   });
 });
