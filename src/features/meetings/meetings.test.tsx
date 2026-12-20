@@ -145,7 +145,7 @@ describe("Meetings view", () => {
       message: "no device",
     });
     await user.click(await screen.findByRole("button", { name: "Aufnahme starten" }));
-    expect(await screen.findByText(/Das Mikrofon ist nicht erreichbar/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Das Mikrofon ist nicht erreichbar/);
   });
 
   it("needs at least one source", async () => {
@@ -339,6 +339,35 @@ describe("Meetings view", () => {
     await user.click(within(dialog).getByRole("button", { name: "Löschen" }));
     expect(await screen.findByText("Noch keine Aufnahmen.")).toBeInTheDocument();
   });
+
+  it("moves focus to the list after a delete, not to the page", async () => {
+    const user = userEvent.setup();
+    const meetings = createFakeMeetings({
+      recordings: [recording(), recording({ id: "rec-2", title: "Planung" })],
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    const heading = screen.getByRole("heading", { level: 2, name: "Aufnahmen" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Jour fixe/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /Planung/ })).toBeInTheDocument();
+  });
+
+  it("announces a failed delete as an alert and keeps the recording open", async () => {
+    const user = userEvent.setup();
+    const meetings = createFakeMeetings({ recordings: [recording()] });
+    vi.spyOn(meetings, "remove").mockRejectedValue({ code: "io_error", message: "locked" });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Jour fixe" })).toBeInTheDocument();
+  });
 });
 
 describe("Shared meetings", () => {
@@ -397,6 +426,33 @@ describe("Shared meetings", () => {
     // Linked to the recording, so not listed again as a meeting of the platform.
     await waitFor(() =>
       expect(screen.queryByRole("list", { name: "Auf der Plattform" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("announces a failed sync as an alert and still syncs the other recordings", async () => {
+    const store = fresh();
+    const meetings = createFakeMeetings({
+      recordings: [
+        transcribed({ share: { shared: true, platformId: null, revision: null } }),
+        transcribed({
+          id: "rec-2",
+          title: "Planung",
+          share: { shared: true, platformId: null, revision: null },
+        }),
+      ],
+      transcripts: { "rec-1": "Hallo.", "rec-2": "Wir planen." },
+    });
+    const document = meetings.document.bind(meetings);
+    vi.spyOn(meetings, "document").mockImplementation(async (id) => {
+      if (id === "rec-1") throw { code: "io_error", message: "locked" };
+      return document(id);
+    });
+    await renderApp({ path: "/meetings", meetings });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Der Abgleich mit der Plattform hat nicht geklappt/,
+    );
+    await waitFor(() =>
+      expect([...store.values()].map((meeting) => meeting.header.title)).toEqual(["Planung"]),
     );
   });
 

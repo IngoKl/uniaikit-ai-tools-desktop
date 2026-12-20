@@ -140,7 +140,7 @@ export function MeetingResults({
         ) : transcript.isPending ? (
           <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
         ) : transcript.isError ? (
-          <MessageBar intent="error">
+          <MessageBar intent="error" role="alert">
             <MessageBarBody>{meetingErrorMessage(t, transcript.error)}</MessageBarBody>
           </MessageBar>
         ) : (
@@ -203,7 +203,7 @@ function WholeMeeting({
       {ready ? (
         <ResultActions result={{ markdown, files: [] }} fileName={fileStem(name)} size="small" />
       ) : failed != null ? (
-        <MessageBar intent="error">
+        <MessageBar intent="error" role="alert">
           <MessageBarBody>{meetingErrorMessage(t, failed)}</MessageBarBody>
         </MessageBar>
       ) : (
@@ -255,7 +255,7 @@ function SavedAnalysisItem({
         (body.isPending ? (
           <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
         ) : body.isError ? (
-          <MessageBar intent="error">
+          <MessageBar intent="error" role="alert">
             <MessageBarBody>{meetingErrorMessage(t, body.error)}</MessageBarBody>
           </MessageBar>
         ) : (
@@ -269,7 +269,7 @@ function SavedAnalysisItem({
           </>
         ))}
       {error !== null && (
-        <MessageBar intent="error">
+        <MessageBar intent="error" role="alert">
           <MessageBarBody>{meetingErrorMessage(t, error)}</MessageBarBody>
         </MessageBar>
       )}

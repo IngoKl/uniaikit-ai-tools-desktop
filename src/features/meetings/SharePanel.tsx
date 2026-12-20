@@ -114,7 +114,7 @@ export function SharePanel({
         </MessageBar>
       )}
       {error !== null && (
-        <MessageBar intent="error">
+        <MessageBar intent="error" role="alert">
           <MessageBarBody>{meetingErrorMessage(t, error)}</MessageBarBody>
         </MessageBar>
       )}

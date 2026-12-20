@@ -24,7 +24,7 @@ import {
 import { ArrowLeftRegular, MicRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
@@ -122,6 +122,8 @@ export function MeetingsView({
   const platform = usePlatformMeetings(switchedOn);
   const sync = useMeetingSync(recordings.data, platform.data);
   const [query, setQuery] = useState("");
+  // After a delete the detail and its button are gone; focus goes to the list.
+  const [deleted, setDeleted] = useState(false);
 
   const select = (id: string | undefined) =>
     void navigate({ to: "/meetings", search: id === undefined ? {} : { r: id } });
@@ -150,6 +152,11 @@ export function MeetingsView({
   const matchCount = shownRecordings.length + shownPlatform.length;
   const selectedPlatform =
     selected === null ? (platformOnly.find((meeting) => meeting.id === platformId) ?? null) : null;
+  useEffect(() => {
+    if (!deleted || selected !== null) return;
+    setDeleted(false);
+    document.getElementById("meetings-list")?.focus();
+  }, [deleted, selected]);
   // `undefined` while the tools load; `null` when the platform offers none.
   const recorderConfig = !config.isSuccess
     ? undefined
@@ -219,7 +226,7 @@ export function MeetingsView({
         </MessageBar>
       )}
       {sync.error !== null && (
-        <MessageBar intent="error">
+        <MessageBar intent="error" role="alert">
           <MessageBarBody>
             {t("meetings.share.syncFailed", { reason: errorMessage(t, sync.error) })}
           </MessageBarBody>
@@ -257,7 +264,7 @@ export function MeetingsView({
               </MessageBarBody>
             </MessageBar>
           )}
-          <Subtitle2 as="h2" id="meetings-list">
+          <Subtitle2 as="h2" id="meetings-list" tabIndex={-1}>
             {t("meetings.list.title")}
           </Subtitle2>
           {recordings.isPending ? (
@@ -312,7 +319,10 @@ export function MeetingsView({
               key={selected.id}
               recording={selected}
               recorder={recorderConfig}
-              onDeleted={() => select(undefined)}
+              onDeleted={() => {
+                setDeleted(true);
+                select(undefined);
+              }}
               sharing={
                 platform.isSuccess
                   ? {

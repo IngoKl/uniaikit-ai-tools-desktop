@@ -240,7 +240,7 @@ export function RecordingDetail({
         </MessageBar>
       )}
       {error !== null && (
-        <MessageBar intent="error">
+        <MessageBar intent="error" role="alert">
           <MessageBarBody>{meetingErrorMessage(t, error)}</MessageBarBody>
         </MessageBar>
       )}
@@ -438,7 +438,10 @@ function TranscriptSection({
         />
       )}
       {problem !== null && !running && (
-        <MessageBar intent={info.errorCode === "canceled" ? "info" : "error"}>
+        <MessageBar
+          intent={info.errorCode === "canceled" ? "info" : "error"}
+          role={info.errorCode === "canceled" ? "status" : "alert"}
+        >
           <MessageBarBody>{problem}</MessageBarBody>
         </MessageBar>
       )}

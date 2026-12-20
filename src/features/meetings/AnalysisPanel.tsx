@@ -159,7 +159,7 @@ function AnalysisRun({
         }}
       />
       {saveError !== null && (
-        <MessageBar intent="error">
+        <MessageBar intent="error" role="alert">
           <MessageBarBody>{meetingErrorMessage(t, saveError)}</MessageBarBody>
         </MessageBar>
       )}
