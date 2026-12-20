@@ -380,6 +380,32 @@ describe("Karteikarten", () => {
     expect(paused).not.toContain(backSpoken);
   });
 
+  it("leaves the keys to an open dialog over the card", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    const inside = document.createElement("div");
+    inside.tabIndex = -1;
+    dialog.append(inside);
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+
+    inside.focus();
+    await user.keyboard(" ");
+    expect(screen.queryByRole("region", { name: "Rückseite" })).not.toBeInTheDocument();
+
+    dialog.remove();
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    document.body.append(dialog);
+    inside.focus();
+    await user.keyboard("3");
+    expect(ratings).toHaveLength(0);
+  });
+
   it("says so when nothing is due and fetches again after the last card", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/karteikarten?deck=e1a4c7b3-9d2f-4e68-b5a0-1c3f7d9e2b03" });

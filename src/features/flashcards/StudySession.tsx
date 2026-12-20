@@ -126,6 +126,14 @@ function isControlTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** Keys pressed inside an open dialog belong to it, not to the card behind it. */
+function isInDialog(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest("[role='dialog'], [role='alertdialog'], [aria-modal='true']") !== null
+  );
+}
+
 function CardImage({ deckId, reference }: { deckId: string; reference: string }) {
   const styles = useStyles();
   const url = useFlashcardMediaUrl(deckId, reference);
@@ -420,6 +428,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (item === undefined || event.repeat || isTypingTarget(event.target)) return;
+      if (isInDialog(event.target)) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (!revealed && event.key === " " && !isControlTarget(event.target)) {
         event.preventDefault();
