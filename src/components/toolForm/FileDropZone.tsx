@@ -9,6 +9,7 @@ import { Button, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-
 import { AttachRegular, DismissRegular, DocumentRegular } from "@fluentui/react-icons";
 import { type DragEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FilesDataLine } from "@/components/FilesDataLine";
 import { formatBytes } from "@/lib/format";
 
 const useStyles = makeStyles({
@@ -30,6 +31,7 @@ const useStyles = makeStyles({
     border: `${tokens.strokeWidthThick} dashed ${tokens.colorBrandStroke1}`,
     backgroundColor: tokens.colorBrandBackground2,
   },
+  dataLine: { textAlign: "center" },
   list: { listStyle: "none", margin: 0, padding: 0, width: "100%" },
   item: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   name: { flexGrow: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -98,6 +100,7 @@ export function FileDropZone({
               size: formatBytes(maxBytes, i18n.language),
             })}
       </Text>
+      <FilesDataLine className={styles.dataLine} />
       <Button icon={<AttachRegular />} onClick={() => inputRef.current?.click()}>
         {t("form.chooseFiles")}
       </Button>

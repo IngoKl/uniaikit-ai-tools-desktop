@@ -87,7 +87,8 @@
     "fileType": "{{file}}: this file type is not supported.",
     "fileTooLarge": "{{file}} is larger than {{size}}.",
     "acceptedTypes": "Allowed: {{types}}",
-    "acceptedTypesAndSize": "Allowed: {{types}}, up to {{size}} per file"
+    "acceptedTypesAndSize": "Allowed: {{types}}, up to {{size}} per file",
+    "dataLine": "Your files are sent to {{host}} and processed there by the model."
   },
   "result": {
     "title": "Result",

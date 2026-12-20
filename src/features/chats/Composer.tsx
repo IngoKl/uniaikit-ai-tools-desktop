@@ -17,6 +17,7 @@ import {
 import { AttachRegular, DismissRegular, DocumentRegular, SendRegular } from "@fluentui/react-icons";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { FilesDataLine } from "@/components/FilesDataLine";
 import { fileKey } from "@/components/toolForm/FileDropZone";
 import { formatBytes } from "@/lib/format";
 import { type AttachmentProblem, type AttachmentRules, attachmentProblems } from "./chats";
@@ -219,6 +220,7 @@ export function Composer({
           {t("chats.composer.send")}
         </Button>
       </div>
+      {rules !== null && <FilesDataLine />}
     </form>
   );
 }

@@ -169,6 +169,22 @@ describe("Chats", () => {
     expect(screen.queryByRole("list", { name: "Anhänge" })).not.toBeInTheDocument();
   });
 
+  it("says where attached files go, only for a chatbot that takes files", async () => {
+    await renderApp({ path: "/chats?bot=custom-7" });
+    await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
+    expect(
+      screen.getByText(
+        "Deine Dateien werden an platform.mock gesendet und dort vom Modell verarbeitet.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("does not mention files for a chatbot that takes none", async () => {
+    await renderApp({ path: "/chats?bot=didactics" });
+    await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
+    expect(screen.queryByText(/Deine Dateien werden an/)).not.toBeInTheDocument();
+  });
+
   it("searches the conversations by title", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/chats" });

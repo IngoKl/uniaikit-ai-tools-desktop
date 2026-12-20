@@ -179,6 +179,23 @@ describe("UniAiKit Desktop", () => {
     ).toBeVisible();
   });
 
+  it("says where the files go, by the instance's host, where they are chosen", async () => {
+    await renderApp({ path: "/tools/summary-v1" });
+
+    expect(
+      await screen.findByText(
+        "Deine Dateien werden an platform.mock gesendet und dort vom Modell verarbeitet.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says nothing about files on a tool that takes none", async () => {
+    await renderApp({ path: "/tools/proofread-v1" });
+
+    await screen.findByRole("textbox", { name: "Text" });
+    expect(screen.queryByText(/Deine Dateien werden an/)).not.toBeInTheDocument();
+  });
+
   it("asks for input instead of running an empty form", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/tools/summary-v1" });
