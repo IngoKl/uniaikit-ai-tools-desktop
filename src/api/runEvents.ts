@@ -116,7 +116,7 @@ function isRetryable(error: unknown): boolean {
  * throws (a connection reset is a `TypeError`) is a dropped connection, a
  * network error that resumes with Last-Event-ID.
  */
-async function* readFrames(body: ReadableStream<Uint8Array>) {
+async function* readFrames(body: NonNullable<Response["body"]>) {
   const frames = body
     .pipeThrough(new TextDecoderStream())
     .pipeThrough(new EventSourceParserStream());
