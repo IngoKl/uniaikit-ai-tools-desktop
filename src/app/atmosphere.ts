@@ -26,24 +26,44 @@ export const PAGE_GRAIN = "var(--uak-page-grain, none)";
 /** A surface's grain layer: `backgroundImage: SURFACE_GRAIN` over the card color. */
 export const SURFACE_GRAIN = "var(--uak-surface-grain, none)";
 
+/**
+ * The warm highlighter and the thin scrollbar of each theme, as the
+ * platform's `--selection-bg`, `--selection-ink` and `--scrollbar-thumb`
+ * (src/app/tokens.test.ts).
+ */
+export const INK_DETAILS = {
+  light: { selectionBg: "#F2E2B6", selectionInk: "#23262C", scrollbarThumb: "#C9BFAF" },
+  dark: { selectionBg: "#5C4626", selectionInk: "#F5EDE0", scrollbarThumb: "#5A4C3E" },
+  contrast: { selectionBg: "#FFFF00", selectionInk: "#000000", scrollbarThumb: "#FFFFFF" },
+} as const;
+
 export const useAtmosphereStyles = makeStyles({
   light: {
     "--uak-page-grain": `url("${pageLight}")`,
     "--uak-surface-grain": `url("${surfaceLight}")`,
-    scrollbarColor: "#C9BFAF transparent",
-    "& ::selection": { backgroundColor: "#F2E2B6", color: "#23262C" },
+    scrollbarColor: `${INK_DETAILS.light.scrollbarThumb} transparent`,
+    "& ::selection": {
+      backgroundColor: INK_DETAILS.light.selectionBg,
+      color: INK_DETAILS.light.selectionInk,
+    },
   },
   dark: {
     "--uak-page-grain": `url("${pageDark}")`,
     "--uak-surface-grain": `url("${surfaceDark}")`,
-    scrollbarColor: "#5A4C3E transparent",
-    "& ::selection": { backgroundColor: "#5C4626", color: "#F5EDE0" },
+    scrollbarColor: `${INK_DETAILS.dark.scrollbarThumb} transparent`,
+    "& ::selection": {
+      backgroundColor: INK_DETAILS.dark.selectionBg,
+      color: INK_DETAILS.dark.selectionInk,
+    },
   },
   contrast: {
     "--uak-page-grain": "none",
     "--uak-surface-grain": "none",
-    scrollbarColor: "#FFFFFF transparent",
-    "& ::selection": { backgroundColor: "#FFFF00", color: "#000000" },
+    scrollbarColor: `${INK_DETAILS.contrast.scrollbarThumb} transparent`,
+    "& ::selection": {
+      backgroundColor: INK_DETAILS.contrast.selectionBg,
+      color: INK_DETAILS.contrast.selectionInk,
+    },
   },
   /** Fixed behind everything in the window; render it only outside high contrast. */
   layers: {

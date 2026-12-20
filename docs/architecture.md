@@ -421,7 +421,10 @@ section is how the app implements them.
 The app should feel like the web app but behave like Windows: Fluent UI v9
 controls (keyboard, focus, Narrator) dressed in the web app's colors, fonts
 and shapes (`app/theme.ts`, copied by hand from the platform's
-`tokens.css`). Windows picks one of three themes (`useThemeMode`): light,
+`tokens.css`). `npm run tokens:sync` takes the platform's committed
+`tokens.css` into `contract/tokens.css`, and `app/tokens.test.ts` fails when
+the theme's surfaces, text, edges, shadows or text selection no longer match
+it; the copy is never loaded by the app. Windows picks one of three themes (`useThemeMode`): light,
 dark, or high contrast under a Windows contrast theme, which is the
 platform's black, white and yellow with square corners and no shadows. The
 primary color is the instance's (`ClientConfig.theme.primary`); the app

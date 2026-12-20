@@ -104,29 +104,50 @@ const darkNeutrals: Partial<Theme> = {
   colorNeutralStrokeAccessible: "#A39A8A",
 };
 
-/** Shadow strengths (percent of the ink): contact, resting, raised, dialog. */
-const LIGHT_SHADOW_ALPHAS = [8, 16, 24, 32] as const;
-const DARK_SHADOW_ALPHAS = [30, 40, 50, 60] as const;
+/**
+ * Shadow strengths in percent of the ink, per layer (contact, ambient). Each
+ * pair mirrors one platform token: `card` is `--atm-card-shadow`, `raised`
+ * `--atm-card-shadow-hover`, `dialog` `--elev-3` (src/app/tokens.test.ts).
+ */
+interface ShadowAlphas {
+  card: readonly [number, number];
+  raised: readonly [number, number];
+  dialog: readonly [number, number];
+}
+
+const LIGHT_SHADOW_ALPHAS: ShadowAlphas = { card: [10, 14], raised: [10, 22], dialog: [12, 28] };
+const DARK_SHADOW_ALPHAS: ShadowAlphas = { card: [40, 40], raised: [45, 50], dialog: [12, 28] };
+
+/**
+ * The shadow ink, as the platform's `--atm-shadow-ink`: a warm brown (light)
+ * or black (dark) mixed with the primary.
+ */
+export const SHADOW_INK = {
+  light: { base: "#52381C", share: 65 },
+  dark: { base: "#000000", share: 75 },
+} as const;
+
+export function shadowInk(mode: "light" | "dark", primary: string): string {
+  const { base, share } = SHADOW_INK[mode];
+  return `color-mix(in oklab, ${base} ${share}%, ${primary} ${100 - share}%)`;
+}
 
 /**
  * Two-layer shadows, as on the web app: a tight contact shadow under a long,
- * faint ambient one, so a card reads as paper resting on paper. The ink is a
- * warm brown (light) or near-black (dark) mixed with the primary.
+ * faint ambient one, so a card reads as paper resting on paper. shadow4,
+ * shadow8 and shadow28 are the platform's card, raised and dialog shadows;
+ * the steps between are interpolated.
  */
-function warmShadows(
-  ink: string,
-  alphas: readonly [number, number, number, number],
-): Partial<Theme> {
-  const [contact, resting, raised, dialog] = alphas.map(
-    (alpha) => `color-mix(in srgb, ${ink} ${alpha}%, transparent)`,
-  ) as [string, string, string, string];
+function warmShadows(ink: string, alphas: ShadowAlphas): Partial<Theme> {
+  const a = (alpha: number) => `color-mix(in srgb, ${ink} ${alpha}%, transparent)`;
+  const { card, raised, dialog } = alphas;
   const ramp = {
-    shadow2: `0 1px 2px ${contact}`,
-    shadow4: `0 1px 2px ${contact}, 0 8px 24px -10px ${resting}`,
-    shadow8: `0 2px 4px ${contact}, 0 18px 40px -12px ${raised}`,
-    shadow16: `0 4px 8px ${contact}, 0 22px 48px -14px ${raised}`,
-    shadow28: `0 6px 12px ${resting}, 0 28px 64px -16px ${dialog}`,
-    shadow64: `0 8px 16px ${resting}, 0 36px 80px -18px ${dialog}`,
+    shadow2: `0 1px 2px ${a(card[0])}`,
+    shadow4: `0 1px 2px ${a(card[0])}, 0 8px 24px -10px ${a(card[1])}`,
+    shadow8: `0 2px 4px ${a(raised[0])}, 0 18px 40px -12px ${a(raised[1])}`,
+    shadow16: `0 2px 5px ${a(raised[0])}, 0 22px 50px -12px ${a(raised[1])}`,
+    shadow28: `0 2px 6px ${a(dialog[0])}, 0 24px 60px -12px ${a(dialog[1])}`,
+    shadow64: `0 4px 10px ${a(dialog[0])}, 0 36px 80px -18px ${a(dialog[1])}`,
   };
   return {
     ...ramp,
@@ -227,7 +248,7 @@ export function createThemes(primary: string | null | undefined): Themes {
     ...createLightTheme(ramp),
     ...shape,
     ...lightNeutrals,
-    ...warmShadows(`color-mix(in oklab, #52381C 65%, ${base} 35%)`, LIGHT_SHADOW_ALPHAS),
+    ...warmShadows(shadowInk("light", base), LIGHT_SHADOW_ALPHAS),
     ...filledBrand(base, ramp),
     colorBrandForeground1: lightText,
     colorBrandForeground2: lightTextStrong,
@@ -247,7 +268,7 @@ export function createThemes(primary: string | null | undefined): Themes {
     ...createDarkTheme(ramp),
     ...shape,
     ...darkNeutrals,
-    ...warmShadows(`color-mix(in oklab, #000000 75%, ${base} 25%)`, DARK_SHADOW_ALPHAS),
+    ...warmShadows(shadowInk("dark", base), DARK_SHADOW_ALPHAS),
     ...filledBrand(base, ramp),
     colorBrandForeground1: darkText,
     colorBrandForeground2: darkTextStrong,

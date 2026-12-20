@@ -53,7 +53,9 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    css: false,
+    // Stylesheets stay out of the tests, except the platform's tokens, which
+    // src/app/tokens.test.ts reads as text.
+    css: { include: [/contract[\\/]tokens\.css/] },
     restoreMocks: true,
     coverage: {
       provider: "v8",

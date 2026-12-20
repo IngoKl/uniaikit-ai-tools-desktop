@@ -22,6 +22,9 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
   `src/assets/fonts/`). Three themes by `useThemeMode`: light, dark, high
   contrast. The primary comes from the instance (`createThemes(primary)`,
   contrast-checked); never hard-code a color in a component, use `tokens.*`.
+  The values follow the platform's `tokens.css`: after `npm run tokens:sync`,
+  `src/app/tokens.test.ts` names any value that drifted; change the theme,
+  never `contract/tokens.css`.
 - **Atmosphere** (`src/app/atmosphere.ts`): a surface of its own takes
   `backgroundImage: SURFACE_GRAIN`; the page grain, dots and glow belong to
   `AppShell`.

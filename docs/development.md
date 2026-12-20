@@ -38,6 +38,7 @@ follows are in [AGENTS.md](../AGENTS.md).
 | `npm run contract:sync`                        | Copy the contract as committed in the platform repo (`../uniaikit-ai-tools`), regenerate the client               |
 | `npm run contract:gen`                         | Regenerate `src/api/generated/schema.ts` from `contract/openapi.yaml`                                             |
 | `npm run contract:lint` / `contract:check`     | Redocly lint of the contract; fail if the generated client is out of date                                         |
+| `npm run tokens:sync`                          | Copy the platform's committed `tokens.css` to `contract/tokens.css`; `src/app/tokens.test.ts` checks the theme    |
 | `npm run rust:fmt` / `rust:lint` / `rust:test` | Rust checks                                                                                                       |
 | `npm run app:build` / `app:build:windows`      | The installer; see [building.md](building.md)                                                                     |
 | `npm run release:build` / `release:publish`    | A signed release for the updater; see [releasing.md](releasing.md)                                                |

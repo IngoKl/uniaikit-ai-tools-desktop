@@ -28,6 +28,7 @@
     "contract:sync": "node scripts/sync-contract.mjs && npm run contract:gen",
     "contract:gen": "openapi-typescript contract/openapi.yaml -o src/api/generated/schema.ts && biome format --write src/api/generated/schema.ts",
     "contract:check": "node scripts/check-contract-fresh.mjs",
+    "tokens:sync": "node scripts/sync-tokens.mjs",
     "rust:fmt": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check",
     "rust:lint": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",

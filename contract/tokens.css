@@ -1,0 +1,847 @@
+/* ============================================================================
+   Design tokens — the single source of truth for every custom property
+   ----------------------------------------------------------------------------
+   This file declares custom properties and nothing else. No component rules,
+   no element rules, no classes. That constraint is what makes it safe to sit
+   near the top of the cascade: a file whose only selectors carry variables
+   cannot change any component's cascade outcome.
+
+   It is also what ``scripts/check_css_tokens.py`` enforces (rule R3): no
+   other stylesheet may declare a custom property on :root / html / body /
+   [data-theme]. Component-scoped declarations (``.u-density-compact {
+   --surface-padding: ... }``) stay legal — that is how density is re-pointed.
+
+   Load position: third, after the Pico variant and the per-request color
+   overrides, before every first-party stylesheet. See templates/base.html.
+
+   Tier order inside this file is load-bearing:
+
+     :root                              base values
+     :root[data-theme="light"]          (0,2,0) — matches Pico's own light
+                                        selector (:root:not([data-theme=dark]))
+                                        and wins by loading later
+     [data-theme="dark"]                same specificity as Pico's dark block,
+                                        later source wins
+     :root[data-theme="high-contrast"]  (0,2,0)
+
+   The per-request operator color blocks (templates/base.html) are written
+   as html:root:not([data-theme="high-contrast"]) and, for the dark-theme
+   text variants of the interactive colors, html:root[data-theme="dark"] —
+   both (0,2,1) — so an operator's color outranks the light and dark tiers
+   here, and never reaches the high-contrast tier at all: operator colors
+   cannot degrade accessibility mode, and that tier needs no !important.
+
+   Every text/surface pair below is held to WCAG AA by
+   uniaikitutilities/tests/test_theme_contrast.py.
+   ============================================================================ */
+
+/* Breakpoints. A custom property cannot be read inside a media query, so
+   the scale lives here as names and in check_css_tokens.py (R10) as the
+   rule. A query names a step with min-width, or the step's end with
+   max-width at the step minus 0.02px — Pico's own breakpoints, so a
+   component and the grid change at the same widths.
+     phone        < 576px
+     phone-wide   576px – 767.98px
+     tablet       768px – 1023.98px
+     laptop       1024px – 1279.98px
+     desktop      1280px – 1535.98px
+     wide         ≥ 1536px */
+
+:root {
+  /* ---- Typeface stacks and status palette ---- */
+  /* Override Pico's font stacks. Pico's --pico-font-family resolves
+     to --pico-font-family-sans-serif by default, so html/body/forms
+     all inherit Hanken Grotesk via the cascade. */
+  --pico-font-family-sans-serif:
+    "Hanken Grotesk",
+    system-ui, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell,
+    Helvetica, Arial, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --pico-font-family-monospace:
+    "JetBrains Mono",
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --pico-font-family: var(--pico-font-family-sans-serif);
+
+  /* Display family — applied to h1 and h2. Editorial serif at large sizes. */
+  --font-family-display:
+    "Instrument Serif",
+    Georgia, "Times New Roman", "Liberation Serif", serif;
+
+  /* Logo family — Instrument Serif is too thin for a wordmark at 28px;
+     Fraunces carries weight and warmth at small sizes via its
+     optical-size axis. */
+  --font-family-logo:
+    "Fraunces",
+    Georgia, "Times New Roman", "Liberation Serif", serif;
+
+  /* Reading serif — long text a person chose to read in a serif (the
+     folder editor's „Serif“ setting); a text face, unlike the display serif. */
+  --font-family-reading-serif:
+    Charter, "Iowan Old Style", Georgia, "Times New Roman", serif;
+
+  /* Subtle weight bump for body text. Variable font handles this for
+     free; 420 lands between regular and medium and reads cleaner on
+     light backgrounds than the default 400. */
+  --pico-font-weight: 420;
+
+  /* Heading face and weight, re-pointable per container. .u-density-compact
+     swaps both for the UI sans at 600; everything else inherits the
+     editorial serif. Instrument Serif ships only weight 400, so asking for
+     more here would get synthetic bold rather than a heavier cut. */
+  --font-heading: var(--font-family-display);
+  --weight-heading: 400;
+  /* The italic of a quiet line in the display serif (an empty state's
+     title, a chatbot's welcome); upright wherever --font-heading is the
+     sans (dense surfaces, high contrast). */
+  --font-style-accent: italic;
+  --heading-tracking: -0.015em;
+
+  /* Semantic status palette for soft badges (filled tint + readable text).
+     Light values are AA on their own tint; the [data-theme="dark"] block
+     below overrides them with dark-surface-appropriate tints. */
+  --status-success-bg: #d4edda;
+  --status-success-text: #155724;
+  --status-warning-bg: #fff3cd;
+  --status-warning-text: #856404;
+  --status-danger-bg: #f8d7da;
+  --status-danger-text: #721c24;
+  --status-orange-bg: #ffe5d0;
+  --status-orange-text: #7c3d00;
+  --status-info-bg: #d1ecf1;
+  --status-info-text: #0c5460;
+  --status-neutral-bg: #e2e3e5;
+  --status-neutral-text: #383d41;
+  /* A status color as text on the page itself rather than on its tint
+     (.text-<tone>, an error line, a count). It follows the chip text in
+     light and dark; the high-contrast arm splits the two, because its chip
+     text is black on a yellow chip. */
+  --status-success-ink: var(--status-success-text);
+  --status-warning-ink: var(--status-warning-text);
+  --status-danger-ink: var(--status-danger-text);
+  --status-info-ink: var(--status-info-text);
+
+  /* Lernbegleitung role identities: an accent (glyph, label, selected edge)
+     and a tint (the selected card's fill). Identity colors, never a status
+     tone, and never the only cue: every use carries its glyph and label.
+     Each accent clears 4.5:1 on the page, a card, an inset and its own tint. */
+  --role-friend-accent: #8A4B00;
+  --role-friend-tint: #FDF0DC;
+  --role-trainer-accent: #A11738;
+  --role-trainer-tint: #FCE6EB;
+  --role-mentor-accent: #3B3A9C;
+  --role-mentor-tint: #E9E8FA;
+  --role-tutor-accent: #0A6660;
+  --role-tutor-tint: #DDF2EF;
+
+  /* Value types in a data view (the JSON viewer's tree): text, numbers,
+     true/false and null. Never the only cue: the notation itself (quotes,
+     digits, the literal words) names the type. Each clears 4.5:1 on the
+     page, a card and an inset. */
+  --syntax-string: #1B6B3A;
+  --syntax-number: #1A56A8;
+  --syntax-boolean: #9A3F00;
+  --syntax-null: #6A4C93;
+
+  /* ---- Scale, semantic color, component and layout tokens ---- */
+  /* Semantic surfaces, text and borders. Components read these rather than
+     naming Pico tokens, so each theme arm (and an operator override of the
+     Pico token) flows through one name. --border-subtle draws a surface
+     edge (decorative, at least 1.5:1); --border-control draws the edge of
+     an input, which WCAG 1.4.11 holds to 3:1. */
+  --surface-page: var(--pico-background-color);
+  --surface-card: var(--pico-card-background-color);
+  --surface-inset: var(--pico-card-sectioning-background-color);
+  --text: var(--pico-color);
+  --text-muted: var(--pico-muted-color);
+  --border-subtle: var(--pico-card-border-color);
+  --border-control: var(--pico-form-element-border-color);
+
+  /* Semantic spacing scale extending Pico */
+  --space-xs: calc(var(--pico-spacing) * 0.25);  /* 4px */
+  --space-sm: calc(var(--pico-spacing) * 0.5);   /* 8px */
+  --space-md: var(--pico-spacing);               /* 16px */
+  --space-lg: calc(var(--pico-spacing) * 1.5);  /* 24px */
+  --space-xl: calc(var(--pico-spacing) * 2);    /* 32px */
+  --space-2xl: calc(var(--pico-spacing) * 3);   /* 48px */
+
+  /* Radius scale. Stated in px, not rem: a corner is geometry, and Pico's
+     root font-size is fluid, so a rem-based radius would grow with the type
+     scale. Deriving from --pico-border-radius does not work either — it is
+     0.25rem, and Pico re-scopes it to 5rem inside [role=search].
+
+     The high-contrast arm zeroes xs..pill, which is what lets rounding
+     collapse through the tokens instead of through a hand-kept selector
+     list. --radius-circle stays 50% there: a round control whose function
+     depends on being round must not become a square. */
+  --radius-xs: 4px;      /* inline chips in dense tables, code-copy buttons */
+  --radius-sm: 6px;      /* inputs, small buttons, table cells */
+  --radius-md: 8px;      /* nested surfaces: stat tiles, rows, tab panels */
+  --radius-lg: 12px;     /* top-level cards, articles, panels */
+  --radius-xl: 16px;     /* page-header hero, dialogs, hub sections */
+  --radius-pill: 999px;  /* fully round chips and status pills */
+  --radius-circle: 50%;  /* icon discs, avatars, status dots, close buttons */
+
+  /* Surface rhythm. The --space-* scale above says which sizes exist; these
+     say which size to use at which nesting level, so a card in the admin
+     panel and a card in the user area agree without either naming a value:
+
+       L0  between top-level page sections   --space-2xl / --space-xl ≤768px
+       L1  padding inside a surface          --surface-padding
+       L2  between blocks inside a surface   --surface-gap
+       L3  label <-> control, chip gaps      --space-sm
+       L4  inline hairline gaps              --space-xs
+
+     Two constraints keep it self-checking: never reuse a step at adjacent
+     levels, and never skip more than one step going inward. Density is then
+     a container re-pointing L1/L2 rather than a second set of components —
+     see .u-density-compact in global.css. */
+  --surface-padding: var(--space-lg);
+  --surface-gap: var(--space-md);
+  --row-padding-block: var(--space-sm);
+
+  /* Depth. One rule: border is structure, shadow is elevation, and no
+     surface gets both at full strength. Keeping all three tiers here means
+     the dark and high-contrast arms are three lines rather than a sweep. */
+  --border-width-hairline: 1px;
+  --border-width-strong: 2px;
+  --elev-0: none;
+  --elev-1: var(--atm-card-shadow);        /* resting surface */
+  --elev-2: var(--atm-card-shadow-hover);  /* hover / raised */
+  /* Two layers, like paper resting on paper: a tight contact shadow and a
+     long, faint ambient one. */
+  --elev-3:
+    0 2px 6px color-mix(in srgb, var(--atm-shadow-ink) 12%, transparent),
+    0 24px 60px -12px color-mix(in srgb, var(--atm-shadow-ink) 28%, transparent);
+  /* The veil behind a modal: the page stays visible but out of reach. */
+  --scrim: color-mix(in srgb, var(--atm-shadow-ink) 55%, transparent);
+
+  /* Typography scale */
+  --text-xs: 0.75rem;    /* 12px — the floor, for dense data only (calendar
+                            chips, chart axes, heatmaps) */
+  --text-label: 0.8125rem; /* 13px — badges, pills, status, captions */
+  --text-sm: 0.875rem;   /* 14px */
+  --text-base: 1rem;     /* 16px */
+  --text-lg: 1.125rem;   /* 18px */
+  --text-xl: 1.25rem;    /* 20px */
+  --text-2xl: 1.5rem;    /* 24px */
+  --text-3xl: 2rem;      /* 32px */
+  --text-4xl: 2.5rem;    /* 40px */
+
+  /* Font weights */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Line heights */
+  --leading-none: 1;
+  --leading-tight: 1.2;
+  --leading-snug: 1.3;
+  --leading-normal: 1.4;
+  --leading-relaxed: 1.6;
+
+  /* Semantic color system extending Pico */
+  --tool-primary: var(--pico-form-element-valid-border-color);
+  --chatbot-primary: var(--pico-primary);
+
+  /* Component-specific tokens */
+  --pill-bg: var(--pico-secondary-background);
+  --pill-color: var(--pico-secondary-inverse);
+  --pill-padding: var(--space-xs) var(--space-sm);
+  --pill-border-radius: var(--radius-pill);
+
+  /* Button size (utilities/.../buttons.css). A container re-points these
+     three — .action-bar--compact for the small buttons that trail a list
+     row — so every button in one row shares one size. */
+  --btn-pad-y: var(--pico-form-element-spacing-vertical);
+  --btn-pad-x: var(--pico-form-element-spacing-horizontal);
+  --btn-font: var(--text-base);
+  /* A button's corners where a row has to restate them (buttons.css); a chip
+     or a round icon button re-points it on itself. */
+  --btn-radius: var(--pico-border-radius);
+  --space-control-gap: var(--space-sm);
+
+  /* Card system tokens. A generic surface gets the hairline: a 2px border
+     on every card is what makes a page read as heavy. The strong width is
+     reserved for the catalog tiles below, where the border is part of the
+     product's identity rather than a container edge. */
+  --card-padding: var(--surface-padding);
+  --card-border-radius: var(--radius-lg);
+  --card-border-width: var(--border-width-hairline);
+  --card-shadow: var(--elev-1);
+  --card-shadow-hover: var(--elev-2);
+
+  /* Warm ink hairline used by .tool's outer layer to draw a 1.5px ring
+     around the clip-path silhouette. The warm gray is mixed with the
+     active primary so the painterly ring harmonizes with jade / blue /
+     pumpkin deployments instead of always reading as amber-brown. */
+  --ink-border-color: color-mix(in oklab, #5A4A38 75%, rgb(var(--pico-primary-rgb, 13, 110, 253)) 25%);
+
+  /* Tool card specific */
+  --tool-card-padding: var(--card-padding);
+  --tool-icon-size: 2.5rem;
+
+  /* Layout tokens */
+  --grid-gap: var(--space-lg);
+  --grid-min-column-width: 280px;
+
+  /* Motion. Every duration and easing a component writes is one of these
+     (gate R13). Enter stays at or under --motion-slow, exit at
+     --motion-fast; overshoot is for a reward only. */
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-slow: 320ms;
+  --motion-emphasis: 520ms;
+  --motion-stagger: 40ms;
+  /* One slow rhythm for the only things that loop: a working indicator
+     (spinner, progress bar, shimmer, the thinking dots, a caret). */
+  --motion-loop: 1400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.4, 0.64, 1);
+  /* Comes to rest after a press, a lift or a toggle: a soft decelerate with
+     no overshoot. */
+  --ease-settle: cubic-bezier(0.25, 0.8, 0.25, 1);
+  /* Geometry: how far and from what scale something moves. Reduced motion
+     zeroes these, so a keyframe built on them keeps its fade and loses its
+     travel. */
+  --motion-distance: 8px;
+  --motion-scale-from: 0.96;
+  --motion-shake: 4px;
+  --transition-fast: var(--motion-fast) var(--ease-standard);
+  --transition-normal: var(--motion-base) var(--ease-standard);
+  --transition-slow: var(--motion-slow) var(--ease-standard);
+
+  /* Floating action buttons (bug report, keyboard shortcuts) share one
+     geometry so the shell can reserve exactly the strip they occupy. Both
+     buttons sit at the same inline offset and differ only in block position,
+     so the reserved strip is one inset plus one button. */
+  --fab-inset: 1.5rem;
+  --fab-size: 3rem;
+  --fab-reserved-inline-size: calc(var(--fab-inset) + var(--fab-size));
+
+  /* Z-index scale. The low tier (100-600) layers in-page chrome; the overlay
+     tier (9998+) sits above all page content and any third-party sticky
+     element; between them the page shell's own tier (1000-1100) keeps the
+     mobile menu, its toggle, the cookie notice and the skip link above every
+     in-page layer. Every layer reads a token (R15); every page loads this
+     file, so no layer carries a fallback (R16). Order within the overlay tier is
+     load-bearing: toasts/banners sit above decorative confetti, dialogs above
+     toasts, and the guided tour above everything. */
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-fixed: 300;
+  --z-modal: 400;
+  --z-popover: 500;
+  --z-tooltip: 600;
+  --z-nav: 1000; /* the open mobile menu */
+  --z-nav-toggle: 1001; /* the hamburger, above the menu it opens */
+  --z-consent: 1090; /* the fixed cookie notice */
+  --z-skip-link: 1100; /* the focused skip link, above the shell */
+  --z-overlay: 9998; /* decorative full-screen layers (confetti) */
+  --z-toast: 9999; /* transient messages: banners, toasts, unlock, celebration */
+  --z-dialog: 10000; /* modal/confirm backdrops, command palette, top progress bar */
+  --z-tour: 10001; /* guided-tour spotlight — the very top */
+
+  /* Accessible primary palette for prominent surfaces (active filter
+     pills, floating help/bug buttons): white text on the primary hue.
+     These values are the fallback; every page's color block replaces
+     them with the active primary (theme default or operator override)
+     darkened until white text reaches 4.5:1
+     (core.color_utils.accessible_primary_tokens). */
+  --accessible-primary-bg: #007a50;
+  --accessible-primary-bg-hover: #005f3d;
+  --accessible-primary-text: #fff;
+
+  /* Pico's unprefixed token names. Operator custom CSS may reference them,
+     so they stay even where no first-party stylesheet reads one. */
+  --spacing: var(--pico-spacing);
+  --border-width: var(--pico-border-width);
+  --background-color: var(--pico-background-color);
+  --color: var(--pico-color);
+  --muted-color: var(--pico-muted-color);
+  --muted-border-color: var(--pico-muted-border-color);
+  --primary: var(--pico-primary);
+  --primary-hover: var(--pico-primary-hover);
+  --primary-focus: var(--pico-primary-focus);
+  --primary-inverse: var(--pico-primary-inverse);
+  --secondary: var(--pico-secondary);
+  --secondary-hover: var(--pico-secondary-hover);
+  --secondary-focus: var(--pico-secondary-focus);
+  --secondary-inverse: var(--pico-secondary-inverse);
+  --contrast: var(--pico-contrast);
+  --contrast-inverse: var(--pico-contrast-inverse);
+  --card-background-color: var(--pico-card-background-color);
+  --card-border-color: var(--pico-card-border-color);
+  --card-sectioning-background-color: var(--pico-card-sectioning-background-color);
+  --dropdown-hover-background-color: var(--pico-dropdown-hover-background-color);
+  --code-background-color: var(--pico-code-background-color);
+
+  /* ---- Ambient atmosphere surfaces ---- */
+  --atm-blob-tint:         rgba(var(--pico-primary-rgb, 13, 110, 253), 0.10);
+  --atm-blob-tint-soft:    rgba(var(--pico-primary-rgb, 13, 110, 253), 0.04);
+  /* Painterly card-shadow ink: amber base nudged toward the active
+     primary so blue / jade / pumpkin deployments each carry a tint
+     that harmonizes with the chosen accent — keeping the "afternoon
+     light on paper" feel without clashing with cool themes. */
+  --atm-shadow-ink:        color-mix(in oklab, rgb(82, 56, 28) 65%, rgb(var(--pico-primary-rgb, 13, 110, 253)) 35%);
+  --atm-card-shadow:
+    0 1px 2px color-mix(in srgb, var(--atm-shadow-ink) 10%, transparent),
+    0 8px 24px -10px color-mix(in srgb, var(--atm-shadow-ink) 14%, transparent);
+  --atm-card-shadow-hover:
+    0 2px 4px color-mix(in srgb, var(--atm-shadow-ink) 10%, transparent),
+    0 18px 40px -12px color-mix(in srgb, var(--atm-shadow-ink) 22%, transparent);
+  --atm-icon-chip-bg:      rgba(var(--pico-primary-rgb, 13, 110, 253), 0.10);
+  --atm-pattern-opacity:   0.10;
+  --atm-surface-tint:      rgba(var(--pico-primary-rgb, 13, 110, 253), 0.04);
+  /* Paper-grain hue rotation — overridden per active primary in
+     color_utils.py. Fallback 0deg keeps the original amber when the
+     override pipeline is bypassed (e.g. management commands). */
+  --atm-warm-hue-rotation: 0deg;
+  /* Strength of the paper grain under tool-card text. */
+  --atm-grain-opacity: 1;
+  /* Selected text: a warm highlighter, not the accent, so a selection never
+     reads as a link or a pressed control. A thin scrollbar in the paper's
+     own edge color. */
+  --selection-bg: #F2E2B6;
+  --selection-ink: #23262C;
+  --scrollbar-thumb: #C9BFAF;
+
+  /* ---- Favorite pill accent ---- */
+  --pill-favorite-color: #ff9500;
+  --pill-favorite-color-hover: color-mix(
+    in srgb,
+    var(--pill-favorite-color) 90%,
+    black
+  );
+  --pill-favorite-text-color: #2b1800;
+
+  /* ---- Risk-badge geometry and palette mapping ---- */
+  /* Risk badge sizing */
+  --risk-badge-padding: 0.4rem 0.75rem;
+  --risk-badge-padding-sm: 0.3rem 0.6rem;
+  --risk-badge-border-radius: 0.375rem;
+  --risk-badge-border-radius-sm: 0.3rem;
+  --risk-badge-font-size: 0.9rem;
+  --risk-badge-font-size-sm: 0.85rem;
+  --risk-badge-font-weight: 600;
+  --risk-badge-spacing: 0.75rem;
+
+  /* Risk category colors reuse the shared soft status palette so risk
+     chips keep readable text on every supported theme. */
+  --risk-unacceptable-bg: var(--status-danger-bg);
+  --risk-unacceptable-text: var(--status-danger-text);
+  --risk-high-bg: var(--status-orange-bg);
+  --risk-high-text: var(--status-orange-text);
+  --risk-limited-bg: var(--status-warning-bg);
+  --risk-limited-text: var(--status-warning-text);
+  --risk-minimal-bg: var(--status-success-bg);
+  --risk-minimal-text: var(--status-success-text);
+  --risk-undefined-bg: var(--status-neutral-bg);
+  --risk-undefined-text: var(--status-neutral-text);
+
+  /* Risk category colors - Data Protection */
+  --dataprotection-high-bg: var(--status-danger-bg);
+  --dataprotection-high-text: var(--status-danger-text);
+  --dataprotection-medium-bg: var(--status-warning-bg);
+  --dataprotection-medium-text: var(--status-warning-text);
+  --dataprotection-low-bg: var(--status-success-bg);
+  --dataprotection-low-text: var(--status-success-text);
+  --dataprotection-undefined-bg: var(--status-neutral-bg);
+  --dataprotection-undefined-text: var(--status-neutral-text);
+
+  /* Risk category colors - Provider Data Risk */
+  --provider-risk-high-bg: var(--status-danger-bg);
+  --provider-risk-high-text: var(--status-danger-text);
+  --provider-risk-medium-bg: var(--status-warning-bg);
+  --provider-risk-medium-text: var(--status-warning-text);
+  --provider-risk-low-bg: var(--status-success-bg);
+  --provider-risk-low-text: var(--status-success-text);
+  --provider-risk-undefined-bg: var(--status-neutral-bg);
+  --provider-risk-undefined-text: var(--status-neutral-text);
+}
+
+/* ============================================================================
+   Light theme
+   ----------------------------------------------------------------------------
+   A faint warm page under white cards, so a card reads as a surface rather
+   than as the page itself. Pico's own light values sit at (0,2,0) on
+   :root:not([data-theme=dark]); this block matches that and wins by loading
+   later. Ratios (WCAG): text 10.0 page / 11.1 card, muted 5.6 / 6.2, control
+   border 3.4 / 3.8, card border 1.55 / 1.71.
+   ============================================================================ */
+
+:root[data-theme="light"] {
+  --pico-background-color: #F6F3EE;
+  --pico-card-background-color: #FFFFFF;
+  --pico-card-sectioning-background-color: #FAF8F5;
+  --pico-color: #373C44;
+  --pico-muted-color: #5B616E;
+  --pico-card-border-color: #CCC5B9;
+  --pico-muted-border-color: #CCC5B9;
+  --pico-form-element-background-color: #FFFFFF;
+  --pico-form-element-active-background-color: #FFFFFF;
+  --pico-form-element-border-color: #7D838E;
+  --pico-form-element-color: #23262C;
+  --pico-form-element-placeholder-color: #5B616E;
+  /* Pico grays an open <summary> (muted color), which reads as disabled. */
+  --pico-accordion-open-summary-color: var(--pico-color);
+  /* Multiplied over a white card the grain darkens the muted description
+     toward 3:1 at its densest; half strength keeps it above 4.5:1. */
+  --atm-grain-opacity: 0.5;
+}
+
+/* ============================================================================
+   Dark theme
+   ----------------------------------------------------------------------------
+   Deep oxblood-brown surfaces and warm-cream text rather than Pico's cool
+   blue-charcoal. The primary accent still comes from the selected Pico
+   variant, so operator color overrides continue to apply here.
+   ============================================================================ */
+
+[data-theme="dark"] {
+  /* ---- Surfaces, text and status palette ---- */
+  --pico-background-color: #1F1A15;
+  --pico-card-background-color: #2B2520;
+  --pico-card-sectioning-background-color: #25201B;
+  --pico-color: #F2EBE0;
+  --pico-h1-color: #FBF6EE;
+  --pico-h2-color: #F5EFE4;
+  --pico-h3-color: #F0EADE;
+  --pico-h4-color: #E8E1D3;
+  --pico-h5-color: #DFD7C8;
+  --pico-h6-color: #D6CDBD;
+  --pico-heading-color: #F5EFE4;
+  --pico-muted-color: #A39A8A;
+  /* Surface edges at 1.5:1 or more, input edges at 3:1 or more (WCAG
+     1.4.11): #4A4138 is 1.73 on the page and 1.52 on a card; #857A6B is
+     3.6 on a card and 3.84 on an input's own fill. */
+  --pico-muted-border-color: #4A4138;
+  --pico-card-border-color: #4A4138;
+  --pico-code-background-color: #15110D;
+  --pico-code-color: #E8C896;
+  --pico-form-element-background-color: #25201B;
+  --pico-form-element-border-color: #857A6B;
+  --pico-form-element-color: #F2EBE0;
+  /* Placeholder text is normal-size body text, so SC 1.4.3 applies at 4.5:1.
+     Measured against both form-element backgrounds below (#25201B base,
+     #2B2520 active): 5.13:1 and 4.81:1. */
+  --pico-form-element-placeholder-color: #9A9081;
+  --pico-form-element-active-background-color: #2B2520;
+  --pico-form-element-disabled-background-color: #1F1A15;
+  --pico-secondary-background: #3A332C;
+  --pico-secondary-inverse: #F2EBE0;
+  --pico-table-row-stripped-background-color: #25201B;
+  --pico-table-border-color: #4A4138;
+  --pico-dropdown-background-color: #2B2520;
+  --pico-dropdown-border-color: #4A4138;
+  --pico-accordion-open-summary-color: var(--pico-color);
+  /* Slider track as visible as an input edge; the thumb carries the accent. */
+  --pico-range-border-color: #857A6B;
+  --pico-range-active-border-color: var(--pico-primary-background);
+  --pico-range-thumb-color: var(--pico-primary-background);
+  --pico-blockquote-color: #C8BFAD;
+  --pico-blockquote-border-color: #3A332C;
+
+  /* Status palette — dark tints harmonized with the warm surfaces above,
+     bright foreground text keeps AA contrast on the tinted background. */
+  --status-success-bg: #1D3326;
+  --status-success-text: #7EE0A6;
+  --status-warning-bg: #3A3014;
+  --status-warning-text: #F0C674;
+  --status-danger-bg: #3A1D1F;
+  --status-danger-text: #F2A3A8;
+  --status-orange-bg: #3A2614;
+  --status-orange-text: #F0B074;
+  --status-info-bg: #14323A;
+  --status-info-text: #82D4E6;
+  --status-neutral-bg: #2E2A24;
+  --status-neutral-text: #BCB4A6;
+
+  /* Lernbegleitung role identities on the warm dark surfaces. */
+  --role-friend-accent: #F3C164;
+  --role-friend-tint: #3A2C12;
+  --role-trainer-accent: #F59AAE;
+  --role-trainer-tint: #3F1C25;
+  --role-mentor-accent: #B3B1F6;
+  --role-mentor-tint: #272644;
+  --role-tutor-accent: #74D3C8;
+  --role-tutor-tint: #14322E;
+
+  /* Value types of a data view on the warm dark surfaces. */
+  --syntax-string: #8FDCA9;
+  --syntax-number: #93BEF7;
+  --syntax-boolean: #F2B37A;
+  --syntax-null: #CDB8EC;
+  color-scheme: dark;
+
+  /* ---- Primary button hover ---- */
+  /* Pico lightens the primary on hover in its dark schemes, and on the
+     default, jade and fuchsia variants that lands white button text at
+     4.4:1. Darkening instead keeps every variant's hovered button above
+     6.7:1 against its inverse (SC 1.4.3); operator color overrides are
+     injected on :root[data-theme] and still win. */
+  --pico-primary-hover-background: color-mix(in srgb, var(--pico-primary-background) 85%, #000);
+  --pico-primary-hover-border: var(--pico-primary-hover-background);
+
+  /* ---- Card borders and shadows ---- */
+  /* Dark mode color overrides */
+  --ink-border-color: color-mix(in oklab, #A09080 75%, rgb(var(--pico-primary-rgb, 13, 110, 253)) 25%);
+
+  /* ---- Ambient atmosphere surfaces ---- */
+  --atm-blob-tint:         rgba(var(--pico-primary-rgb, 13, 110, 253), 0.14);
+  --atm-blob-tint-soft:    rgba(var(--pico-primary-rgb, 13, 110, 253), 0.06);
+  /* Dark-mode shadow ink: black base with a small primary draw so the
+     drop still casts a clear edge against the panel surface while
+     picking up enough hue to harmonize with the active theme. */
+  --atm-shadow-ink:        color-mix(in oklab, black 75%, rgb(var(--pico-primary-rgb, 13, 110, 253)) 25%);
+  --selection-bg: #5C4626;
+  --selection-ink: #F5EDE0;
+  --scrollbar-thumb: #5A4C3E;
+  --atm-card-shadow:
+    0 1px 2px color-mix(in srgb, var(--atm-shadow-ink) 40%, transparent),
+    0 8px 24px -10px color-mix(in srgb, var(--atm-shadow-ink) 40%, transparent);
+  --atm-card-shadow-hover:
+    0 2px 4px color-mix(in srgb, var(--atm-shadow-ink) 45%, transparent),
+    0 18px 40px -12px color-mix(in srgb, var(--atm-shadow-ink) 50%, transparent);
+  --atm-pattern-opacity:   0.14;
+}
+
+/* ============================================================================
+   High-contrast theme
+   ----------------------------------------------------------------------------
+   Targets WCAG 2.2 AAA (7:1 body / 4.5:1 large text). The palette is
+   deliberately tiny: pure #000, pure #fff, pure #ff0.
+
+   Anything reading a Pico or project token gets high contrast for free.
+   Components that layer their own colors opt in with the .hc-surface /
+   .hc-surface-accent / .hc-chrome-label classes in high-contrast.css,
+   which also owns the remaining selector-level fixes.
+   ============================================================================ */
+
+:root[data-theme="high-contrast"] {
+  /* Lean on the variable wght axis of Hanken Grotesk for a heavier
+     body stroke without loading another file. Instrument Serif is
+     single-weight, so headlines use a touch tighter tracking instead. */
+  --pico-font-weight: 540;
+
+  /* Accessibility mode drops the editorial serif: a single-weight display
+     face cannot carry the stroke contrast this theme is for. Sans at 700
+     with neutral tracking is legible at every size on pure black. */
+  --font-heading: var(--pico-font-family-sans-serif);
+  --weight-heading: 700;
+  --font-style-accent: normal;
+  --heading-tracking: 0;
+
+  --pico-background-color: #000;
+  --pico-color: #fff;
+  --pico-h1-color: #fff;
+  --pico-h2-color: #fff;
+  --pico-h3-color: #fff;
+  --pico-h4-color: #fff;
+  --pico-h5-color: #fff;
+  --pico-h6-color: #fff;
+  --pico-heading-color: #fff;
+  --pico-muted-color: #fff;
+  --pico-muted-border-color: #fff;
+  --pico-card-background-color: #000;
+  --pico-card-border-color: #fff;
+  --pico-card-sectioning-background-color: #000;
+  --pico-card-box-shadow: none;
+  --pico-box-shadow: none;
+  --pico-form-element-background-color: #000;
+  --pico-form-element-border-color: #fff;
+  --pico-form-element-color: #fff;
+  --pico-form-element-placeholder-color: #fff;
+  --pico-form-element-focus-color: #ff0;
+  --pico-form-element-active-background-color: #000;
+  --pico-form-element-active-border-color: #ff0;
+  --pico-form-element-disabled-background-color: #000;
+  --pico-form-element-disabled-border-color: #fff;
+  --pico-form-element-valid-border-color: #ff0;
+  --pico-form-element-invalid-border-color: #ff0;
+  --pico-primary: #ff0;
+  --pico-primary-background: #ff0;
+  --pico-primary-border: #ff0;
+  --pico-primary-underline: #ff0;
+  --pico-primary-hover: #fff;
+  --pico-primary-hover-background: #fff;
+  --pico-primary-hover-border: #fff;
+  --pico-primary-hover-underline: #fff;
+  --pico-primary-focus: #ff0;
+  --pico-primary-inverse: #000;
+  --pico-secondary: #fff;
+  --pico-secondary-background: #000;
+  --pico-secondary-border: #fff;
+  --pico-secondary-hover: #ff0;
+  --pico-secondary-hover-background: #000;
+  --pico-secondary-hover-border: #ff0;
+  --pico-secondary-focus: #ff0;
+  --pico-secondary-inverse: #fff;
+  --pico-contrast: #fff;
+  --pico-contrast-background: #fff;
+  --pico-contrast-border: #fff;
+  --pico-contrast-inverse: #000;
+  --pico-mark-background-color: #ff0;
+  --pico-mark-color: #000;
+  --pico-code-background-color: #000;
+  --pico-code-color: #fff;
+  --pico-blockquote-color: #fff;
+  --pico-blockquote-border-color: #fff;
+  --pico-table-border-color: #fff;
+  --pico-table-row-stripped-background-color: #000;
+  --pico-dropdown-background-color: #000;
+  --pico-dropdown-border-color: #fff;
+  --pico-dropdown-color: #fff;
+  --pico-dropdown-hover-background-color: #ff0;
+  --pico-switch-background-color: #000;
+  --pico-switch-checked-background-color: #ff0;
+  --pico-switch-color: #fff;
+  --pico-range-border-color: #fff;
+  --pico-range-active-border-color: #ff0;
+  --pico-range-thumb-color: #ff0;
+  --pico-range-thumb-active-color: #fff;
+  --pico-accordion-border-color: #fff;
+  --pico-accordion-active-summary-color: #ff0;
+  --pico-tooltip-background-color: #ff0;
+  --pico-tooltip-color: #000;
+  /* Project-local vars used across cards.css / search.css / chip.css /
+     atmosphere.css / favorites.css — each declared on :root above
+     and would otherwise survive HC mode unchanged. */
+  --tool-primary: #ff0;
+  /* Consumed as rgba(var(--pico-primary-rgb), α) for tints in atmosphere.css,
+     chatbot.css and results.css. Left unset it resolves to the blue fallback,
+     which is near-invisible on the black background. */
+  --pico-primary-rgb: 255, 255, 0;
+  --chatbot-primary: #ff0;
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  /* Depth is a shading cue, so it carries no information at this contrast
+     level; the border does the work instead. */
+  --elev-1: none;
+  --elev-2: none;
+  --elev-3: none;
+  --border-width-hairline: 2px;
+  --pill-bg: #ff0;
+  --pill-color: #000;
+  --pill-border-radius: 0;
+  --status-success-bg: #ff0;
+  --status-success-text: #000;
+  --status-warning-bg: #ff0;
+  --status-warning-text: #000;
+  --status-danger-bg: #000;
+  --status-danger-text: #fff;
+  --status-info-bg: #ff0;
+  --status-info-text: #000;
+  --status-orange-bg: #ff0;
+  --status-orange-text: #000;
+  --status-neutral-bg: #000;
+  --status-neutral-text: #fff;
+  --status-success-ink: #ff0;
+  --status-warning-ink: #ff0;
+  --status-danger-ink: #fff;
+  --status-info-ink: #fff;
+  /* The role identities collapse to the theme's own palette: glyph and
+     label carry the role, and the accent is the theme's yellow, so a
+     selected role card stands out from the white edges of the others. */
+  --role-friend-accent: #ff0;
+  --role-friend-tint: #000;
+  --role-trainer-accent: #ff0;
+  --role-trainer-tint: #000;
+  --role-mentor-accent: #ff0;
+  --role-mentor-tint: #000;
+  --role-tutor-accent: #ff0;
+  --role-tutor-tint: #000;
+  /* Value types read in the theme's own text color; the notation carries
+     the type. */
+  --syntax-string: #fff;
+  --syntax-number: #fff;
+  --syntax-boolean: #fff;
+  --syntax-null: #fff;
+  --accessible-primary-bg: #ff0;
+  --accessible-primary-bg-hover: #fff;
+  --accessible-primary-text: #000;
+  --atm-icon-chip-bg: transparent;
+  --atm-card-shadow: none;
+  --atm-card-shadow-hover: none;
+  --atm-pattern-opacity: 0;
+  --atm-blob-tint: transparent;
+  --atm-blob-tint-soft: transparent;
+  /* Geometry — collapse rounding so anything reading a radius token
+     resolves to a hard rectangle. --radius-circle deliberately survives:
+     a round control (the message-close ×, the voice-toggle ring) reads as
+     a different control once it is square. */
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-pill: 0;
+  --pico-border-radius: 0;
+  /* Card hairline ring becomes pure white in HC mode so the silhouette
+     stays unambiguous against the black background. */
+  --ink-border-color: #fff;
+  color-scheme: dark;
+
+  /* Pico's stock del/ins colors (~#88382d / ~#26643b) fail AA on black. */
+  --pico-del-color: #fff;
+  --pico-ins-color: #ff0;
+  --selection-bg: #ff0;
+  --selection-ink: #000;
+  --scrollbar-thumb: #fff;
+}
+
+/* ============================================================================
+   Reduced motion
+   ----------------------------------------------------------------------------
+   The OS preference and the person's „Bewegung reduzieren“ setting
+   (data-motion="reduce" on <html>) zero the travel and shorten the long
+   durations; fades stay, so a change of state is still visible. A person who
+   chose „aus“ (data-motion="full") keeps the full set whatever the OS says.
+   The kill switch in core.css stays as the net under anything that bypasses
+   the tokens.
+   ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --motion-distance: 0px;
+    --motion-scale-from: 1;
+    --motion-shake: 0px;
+    --motion-slow: var(--motion-fast);
+    --motion-emphasis: var(--motion-fast);
+    --motion-stagger: 0ms;
+  }
+}
+
+:root[data-motion="reduce"] {
+  --motion-distance: 0px;
+  --motion-scale-from: 1;
+  --motion-shake: 0px;
+  --motion-slow: var(--motion-fast);
+  --motion-emphasis: var(--motion-fast);
+  --motion-stagger: 0ms;
+}
+
+/* ============================================================================
+   Forced-colors preference
+   ----------------------------------------------------------------------------
+   Users who ask the OS for more contrast without selecting the project's
+   high-contrast theme get a thicker card hairline.
+   ============================================================================ */
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme="high-contrast"]) {
+    /* Structure carries the emphasis a shadow cannot at this setting. */
+    --border-width-hairline: 2px;
+    --border-width-strong: 3px;
+    --card-border-width: 3px;
+    --elev-1: none;
+    --elev-2: none;
+    --elev-3: none;
+    --pico-muted-color: var(--pico-color);
+  }
+}
