@@ -1,5 +1,6 @@
 /**
- * File input with drag and drop.
+ * File input with drag and drop. A file the tool cannot take (type, size,
+ * count) is refused at the drop or pick with an inline alert naming it.
  *
  * The Tauri window has `dragDropEnabled: false`, so dropped files arrive as
  * normal HTML `File` objects here. The app reads only files the person picks
@@ -11,6 +12,8 @@ import { type DragEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilesDataLine } from "@/components/FilesDataLine";
 import { formatBytes } from "@/lib/format";
+import { fileKey, screenFiles } from "./dropRules";
+import { FileRefusals, useRefusals } from "./FileRefusals";
 
 const useStyles = makeStyles({
   zone: {
@@ -46,11 +49,6 @@ export interface FileDropZoneProps {
   onChange: (files: File[]) => void;
 }
 
-/** Identity of a picked file; the same file picked twice is kept once. */
-export function fileKey(file: File): string {
-  return `${file.name}|${file.size}|${file.lastModified}`;
-}
-
 export function FileDropZone({
   files,
   extensions,
@@ -63,14 +61,16 @@ export function FileDropZone({
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
+  const { refusals, refuse, clear } = useRefusals();
+
+  // What cannot be used is refused here, with its name and reason, not at submit.
   const add = (incoming: FileList | null) => {
     if (incoming === null || incoming.length === 0) return;
-    if (maxCount === 1) {
-      onChange([...incoming].slice(0, 1));
-      return;
+    const result = screenFiles(files, incoming, { extensions, maxCount, maxBytes });
+    refuse(result.refused);
+    if (result.files.length !== files.length || result.files.some((f, i) => f !== files[i])) {
+      onChange(result.files);
     }
-    const seen = new Set(files.map(fileKey));
-    onChange([...files, ...[...incoming].filter((file) => !seen.has(fileKey(file)))]);
   };
 
   const onDrop = (event: DragEvent) => {
@@ -116,6 +116,7 @@ export function FileDropZone({
           event.target.value = "";
         }}
       />
+      <FileRefusals refusals={refusals} />
       {files.length > 0 && (
         <ul className={styles.list} aria-label={t("form.files")}>
           {files.map((file) => (
@@ -127,7 +128,10 @@ export function FileDropZone({
                 size="small"
                 icon={<DismissRegular />}
                 aria-label={t("form.removeFile", { name: file.name })}
-                onClick={() => onChange(files.filter((other) => other !== file))}
+                onClick={() => {
+                  clear();
+                  onChange(files.filter((other) => other !== file));
+                }}
               />
             </li>
           ))}

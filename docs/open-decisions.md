@@ -9,14 +9,11 @@ decided, fix it or strike it here, and record a lasting rule in
 
 The most-used views were measured against the experience principles in
 the meta repository (`design/experience/README.md`). The low-risk findings
-were fixed in `d0aae8e`; the AI Act notice in chats and the line on where
-files go were decided and added since. Principle numbers are those of that page.
+were fixed in `d0aae8e`; the AI Act notice in chats, the line on where files
+go and the refusal of unusable files at the drop were decided and added
+since. Principle numbers are those of that page.
 
-1. **Files are refused only at submit (principle 4).** A dropped file of a
-   wrong type or size is listed, and the reason appears only after
-   „Ausführen“ (`src/components/toolForm/ToolForm.tsx`). The chat composer
-   already says it at once.
-2. **Settings density (principles 2 and 3).**
+1. **Settings density (principles 2 and 3).**
    - The quick bar's shortcut and clipboard controls stay visible, only
      disabled, while the quick bar is off (`QuickBarSettings.tsx`).
    - Two switches are both about notifications (`SettingsView.tsx`,
@@ -24,6 +21,6 @@ files go were decided and added since. Principle numbers are those of that page.
    - The per-kind inbox checkboxes sit open under their switch.
    - Whether the shortcut and the clipboard switch are needed at all is a
      question for the owner.
-3. **One word for stopping the model, on both surfaces (principle 10).**
+2. **One word for stopping the model, on both surfaces (principle 10).**
    The app and the web now say „Stopp“ for stopping a run. The learning
    timer says „Beenden“, which stops a timer, not the model, so it may stay.

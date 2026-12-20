@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -18,6 +18,13 @@ afterAll(() => mockServer.close());
 // Blob, and the global File is Node's (src/test/setup.ts), so the name is set on a Blob.
 const named = (name: string, content: string): File =>
   Object.assign(new Blob([content]), { name }) as unknown as File;
+
+/** A file that the drop handler reads like any other; its size is set without allocating it. */
+function made(name: string, size = 10): File {
+  const file = new File(["x"], name, { lastModified: 1 });
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
 
 /** How long a debounced search may take to show its result. */
 const SEARCH_WAIT_MS = 5000;
@@ -143,22 +150,23 @@ describe("Chats", () => {
     expect(questions()).toHaveLength(1);
   });
 
-  it("sends attachments the chatbot accepts and names the ones it does not", async () => {
+  it("sends the attachments the chatbot accepts and refuses the others at the pick", async () => {
     const user = userEvent.setup({ applyAccept: false });
     await renderApp({ path: "/chats?bot=custom-7" });
 
     const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
     const input = screen.getByLabelText("Datei anhängen", { selector: "input" });
     await user.upload(input, named("Notizen.exe", "x"));
+    // Refused right away, by name; it never becomes an attachment, so nothing blocks Senden.
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Notizen.exe: Dieser Dateityp wird nicht unterstützt.",
     );
+    expect(screen.queryByRole("list", { name: "Anhänge" })).not.toBeInTheDocument();
     await user.type(box, "Fasse zusammen");
-    // Disabled but still focusable, so keyboard focus is not lost.
-    expect(screen.getByRole("button", { name: "Senden" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Senden" })).not.toHaveAttribute("aria-disabled");
 
-    await user.click(screen.getByRole("button", { name: "Notizen.exe entfernen" }));
     await user.upload(input, named("Sitzung 5.pdf", "%PDF"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Senden" }));
 
     const question = (await screen.findAllByRole("article", { name: "Deine Nachricht" }))[0];
@@ -167,6 +175,38 @@ describe("Chats", () => {
     ).toHaveTextContent("Sitzung 5.pdf");
     expect(await screen.findByText("Think-Pair-Share")).toBeVisible();
     expect(screen.queryByRole("list", { name: "Anhänge" })).not.toBeInTheDocument();
+  });
+
+  it("refuses a dropped file by name, with the reason, in a live region", async () => {
+    await renderApp({ path: "/chats?bot=custom-7" });
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
+
+    const big = made("Riesig.pdf", 26 * 1024 * 1024);
+    fireEvent.drop(box, { dataTransfer: { files: [made("Skizze.png"), big, made("Ok.pdf")] } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Skizze.png: Dieser Dateityp wird nicht unterstützt.");
+    expect(alert.textContent).toMatch(/Riesig\.pdf ist größer als 25.MB\./);
+    const attachments = screen.getByRole("list", { name: "Anhänge" });
+    expect(attachments).toHaveTextContent("Ok.pdf");
+    expect(attachments).not.toHaveTextContent("Skizze.png");
+    expect(attachments).not.toHaveTextContent("Riesig.pdf");
+  });
+
+  it("refuses the files beyond the platform's limit per message", async () => {
+    await renderApp({ path: "/chats?bot=custom-7" });
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
+
+    // The mock platform takes five files per message.
+    const seven = ["a", "b", "c", "d", "e", "f", "g"].map((name) => made(`${name}.pdf`));
+    fireEvent.drop(box, { dataTransfer: { files: seven } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("f.pdf: Höchstens 5 Dateien sind möglich.");
+    expect(alert).toHaveTextContent("g.pdf: Höchstens 5 Dateien sind möglich.");
+    expect(
+      within(screen.getByRole("list", { name: "Anhänge" })).getAllByRole("listitem"),
+    ).toHaveLength(5);
   });
 
   it("says where attached files go, only for a chatbot that takes files", async () => {

@@ -110,6 +110,14 @@ state) live in one store in the core (`store.rs`):
 Server state lives in TanStack Query; local UI state stays in components.
 **Nothing is persisted in the web view.**
 
+Files are screened where they are picked or dropped (`screenFiles` in
+`components/toolForm/dropRules.ts`), against the limits the server sent
+(`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):
+a file that cannot be used is refused at once with its name and the reason
+in an alert, never kept to fail at submit. Next to the zone and the
+composer one line says which instance the files go to, by host name, and
+that the model processes them there.
+
 Besides the main window there are small windows, each with its own HTML
 entry and its own narrow capability: the quick bar (`quick-bar.html`), the
 dictation overlay (`overlay.html`), the Lernbegleitung's mini timer

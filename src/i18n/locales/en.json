@@ -88,6 +88,8 @@
     "fileTooLarge": "{{file}} is larger than {{size}}.",
     "acceptedTypes": "Allowed: {{types}}",
     "acceptedTypesAndSize": "Allowed: {{types}}, up to {{size}} per file",
+    "fileTooMany_one": "{{file}}: At most {{count}} file is possible.",
+    "fileTooMany_other": "{{file}}: At most {{count}} files are possible.",
     "dataLine": "Your files are sent to {{host}} and processed there by the model."
   },
   "result": {

@@ -18,7 +18,8 @@ import { AttachRegular, DismissRegular, DocumentRegular, SendRegular } from "@fl
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FilesDataLine } from "@/components/FilesDataLine";
-import { fileKey } from "@/components/toolForm/FileDropZone";
+import { fileKey } from "@/components/toolForm/dropRules";
+import { FileRefusals, type Refusals } from "@/components/toolForm/FileRefusals";
 import { formatBytes } from "@/lib/format";
 import { type AttachmentProblem, type AttachmentRules, attachmentProblems } from "./chats";
 
@@ -72,7 +73,12 @@ export interface ComposerProps {
   text: string;
   files: readonly File[];
   onTextChange: (text: string) => void;
+  /** The person removed an attachment. */
   onFilesChange: (files: File[]) => void;
+  /** Files picked with the button; the pane screens them like dropped ones. */
+  onAddFiles?: (files: Iterable<File>) => void;
+  /** What the last pick or drop refused, with the reasons. */
+  refusals?: Refusals;
   /** `null` when the chatbot takes no files. */
   rules: AttachmentRules | null;
   /** An answer is being sent or streamed. */
@@ -83,11 +89,7 @@ export interface ComposerProps {
   focusKey?: number;
 }
 
-/** Adds picked or dropped files, keeping each file once. */
-export function addFiles(current: readonly File[], incoming: Iterable<File>): File[] {
-  const seen = new Set(current.map(fileKey));
-  return [...current, ...[...incoming].filter((file) => !seen.has(fileKey(file)))];
-}
+const NO_REFUSALS: Refusals = { round: 0, items: [] };
 
 export function Composer({
   botName,
@@ -95,6 +97,8 @@ export function Composer({
   files,
   onTextChange,
   onFilesChange,
+  onAddFiles,
+  refusals = NO_REFUSALS,
   rules,
   busy,
   dragging,
@@ -159,6 +163,7 @@ export function Composer({
           ))}
         </ul>
       )}
+      <FileRefusals refusals={refusals} />
       {problems.length > 0 && (
         <ul className={styles.problems} role="alert">
           {problems.map((problem) => (
@@ -202,7 +207,7 @@ export function Composer({
               accept={rules.extensions.join(",")}
               aria-label={t("chats.composer.attach")}
               onChange={(event) => {
-                if (event.target.files) onFilesChange(addFiles(files, event.target.files));
+                if (event.target.files) onAddFiles?.(event.target.files);
                 event.target.value = "";
               }}
             />

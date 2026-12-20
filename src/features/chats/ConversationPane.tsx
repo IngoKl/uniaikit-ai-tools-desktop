@@ -27,11 +27,13 @@ import { fonts } from "@/app/theme";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { ToolIconChip } from "@/components/ToolIcon";
+import { screenFiles } from "@/components/toolForm/dropRules";
+import { useRefusals } from "@/components/toolForm/FileRefusals";
 import { errorMessage, folderGrantErrorMessage, runErrorMessage } from "@/lib/errorMessage";
 import type { LocalFolderGrant } from "@/platform/bridge";
 import { isRunActive } from "@/runs/runState";
 import { ApprovalCard } from "./ApprovalCard";
-import { addFiles, Composer } from "./Composer";
+import { Composer } from "./Composer";
 import {
   type AttachmentRules,
   isBeingWritten,
@@ -126,6 +128,7 @@ export function ConversationPane({
   const [files, setFiles] = useState<File[]>([]);
   const [sent, setSent] = useState<Sent | null>(null);
   const [dragging, setDragging] = useState(false);
+  const { refusals, refuse, clear: clearRefusals } = useRefusals();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToEnd = useRef(true);
   // Local folders: the ones this chat uses, kept only while the pane lives.
@@ -143,8 +146,9 @@ export function ConversationPane({
     if (turn.state.runId !== null) {
       setText("");
       setFiles([]);
+      clearRefusals();
     }
-  }, [turn.state.runId]);
+  }, [turn.state.runId, clearRefusals]);
 
   const stored = conversation.data;
   const botId = stored?.conversation.chatbot.id ?? chatbotId;
@@ -295,6 +299,14 @@ export function ConversationPane({
       />
     );
 
+  // Picked or dropped: what the chatbot cannot take is refused here, by name.
+  const addIncoming = (incoming: Iterable<File>) => {
+    if (rules === null) return;
+    const result = screenFiles(files, incoming, rules);
+    refuse(result.refused);
+    setFiles(result.files);
+  };
+
   const acceptsDrop = rules !== null && !streaming;
   const dropProps = acceptsDrop
     ? {
@@ -308,7 +320,7 @@ export function ConversationPane({
         onDrop: (event: DragEvent) => {
           event.preventDefault();
           setDragging(false);
-          setFiles((current) => addFiles(current, event.dataTransfer.files));
+          addIncoming(event.dataTransfer.files);
         },
       }
     : {};
@@ -420,7 +432,12 @@ export function ConversationPane({
         text={text}
         files={files}
         onTextChange={setText}
-        onFilesChange={setFiles}
+        onFilesChange={(next) => {
+          clearRefusals();
+          setFiles(next);
+        }}
+        onAddFiles={addIncoming}
+        refusals={refusals}
         rules={rules}
         busy={streaming}
         dragging={dragging}
