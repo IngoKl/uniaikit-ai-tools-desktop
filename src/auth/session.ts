@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { unwrap } from "@/api/client";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
@@ -36,8 +36,20 @@ export function useSignIn() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => bridge.auth.signIn(),
+    onMutate: () => queryClient.setQueryData(queryKeys.signOutError, null),
     onSuccess: () => queryClient.invalidateQueries(),
   });
+}
+
+/** Why the last sign-out failed, or `null`. Only `useSignOut` writes it. */
+export function useSignOutError(): unknown {
+  return (
+    useQuery({
+      queryKey: queryKeys.signOutError,
+      queryFn: skipToken,
+      staleTime: Number.POSITIVE_INFINITY,
+    }).data ?? null
+  );
 }
 
 export function useSignOut() {
@@ -45,14 +57,18 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => bridge.auth.signOut(),
-    onSuccess: () => {
+    // Settled, not only succeeded: the core forgets the grant (cache, store,
+    // pollers) and revokes it before it reports a failed delete in the
+    // Credential Manager, so the app is signed out either way.
+    onSettled: (_data, error) => {
       // The gate observes the session query, so it must stay in the cache
       // (a cleared cache leaves the gate on a detached query that nothing
       // refreshes). Mark it signed out, then drop everything else.
-      queryClient.setQueryData(queryKeys.session, false);
       queryClient.removeQueries({
         predicate: (query) => query.queryKey[0] !== queryKeys.session[0],
       });
+      queryClient.setQueryData(queryKeys.signOutError, error ?? null);
+      queryClient.setQueryData(queryKeys.session, false);
       queryClient.getMutationCache().clear();
     },
   });

@@ -16,7 +16,7 @@ import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
 import { errorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { AuthPage } from "./AuthPage";
-import { useClientConfig, useSignIn } from "./session";
+import { useClientConfig, useSignIn, useSignOutError } from "./session";
 
 const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
@@ -34,6 +34,7 @@ export function SignInView({ expired = false }: { expired?: boolean }) {
   const { appInfo } = useServices();
   const config = useClientConfig();
   const signIn = useSignIn();
+  const signOutError = useSignOutError();
   const host = instanceHost(appInfo.platformUrl);
   const platform = config.data?.platform_name ?? host;
   const [switching, setSwitching] = useState(false);
@@ -67,6 +68,11 @@ export function SignInView({ expired = false }: { expired?: boolean }) {
       {expired && (
         <MessageBar intent="warning">
           <MessageBarBody>{t("errors.unauthorized")}</MessageBarBody>
+        </MessageBar>
+      )}
+      {signOutError !== null && (
+        <MessageBar intent="error" role="alert">
+          <MessageBarBody>{errorMessage(t, signOutError)}</MessageBarBody>
         </MessageBar>
       )}
       <Body1>{t("auth.welcomeBody")}</Body1>

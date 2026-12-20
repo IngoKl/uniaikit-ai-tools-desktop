@@ -24,6 +24,8 @@ export function createQueryClient(): QueryClient {
 /** Every query key in one place, so invalidation stays consistent. */
 export const queryKeys = {
   session: ["session"] as const,
+  /** Why the last sign-out failed; set only by `useSignOut`, shown by the sign-in view. */
+  signOutError: ["session", "sign-out-error"] as const,
   clientConfig: ["client-config"] as const,
   me: ["me"] as const,
   tools: ["tools", "desktop"] as const,

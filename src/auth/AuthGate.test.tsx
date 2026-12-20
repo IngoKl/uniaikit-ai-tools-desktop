@@ -96,6 +96,24 @@ describe("Sign-in errors", () => {
   });
 });
 
+describe("Sign-out errors", () => {
+  it("signs out and says why when the credential store cannot delete the sign-in", async () => {
+    const user = userEvent.setup();
+    const result = await renderApp({ path: "/settings" });
+    // The core forgot the grant and revoked it, then the delete failed.
+    vi.spyOn(result.services.bridge.auth, "signOut").mockRejectedValue({
+      code: "credential_store_error",
+      message: "Credential Manager refused the delete",
+    });
+    await user.click(await screen.findByRole("button", { name: "Abmelden" }));
+
+    expect(await screen.findByRole("button", { name: "Im Browser anmelden" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Deine Anmeldung lässt sich auf diesem PC nicht sicher speichern oder lesen.",
+    );
+  });
+});
+
 describe("downloadUrlOf", () => {
   const outdated = (download_url: unknown) =>
     new ApiError({
