@@ -109,8 +109,7 @@ export function shiftCounts(
   before: FlashcardCounts,
   after: FlashcardCounts,
 ): FlashcardCounts {
-  const shift = (key: keyof FlashcardCounts) =>
-    Math.max(0, total[key] - before[key] + after[key]);
+  const shift = (key: keyof FlashcardCounts) => Math.max(0, total[key] - before[key] + after[key]);
   return {
     new: shift("new"),
     learning: shift("learning"),
@@ -167,7 +166,9 @@ export function useRateFlashcard() {
       );
       if (before !== undefined) {
         queryClient.setQueryData<FlashcardToday>(queryKeys.flashcardToday, (old) =>
-          old === undefined ? old : { ...old, counts: shiftCounts(old.counts, before, rated.counts) },
+          old === undefined
+            ? old
+            : { ...old, counts: shiftCounts(old.counts, before, rated.counts) },
         );
       }
       queryClient.setQueryData<DeckList>(queryKeys.flashcardDecks, (old) =>

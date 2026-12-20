@@ -128,9 +128,7 @@ describe("Karteikarten", () => {
       due: l + r,
       total: 10,
     });
-    expect(shiftCounts(counts(5, 1, 4), counts(2, 0, 1), counts(1, 1, 0))).toEqual(
-      counts(4, 2, 3),
-    );
+    expect(shiftCounts(counts(5, 1, 4), counts(2, 0, 1), counts(1, 1, 0))).toEqual(counts(4, 2, 3));
     expect(shiftCounts(counts(0, 0, 0), counts(1, 0, 0), counts(0, 0, 0)).new).toBe(0);
   });
 
