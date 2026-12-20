@@ -58,6 +58,7 @@
     "searchLabel": "Search tools",
     "filterLabel": "Filter by category",
     "all": "All",
+    "otherTools": "Other Tools",
     "recent": "Recently Used",
     "emptyTitle": "Nothing Found",
     "empty": "Try another search term or category.",

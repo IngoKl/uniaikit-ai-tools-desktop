@@ -22,6 +22,7 @@ export type Me = Schemas["Me"];
 export type Device = Schemas["Device"];
 
 export type Icon = Schemas["Icon"];
+export type Activity = Schemas["Activity"];
 export type Category = Schemas["Category"];
 export type Tool = Schemas["Tool"];
 /** The meeting recorder's tools and limits. */

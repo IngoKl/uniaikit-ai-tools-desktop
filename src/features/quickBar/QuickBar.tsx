@@ -224,7 +224,7 @@ function ToolSearch({
   const matches = useMemo(
     () =>
       catalog.data
-        ? filterTools(catalog.data.tools, { query, category: null })
+        ? filterTools(catalog.data.tools, { query, group: null, groupBy: catalog.data.groupBy })
             .filter((tool) => !withText || tool.accepts.text)
             .slice(0, MAX_MATCHES)
         : [],

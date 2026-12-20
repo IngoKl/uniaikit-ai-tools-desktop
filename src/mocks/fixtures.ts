@@ -3,6 +3,7 @@
  * it unnoticed. Used by the mock server in dev (`npm run dev:mock`) and tests.
  */
 import type {
+  Activity,
   Category,
   Chatbot,
   ClientConfig,
@@ -62,11 +63,17 @@ export const me: Me = {
   },
 };
 
+/** The technical types, as `utilities/categories.py` names them. */
 export const categories: Category[] = [
-  { id: "text", label: "Text", icon: { kind: "emoji", value: "📝" } },
-  { id: "teaching", label: "Lehren", icon: { kind: "emoji", value: "🎓" } },
-  { id: "vision", label: "Bild", icon: { kind: "emoji", value: "👁️" } },
-  { id: "audio", label: "Audio", icon: { kind: "emoji", value: "🎧" } },
+  { id: "tools", label: "Werkzeuge", icon: { kind: "emoji", value: "🛠️" } },
+  { id: "vision", label: "Bildverarbeitung", icon: { kind: "emoji", value: "👁️" } },
+];
+
+/** The web catalog's activities the tools below fall into, in its order. */
+export const activities: Activity[] = [
+  { id: "lehren", label: "Lehren" },
+  { id: "auswerten", label: "Auswerten" },
+  { id: "schreiben", label: "Schreiben" },
 ];
 
 export const tools: Tool[] = [
@@ -74,8 +81,9 @@ export const tools: Tool[] = [
     id: "summary-v1",
     name: "Zusammenfassung",
     description: "Fasst Texte und Dokumente in wenigen Absätzen zusammen.",
-    category: "text",
-    tags: ["Text", "Dokumente"],
+    category: "tools",
+    activity: "auswerten",
+    tags: ["Auswerten"],
     icon: { kind: "emoji", value: "📄" },
     accepts: { text: true, files: { extensions: [".pdf", ".docx", ".txt"], max_count: 1 } },
     fields: [
@@ -106,8 +114,9 @@ export const tools: Tool[] = [
     id: "proofread-v1",
     name: "Korrekturlesen",
     description: "Findet Rechtschreib-, Grammatik- und Stilfehler.",
-    category: "text",
-    tags: ["Text"],
+    category: "tools",
+    activity: "schreiben",
+    tags: ["Schreiben"],
     icon: { kind: "emoji", value: "✍️" },
     accepts: { text: true, files: { extensions: [], max_count: 0 } },
     fields: [],
@@ -118,7 +127,8 @@ export const tools: Tool[] = [
     name: "Alt-Text schreiben",
     description: "Beschreibt Bilder für Screenreader.",
     category: "vision",
-    tags: ["Barrierefreiheit"],
+    activity: "schreiben",
+    tags: ["Schreiben", "Barrierefreiheit", "Bild"],
     icon: { kind: "emoji", value: "🖼️" },
     accepts: { text: false, files: { extensions: [".png", ".jpg", ".jpeg"], max_count: 1 } },
     fields: [],
@@ -128,8 +138,9 @@ export const tools: Tool[] = [
     id: "quiz-v1",
     name: "Quiz erstellen",
     description: "Erstellt Quizfragen zu einem Text.",
-    category: "teaching",
-    tags: ["Lehren"],
+    category: "tools",
+    activity: "lehren",
+    tags: ["Lehren", "Prüfungen"],
     icon: { kind: "emoji", value: "❓" },
     accepts: { text: true, files: { extensions: [".pdf", ".docx"], max_count: 1 } },
     fields: [

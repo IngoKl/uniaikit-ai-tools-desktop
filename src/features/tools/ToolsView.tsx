@@ -1,6 +1,7 @@
 /**
- * The tool catalog: search, category pills and a grid of tool cards in the
- * style of the web app's tool tiles (icon chip, name, short description).
+ * The tool catalog: search, the web catalog's activities as pills, and a grid
+ * of tool cards per activity in the style of the web app's tool tiles (icon
+ * chip, name, short description).
  */
 import {
   Body1,
@@ -9,6 +10,7 @@ import {
   mergeClasses,
   SearchBox,
   Spinner,
+  Subtitle2,
   Text,
   ToggleButton,
   tokens,
@@ -24,9 +26,10 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { visuallyHidden } from "@/components/visuallyHidden";
-import { filterTools, useToolCatalog } from "./catalog";
+import { filterTools, sectionTools, type ToolSection, useToolCatalog } from "./catalog";
 
 const ALL = "__all__";
+const OTHER = "__other__";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXL },
@@ -41,6 +44,9 @@ const useStyles = makeStyles({
     minWidth: 0,
   },
   legend: visuallyHidden,
+  sections: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXL },
+  section: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
+  heading: { margin: 0 },
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fill, minmax(232px, 1fr))",
@@ -94,21 +100,20 @@ function acceptsLabel(tool: Tool, textLabel: string): string {
 
 export function ToolsView() {
   const styles = useStyles();
-  const motionStyles = useMotionStyles();
   const { t } = useTranslation();
   const catalog = useToolCatalog();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<string>(ALL);
+  const [group, setGroup] = useState<string>(ALL);
 
   if (catalog.isPending) return <Spinner label={t("app.loading")} />;
   if (catalog.isError)
     return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
 
-  const visible = filterTools(catalog.data.tools, {
-    query,
-    category: category === ALL ? null : category,
-  });
-  const pills = [{ id: ALL, label: t("tools.all") }, ...catalog.data.categories];
+  const { tools, groups, groupBy } = catalog.data;
+  const visible = filterTools(tools, { query, group: group === ALL ? null : group, groupBy });
+  const sections = sectionTools(visible, groups, groupBy);
+  const headed = sections.some((section) => section.chip !== null);
+  const pills = [{ id: ALL, label: t("tools.all") }, ...groups];
 
   return (
     <div className={styles.root}>
@@ -133,9 +138,9 @@ export function ToolsView() {
             key={pill.id}
             shape="circular"
             size="small"
-            appearance={category === pill.id ? "primary" : "outline"}
-            checked={category === pill.id}
-            onClick={() => setCategory(pill.id)}
+            appearance={group === pill.id ? "primary" : "outline"}
+            checked={group === pill.id}
+            onClick={() => setGroup(pill.id)}
           >
             {pill.label}
           </ToggleButton>
@@ -143,7 +148,7 @@ export function ToolsView() {
       </fieldset>
 
       {visible.length === 0 ? (
-        query.trim() === "" && category === ALL ? (
+        query.trim() === "" && group === ALL ? (
           <EmptyState sketch="seedling" title={t("tools.noneTitle")} text={t("tools.none")} />
         ) : (
           <EmptyState
@@ -152,19 +157,65 @@ export function ToolsView() {
             text={t("tools.empty")}
           />
         )
-      ) : (
-        <ul className={styles.grid}>
-          {visible.map((tool, index) => (
-            <li
-              key={tool.id}
-              className={mergeClasses(motionStyles.enter, staggerClass(motionStyles, index))}
-            >
-              <ToolCard tool={tool} />
-            </li>
+      ) : headed ? (
+        <div className={styles.sections}>
+          {sections.map((section, index) => (
+            <CatalogSection
+              key={section.chip?.id ?? OTHER}
+              section={section}
+              title={section.chip?.label ?? t("tools.otherTools")}
+              firstIndex={sections
+                .slice(0, index)
+                .reduce((count, before) => count + before.tools.length, 0)}
+            />
           ))}
-        </ul>
+        </div>
+      ) : (
+        <ToolGrid tools={visible} firstIndex={0} />
       )}
     </div>
+  );
+}
+
+function CatalogSection({
+  section,
+  title,
+  firstIndex,
+}: {
+  section: ToolSection;
+  title: string;
+  firstIndex: number;
+}) {
+  const styles = useStyles();
+  const id = useId();
+  return (
+    <section className={styles.section} aria-labelledby={id}>
+      <Subtitle2 as="h2" id={id} className={styles.heading}>
+        {title}
+      </Subtitle2>
+      <ToolGrid tools={section.tools} firstIndex={firstIndex} />
+    </section>
+  );
+}
+
+/** Cards of *tools*; *firstIndex* continues the entrance stagger across sections. */
+function ToolGrid({ tools, firstIndex }: { tools: readonly Tool[]; firstIndex: number }) {
+  const styles = useStyles();
+  const motionStyles = useMotionStyles();
+  return (
+    <ul className={styles.grid}>
+      {tools.map((tool, index) => (
+        <li
+          key={tool.id}
+          className={mergeClasses(
+            motionStyles.enter,
+            staggerClass(motionStyles, firstIndex + index),
+          )}
+        >
+          <ToolCard tool={tool} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

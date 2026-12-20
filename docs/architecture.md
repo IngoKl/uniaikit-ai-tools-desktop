@@ -57,6 +57,12 @@ how it may change are in [AGENTS.md](../AGENTS.md#rules).
 - **Access.** The desktop app is off per instance until an operator enables
   it (`features.desktop_enabled`). Every view is hidden while its feature
   switch is off.
+- **Tool catalog.** Tools are sorted by the web catalog's activities
+  (`ToolPage.activities`, `Tool.activity`), named and ordered by the
+  instance's operator; the app holds no list of them. A tool in none (a
+  person's own tool) comes last under „Weitere Werkzeuge“. An instance
+  before contract 0.7.0 sends no activities; the app then sorts by the
+  technical type (`categories`), so an older instance keeps its filters.
 
 ## Instances
 

@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: UniAiKit Desktop API
-  version: 0.5.0
+  version: 0.7.0
   summary: The versioned API between the Desktop App and the UniAiKit platform.
   description: |
     Contract for the Desktop App (the separate `uniaikit-ai-tools-desktop`
     repository).
 
-    **Status:** 0.5.0. The canonical copy is `rest_api/openapi/v1.yaml` in
+    **Status:** 0.7.0. The canonical copy is `rest_api/openapi/v1.yaml` in
     the platform repository, served unchanged at `/api/v1/openapi.yaml`.
     Every operation here has a server route. The contract grows only in the
     ways the open-set convention below allows; a change that breaks a client
@@ -99,6 +99,8 @@ tags:
     description: The meeting recorder, which transcribes recordings kept on the PC and analyses the transcript.
   - name: flashcards
     description: The person's flashcards with their review schedule, studied online, with help from the model on a card.
+  - name: courses
+    description: The courses the person takes, step by step, with the server grading every answer; authoring stays on the web.
   - name: calendar
     description: The person's next appointments, for Nib's reminders.
   - name: telemetry
@@ -299,6 +301,11 @@ paths:
         the server answers the legacy shape for API-key integrations, which
         is not part of this contract; a request with a device token always
         gets the desktop shape. Only tools the desktop can run are listed.
+
+        `activities` sorts the tools by what a person wants to do, as the
+        web catalog does: each tool's `activity` names one of them, or none.
+        `categories` are the technical types. A platform before 0.7.0 sends
+        neither `activity` nor `activities`.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - name: surface
@@ -1517,6 +1524,312 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/v1/courses/:
+    get:
+      tags: [courses]
+      operationId: listCourses
+      summary: The courses the person may take, by title.
+      description: |
+        The published courses that reach the person, as „Inhalte → Kurse“
+        lists them on the web: the platform catalog, the courses they have
+        a run in, the courses that name them (`role`), team shares and
+        their own. The app takes courses; it never authors one. Answers
+        `403 courses_disabled` while `ClientConfig.features.courses` is
+        off, as every `courses` operation does.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The courses.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/:
+    get:
+      tags: [courses]
+      operationId: getCourse
+      summary: A course with its outline and the person's run.
+      description: |
+        `started` is false until `startCourse`; reading a course starts
+        nothing. `reviewing` marks a finished run looked at again, which
+        records nothing. `completion` reads the run against the course's
+        criteria; `certificate_url` and `badge_url` (web pages) appear once
+        the course is complete. A course the person may not read answers
+        `404 course_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The course.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/enrollment/:
+    post:
+      tags: [courses]
+      operationId: startCourse
+      summary: Begin the course, or resume the run in progress.
+      description: |
+        Starts the person's run on the version a new run starts on, or
+        answers the run they already have. `retake: true` starts a finished
+        course again while `may_retake` is true. Asking again changes
+        nothing.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                retake: { type: boolean }
+      responses:
+        "200":
+          description: The course with the run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/steps/{step_id}/:
+    get:
+      tags: [courses]
+      operationId: getCourseStep
+      summary: A step of the person's run, with every block and its state.
+      description: |
+        Fetching a step is a visit. A block's `data` is what the web player
+        receives: never an answer key, a reference answer or a hidden
+        rubric. Text fields are Markdown; render them as untrusted text. A
+        block with `supported: false` (an interview, a role-play, an AI
+        checkpoint, an embed) is done in the browser at `web_url`. A block
+        the model reads carries `notice`, the lines the platform must show
+        (EU AI Act Art. 50). `409 course_not_started` before `startCourse`,
+        `409 course_step_unavailable` for a step not yet on the person's
+        way, `404 course_step_not_found` for an unknown one.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/CourseStepId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The step.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseStep" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "Not started (`course_not_started`) or not on the person's way (`course_step_unavailable`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/steps/{step_id}/next/:
+    post:
+      tags: [courses]
+      operationId: advanceCourse
+      summary: Go on from a step.
+      description: |
+        `picks` names the option chosen in each choice block of the step.
+        While a required block of the step is undone, or a block with
+        `must_pass` is not passed, the answer is `409 course_step_pending`
+        with `pending`, the block ids; `failed` and `waiting` name the
+        `must_pass` blocks answered without a pass and those whose grade is
+        still to come. `target`
+        is the next step, or `end` at the end of the course; at the end the
+        run is completed when its criteria hold, and `course` says how it
+        stands.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/CourseStepId"
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                picks:
+                  type: object
+                  additionalProperties: { type: string }
+      responses:
+        "200":
+          description: Where the way leads.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseAdvance" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "Not started, not on the way, or a required block undone (`course_step_pending`, with `pending`)."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    properties:
+                      pending:
+                        type: array
+                        items: { type: string }
+                      failed:
+                        type: array
+                        description: Pending blocks the person must pass and answered without passing.
+                        items: { type: string }
+                      waiting:
+                        type: array
+                        description: Pending blocks the person must pass whose grade is still to come.
+                        items: { type: string }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/steps/{step_id}/blocks/{block_id}/answer/:
+    post:
+      tags: [courses]
+      operationId: answerCourseBlock
+      summary: Hand in the answer to a quiz question or an essay.
+      description: |
+        The server grades: a quiz by its key, every check counted against
+        the question's attempts (`409 attempts_used`); an essay by the
+        model or, under the policy `human`, by Lehrende later (`verdict`
+        then has no score and `status: pending`). `answer` is a quiz's
+        answer as the web player sends it (an option id, a list of ids, a
+        text or a map of gaps) or the essay's text. Any other block answers
+        `409 course_block_in_browser` with its `web_url`.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/CourseStepId"
+        - $ref: "#/components/parameters/CourseBlockId"
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              properties:
+                answer: {}
+      responses:
+        "200":
+          description: The verdict.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - type: object
+                    required: [verdict]
+                    properties:
+                      verdict: { $ref: "#/components/schemas/CourseVerdict" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "Not started, not on the way, attempts used, already reviewed, or a block done in the browser (`course_block_in_browser`, with `web_url`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "502":
+          description: "The model could not grade the essay; nothing was stored."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/courses/{course_id}/results/:
+    get:
+      tags: [courses]
+      operationId: getCourseResults
+      summary: The person's results page, where the course offers one.
+      description: |
+        Every assessment on the person's way with its score, whether it
+        counts, who graded it (`graded_by`: `rule`, `model`, `person` for
+        Lehrende alone, `both` for the model checked by Lehrende) and the
+        rubric where the author shows it; the summative assessment apart.
+        `404 course_results_unavailable` while the course offers no results
+        page or the person has no run.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseResults" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/media/{asset_id}:
+    get:
+      tags: [courses]
+      operationId: getCourseMedia
+      summary: An image, a video or captions the course shows.
+      description: |
+        The `media_url` of a block or the `cover_url` of a course. A
+        `Range` request answers `206` with the bytes asked for. An HTML
+        embed is never served here; it opens in the browser.
+        `404 course_media_not_found` for a file the person's version does
+        not show.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/CourseAssetId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The file.
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            video/mp4: { schema: { type: string, format: binary } }
+            video/webm: { schema: { type: string, format: binary } }
+            text/vtt: { schema: { type: string } }
+        "206":
+          description: The bytes a `Range` request asked for.
+          content:
+            video/mp4: { schema: { type: string, format: binary } }
+            video/webm: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "416": { description: The range cannot be satisfied. }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/calendar/upcoming/:
     get:
       tags: [calendar]
@@ -2335,6 +2648,30 @@ components:
       required: true
       description: "`FlashcardDeck.id`."
       schema: { type: string, maxLength: 64 }
+    CourseId:
+      name: course_id
+      in: path
+      required: true
+      description: "`Course.id`."
+      schema: { type: string, format: uuid }
+    CourseStepId:
+      name: step_id
+      in: path
+      required: true
+      description: "A step's `id` in the course's outline."
+      schema: { type: string, maxLength: 64 }
+    CourseBlockId:
+      name: block_id
+      in: path
+      required: true
+      description: "A block's `id` in the step."
+      schema: { type: string, maxLength: 64 }
+    CourseAssetId:
+      name: asset_id
+      in: path
+      required: true
+      description: "The file's id, from a `media_url` or `cover_url`."
+      schema: { type: string, format: uuid }
     NibMemoryId:
       name: memory_id
       in: path
@@ -2776,6 +3113,11 @@ components:
                     type: boolean,
                     description: "Whether the app offers the person's flashcards to study (`listFlashcardDecks`).",
                   }
+                courses:
+                  {
+                    type: boolean,
+                    description: "Whether the app offers the courses the person may take (`listCourses`).",
+                  }
                 calendar_reminders:
                   {
                     type: boolean,
@@ -2860,8 +3202,16 @@ components:
               items: { $ref: "#/components/schemas/Tool" }
             categories:
               type: array
-              description: Filter chips, in display order.
+              description: Filter chips of the technical types, in display order.
               items: { $ref: "#/components/schemas/Category" }
+            activities:
+              type: array
+              description: |
+                Filter chips of the activities the listed tools belong to (all
+                pages, not only this one), in the web catalog's order. The
+                operator names and orders them; an empty list means the site
+                sorts its catalog by none.
+              items: { $ref: "#/components/schemas/Activity" }
     Icon:
       type: object
       description: "A tool's or category's CONFIG icon, from `process_icon`: an emoji, or an image (.png or .svg) served as a public /static/ file. Category icons are emoji."
@@ -2881,6 +3231,13 @@ components:
         id: { type: string }
         label: { type: string }
         icon: { $ref: "#/components/schemas/Icon" }
+    Activity:
+      type: object
+      description: A catalog category of the web catalog, named in the request language.
+      required: [id, label]
+      properties:
+        id: { type: string, examples: [schreiben] }
+        label: { type: string, examples: [Schreiben] }
     Tool:
       type: object
       required: [id, name, description, category, tags, icon, accepts, fields]
@@ -2889,6 +3246,10 @@ components:
         name: { type: string }
         description: { type: string }
         category: { type: string }
+        activity:
+          type: [string, "null"]
+          description: The `id` of the tool's `Activity`, or null for a tool in none (a general assistant).
+          examples: [schreiben]
         tags: { type: array, items: { type: string } }
         icon: { $ref: "#/components/schemas/Icon" }
         accepts:
@@ -4541,3 +4902,239 @@ components:
           required: [deleted]
           properties:
             deleted: { type: integer, minimum: 0 }
+    CourseEnrollment:
+      type: object
+      description: The person's latest run through the course.
+      required: [status, current_step, steps_seen, steps_total, started_at, completed_at]
+      properties:
+        status: { type: string, description: "`active` or `completed` (open set)." }
+        current_step: { type: string, description: "The step the person is on, `end` past the last one, empty before the first." }
+        steps_seen: { type: integer, minimum: 0 }
+        steps_total: { type: integer, minimum: 0, description: The steps of the course; a branching course's way takes fewer. }
+        started_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+    CourseSummary:
+      type: object
+      required: [id, title, summary, language, level, duration_minutes, cover_url, role, enrollment, web_url]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        summary: { type: string, description: Plain text. }
+        language: { type: string }
+        level: { type: string, description: "`intro`, `advanced`, `deep` or empty (open set)." }
+        duration_minutes: { type: [integer, "null"], minimum: 0 }
+        cover_url: { type: [string, "null"], format: uri, description: "For `getCourseMedia`." }
+        role:
+          type: [string, "null"]
+          description: "The person's role in the course: `admin`, `educator`, `learner` (open set), or null."
+        enrollment:
+          oneOf:
+            - $ref: "#/components/schemas/CourseEnrollment"
+            - type: "null"
+        web_url: { type: string, format: uri, description: The course's page on the web. }
+    CourseList:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [courses]
+          properties:
+            courses:
+              type: array
+              items: { $ref: "#/components/schemas/CourseSummary" }
+    CourseOutlineStep:
+      type: object
+      required: [id, title, seen, on_path, current, available]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        seen: { type: boolean }
+        on_path: { type: boolean, description: Whether the step lies on the way the person took. }
+        current: { type: boolean }
+        available: { type: boolean, description: "Whether `getCourseStep` shows it now." }
+    CourseLesson:
+      type: object
+      required: [id, title, summative, steps]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        summative: { type: boolean, description: "The course's summative assessment („Abschlussprüfung“), its last lesson." }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/CourseOutlineStep" }
+    CourseCompletion:
+      type: object
+      required: [complete, finished, share, summative_share, summative_met, missing_assessments, pending_assessments, unseen_steps]
+      properties:
+        complete: { type: boolean }
+        finished: { type: boolean, description: Whether the person went past the last step. }
+        share: { type: [number, "null"], minimum: 0, maximum: 1, description: The counted share of the points on the way; null without points. }
+        summative_share: { type: [number, "null"], minimum: 0, maximum: 1 }
+        summative_met: { type: boolean }
+        missing_assessments: { type: integer, minimum: 0 }
+        pending_assessments: { type: integer, minimum: 0, description: Required tasks whose grade waits for Lehrende. }
+        unseen_steps: { type: integer, minimum: 0 }
+    CourseDetail:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - $ref: "#/components/schemas/CourseView"
+    CourseView:
+      description: A course with its outline and the person's run.
+      allOf:
+        - $ref: "#/components/schemas/CourseSummary"
+        - type: object
+          required: [started, reviewing, resume_step, lessons, completion, results_page, may_retake, certificate_url, badge_url]
+          properties:
+            started: { type: boolean }
+            reviewing: { type: boolean }
+            resume_step: { type: [string, "null"], description: "Where the run goes on; `end` at the end." }
+            lessons:
+              type: array
+              items: { $ref: "#/components/schemas/CourseLesson" }
+            completion:
+              oneOf:
+                - $ref: "#/components/schemas/CourseCompletion"
+                - type: "null"
+            results_page: { type: boolean, description: "Whether `getCourseResults` answers." }
+            may_retake: { type: boolean }
+            certificate_url: { type: [string, "null"], format: uri, description: The completion certificate (a web page) once the course is complete. }
+            badge_url: { type: [string, "null"], format: uri, description: The Open Badge's certificate (a web page) once awarded. }
+    CourseVerdict:
+      type: object
+      description: |
+        What the person may see of a grade (open set). A quiz's verdict adds
+        `correct`, `explanation`, `solution`, `option_feedback`, `gaps`,
+        `attempts` and `attempts_left`; an essay's adds `status`,
+        `status_label` and `criteria`. Never an answer key before the last
+        attempt.
+      required: [score, max_score, passed, feedback]
+      properties:
+        score: { type: [number, "null"] }
+        max_score: { type: [number, "null"] }
+        passed: { type: [boolean, "null"] }
+        feedback: { type: string, description: Markdown; render it as untrusted text. }
+        status: { type: string }
+        status_label: { type: string }
+        stored: { type: boolean }
+      additionalProperties: true
+    CourseBlockState:
+      type: object
+      required: [answer, verdict]
+      properties:
+        answer: { description: The person's stored answer. }
+        verdict: { $ref: "#/components/schemas/CourseVerdict" }
+    CourseBlock:
+      type: object
+      required: [id, kind, label, data, media_url, required, must_pass, supported, policy, notice, state]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          description: "`text`, `image`, `video`, `callout`, `quiz`, `choice`, `essay`, `interview`, `roleplay`, `checkpoint`, `embed`, … (open set)."
+        label: { type: string }
+        data:
+          type: object
+          description: The kind's key-free fields, as the web player receives them (open set).
+          additionalProperties: true
+        media_url: { type: [string, "null"], format: uri, description: "The block's file, for `getCourseMedia`." }
+        required: { type: boolean, description: Whether the step waits for this block. }
+        must_pass:
+          type: boolean
+          description: "Whether the step waits for a pass of this assessment, not just an answer. A grade Lehrende still confirm or give does not count yet."
+        supported: { type: boolean, description: "Whether the app shows the block; else it opens the step's `web_url`." }
+        policy: { type: [string, "null"], description: "Who grades: `human`, `confirm`, `auto`, `practice` (open set)." }
+        notice:
+          type: [array, "null"]
+          items: { type: string }
+        state:
+          oneOf:
+            - $ref: "#/components/schemas/CourseBlockState"
+            - type: "null"
+    CourseStep:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [id, title, lesson_title, summative, position, total, previous_step, blocks, web_url]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            lesson_title: { type: string }
+            summative: { type: boolean }
+            position: { type: integer, minimum: 1 }
+            total: { type: integer, minimum: 1 }
+            previous_step: { type: [string, "null"] }
+            blocks:
+              type: array
+              items: { $ref: "#/components/schemas/CourseBlock" }
+            web_url: { type: string, format: uri }
+    CourseAdvance:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [target, course]
+          properties:
+            target: { type: string, description: "The next step, or `end`." }
+            course: { $ref: "#/components/schemas/CourseView" }
+    CourseRubric:
+      type: object
+      required: [levels, criteria]
+      properties:
+        levels:
+          type: array
+          items: { type: string }
+        criteria:
+          type: array
+          items:
+            type: object
+            required: [name, descriptors]
+            properties:
+              name: { type: string }
+              descriptors:
+                type: array
+                items: { type: string }
+    CourseResultRow:
+      type: object
+      required: [block_id, step_id, step_title, lesson_title, kind, kind_label, prompt, answered, score, max_score, passed, counts, status, status_label, graded_by, graded_by_label, feedback, review_note, criteria, rubric]
+      properties:
+        block_id: { type: string }
+        step_id: { type: string }
+        step_title: { type: string }
+        lesson_title: { type: string }
+        kind: { type: string }
+        kind_label: { type: string }
+        prompt: { type: string, description: Markdown. }
+        answered: { type: boolean }
+        score: { type: [number, "null"] }
+        max_score: { type: [number, "null"] }
+        passed: { type: [boolean, "null"] }
+        counts: { type: boolean, description: Whether the grade counts toward completion now. }
+        status: { type: [string, "null"] }
+        status_label: { type: string }
+        graded_by: { type: [string, "null"], description: "`rule`, `model`, `person`, `both` (open set); null while nobody graded." }
+        graded_by_label: { type: [string, "null"] }
+        feedback: { type: string }
+        review_note: { type: string, description: The note Lehrende wrote. }
+        criteria:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        rubric:
+          oneOf:
+            - $ref: "#/components/schemas/CourseRubric"
+            - type: "null"
+    CourseResults:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [results, summative, completion]
+          properties:
+            results:
+              type: array
+              items: { $ref: "#/components/schemas/CourseResultRow" }
+            summative:
+              type: array
+              items: { $ref: "#/components/schemas/CourseResultRow" }
+            completion:
+              oneOf:
+                - $ref: "#/components/schemas/CourseCompletion"
+                - type: "null"

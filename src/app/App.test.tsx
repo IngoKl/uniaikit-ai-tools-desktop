@@ -2,12 +2,34 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Tool, ToolPage } from "@/api/types";
+import { activities, categories, tools } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
+
+const ownTool: Tool = {
+  ...(tools[1] as Tool),
+  id: "own-17",
+  name: "Mein Glossar-Werkzeug",
+  owned: true,
+};
+
+function toolPage(): ToolPage {
+  return {
+    success: true,
+    total: tools.length,
+    count: tools.length,
+    limit: 100,
+    offset: 0,
+    tools,
+    categories,
+    activities,
+  };
+}
 
 describe("UniAiKit Desktop", () => {
   it("asks to sign in when the device has no grant", async () => {
@@ -46,19 +68,64 @@ describe("UniAiKit Desktop", () => {
     expect(screen.getByRole("link", { name: "Zusammenfassung" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Alt-Text schreiben" })).toBeVisible();
 
+    const writing = screen.getByRole("region", { name: "Schreiben" });
+    expect(within(writing).getByRole("link", { name: "Alt-Text schreiben" })).toBeVisible();
+    expect(within(writing).queryByRole("link", { name: "Zusammenfassung" })).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Lehren",
+      "Auswerten",
+      "Schreiben",
+    ]);
+
     const filters = screen.getByRole("group", { name: "Nach Kategorie filtern" });
     expect(within(filters).getByRole("button", { name: "Alle" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await user.click(within(filters).getByRole("button", { name: "Bild" }));
-    expect(screen.getByRole("link", { name: "Alt-Text schreiben" })).toBeVisible();
+    await user.click(within(filters).getByRole("button", { name: "Lehren" }));
+    expect(screen.getByRole("link", { name: "Quiz erstellen" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Zusammenfassung" })).not.toBeInTheDocument();
     await user.click(within(filters).getByRole("button", { name: "Alle" }));
 
     await user.type(screen.getByRole("searchbox", { name: "Werkzeuge durchsuchen" }), "korrektur");
 
     expect(screen.getByRole("link", { name: "Korrekturlesen" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Zusammenfassung" })).not.toBeInTheDocument();
+  });
+
+  it("gathers tools in no activity last", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/tools/`, () =>
+        HttpResponse.json({
+          ...toolPage(),
+          tools: [...tools, { ...ownTool, activity: null }],
+          total: tools.length + 1,
+          count: tools.length + 1,
+        }),
+      ),
+    );
+    await renderApp({ path: "/tools" });
+
+    const rest = await screen.findByRole("region", { name: "Weitere Werkzeuge" });
+    expect(within(rest).getByRole("link", { name: ownTool.name })).toBeVisible();
+  });
+
+  it("sorts by technical type on a platform that sends no activities", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/tools/`, () => {
+        const { activities: _activities, ...older } = toolPage();
+        return HttpResponse.json({
+          ...older,
+          tools: tools.map(({ activity: _activity, ...tool }) => tool),
+        });
+      }),
+    );
+    await renderApp({ path: "/tools" });
+
+    const filters = await screen.findByRole("group", { name: "Nach Kategorie filtern" });
+    await user.click(within(filters).getByRole("button", { name: "Bildverarbeitung" }));
+    expect(screen.getByRole("link", { name: "Alt-Text schreiben" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Zusammenfassung" })).not.toBeInTheDocument();
   });
 

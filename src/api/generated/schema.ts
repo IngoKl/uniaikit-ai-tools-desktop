@@ -150,6 +150,11 @@ export interface paths {
      *     the server answers the legacy shape for API-key integrations, which
      *     is not part of this contract; a request with a device token always
      *     gets the desktop shape. Only tools the desktop can run are listed.
+     *
+     *     `activities` sorts the tools by what a person wants to do, as the
+     *     web catalog does: each tool's `activity` names one of them, or none.
+     *     `categories` are the technical types. A platform before 0.7.0 sends
+     *     neither `activity` nor `activities`.
      */
     get: operations["listTools"];
     put?: never;
@@ -979,6 +984,210 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/courses/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The courses the person may take, by title.
+     * @description The published courses that reach the person, as „Inhalte → Kurse“
+     *     lists them on the web: the platform catalog, the courses they have
+     *     a run in, the courses that name them (`role`), team shares and
+     *     their own. The app takes courses; it never authors one. Answers
+     *     `403 courses_disabled` while `ClientConfig.features.courses` is
+     *     off, as every `courses` operation does.
+     */
+    get: operations["listCourses"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A course with its outline and the person's run.
+     * @description `started` is false until `startCourse`; reading a course starts
+     *     nothing. `reviewing` marks a finished run looked at again, which
+     *     records nothing. `completion` reads the run against the course's
+     *     criteria; `certificate_url` and `badge_url` (web pages) appear once
+     *     the course is complete. A course the person may not read answers
+     *     `404 course_not_found`.
+     */
+    get: operations["getCourse"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/enrollment/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Begin the course, or resume the run in progress.
+     * @description Starts the person's run on the version a new run starts on, or
+     *     answers the run they already have. `retake: true` starts a finished
+     *     course again while `may_retake` is true. Asking again changes
+     *     nothing.
+     */
+    post: operations["startCourse"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/steps/{step_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A step of the person's run, with every block and its state.
+     * @description Fetching a step is a visit. A block's `data` is what the web player
+     *     receives: never an answer key, a reference answer or a hidden
+     *     rubric. Text fields are Markdown; render them as untrusted text. A
+     *     block with `supported: false` (an interview, a role-play, an AI
+     *     checkpoint, an embed) is done in the browser at `web_url`. A block
+     *     the model reads carries `notice`, the lines the platform must show
+     *     (EU AI Act Art. 50). `409 course_not_started` before `startCourse`,
+     *     `409 course_step_unavailable` for a step not yet on the person's
+     *     way, `404 course_step_not_found` for an unknown one.
+     */
+    get: operations["getCourseStep"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/steps/{step_id}/next/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Go on from a step.
+     * @description `picks` names the option chosen in each choice block of the step.
+     *     While a required block of the step is undone, or a block with
+     *     `must_pass` is not passed, the answer is `409 course_step_pending`
+     *     with `pending`, the block ids; `failed` and `waiting` name the
+     *     `must_pass` blocks answered without a pass and those whose grade is
+     *     still to come. `target`
+     *     is the next step, or `end` at the end of the course; at the end the
+     *     run is completed when its criteria hold, and `course` says how it
+     *     stands.
+     */
+    post: operations["advanceCourse"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/steps/{step_id}/blocks/{block_id}/answer/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hand in the answer to a quiz question or an essay.
+     * @description The server grades: a quiz by its key, every check counted against
+     *     the question's attempts (`409 attempts_used`); an essay by the
+     *     model or, under the policy `human`, by Lehrende later (`verdict`
+     *     then has no score and `status: pending`). `answer` is a quiz's
+     *     answer as the web player sends it (an option id, a list of ids, a
+     *     text or a map of gaps) or the essay's text. Any other block answers
+     *     `409 course_block_in_browser` with its `web_url`.
+     */
+    post: operations["answerCourseBlock"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/results/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's results page, where the course offers one.
+     * @description Every assessment on the person's way with its score, whether it
+     *     counts, who graded it (`graded_by`: `rule`, `model`, `person` for
+     *     Lehrende alone, `both` for the model checked by Lehrende) and the
+     *     rubric where the author shows it; the summative assessment apart.
+     *     `404 course_results_unavailable` while the course offers no results
+     *     page or the person has no run.
+     */
+    get: operations["getCourseResults"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/media/{asset_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * An image, a video or captions the course shows.
+     * @description The `media_url` of a block or the `cover_url` of a course. A
+     *     `Range` request answers `206` with the bytes asked for. An HTML
+     *     embed is never served here; it opens in the browser.
+     *     `404 course_media_not_found` for a file the person's version does
+     *     not show.
+     */
+    get: operations["getCourseMedia"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/calendar/upcoming/": {
     parameters: {
       query?: never;
@@ -1766,6 +1975,8 @@ export interface components {
         meeting_recorder?: boolean;
         /** @description Whether the app offers the person's flashcards to study (`listFlashcardDecks`). */
         flashcards?: boolean;
+        /** @description Whether the app offers the courses the person may take (`listCourses`). */
+        courses?: boolean;
         /** @description Whether the app may remind of the person's appointments (`listUpcomingAppointments`); with a token, whether the person has the calendar. */
         calendar_reminders?: boolean;
         /** @description Whether the platform collects anonymous usage reports (`reportTelemetry`); the app asks the person only while it is on. */
@@ -1814,8 +2025,15 @@ export interface components {
     ToolPage: components["schemas"]["Success"] &
       components["schemas"]["Page"] & {
         tools: components["schemas"]["Tool"][];
-        /** @description Filter chips, in display order. */
+        /** @description Filter chips of the technical types, in display order. */
         categories: components["schemas"]["Category"][];
+        /**
+         * @description Filter chips of the activities the listed tools belong to (all
+         *     pages, not only this one), in the web catalog's order. The
+         *     operator names and orders them; an empty list means the site
+         *     sorts its catalog by none.
+         */
+        activities?: components["schemas"]["Activity"][];
       };
     /** @description A tool's or category's CONFIG icon, from `process_icon`: an emoji, or an image (.png or .svg) served as a public /static/ file. Category icons are emoji. */
     Icon: {
@@ -1833,12 +2051,24 @@ export interface components {
       label: string;
       icon: components["schemas"]["Icon"];
     };
+    /** @description A catalog category of the web catalog, named in the request language. */
+    Activity: {
+      /** @example schreiben */
+      id: string;
+      /** @example Schreiben */
+      label: string;
+    };
     Tool: {
       /** @example summary-v1 */
       id: string;
       name: string;
       description: string;
       category: string;
+      /**
+       * @description The `id` of the tool's `Activity`, or null for a tool in none (a general assistant).
+       * @example schreiben
+       */
+      activity?: string | null;
       tags: string[];
       icon: components["schemas"]["Icon"];
       accepts: components["schemas"]["ToolInput"];
@@ -3282,6 +3512,206 @@ export interface components {
     NibMemoriesDeleted: components["schemas"]["NibMemoryList"] & {
       deleted: number;
     };
+    /** @description The person's latest run through the course. */
+    CourseEnrollment: {
+      /** @description `active` or `completed` (open set). */
+      status: string;
+      /** @description The step the person is on, `end` past the last one, empty before the first. */
+      current_step: string;
+      steps_seen: number;
+      /** @description The steps of the course; a branching course's way takes fewer. */
+      steps_total: number;
+      /** Format: date-time */
+      started_at: string;
+      /** Format: date-time */
+      completed_at: string | null;
+    };
+    CourseSummary: {
+      /** Format: uuid */
+      id: string;
+      title: string;
+      /** @description Plain text. */
+      summary: string;
+      language: string;
+      /** @description `intro`, `advanced`, `deep` or empty (open set). */
+      level: string;
+      duration_minutes: number | null;
+      /**
+       * Format: uri
+       * @description For `getCourseMedia`.
+       */
+      cover_url: string | null;
+      /** @description The person's role in the course: `admin`, `educator`, `learner` (open set), or null. */
+      role: string | null;
+      enrollment: components["schemas"]["CourseEnrollment"] | null;
+      /**
+       * Format: uri
+       * @description The course's page on the web.
+       */
+      web_url: string;
+    };
+    CourseList: components["schemas"]["Success"] & {
+      courses: components["schemas"]["CourseSummary"][];
+    };
+    CourseOutlineStep: {
+      id: string;
+      title: string;
+      seen: boolean;
+      /** @description Whether the step lies on the way the person took. */
+      on_path: boolean;
+      current: boolean;
+      /** @description Whether `getCourseStep` shows it now. */
+      available: boolean;
+    };
+    CourseLesson: {
+      id: string;
+      title: string;
+      /** @description The course's summative assessment („Abschlussprüfung“), its last lesson. */
+      summative: boolean;
+      steps: components["schemas"]["CourseOutlineStep"][];
+    };
+    CourseCompletion: {
+      complete: boolean;
+      /** @description Whether the person went past the last step. */
+      finished: boolean;
+      /** @description The counted share of the points on the way; null without points. */
+      share: number | null;
+      summative_share: number | null;
+      summative_met: boolean;
+      missing_assessments: number;
+      /** @description Required tasks whose grade waits for Lehrende. */
+      pending_assessments: number;
+      unseen_steps: number;
+    };
+    CourseDetail: components["schemas"]["Success"] & components["schemas"]["CourseView"];
+    /** @description A course with its outline and the person's run. */
+    CourseView: components["schemas"]["CourseSummary"] & {
+      started: boolean;
+      reviewing: boolean;
+      /** @description Where the run goes on; `end` at the end. */
+      resume_step: string | null;
+      lessons: components["schemas"]["CourseLesson"][];
+      completion: components["schemas"]["CourseCompletion"] | null;
+      /** @description Whether `getCourseResults` answers. */
+      results_page: boolean;
+      may_retake: boolean;
+      /**
+       * Format: uri
+       * @description The completion certificate (a web page) once the course is complete.
+       */
+      certificate_url: string | null;
+      /**
+       * Format: uri
+       * @description The Open Badge's certificate (a web page) once awarded.
+       */
+      badge_url: string | null;
+    };
+    /**
+     * @description What the person may see of a grade (open set). A quiz's verdict adds
+     *     `correct`, `explanation`, `solution`, `option_feedback`, `gaps`,
+     *     `attempts` and `attempts_left`; an essay's adds `status`,
+     *     `status_label` and `criteria`. Never an answer key before the last
+     *     attempt.
+     */
+    CourseVerdict: {
+      score: number | null;
+      max_score: number | null;
+      passed: boolean | null;
+      /** @description Markdown; render it as untrusted text. */
+      feedback: string;
+      status?: string;
+      status_label?: string;
+      stored?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    CourseBlockState: {
+      /** @description The person's stored answer. */
+      answer: unknown;
+      verdict: components["schemas"]["CourseVerdict"];
+    };
+    CourseBlock: {
+      id: string;
+      /** @description `text`, `image`, `video`, `callout`, `quiz`, `choice`, `essay`, `interview`, `roleplay`, `checkpoint`, `embed`, … (open set). */
+      kind: string;
+      label: string;
+      /** @description The kind's key-free fields, as the web player receives them (open set). */
+      data: {
+        [key: string]: unknown;
+      };
+      /**
+       * Format: uri
+       * @description The block's file, for `getCourseMedia`.
+       */
+      media_url: string | null;
+      /** @description Whether the step waits for this block. */
+      required: boolean;
+      /** @description Whether the step waits for a pass of this assessment, not just an answer. A grade Lehrende still confirm or give does not count yet. */
+      must_pass: boolean;
+      /** @description Whether the app shows the block; else it opens the step's `web_url`. */
+      supported: boolean;
+      /** @description Who grades: `human`, `confirm`, `auto`, `practice` (open set). */
+      policy: string | null;
+      notice: string[] | null;
+      state: components["schemas"]["CourseBlockState"] | null;
+    };
+    CourseStep: components["schemas"]["Success"] & {
+      id: string;
+      title: string;
+      lesson_title: string;
+      summative: boolean;
+      position: number;
+      total: number;
+      previous_step: string | null;
+      blocks: components["schemas"]["CourseBlock"][];
+      /** Format: uri */
+      web_url: string;
+    };
+    CourseAdvance: components["schemas"]["Success"] & {
+      /** @description The next step, or `end`. */
+      target: string;
+      course: components["schemas"]["CourseView"];
+    };
+    CourseRubric: {
+      levels: string[];
+      criteria: {
+        name: string;
+        descriptors: string[];
+      }[];
+    };
+    CourseResultRow: {
+      block_id: string;
+      step_id: string;
+      step_title: string;
+      lesson_title: string;
+      kind: string;
+      kind_label: string;
+      /** @description Markdown. */
+      prompt: string;
+      answered: boolean;
+      score: number | null;
+      max_score: number | null;
+      passed: boolean | null;
+      /** @description Whether the grade counts toward completion now. */
+      counts: boolean;
+      status: string | null;
+      status_label: string;
+      /** @description `rule`, `model`, `person`, `both` (open set); null while nobody graded. */
+      graded_by: string | null;
+      graded_by_label: string | null;
+      feedback: string;
+      /** @description The note Lehrende wrote. */
+      review_note: string;
+      criteria: {
+        [key: string]: unknown;
+      }[];
+      rubric: components["schemas"]["CourseRubric"] | null;
+    };
+    CourseResults: components["schemas"]["Success"] & {
+      results: components["schemas"]["CourseResultRow"][];
+      summative: components["schemas"]["CourseResultRow"][];
+      completion: components["schemas"]["CourseCompletion"] | null;
+    };
   };
   responses: {
     /** @description The request is invalid (`error: validation_error` and friends). `fields` names offending form fields. */
@@ -3380,6 +3810,14 @@ export interface components {
     MeetingId: string;
     /** @description `FlashcardDeck.id`. */
     FlashcardDeckId: string;
+    /** @description `Course.id`. */
+    CourseId: string;
+    /** @description A step's `id` in the course's outline. */
+    CourseStepId: string;
+    /** @description A block's `id` in the step. */
+    CourseBlockId: string;
+    /** @description The file's id, from a `media_url` or `cover_url`. */
+    CourseAssetId: string;
     /** @description A memory's opaque `NibMemory.id`. */
     NibMemoryId: string;
     /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
@@ -4938,6 +5376,351 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+    };
+  };
+  listCourses: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The courses. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseList"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getCourse: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The course. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseDetail"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  startCourse: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": {
+          retake?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description The course with the run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseDetail"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getCourseStep: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+        /** @description A step's `id` in the course's outline. */
+        step_id: components["parameters"]["CourseStepId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The step. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseStep"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description Not started (`course_not_started`) or not on the person's way (`course_step_unavailable`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  advanceCourse: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+        /** @description A step's `id` in the course's outline. */
+        step_id: components["parameters"]["CourseStepId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          picks?: {
+            [key: string]: string;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Where the way leads. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseAdvance"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description Not started, not on the way, or a required block undone (`course_step_pending`, with `pending`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"] & {
+            pending?: string[];
+            /** @description Pending blocks the person must pass and answered without passing. */
+            failed?: string[];
+            /** @description Pending blocks the person must pass whose grade is still to come. */
+            waiting?: string[];
+          };
+        };
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  answerCourseBlock: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+        /** @description A step's `id` in the course's outline. */
+        step_id: components["parameters"]["CourseStepId"];
+        /** @description A block's `id` in the step. */
+        block_id: components["parameters"]["CourseBlockId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          answer: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description The verdict. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Success"] & {
+            verdict: components["schemas"]["CourseVerdict"];
+          };
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description Not started, not on the way, attempts used, already reviewed, or a block done in the browser (`course_block_in_browser`, with `web_url`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+      /** @description The model could not grade the essay; nothing was stored. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  getCourseResults: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The results. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseResults"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getCourseMedia: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+        /** @description The file's id, from a `media_url` or `cover_url`. */
+        asset_id: components["parameters"]["CourseAssetId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": string;
+          "image/jpeg": string;
+          "image/gif": string;
+          "image/webp": string;
+          "video/mp4": string;
+          "video/webm": string;
+          "text/vtt": string;
+        };
+      };
+      /** @description The bytes a `Range` request asked for. */
+      206: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "video/mp4": string;
+          "video/webm": string;
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description The range cannot be satisfied. */
+      416: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
     };
   };
   listUpcomingAppointments: {

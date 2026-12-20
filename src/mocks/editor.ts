@@ -15,7 +15,8 @@ export const writingTool: Tool = {
   description:
     "Ich möchte markierten Text umformulieren, kürzen, ausführen, korrigieren oder weiterschreiben lassen",
   category: "tools",
-  tags: ["Text", "Sprache"],
+  activity: "schreiben",
+  tags: ["Schreiben"],
   icon: { kind: "emoji", value: "✍️" },
   accepts: { text: true, files: { extensions: [], max_count: 0 } },
   fields: [

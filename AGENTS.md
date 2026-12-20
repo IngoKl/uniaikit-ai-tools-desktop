@@ -38,7 +38,7 @@ is listed in [docs/development.md](docs/development.md#scripts).
   `npm run contract:sync` (committed HEAD only). Never edit it here and
   never hand-edit `src/api/generated/`. Propose a change to the platform as
   a diff against their file; once it is committed there, sync and fix what
-  the compiler finds. The contract is at `0.5.0`: every operation has a
+  the compiler finds. The contract is at `0.7.0`: every operation has a
   server route, it grows additively (new paths, optional fields, open-set
   members), and a change that breaks older clients raises its version.
 - **No business rules in the client.** Content, permissions and credits are

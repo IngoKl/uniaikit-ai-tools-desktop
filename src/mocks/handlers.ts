@@ -12,6 +12,7 @@ import { appsHandlers } from "./apps";
 import { dictationHandlers } from "./dictation";
 import { editorHandlers, type WritingInput, writingFrames, writingTool } from "./editor";
 import {
+  activities,
   categories,
   chatAnswer,
   chatbots,
@@ -443,6 +444,7 @@ export function createHandlers(options: MockOptions = {}) {
         offset: 0,
         tools,
         categories,
+        activities,
       });
     }),
 
