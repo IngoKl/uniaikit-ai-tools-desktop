@@ -64,6 +64,25 @@ async function fetchMeeting(api: ApiClient, id: string): Promise<MeetingDocument
   return answer.meeting;
 }
 
+/**
+ * The platform took a write, but this PC could not record its revision:
+ * the write counts (the list is stale), the recording counts as failed.
+ */
+export class UnrecordedWrite extends Error {
+  constructor(cause: unknown) {
+    super("the platform's revision could not be recorded on this PC", { cause });
+    this.name = "UnrecordedWrite";
+  }
+}
+
+async function recordSynced(deps: SyncDeps, recordingId: string, revision: number) {
+  try {
+    await deps.meetings.synced(recordingId, revision);
+  } catch (error) {
+    throw new UnrecordedWrite(error);
+  }
+}
+
 /** Saves this PC's version on top of the platform's `revision`; a 409 is a conflict. */
 async function push(
   deps: SyncDeps,
@@ -78,7 +97,7 @@ async function push(
         body: { revision, meeting: document },
       }),
     );
-    await deps.meetings.synced(recordingId, answer.meeting.header.revision);
+    await recordSynced(deps, recordingId, answer.meeting.header.revision);
     return { kind: "pushed" };
   } catch (error) {
     if (isCode(error, "meeting_conflict")) {
@@ -124,7 +143,7 @@ export async function syncRecording(
       const answer = await unwrap(
         deps.api.POST("/api/v1/meetings/", { body: { meeting: document } }),
       );
-      await deps.meetings.synced(recording.id, answer.meeting.header.revision);
+      await recordSynced(deps, recording.id, answer.meeting.header.revision);
       return { kind: "created" };
     } catch (error) {
       // Created by an earlier attempt whose answer got lost: treat as a conflict.
@@ -154,24 +173,40 @@ export interface SyncReport {
   failures: { recordingId: string; error: unknown }[];
   /** Something was written to the platform or to this PC. */
   wrote: boolean;
+  /** The recorder is switched off on the platform; the pass stopped there. */
+  recorderDisabled: boolean;
 }
 
 /**
  * Syncs every recording in turn. One that fails is reported and skipped,
- * so it cannot hold back the others; a switched-off recorder stops the pass.
+ * so it cannot hold back the others; a switched-off recorder stops the pass
+ * (what was done before still counts).
  */
 export async function syncAll(
   deps: SyncDeps,
   recordings: readonly MeetingRecording[],
   platform: readonly MeetingSummary[],
 ): Promise<SyncReport> {
-  const report: SyncReport = { conflicts: [], failures: [], wrote: false };
+  const report: SyncReport = {
+    conflicts: [],
+    failures: [],
+    wrote: false,
+    recorderDisabled: false,
+  };
   for (const recording of recordings) {
     let outcome: SyncOutcome;
     try {
       outcome = await syncRecording(deps, recording, platform);
     } catch (error) {
-      if (isCode(error, "meeting_recorder_disabled")) throw error;
+      if (isCode(error, "meeting_recorder_disabled")) {
+        report.recorderDisabled = true;
+        break;
+      }
+      if (error instanceof UnrecordedWrite) {
+        report.wrote = true;
+        report.failures.push({ recordingId: recording.id, error: error.cause });
+        continue;
+      }
       report.failures.push({ recordingId: recording.id, error });
       continue;
     }
@@ -289,9 +324,8 @@ export function useMeetingSync(
             await queryClient.invalidateQueries({ queryKey: queryKeys.platformMeetings });
           }
         } catch (caught) {
-          const disabled = isCode(caught, "meeting_recorder_disabled");
-          setError(disabled ? null : caught);
-          failed = !disabled;
+          setError(caught);
+          failed = true;
         }
       } while (again.current);
     } finally {
@@ -335,12 +369,21 @@ export function useMeetingSync(
     async (recordingId: string, choice: ConflictChoice) => {
       const conflict = conflicts.find((c) => c.recordingId === recordingId);
       if (!conflict) return;
-      const outcome = await resolveConflict(
-        { api, meetings: bridge.meetings },
-        recordingId,
-        conflict.platform,
-        choice,
-      );
+      let outcome: SyncOutcome;
+      try {
+        outcome = await resolveConflict(
+          { api, meetings: bridge.meetings },
+          recordingId,
+          conflict.platform,
+          choice,
+        );
+      } catch (caught) {
+        if (!(caught instanceof UnrecordedWrite)) throw caught;
+        // The platform took this PC's version; only recording it here failed.
+        setConflicts((all) => all.filter((c) => c.recordingId !== recordingId));
+        await queryClient.invalidateQueries({ queryKey: queryKeys.platformMeetings });
+        throw caught.cause;
+      }
       if (outcome.kind === "conflict") {
         setConflicts((all) =>
           all.map((c) => (c.recordingId === recordingId ? { recordingId, ...outcome } : c)),

@@ -4,6 +4,7 @@ import { HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { type Services, ServicesProvider } from "@/app/services";
 import { createMeetingStore, type MeetingStore, meetingSyncHandlers } from "@/mocks/meetings";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
@@ -197,6 +198,45 @@ describe("syncAll", () => {
     expect(report.wrote).toBe(true);
     expect([...store.values()].map((m) => m.header.title)).toEqual(["Planung"]);
     expect((await meetings.get("rec-2")).share.revision).toBe(1);
+  });
+
+  it("keeps what it did when a switched-off recorder stops the pass", async () => {
+    setup();
+    const meetings = twoRecordings();
+    const disabled = new ApiError({
+      status: 403,
+      code: "meeting_recorder_disabled",
+      detail: "",
+    });
+    const bridge: MeetingsBridge = {
+      ...meetings,
+      document: async (id) => {
+        if (id === "rec-2") throw disabled;
+        return meetings.document(id);
+      },
+    };
+    const report = await syncAll({ api, meetings: bridge }, await meetings.list(), []);
+    expect(report.wrote).toBe(true);
+    expect(report.recorderDisabled).toBe(true);
+    expect(report.failures).toEqual([]);
+  });
+
+  it("counts a write whose revision this PC could not record", async () => {
+    const { store } = setup();
+    const meetings = twoRecordings();
+    const diskFull = new Error("disk full");
+    const bridge: MeetingsBridge = {
+      ...meetings,
+      synced: async (id, revision) => {
+        if (id === "rec-1") throw diskFull;
+        return meetings.synced(id, revision);
+      },
+    };
+    const recordings = (await meetings.list()).slice(0, 1);
+    const report = await syncAll({ api, meetings: bridge }, recordings, []);
+    expect(store.size).toBe(1);
+    expect(report.wrote).toBe(true);
+    expect(report.failures).toEqual([{ recordingId: "rec-1", error: diskFull }]);
   });
 });
 
