@@ -1059,6 +1059,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/courses/{course_id}/version/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move the run in progress to the newer version.
+     * @description Offered while `switch` is set: the person's run is on an older
+     *     version than a new run would start on. The run continues on that
+     *     version and keeps what still holds there: the steps seen and the
+     *     answers to tasks that stayed the same (`switch` counts them in
+     *     advance); a task that changed opens again. The old run ends as
+     *     replaced. A completed run is never moved; `may_retake` starts a
+     *     finished course again. Without a run to move it answers
+     *     `409 course_nothing_to_switch`, so asking twice changes nothing.
+     */
+    post: operations["switchCourseVersion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/courses/{course_id}/steps/{step_id}/": {
     parameters: {
       query?: never;
@@ -3614,6 +3641,22 @@ export interface components {
        */
       badge_url: string | null;
       /**
+       * @description The version number of the person's run: the one in progress,
+       *     else the last completed one (as it was completed). Null
+       *     without a run.
+       */
+      version: number | null;
+      /**
+       * @description The number of the version a new run starts on, when it is not
+       *     the one of `version`: „Neue Version verfügbar“. A finished
+       *     course takes it with `retake`, a run in progress with
+       *     `switchCourseVersion`. Null otherwise. A course reset to
+       *     Version 1 offers that version to everyone who completed it
+       *     before, even with a lower number.
+       */
+      newer_version: number | null;
+      switch: components["schemas"]["CourseSwitch"] | null;
+      /**
        * @description The flashcard decks the course hands out on the version the
        *     person's run is on (or would start on), each once, in the
        *     order of the course's `flashcards` blocks. An id is a
@@ -3623,6 +3666,30 @@ export interface components {
        *     flashcards.
        */
       deck_ids: string[];
+      /**
+       * @description The decks of `deck_ids`, in the same order, each with its
+       *     title, so a course deck that is not among the person's own
+       *     decks still shows its name.
+       */
+      decks: components["schemas"]["CourseDeck"][];
+    };
+    /**
+     * @description What `switchCourseVersion` would do with the run in progress: the
+     *     version it moves to and what of the run carries over.
+     */
+    CourseSwitch: {
+      version: number;
+      /** @description Steps seen that the newer version still has. */
+      steps_kept: number;
+      /** @description Answered tasks that stayed the same and keep their answers. */
+      answers_kept: number;
+      /** @description Answered tasks that changed and open again. */
+      answers_open: number;
+    };
+    CourseDeck: {
+      /** @description A `deck_id` of the `flashcards` operations. */
+      id: string;
+      title: string;
     };
     /**
      * @description What the person may see of a grade (open set). A quiz's verdict adds
@@ -5754,6 +5821,46 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  switchCourseVersion: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The course with the moved run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseDetail"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description No run in progress on an older version (`course_nothing_to_switch`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };

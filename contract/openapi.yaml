@@ -1612,6 +1612,40 @@ paths:
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/courses/{course_id}/version/:
+    post:
+      tags: [courses]
+      operationId: switchCourseVersion
+      summary: Move the run in progress to the newer version.
+      description: |
+        Offered while `switch` is set: the person's run is on an older
+        version than a new run would start on. The run continues on that
+        version and keeps what still holds there: the steps seen and the
+        answers to tasks that stayed the same (`switch` counts them in
+        advance); a task that changed opens again. The old run ends as
+        replaced. A completed run is never moved; `may_retake` starts a
+        finished course again. Without a run to move it answers
+        `409 course_nothing_to_switch`, so asking twice changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The course with the moved run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "No run in progress on an older version (`course_nothing_to_switch`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/courses/{course_id}/steps/{step_id}/:
     get:
       tags: [courses]
@@ -4990,7 +5024,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/CourseSummary"
         - type: object
-          required: [started, reviewing, resume_step, lessons, completion, results_page, may_retake, certificate_url, badge_url, deck_ids]
+          required: [started, reviewing, resume_step, lessons, completion, results_page, may_retake, certificate_url, badge_url, version, newer_version, switch, deck_ids, decks]
           properties:
             started: { type: boolean }
             reviewing: { type: boolean }
@@ -5006,6 +5040,27 @@ components:
             may_retake: { type: boolean }
             certificate_url: { type: [string, "null"], format: uri, description: The completion certificate (a web page) once the course is complete. }
             badge_url: { type: [string, "null"], format: uri, description: The Open Badge's certificate (a web page) once awarded. }
+            version:
+              type: [integer, "null"]
+              minimum: 1
+              description: |
+                The version number of the person's run: the one in progress,
+                else the last completed one (as it was completed). Null
+                without a run.
+            newer_version:
+              type: [integer, "null"]
+              minimum: 1
+              description: |
+                The number of the version a new run starts on, when it is not
+                the one of `version`: „Neue Version verfügbar“. A finished
+                course takes it with `retake`, a run in progress with
+                `switchCourseVersion`. Null otherwise. A course reset to
+                Version 1 offers that version to everyone who completed it
+                before, even with a lower number.
+            switch:
+              oneOf:
+                - $ref: "#/components/schemas/CourseSwitch"
+                - type: "null"
             deck_ids:
               type: array
               description: |
@@ -5017,6 +5072,30 @@ components:
                 cannot open is left out. Empty for a course without
                 flashcards.
               items: { type: string }
+            decks:
+              type: array
+              description: |
+                The decks of `deck_ids`, in the same order, each with its
+                title, so a course deck that is not among the person's own
+                decks still shows its name.
+              items: { $ref: "#/components/schemas/CourseDeck" }
+    CourseSwitch:
+      type: object
+      description: |
+        What `switchCourseVersion` would do with the run in progress: the
+        version it moves to and what of the run carries over.
+      required: [version, steps_kept, answers_kept, answers_open]
+      properties:
+        version: { type: integer, minimum: 1 }
+        steps_kept: { type: integer, minimum: 0, description: Steps seen that the newer version still has. }
+        answers_kept: { type: integer, minimum: 0, description: Answered tasks that stayed the same and keep their answers. }
+        answers_open: { type: integer, minimum: 0, description: Answered tasks that changed and open again. }
+    CourseDeck:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string, description: "A `deck_id` of the `flashcards` operations." }
+        title: { type: string }
     CourseVerdict:
       type: object
       description: |
