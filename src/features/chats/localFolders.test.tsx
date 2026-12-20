@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createI18n } from "@/i18n";
 import { mockServer, renderApp } from "@/test/renderApp";
-import { lineDiff } from "./localFolders";
+import { activityLine, lineDiff } from "./localFolders";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
 afterEach(() => mockServer.resetHandlers());
@@ -77,6 +78,24 @@ describe("KI-Chat on local folders", () => {
     expect(await screen.findByText("Speichert „Übersicht.docx“")).toBeVisible();
     expect(await screen.findByText("Verschiebt 1 Datei in den Papierkorb")).toBeVisible();
     expect(screen.queryByRole("region", { name: /Der Chat/ })).not.toBeInTheDocument();
+  });
+
+  it("words a delete the person did not confirm", async () => {
+    const { t } = await createI18n("de");
+    const line = activityLine(
+      t,
+      {
+        type: "tool_request",
+        call_id: "c1",
+        tool: "delete_files",
+        grant: "g1",
+        args: { paths: ["a.txt"] },
+        timeout_seconds: 60,
+      },
+      { ok: false, code: "not_confirmed" },
+      "Scans",
+    );
+    expect(line).toBe("„Scans“: du hast es nicht bestätigt; nichts wurde geändert");
   });
 
   it("diffs lines", () => {

@@ -76,8 +76,12 @@ pub(super) fn make_folders(
 pub(super) fn delete_files(
     args: &Map<String, Value>,
     grant: &GrantRoot,
+    confirmed: bool,
 ) -> Result<ToolOutput, ToolError> {
     let items = batch_items(args, grant, "paths")?;
+    if !confirmed {
+        return Err(ToolError::not_confirmed());
+    }
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     for item in items {
         let raw = item.as_str().unwrap_or_default();
@@ -280,7 +284,7 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::folders::tools::fixture::{call, code_of, fixture};
+    use crate::folders::tools::fixture::{call, call_unconfirmed, code_of, fixture};
 
     #[test]
     fn moves_without_replacing_and_stays_inside() {
@@ -365,5 +369,13 @@ mod tests {
             Some("read_only")
         );
         assert!(ro.grant.root.join("notiz.md").exists());
+    }
+
+    #[test]
+    fn never_deletes_unconfirmed() {
+        let f = fixture(true);
+        let refused = call_unconfirmed(&f, "delete_files", json!({"paths": ["notiz.md"]}));
+        assert_eq!(code_of(refused), Some("not_confirmed"));
+        assert!(f.grant.root.join("notiz.md").exists());
     }
 }

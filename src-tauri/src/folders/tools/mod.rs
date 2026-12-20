@@ -18,6 +18,13 @@
 //! match the file, and a replaced file's old content is kept under the
 //! instance's `versions/` folder first. A move or copy onto a taken name
 //! fails with `file_exists`. A delete only ever moves to the Recycle Bin.
+//!
+//! **Destructive calls need the person (BUG-0351).** A delete and a write
+//! onto an existing file run only with `confirmed` set, which the caller
+//! sets only after the person said yes in a dialog the core showed
+//! ([`destructive`] says which calls need it). Unconfirmed, a delete is
+//! refused whole and a write that would replace a file (one that appeared
+//! after the check, too) is refused with `not_confirmed`.
 
 mod ops;
 mod read;
@@ -103,24 +110,121 @@ pub fn download_of(tool: Tool, args: &Map<String, Value>) -> Option<Download<'_>
 
 /// Runs `tool` on `grant`. `versions` is where replaced files' old content
 /// goes; `downloaded` holds the bytes of a `write_file` that names
-/// `content_url`, fetched by the caller ([`download_of`]).
+/// `content_url`, fetched by the caller ([`download_of`]). `confirmed`:
+/// the person agreed to what [`destructive`] named.
 pub fn run(
     tool: Tool,
     args: &Map<String, Value>,
     grant: &GrantRoot,
     versions: &Path,
     downloaded: Option<Vec<u8>>,
+    confirmed: bool,
 ) -> Result<ToolOutput, ToolError> {
     match tool {
         Tool::ListFiles => read::list_files(args, &grant.root),
         Tool::ReadFile => read::read_file(args, &grant.root),
         Tool::SearchFiles => read::search_files(args, &grant.root),
-        Tool::WriteFile => write::write_file(args, grant, versions, downloaded),
+        Tool::WriteFile => write::write_file(args, grant, versions, downloaded, confirmed),
         Tool::MoveFiles => ops::move_files(args, grant),
         Tool::CopyFiles => ops::copy_files(args, grant),
         Tool::MakeFolders => ops::make_folders(args, grant),
-        Tool::DeleteFiles => ops::delete_files(args, grant),
+        Tool::DeleteFiles => ops::delete_files(args, grant, confirmed),
     }
+}
+
+/// What a call would destroy: the person confirms it first (BUG-0351).
+/// Moves and copies never replace (a taken name fails), so they never
+/// need it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Destructive {
+    /// `delete_files`: the items as the call names them.
+    Delete(Vec<String>),
+    /// `write_file` onto a file that exists.
+    Replace(String),
+}
+
+/// The confirmation a call needs before it runs, or `None`. Only for a
+/// writable grant (a read-only one refuses the call anyway).
+pub fn destructive(
+    tool: Tool,
+    args: &Map<String, Value>,
+    grant: &GrantRoot,
+) -> Option<Destructive> {
+    if !grant.writable {
+        return None;
+    }
+    match tool {
+        Tool::DeleteFiles => {
+            let items: Vec<String> = args
+                .get("paths")?
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            (!items.is_empty()).then_some(Destructive::Delete(items))
+        }
+        Tool::WriteFile => {
+            // `expected_version: null` creates a new file only.
+            if args.get("expected_version").is_some_and(Value::is_null) {
+                return None;
+            }
+            let raw = args.get("path")?.as_str()?;
+            let path = resolve(&grant.root, &segments(raw).ok()?).ok()?;
+            fs::metadata(&path)
+                .is_ok_and(|m| m.is_file())
+                .then(|| Destructive::Replace(raw.to_owned()))
+        }
+        _ => None,
+    }
+}
+
+/// Checks a request's arguments before anything runs: the shapes the
+/// contract names, and every path relative and free of escapes and names
+/// Windows would alias ([`segments`]). The request comes from the web
+/// view; one path out of the grant refuses the whole call.
+pub fn validate(tool: Tool, args: &Map<String, Value>) -> Result<(), ToolError> {
+    let path = |name: &str| string_arg(args, name).and_then(segments).map(|_| ());
+    match tool {
+        Tool::ListFiles => {
+            optional_string_arg(args, "directory")?.map_or(Ok(()), |d| segments(d).map(|_| ()))
+        }
+        Tool::ReadFile => path("path"),
+        Tool::SearchFiles => string_arg(args, "query").map(|_| ()),
+        Tool::WriteFile => {
+            if !args.contains_key("content_url") {
+                string_arg(args, "content")?;
+            }
+            path("path")
+        }
+        Tool::MoveFiles | Tool::CopyFiles => {
+            let key = if tool == Tool::MoveFiles { "moves" } else { "copies" };
+            for item in batch(args, key)? {
+                let fields = item
+                    .as_object()
+                    .ok_or_else(|| ToolError::bad_arguments("each item is `{from, to}`"))?;
+                string_arg(fields, "from").and_then(segments)?;
+                string_arg(fields, "to").and_then(segments)?;
+            }
+            Ok(())
+        }
+        Tool::MakeFolders | Tool::DeleteFiles => {
+            for item in batch(args, "paths")? {
+                segments(
+                    item.as_str()
+                        .ok_or_else(|| ToolError::bad_arguments("each path is a string"))?,
+                )?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// A batch's list under `key` (its length is checked by the tool).
+fn batch<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a Vec<Value>, ToolError> {
+    args.get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| ToolError::bad_arguments(&format!("`{key}` must be a list")))
 }
 
 /// The contract's opaque version: modified time (ns since the epoch) and size.
@@ -232,9 +336,19 @@ mod fixture {
         value.as_object().cloned().unwrap_or_default()
     }
 
-    /// Runs `tool` (by its contract name) on the fixture.
+    /// Runs `tool` (by its contract name) on the fixture, as confirmed.
     pub fn call(f: &Fixture, tool: &str, value: Value) -> Result<ToolOutput, ToolError> {
         call_with(f, tool, value, None)
+    }
+
+    /// Runs `tool` without the person's confirmation.
+    pub fn call_unconfirmed(
+        f: &Fixture,
+        tool: &str,
+        value: Value,
+    ) -> Result<ToolOutput, ToolError> {
+        let tool = Tool::parse(tool).ok_or_else(|| ToolError::bad_arguments("unknown tool"))?;
+        run(tool, &args(value), &f.grant, &f.versions.0, None, false)
     }
 
     pub fn call_with(
@@ -244,7 +358,7 @@ mod fixture {
         downloaded: Option<Vec<u8>>,
     ) -> Result<ToolOutput, ToolError> {
         let tool = Tool::parse(tool).ok_or_else(|| ToolError::bad_arguments("unknown tool"))?;
-        run(tool, &args(value), &f.grant, &f.versions.0, downloaded)
+        run(tool, &args(value), &f.grant, &f.versions.0, downloaded, true)
     }
 
     /// The code of a failed call, as the contract spells it.
@@ -277,5 +391,60 @@ mod tests {
         assert!(download_of(Tool::ReadFile, &with_url).is_none());
         assert!(download_of(Tool::WriteFile, &args(json!({"content_url": ""}))).is_none());
         assert!(download_of(Tool::WriteFile, &args(json!({"content": "x"}))).is_none());
+    }
+
+    #[test]
+    fn names_deletes_and_replacing_writes_as_destructive() {
+        let f = fixture::fixture(true);
+        let delete = args(json!({"paths": ["notiz.md", "Scans"]}));
+        assert_eq!(
+            destructive(Tool::DeleteFiles, &delete, &f.grant),
+            Some(Destructive::Delete(vec!["notiz.md".into(), "Scans".into()]))
+        );
+        let replace = args(json!({"path": "notiz.md", "content": "x"}));
+        assert_eq!(
+            destructive(Tool::WriteFile, &replace, &f.grant),
+            Some(Destructive::Replace("notiz.md".into()))
+        );
+        let versioned =
+            args(json!({"path": "notiz.md", "content": "x", "expected_version": "1-1"}));
+        assert!(destructive(Tool::WriteFile, &versioned, &f.grant).is_some());
+        for harmless in [
+            (Tool::WriteFile, json!({"path": "neu.md", "content": "x"})),
+            (
+                Tool::WriteFile,
+                json!({"path": "notiz.md", "content": "x", "expected_version": null}),
+            ),
+            (Tool::MoveFiles, json!({"moves": [{"from": "notiz.md", "to": "a.md"}]})),
+            (Tool::CopyFiles, json!({"copies": [{"from": "notiz.md", "to": "Scans/a.txt"}]})),
+            (Tool::ReadFile, json!({"path": "notiz.md"})),
+        ] {
+            assert_eq!(destructive(harmless.0, &args(harmless.1), &f.grant), None);
+        }
+        let ro = fixture::fixture(false);
+        assert_eq!(destructive(Tool::DeleteFiles, &delete, &ro.grant), None);
+    }
+
+    #[test]
+    fn validates_shapes_and_paths_before_anything_runs() {
+        let ok = |tool, value| validate(tool, &args(value)).map_err(|e| e.code.as_str());
+        assert_eq!(ok(Tool::ReadFile, json!({"path": "Scans/a.txt"})), Ok(()));
+        assert_eq!(ok(Tool::ListFiles, json!({})), Ok(()));
+        assert_eq!(ok(Tool::ListFiles, json!({"directory": "../.."})), Err("outside_grant"));
+        assert_eq!(ok(Tool::ReadFile, json!({"path": "C:/Windows/win.ini"})), Err("outside_grant"));
+        assert_eq!(ok(Tool::ReadFile, json!({})), Err("bad_arguments"));
+        assert_eq!(ok(Tool::WriteFile, json!({"path": "a.md"})), Err("bad_arguments"));
+        assert_eq!(ok(Tool::WriteFile, json!({"path": "a.md", "content_url": "/x"})), Ok(()));
+        assert_eq!(
+            ok(
+                Tool::MoveFiles,
+                json!({"moves": [{"from": "a", "to": "b"}, {"from": "a", "to": "../b"}]})
+            ),
+            Err("outside_grant")
+        );
+        assert_eq!(ok(Tool::CopyFiles, json!({"copies": ["a"]})), Err("bad_arguments"));
+        assert_eq!(ok(Tool::DeleteFiles, json!({"paths": ["a", "..\\b"]})), Err("outside_grant"));
+        assert_eq!(ok(Tool::DeleteFiles, json!({"paths": [3]})), Err("bad_arguments"));
+        assert_eq!(ok(Tool::MakeFolders, json!({"paths": "a"})), Err("bad_arguments"));
     }
 }

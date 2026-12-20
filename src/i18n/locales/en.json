@@ -199,7 +199,7 @@
       "mode": "Confirmations",
       "modeAsk": "Ask First",
       "modeAuto": "Automatic",
-      "modeAutoHint": "The chat does everything without asking – including changes to files and tools that cost credits. Folders marked “read only” stay unchanged.",
+      "modeAutoHint": "The chat does everything without asking – including changes to files and tools that cost credits. Before it deletes or overwrites anything, the app always asks you. Folders marked “read only” stay unchanged.",
       "activity": {
         "list": "Looks at “{{name}}”",
         "read": "Reads “{{name}}”",
@@ -228,7 +228,8 @@
         "bad_arguments": "the request was incomplete",
         "io_error": "the file could not be processed",
         "upload_failed": "the answer could not be sent to UniAiKit",
-        "trash_unavailable": "the Recycle Bin cannot be reached here; nothing was deleted"
+        "trash_unavailable": "the Recycle Bin cannot be reached here; nothing was deleted",
+        "not_confirmed": "you didn't confirm it; nothing was changed"
       },
       "approval": {
         "title": "The Chat Asks First",

@@ -12,7 +12,7 @@
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, Runtime, State};
-use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 use url::Url;
@@ -369,7 +369,9 @@ pub async fn folder_remove(folders: State<'_, Folders>, grant: String) -> AppRes
 }
 
 /// Runs one `tool_request` on its grant and posts the answer to the
-/// platform. A refused call is answered with its code, never run.
+/// platform. A refused call is answered with its code, never run. A
+/// destructive call first asks the person in a dialog shown from here, in
+/// every folder mode (BUG-0351); the web view cannot answer it.
 #[tauri::command]
 pub async fn folder_execute(
     app: AppHandle,
@@ -380,7 +382,31 @@ pub async fn folder_execute(
     let folders = folders.get()?;
     let header = client_header(&app);
     let client = Authorized { http: &folders.http, auth: session.auth()?, client_header: &header };
-    folders::execute(folders, &client, request).await
+    folders::execute(folders, &client, request, confirm_dialog(app.clone())).await
+}
+
+/// The core's own yes/no dialog for a destructive folder call, in front of
+/// the main window and in the person's language. Called on a blocking
+/// thread (`blocking_show`).
+fn confirm_dialog(app: AppHandle) -> folders::Confirm {
+    Box::new(move |what, root| {
+        let english = app
+            .try_state::<AppStore>()
+            .and_then(|store| store.account())
+            .is_some_and(|account| account.locale.starts_with("en"));
+        let prompt = folders::confirm::prompt(what, root, english);
+        let dialog = app
+            .dialog()
+            .message(prompt.message)
+            .title(prompt.title)
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(prompt.yes, prompt.no));
+        let dialog = match app.get_webview_window(tray::MAIN_WINDOW) {
+            Some(window) => dialog.parent(&window),
+            None => dialog,
+        };
+        dialog.blocking_show()
+    })
 }
 
 /// The text of a file in a grant, for the diff on an approval card; stays

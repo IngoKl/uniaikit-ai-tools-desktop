@@ -8,6 +8,9 @@
 //! | `null`             | created          | `file_exists`, untouched              |
 //! | a version string   | `file_changed`   | replaced if it matches, else `file_changed` |
 //!
+//! Replacing needs the person's confirmation (`confirmed`); without it a
+//! file present at the time of writing is refused with `not_confirmed`.
+//!
 //! A new file is created with `create_new`, so it never replaces one that
 //! appeared in between. A replaced file's old content is copied to the
 //! instance's `versions/` folder first, and the new content is swapped in
@@ -69,6 +72,7 @@ pub(super) fn write_file(
     grant: &GrantRoot,
     versions: &Path,
     downloaded: Option<Vec<u8>>,
+    confirmed: bool,
 ) -> Result<ToolOutput, ToolError> {
     if !grant.writable {
         return Err(ToolError::read_only());
@@ -108,6 +112,9 @@ pub(super) fn write_file(
                 ToolCode::FileChanged,
                 "the file changed since it was read",
             ));
+        }
+        (Expected::Version(_) | Expected::Any, Some(_)) if !confirmed => {
+            return Err(ToolError::not_confirmed());
         }
         (Expected::New | Expected::Any, None) => {
             create_new(&path, &content)?;
@@ -191,7 +198,7 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::folders::tools::fixture::{call, call_with, code_of, fixture};
+    use crate::folders::tools::fixture::{call, call_unconfirmed, call_with, code_of, fixture};
     use crate::folders::tools::version_of;
 
     #[test]
@@ -260,6 +267,18 @@ mod tests {
             .count();
         assert_eq!(leftovers, 0);
         assert!(f.dir.0.exists());
+    }
+
+    #[test]
+    fn never_replaces_unconfirmed() {
+        let f = fixture(true);
+        let root = &f.grant.root;
+        let refused =
+            call_unconfirmed(&f, "write_file", json!({"path": "notiz.md", "content": "x"}));
+        assert_eq!(code_of(refused), Some("not_confirmed"));
+        assert_eq!(fs::read_to_string(root.join("notiz.md")).ok().as_deref(), Some("# Notiz"));
+        let created = call_unconfirmed(&f, "write_file", json!({"path": "neu.md", "content": "x"}));
+        assert_eq!(created.map(|o| o.result["created"].clone()).ok(), Some(json!(true)));
     }
 
     #[test]

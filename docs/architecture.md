@@ -419,6 +419,14 @@ nothing loads from the network.
 - The app reads only files the person picks or drops, and writes only where
   the person pointed in a save dialog (a one-time token, never a path from
   the web view). The text editor is the one exception, described above.
+- Local folders: the core checks every `folder_execute` request itself
+  (plain run and call ids, a known tool, the contract's argument shapes,
+  every path inside the grant) before anything runs. A delete or a write
+  onto an existing file always waits for the person's yes in a dialog the
+  core shows, in every folder mode, also `Automatisch` (owner decision on
+  BUG-0351): the web view could be wrong or misled, and it cannot answer
+  that dialog. Without a yes the call is answered `not_confirmed`, and a
+  write refuses to replace a file that appeared after the check.
 - Dictation and meeting audio never reach the web view or a log.
 - Updates install only when signed with the release key; locked builds
   never take the public installer ([Updates](#updates)).

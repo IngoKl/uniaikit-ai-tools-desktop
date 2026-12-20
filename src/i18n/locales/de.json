@@ -199,7 +199,7 @@
       "mode": "Rückfragen",
       "modeAsk": "Nachfragen",
       "modeAuto": "Automatisch",
-      "modeAutoHint": "Der Chat führt alles aus, ohne nachzufragen – auch Änderungen an Dateien und Werkzeuge, die Credits kosten. Ordner mit „nur lesen“ bleiben unverändert.",
+      "modeAutoHint": "Der Chat führt alles aus, ohne nachzufragen – auch Änderungen an Dateien und Werkzeuge, die Credits kosten. Bevor er etwas löscht oder überschreibt, fragt die App dich immer. Ordner mit „nur lesen“ bleiben unverändert.",
       "activity": {
         "list": "Sieht sich „{{name}}“ an",
         "read": "Liest „{{name}}“",
@@ -228,7 +228,8 @@
         "bad_arguments": "die Anfrage war unvollständig",
         "io_error": "die Datei ließ sich nicht bearbeiten",
         "upload_failed": "die Antwort konnte nicht an UniAiKit gesendet werden",
-        "trash_unavailable": "der Papierkorb ist hier nicht erreichbar; nichts wurde gelöscht"
+        "trash_unavailable": "der Papierkorb ist hier nicht erreichbar; nichts wurde gelöscht",
+        "not_confirmed": "du hast es nicht bestätigt; nichts wurde geändert"
       },
       "approval": {
         "title": "Der Chat fragt nach",

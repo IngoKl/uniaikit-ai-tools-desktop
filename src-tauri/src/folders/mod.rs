@@ -12,13 +12,14 @@
 //! `<instance key>/grants.json` and `<instance key>/versions/` (the old
 //! content of every replaced file, swept after 30 days).
 
+pub mod confirm;
 mod execute;
 pub mod grants;
 pub mod resolve;
 pub mod tools;
 pub mod upload;
 
-pub use execute::execute;
+pub use execute::{execute, Confirm};
 
 use std::path::{Path, PathBuf};
 
@@ -80,6 +81,9 @@ pub enum ToolCode {
     TooLarge,
     /// `delete_files` could not reach the Recycle Bin; nothing was deleted.
     TrashUnavailable,
+    /// A delete or a replacing write the person did not confirm; nothing
+    /// was changed (BUG-0351).
+    NotConfirmed,
     UnknownTool,
     BadArguments,
     IoError,
@@ -96,6 +100,7 @@ impl ToolCode {
             Self::FileChanged => "file_changed",
             Self::TooLarge => "too_large",
             Self::TrashUnavailable => "trash_unavailable",
+            Self::NotConfirmed => "not_confirmed",
             Self::UnknownTool => "unknown_tool",
             Self::BadArguments => "bad_arguments",
             Self::IoError => "io_error",
@@ -133,6 +138,9 @@ impl ToolError {
     }
     pub fn name_taken() -> Self {
         Self::new(ToolCode::FileExists, "the target name is taken")
+    }
+    pub fn not_confirmed() -> Self {
+        Self::new(ToolCode::NotConfirmed, "the person did not confirm this change")
     }
     pub fn too_large(message: &str) -> Self {
         Self::new(ToolCode::TooLarge, message)

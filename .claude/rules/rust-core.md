@@ -51,7 +51,7 @@ before clippy on a fresh checkout.
 | `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders |
 | `folders/resolve.rs` | Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names) |
 | `folders/tools/` | The tools: `read.rs` (list, read, search, text for diffs), `write.rs` (`write_file`), `ops.rs` (move, copy, make, delete) |
-| `folders/execute.rs` | One `tool_request`: grant → optional download → tool on a blocking thread → answer posted |
+| `folders/execute.rs` | One `tool_request`: ids, grant, tool and arguments checked (`tools::validate`) → optional download → on a blocking thread, a destructive call (`tools::destructive`) waits for the core's own yes/no dialog (`confirm.rs`, BUG-0351), then the tool → answer posted |
 | `folders/upload.rs` | `postToolResult` (multipart via `http::Form`) and `downloadToolContent` (same-instance URLs only, size-capped) |
 
 ## Rules

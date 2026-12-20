@@ -10,7 +10,11 @@ import type { LocalFolderGrant, LocalToolOutcome } from "@/platform/bridge";
 /** The KI-Chat's chatbot id: the only chatbot whose turns mount local folders. */
 export const KI_CHAT_ID = "generalchat-v1";
 
-/** `ask` proposes every change; `auto` runs everything the KI-Chat would ask about. */
+/**
+ * `ask` proposes every change; `auto` runs everything the KI-Chat would ask
+ * about, except that the native core still asks before a delete or an
+ * overwrite (BUG-0351).
+ */
 export type FolderMode = "ask" | "auto";
 
 /** The grants as the contract's `LocalFolder` list. */
@@ -32,6 +36,7 @@ const KNOWN_CODES = new Set([
   "io_error",
   "upload_failed",
   "trash_unavailable",
+  "not_confirmed",
 ]);
 
 function count(args: Record<string, unknown>, key: string): number {
