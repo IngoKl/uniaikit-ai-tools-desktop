@@ -79,7 +79,10 @@ before clippy on a fresh checkout.
   startup for exactly the current instance. A new instance means a restart
   (`instance_select`), never a widened scope.
 - Refresh is single-flight (`refresh_gate`); the rotated refresh token is
-  saved before the access token is handed out.
+  saved before the access token is handed out; when the Credential Manager
+  refuses it three times it is kept in memory for the session (the stale
+  stored one deleted, a toast says to sign in after the next start), never
+  dropped: the old one is already dead on the server.
 - Never log tokens, codes or URLs with queries (`reqwest::Error::without_url`).
 - The web view never names a path. Files are written only to a place the
   person just picked in a dialog the core showed (`save_choose` returns a

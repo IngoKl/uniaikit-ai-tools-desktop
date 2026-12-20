@@ -119,6 +119,17 @@ pub fn run() {
                 chosen.as_ref().map(|instance| &instance.url),
             ));
             if let Some(auth) = &auth {
+                // A rotated refresh token the Credential Manager refused lives
+                // in memory only: say so, once, before the next start signs out.
+                let handle = app.handle().clone();
+                let account_store = store.clone();
+                auth.on_token_unsaved(move || {
+                    let english =
+                        account_store.account().is_some_and(|a| a.locale.starts_with("en"));
+                    if let Err(error) = notify::notify(&handle, &auth::unsaved_toast(english)) {
+                        log::warn!("the unsaved-sign-in toast failed: {error}");
+                    }
+                });
                 let handle = app.handle().clone();
                 let store = store.clone();
                 let timers = timers.clone();

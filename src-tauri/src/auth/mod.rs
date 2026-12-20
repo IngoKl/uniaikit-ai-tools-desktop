@@ -8,6 +8,13 @@
 //!   refreshes with the same token would revoke the device. Every refresh
 //!   goes through `refresh_gate`, and a caller that waited while another
 //!   refreshed takes the new token instead of refreshing again.
+//! - A rotated refresh token the Credential Manager will not take (after
+//!   [`SAVE_ATTEMPTS`] tries) is kept in memory for the session, so the
+//!   person is not signed out silently: the old token is already dead on
+//!   the server. The stale stored one is deleted (a restart replaying it
+//!   could revoke the device), every later refresh tries to save again, and
+//!   `on_token_unsaved` tells the person (a toast: sign in again after the
+//!   next start).
 
 pub mod loopback;
 pub mod oauth;
@@ -28,6 +35,10 @@ use store::RefreshTokenStore;
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Treat an access token as expired this long before it really is.
 const EXPIRY_SKEW: Duration = Duration::from_secs(30);
+/// Tries to store a rotated refresh token before it is kept in memory only.
+const SAVE_ATTEMPTS: u32 = 3;
+/// The pause between two tries.
+const SAVE_RETRY_PAUSE: Duration = Duration::from_millis(50);
 
 #[derive(Clone)]
 struct CachedToken {
@@ -56,6 +67,11 @@ pub struct AuthManager {
     /// Runs whenever the grant is forgotten (sign-out, or the platform
     /// rejected it): wipes the local store and stops the poller.
     signed_out: OnceLock<SignedOutHook>,
+    /// The rotated refresh token while the Credential Manager refuses it;
+    /// wins over the stored one.
+    unsaved: Mutex<Option<String>>,
+    /// Runs when a rotated refresh token could not be stored.
+    token_unsaved: OnceLock<SignedOutHook>,
 }
 
 type SignedOutHook = Box<dyn Fn() + Send + Sync>;
@@ -74,7 +90,66 @@ impl AuthManager {
             refresh_gate: tokio::sync::Mutex::new(()),
             sign_in_gate: tokio::sync::Mutex::new(()),
             signed_out: OnceLock::new(),
+            unsaved: Mutex::new(None),
+            token_unsaved: OnceLock::new(),
         })
+    }
+
+    /// Sets what runs when a rotated refresh token could not be stored and
+    /// lives in memory only; once, at startup.
+    pub fn on_token_unsaved(&self, hook: impl Fn() + Send + Sync + 'static) {
+        if self.token_unsaved.set(Box::new(hook)).is_err() {
+            log::warn!("the unsaved-token hook was already set");
+        }
+    }
+
+    fn unsaved(&self) -> Option<String> {
+        self.unsaved.lock().ok().and_then(|guard| guard.clone())
+    }
+
+    fn set_unsaved(&self, token: Option<String>) {
+        if let Ok(mut guard) = self.unsaved.lock() {
+            *guard = token;
+        }
+    }
+
+    /// The live refresh token: the one kept in memory, else the stored one.
+    fn refresh_token(&self) -> AppResult<Option<String>> {
+        match self.unsaved() {
+            Some(token) => Ok(Some(token)),
+            None => self.store.load(),
+        }
+    }
+
+    /// Stores a new refresh token, trying [`SAVE_ATTEMPTS`] times. When the
+    /// store keeps refusing, the token stays in memory for this session,
+    /// the stored (dead) one is deleted and the person is told.
+    fn keep_refresh_token(&self, token: &str) {
+        for attempt in 1..=SAVE_ATTEMPTS {
+            match self.store.save(token) {
+                Ok(()) => {
+                    self.set_unsaved(None);
+                    return;
+                }
+                Err(error) => {
+                    log::warn!("storing the refresh token failed (try {attempt}): {error}");
+                    if attempt < SAVE_ATTEMPTS {
+                        std::thread::sleep(SAVE_RETRY_PAUSE);
+                    }
+                }
+            }
+        }
+        log::error!("the refresh token is kept in memory for this session only");
+        let first = self.unsaved().is_none();
+        self.set_unsaved(Some(token.to_owned()));
+        if let Err(error) = self.store.delete() {
+            log::warn!("the stale refresh token could not be deleted: {error}");
+        }
+        if first {
+            if let Some(hook) = self.token_unsaved.get() {
+                hook();
+            }
+        }
     }
 
     /// Sets what runs whenever the grant is forgotten; once, at startup.
@@ -95,7 +170,7 @@ impl AuthManager {
     }
 
     pub fn has_session(&self) -> AppResult<bool> {
-        Ok(self.store.load()?.is_some())
+        Ok(self.refresh_token()?.is_some())
     }
 
     /// A valid access token, refreshing if needed; `None` when signed out.
@@ -119,12 +194,12 @@ impl AuthManager {
                 return Ok(Some(cached.token));
             }
         }
-        let Some(refresh_token) = self.store.load()? else {
+        let Some(refresh_token) = self.refresh_token()? else {
             self.set_cached(None);
             return Ok(None);
         };
         match self.oauth.refresh(&refresh_token).await {
-            Ok(tokens) => self.accept(tokens).map(Some),
+            Ok(tokens) => Ok(Some(self.accept(tokens))),
             Err(TokenError::GrantRejected(code)) => {
                 log::info!("device grant rejected ({code}); signing out locally");
                 self.forget()?;
@@ -134,19 +209,20 @@ impl AuthManager {
         }
     }
 
-    /// Stores the rotated refresh token first: the old one is already dead.
-    fn accept(&self, tokens: TokenResponse) -> AppResult<String> {
-        self.store.save(&tokens.refresh_token)?;
+    /// Keeps the rotated refresh token first: the old one is already dead.
+    fn accept(&self, tokens: TokenResponse) -> String {
+        self.keep_refresh_token(&tokens.refresh_token);
         self.set_cached(Some(CachedToken::new(
             tokens.access_token.clone(),
             tokens.expires_in,
             Instant::now(),
         )));
-        Ok(tokens.access_token)
+        tokens.access_token
     }
 
     fn forget(&self) -> AppResult<()> {
         self.set_cached(None);
+        self.set_unsaved(None);
         if let Some(hook) = self.signed_out.get() {
             hook();
         }
@@ -194,7 +270,7 @@ impl AuthManager {
         )?;
         let previous = {
             let _refresh = self.refresh_gate.lock().await;
-            self.accept_sign_in(tokens)?
+            self.accept_sign_in(tokens)
         };
         // The replaced grant would stay valid on the server; revoke it (best effort).
         if let Some(token) = previous {
@@ -208,17 +284,18 @@ impl AuthManager {
     /// session is forgotten first: the sign-out hook wipes the local store,
     /// stops the poller and clears the timer and dictation, so nothing of
     /// it carries over to the new one. Returns the replaced refresh token.
-    fn accept_sign_in(&self, tokens: TokenResponse) -> AppResult<Option<String>> {
-        let previous = self.store.load().ok().flatten();
+    fn accept_sign_in(&self, tokens: TokenResponse) -> Option<String> {
+        let previous = self.refresh_token().ok().flatten();
         if previous.is_some() {
             log::info!("signing in over a live session; forgetting the previous one");
             self.set_cached(None);
+            self.set_unsaved(None);
             if let Some(hook) = self.signed_out.get() {
                 hook();
             }
         }
-        self.accept(tokens)?;
-        Ok(previous)
+        self.accept(tokens);
+        previous
     }
 
     /// Forgets the grant locally, then revokes it on the server (best
@@ -228,7 +305,7 @@ impl AuthManager {
     /// after the revoke.
     pub async fn sign_out(&self) -> AppResult<()> {
         let _gate = self.refresh_gate.lock().await;
-        let refresh_token = self.store.load()?;
+        let refresh_token = self.refresh_token()?;
         let forgotten = self.forget();
         if let Some(token) = refresh_token {
             self.oauth.revoke(&token).await;
@@ -238,6 +315,22 @@ impl AuthManager {
         }
         forgotten
     }
+}
+
+/// The toast when the sign-in lives in memory only (see the module docs).
+pub fn unsaved_toast(english: bool) -> crate::notify::Toast {
+    let (title, body) = if english {
+        (
+            "Sign-in not saved",
+            "Windows would not store your sign-in. You stay signed in until you close the app; after that, sign in again.",
+        )
+    } else {
+        (
+            "Anmeldung nicht gespeichert",
+            "Windows hat deine Anmeldung nicht gespeichert. Du bleibst angemeldet, bis du die App schließt; danach meldest du dich neu an.",
+        )
+    };
+    crate::notify::Toast { title: title.to_owned(), body: body.to_owned(), action: None }
 }
 
 /// The name shown on the consent page and in the device list.
@@ -371,13 +464,110 @@ mod tests {
             expires_in: 900,
         };
         // A first sign-in: nothing to forget.
-        assert_eq!(manager.accept_sign_in(tokens("r1"))?, None);
+        assert_eq!(manager.accept_sign_in(tokens("r1")), None);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
         // Again while signed in: the hook runs before the new grant is kept.
-        assert_eq!(manager.accept_sign_in(tokens("r2"))?.as_deref(), Some("r1"));
+        assert_eq!(manager.accept_sign_in(tokens("r2")).as_deref(), Some("r1"));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(manager.store.load()?.as_deref(), Some("r2"));
         assert_eq!(manager.cached().map(|c| c.token).as_deref(), Some("access-r2"));
+        Ok(())
+    }
+
+    /// A store that refuses `failures` saves, then works.
+    struct FlakyStore {
+        inner: store::MemoryStore,
+        failures: std::sync::atomic::AtomicU32,
+    }
+
+    impl FlakyStore {
+        fn failing(times: u32) -> Self {
+            Self {
+                inner: store::MemoryStore::default(),
+                failures: std::sync::atomic::AtomicU32::new(times),
+            }
+        }
+    }
+
+    impl RefreshTokenStore for FlakyStore {
+        fn load(&self) -> AppResult<Option<String>> {
+            self.inner.load()
+        }
+        fn save(&self, token: &str) -> AppResult<()> {
+            use std::sync::atomic::Ordering;
+            if self.failures.load(Ordering::SeqCst) > 0 {
+                self.failures.fetch_sub(1, Ordering::SeqCst);
+                return Err(AppError::CredentialStore("locked".into()));
+            }
+            self.inner.save(token)
+        }
+        fn delete(&self) -> AppResult<()> {
+            self.inner.delete()
+        }
+    }
+
+    fn tokens(refresh: &str) -> TokenResponse {
+        TokenResponse {
+            access_token: format!("access-{refresh}"),
+            refresh_token: refresh.into(),
+            expires_in: 900,
+        }
+    }
+
+    fn manager_with(store: impl RefreshTokenStore + 'static) -> AppResult<AuthManager> {
+        let platform = Url::parse("http://127.0.0.1:9").unwrap_or_else(|_| unreachable!());
+        AuthManager::new(platform, "desktop/0.0.0 (test; caps=)".into(), Box::new(store))
+    }
+
+    #[test]
+    fn a_rotated_token_survives_a_passing_keyring_error() -> AppResult<()> {
+        let manager = manager_with(FlakyStore::failing(SAVE_ATTEMPTS - 1))?;
+        assert_eq!(manager.accept(tokens("r2")), "access-r2");
+        assert_eq!(manager.store.load()?.as_deref(), Some("r2"));
+        assert_eq!(manager.unsaved(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_rotated_token_the_keyring_refuses_stays_in_memory() -> AppResult<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let store = FlakyStore::failing(2 * SAVE_ATTEMPTS);
+        store.inner.save("r1")?;
+        let manager = manager_with(store)?;
+        let told = Arc::new(AtomicUsize::new(0));
+        let counter = told.clone();
+        manager.on_token_unsaved(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+
+        // Still signed in, with the new token for the next refresh; the dead
+        // stored one is gone, so a restart never replays it.
+        assert_eq!(manager.accept(tokens("r2")), "access-r2");
+        assert!(manager.has_session()?);
+        assert_eq!(manager.refresh_token()?.as_deref(), Some("r2"));
+        assert_eq!(manager.store.load()?, None);
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        // Refused again: told once only.
+        manager.accept(tokens("r3"));
+        assert_eq!(manager.refresh_token()?.as_deref(), Some("r3"));
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        // The keyring works again: saved, and memory lets go.
+        manager.accept(tokens("r4"));
+        assert_eq!(manager.store.load()?.as_deref(), Some("r4"));
+        assert_eq!(manager.unsaved(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn signing_out_forgets_a_token_kept_in_memory() -> AppResult<()> {
+        let manager = manager_with(FlakyStore::failing(SAVE_ATTEMPTS))?;
+        manager.accept(tokens("r2"));
+        assert!(manager.has_session()?);
+        manager.forget()?;
+        assert!(!manager.has_session()?);
         Ok(())
     }
 
