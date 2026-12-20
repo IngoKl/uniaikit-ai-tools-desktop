@@ -3369,7 +3369,7 @@ export interface components {
     NibMemoryId: string;
     /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
     ClientHeader: string;
-    /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+    /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
     IdempotencyKey: string;
     /** @description Page size. The server clamps it to its configured maximum. */
     Limit: number;
@@ -3655,7 +3655,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path?: never;
@@ -3889,7 +3889,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path: {
@@ -3926,8 +3926,17 @@ export interface operations {
       402: components["responses"]["PaymentRequired"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
-      /** @description The proposal is decided or expired (`error: proposal_not_pending`), or a turn is still running in this conversation (`error: turn_in_progress`). */
+      /** @description The proposal is decided or expired (`error: proposal_not_pending`), a turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -4059,7 +4068,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path?: never;
@@ -4139,7 +4148,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path: {
@@ -4177,6 +4186,15 @@ export interface operations {
         };
       };
       413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ChatStreamBusy"];
     };
@@ -4723,7 +4741,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path: {
@@ -4751,7 +4769,25 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      /** @description A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`); retry it with the same key shortly. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };
@@ -5300,7 +5336,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path?: never;
@@ -5324,8 +5360,17 @@ export interface operations {
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
-      /** @description The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on. */
+      /** @description The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -5372,7 +5417,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path?: never;
@@ -5414,7 +5459,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on. */
+      /** @description Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5424,6 +5469,15 @@ export interface operations {
         };
       };
       413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       429: components["responses"]["RateLimited"];
       /** @description The per-person turn lock cannot be taken; retry later. */
       502: {
@@ -5636,7 +5690,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path: {
@@ -5673,7 +5727,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on. */
+      /** @description Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5683,6 +5737,15 @@ export interface operations {
         };
       };
       413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       429: components["responses"]["RateLimited"];
       /** @description The per-person turn lock cannot be taken; retry later. */
       502: {
@@ -5712,7 +5775,7 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
-        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. */
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
         "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path: {
@@ -5740,7 +5803,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
-      /** @description Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`). */
+      /** @description Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`), or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5751,6 +5814,15 @@ export interface operations {
       };
       /** @description The time to undo is over (`undo_expired`). */
       410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
         headers: {
           [name: string]: unknown;
         };

@@ -610,7 +610,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: "The proposal is decided or expired (`error: proposal_not_pending`), or a turn is still running in this conversation (`error: turn_in_progress`)."
+          description: "The proposal is decided or expired (`error: proposal_not_pending`), a turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -837,6 +842,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/ChatStreamBusy" }
 
@@ -1361,7 +1371,17 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`); retry it with the same key shortly."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
@@ -1881,7 +1901,12 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409":
-          description: "The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on."
+          description: "The folder could not be opened (`folder_refused`) or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1956,11 +1981,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on."
+          description: "Nothing is due (`nothing_due`), the platform's check-ins are off (`checkins_off`), another turn is running, or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "502":
           description: "The per-person turn lock cannot be taken; retry later."
@@ -2184,11 +2214,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on."
+          description: "Another turn of this person and assistant is running (`turn_in_progress`), a welcome into a started conversation (`transcript_not_empty`), or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "502":
           description: "The per-person turn lock cannot be taken; retry later."
@@ -2245,12 +2280,17 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: "Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`)."
+          description: "Already decided (`proposal_not_pending`, with the card's `status`), or a slow action of the card is still running (`running`), or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "410":
           description: "The time to undo is over (`undo_expired`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2309,7 +2349,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run.
+      description: A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`.
       schema: { type: string, format: uuid }
     Limit:
       name: limit

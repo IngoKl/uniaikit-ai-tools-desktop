@@ -158,6 +158,60 @@ describe("Karteikarten", () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
+  it("waits for a rating still at work on the platform and repeats it under the same key", async () => {
+    const user = userEvent.setup();
+    const keys: (string | null)[] = [];
+    mockServer.use(
+      http.post(`${DECK_URL}/reviews/`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        if (keys.length > 1) return undefined;
+        return HttpResponse.json(
+          {
+            success: false,
+            error: "idempotency_in_progress",
+            detail: "Diese Anfrage wird noch bearbeitet.",
+          },
+          { status: 409 },
+        );
+      }),
+    );
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+
+    expect(
+      await screen.findByText("Wo findet die Proteinbiosynthese statt?", {}, { timeout: 3000 }),
+    ).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the card while the platform still works on its rating", async () => {
+    const user = userEvent.setup();
+    const keys: (string | null)[] = [];
+    mockServer.use(
+      http.post(`${DECK_URL}/reviews/`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        return HttpResponse.json(
+          {
+            success: false,
+            error: "idempotency_in_progress",
+            detail: "Diese Anfrage wird noch bearbeitet.",
+          },
+          { status: 409 },
+        );
+      }),
+    );
+    await studyDeck();
+    await user.click(await screen.findByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+
+    expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toBeVisible();
+    expect(screen.getByText("Mitochondrien")).toBeVisible();
+    expect(new Set(keys).size).toBe(1);
+  });
+
   it("moves on when the platform already holds the card's rating", async () => {
     const user = userEvent.setup();
     let calls = 0;

@@ -88,6 +88,17 @@ export function isRatingAlreadyRecorded(error: unknown): boolean {
   return isApiError(error) && error.code === "idempotency_key_reused";
 }
 
+/**
+ * The platform still works on this attempt's first request (its answer was
+ * lost on the way), so only that answer can say whether the rating stands.
+ */
+function isRatingAtWork(error: unknown): boolean {
+  return isApiError(error) && error.code === "idempotency_in_progress";
+}
+
+const AT_WORK_RETRIES = 3;
+const AT_WORK_RETRY_DELAY_MS = 500;
+
 export function useRateFlashcard() {
   const { api } = useServices();
   const queryClient = useQueryClient();
@@ -114,6 +125,8 @@ export function useRateFlashcard() {
           body: { key, rating, duration_ms: Math.max(0, Math.round(durationMs)) },
         }),
       ),
+    retry: (failureCount, error) => failureCount < AT_WORK_RETRIES && isRatingAtWork(error),
+    retryDelay: AT_WORK_RETRY_DELAY_MS,
     onSuccess: (_rated, { deckId, key }) => {
       attempts.current.delete(`${deckId}/${key}`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks });
