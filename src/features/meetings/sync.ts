@@ -7,7 +7,7 @@
  * of the last sync, and when both changed, the person picks a version.
  *
  * The native core keeps the recording's side (`bridge.meetings.document`,
- * `synced`, `applyDocument`, `unlink`); this module talks to the platform
+ * `synced`, `settle`, `applyDocument`, `unlink`); this module talks to the platform
  * with the generated client and decides, per recording, what a sync does.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -83,6 +83,21 @@ async function recordSynced(deps: SyncDeps, recordingId: string, revision: numbe
   }
 }
 
+/**
+ * Both sides look changed, but the platform's copy may hold just what this
+ * PC holds (a write whose answer got lost, a revision bumped without a
+ * change): the core compares the content and, when it matches, records the
+ * revision. Only a real difference is a conflict for the person.
+ */
+async function conflictOrSettled(
+  deps: SyncDeps,
+  recordingId: string,
+  platform: MeetingDocument,
+): Promise<SyncOutcome> {
+  const settled = await deps.meetings.settle(recordingId, platform);
+  return settled === null ? { kind: "conflict", platform } : { kind: "unchanged" };
+}
+
 /** Saves this PC's version on top of the platform's `revision`; a 409 is a conflict. */
 async function push(
   deps: SyncDeps,
@@ -102,7 +117,7 @@ async function push(
   } catch (error) {
     if (isCode(error, "meeting_conflict")) {
       const platform = conflictCopy(error) ?? (await fetchMeeting(deps.api, document.header.id));
-      return { kind: "conflict", platform };
+      return conflictOrSettled(deps, recordingId, platform);
     }
     throw error;
   }
@@ -116,7 +131,8 @@ async function push(
  *   than the last sync); a 404 means it was deleted on the platform, so unlink;
  * - same revision: push a change made here;
  * - newer there, unchanged here: take the platform's copy;
- * - newer there and changed here: a conflict for the person.
+ * - newer there and changed here: a conflict for the person, unless both
+ *   hold the same content (then only the revision is recorded).
  */
 export async function syncRecording(
   deps: SyncDeps,
@@ -148,7 +164,11 @@ export async function syncRecording(
     } catch (error) {
       // Created by an earlier attempt whose answer got lost: treat as a conflict.
       if (!isCode(error, "meeting_exists")) throw error;
-      return { kind: "conflict", platform: await fetchMeeting(deps.api, document.header.id) };
+      return conflictOrSettled(
+        deps,
+        recording.id,
+        await fetchMeeting(deps.api, document.header.id),
+      );
     }
   }
   if (revision === info.revision) {
@@ -156,7 +176,7 @@ export async function syncRecording(
     return push(deps, recording.id, document, revision);
   }
   const newer = current ?? (await fetchMeeting(deps.api, document.header.id));
-  if (info.localChanged) return { kind: "conflict", platform: newer };
+  if (info.localChanged) return conflictOrSettled(deps, recording.id, newer);
   await deps.meetings.applyDocument(recording.id, newer);
   return { kind: "pulled" };
 }

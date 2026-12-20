@@ -99,6 +99,7 @@ const COMMANDS: &[&str] = &[
     "meeting_document",
     "meeting_set_shared",
     "meeting_synced",
+    "meeting_settle",
     "meeting_apply_document",
     "meeting_unlink",
 ];

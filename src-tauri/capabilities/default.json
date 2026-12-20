@@ -69,6 +69,7 @@
     "allow-meeting-document",
     "allow-meeting-set-shared",
     "allow-meeting-synced",
+    "allow-meeting-settle",
     "allow-meeting-apply-document",
     "allow-meeting-unlink"
   ]

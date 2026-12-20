@@ -1070,6 +1070,21 @@ pub async fn meeting_synced(
     meeting_blocking(move || meetings.synced(&app, &root, &id, revision)).await
 }
 
+/// Records the platform's revision when its copy holds the same content as
+/// the recording; `None` when they differ (a real conflict).
+#[tauri::command]
+pub async fn meeting_settle(
+    app: AppHandle,
+    meetings: State<'_, Meetings>,
+    store: State<'_, AppStore>,
+    id: String,
+    document: MeetingDocument,
+) -> AppResult<Option<MeetingRecording>> {
+    let root = meeting_root(&meetings, &store)?;
+    let meetings = meetings.inner().clone();
+    meeting_blocking(move || meetings.settle(&app, &root, &id, &document)).await
+}
+
 /// Takes the platform's copy of the recording.
 #[tauri::command]
 pub async fn meeting_apply_document(

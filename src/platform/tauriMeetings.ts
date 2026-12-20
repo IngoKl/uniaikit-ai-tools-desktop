@@ -40,6 +40,7 @@ export const MEETING_COMMANDS = {
   document: "meeting_document",
   setShared: "meeting_set_shared",
   synced: "meeting_synced",
+  settle: "meeting_settle",
   applyDocument: "meeting_apply_document",
   unlink: "meeting_unlink",
 } as const;
@@ -75,6 +76,7 @@ export function createTauriMeetings(): MeetingsBridge {
     document: (id) => invoke<MeetingDocumentInfo>(c.document, { id }),
     setShared: (id, shared) => invoke<MeetingRecording>(c.setShared, { id, shared }),
     synced: (id, revision) => invoke<MeetingRecording>(c.synced, { id, revision }),
+    settle: (id, document) => invoke<MeetingRecording | null>(c.settle, { id, document }),
     applyDocument: (id, document) => invoke<MeetingRecording>(c.applyDocument, { id, document }),
     unlink: (id) => invoke<MeetingRecording>(c.unlink, { id }),
     onLive: (listener) => subscribeEvent<MeetingLive | null>(MEETING_EVENTS.live, listener),

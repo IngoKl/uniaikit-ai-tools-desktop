@@ -398,6 +398,17 @@ export function createFakeMeetings(options: FakeMeetingsOptions = {}): MeetingsB
       changed(id);
       return structuredClone(recording);
     },
+    settle: async (id, incoming) => {
+      const recording = known(id);
+      const own = recording.share.platformId;
+      if (incoming.header.revision < 1 || (own !== null && own !== incoming.header.id)) {
+        throw fail("invalid_argument");
+      }
+      if (contentKey(incoming) !== contentKey(buildDocument(recording))) return null;
+      markSynced(recording, incoming.header.revision);
+      changed(id);
+      return structuredClone(recording);
+    },
     applyDocument: async (id, incoming) => {
       const recording = known(id);
       if (live?.id === id) throw fail("meeting_busy");

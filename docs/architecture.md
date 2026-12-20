@@ -242,7 +242,10 @@ shared**; it stays on this PC.
   revision; newer there and unchanged here → take it
   (`meeting_apply_document` replaces title, transcript and analyses);
   changed on both sides (also a `409 meeting_conflict`) → the person picks
-  „Fassung der Plattform übernehmen“ or „Meine Fassung behalten“. A meeting
+  „Fassung der Plattform übernehmen“ or „Meine Fassung behalten“. Before
+  that, the core compares the platform's copy with the recording by
+  `content_hash` (`meeting_settle`): the same content under a newer
+  revision (a write whose answer got lost) only records the revision. A meeting
   synced before and missing from the list is asked for directly, because
   the list may be older than the last sync; only a 404 unlinks the
   recording, which then stays here, not shared.

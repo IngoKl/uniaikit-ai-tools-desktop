@@ -221,6 +221,13 @@ export interface MeetingsBridge {
   /** The platform took the recording's document at `revision`. */
   synced(id: string, revision: number): Promise<MeetingRecording>;
   /**
+   * When the platform's copy holds the same content as the recording (the
+   * core's content hash), records its revision as synced and answers the
+   * recording; `null` when they differ. `invalid_argument` for another
+   * meeting's document.
+   */
+  settle(id: string, document: MeetingDocument): Promise<MeetingRecording | null>;
+  /**
    * Takes the platform's copy: title, transcript (speakers kept in the
    * document) and notes as the analyses. `invalid_argument` for another
    * meeting's document; `meeting_busy`/`transcription_running` while busy.

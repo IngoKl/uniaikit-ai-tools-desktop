@@ -1060,6 +1060,41 @@ impl Meetings {
         })
     }
 
+    /// When the platform's copy holds what this recording holds (same
+    /// [`document::content_hash`]), records its revision as synced and
+    /// answers the recording; `None` when they differ. A newer revision
+    /// with the same content is no conflict: the platform may have taken a
+    /// write whose answer got lost, or bumped the revision by itself.
+    pub fn settle(
+        &self,
+        app: &AppHandle,
+        root: &Path,
+        id: &str,
+        incoming: &document::Document,
+    ) -> Result<Option<MeetingRecording>, MeetingCode> {
+        let dir = Self::dir(root, id)?;
+        let Some(meeting) = self.settle_in(&dir, incoming)? else { return Ok(None) };
+        changed(app, id, None);
+        Ok(Some(view(&dir, &meeting)))
+    }
+
+    fn settle_in(
+        &self,
+        dir: &Path,
+        incoming: &document::Document,
+    ) -> Result<Option<MeetingFile>, MeetingCode> {
+        let (meeting, built) = self.refresh_document(dir)?;
+        if incoming.header.revision == 0
+            || meeting.share.uuid.as_deref() != Some(incoming.header.id.as_str())
+        {
+            return Err(MeetingCode::InvalidArgument);
+        }
+        if document::content_hash(incoming) != document::content_hash(&built) {
+            return Ok(None);
+        }
+        self.synced_in(dir, incoming.header.revision).map(Some)
+    }
+
     /// Takes the platform's copy: its title, transcript and notes replace
     /// what is kept here, its speakers and turns are kept in the document.
     pub fn apply(
@@ -1391,6 +1426,38 @@ mod tests {
         let mut foreign = incoming.clone();
         foreign.header.id = "someone-else".into();
         assert_eq!(meetings.apply_in(&dir, &foreign).err(), Some(MeetingCode::InvalidArgument));
+    }
+
+    #[test]
+    fn a_newer_platform_copy_with_the_same_content_is_no_conflict() {
+        let temp = TempDir::new();
+        let (meetings, root) = meetings_in(&temp);
+        let dir = with_transcript(&root, "same", "Hallo.\n\nLos geht's.");
+        let local = meetings.document(&root, "same").unwrap_or_else(|_| unreachable!());
+        assert!(local.local_changed);
+
+        // The platform took this PC's write at revision 3, but the answer got lost.
+        let mut incoming = local.document.clone();
+        incoming.header.revision = 3;
+        incoming.header.updated_at = "2026-12-20T09:00:00+00:00".into();
+        let settled = meetings.settle_in(&dir, &incoming).unwrap_or_else(|_| unreachable!());
+        assert_eq!(settled.and_then(|m| m.share.revision), Some(3));
+        let after = meetings.document(&root, "same").unwrap_or_else(|_| unreachable!());
+        assert!(!after.local_changed);
+        assert_eq!(after.revision, Some(3));
+
+        // Different content stays a conflict for the person; nothing is recorded.
+        incoming.header.revision = 4;
+        incoming.header.title = "Vom Web".into();
+        assert!(meetings.settle_in(&dir, &incoming).unwrap_or_else(|_| unreachable!()).is_none());
+        assert_eq!(
+            meetings.document(&root, "same").unwrap_or_else(|_| unreachable!()).revision,
+            Some(3)
+        );
+
+        let mut foreign = incoming.clone();
+        foreign.header.id = "someone-else".into();
+        assert_eq!(meetings.settle_in(&dir, &foreign).err(), Some(MeetingCode::InvalidArgument));
     }
 
     #[test]

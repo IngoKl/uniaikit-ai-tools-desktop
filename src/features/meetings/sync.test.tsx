@@ -150,6 +150,24 @@ describe("syncRecording", () => {
     expect((await meetings.get("rec-1")).title).toBe("Wieder vom Web");
   });
 
+  it("takes a newer copy with the same content as synced, not as a conflict", async () => {
+    const { store, meetings, sync } = setup();
+    await sync();
+    const id = (await meetings.get("rec-1")).share.platformId ?? "";
+    // The platform took this PC's rename at revision 2, but the answer got lost.
+    await meetings.rename("rec-1", "Vom PC");
+    const web = structuredClone(store.get(id));
+    if (!web) throw new Error("missing");
+    web.header.title = "Vom PC";
+    web.header.revision = 2;
+    store.set(id, web);
+
+    expect(await sync()).toEqual({ kind: "unchanged" });
+    const info = await meetings.document("rec-1");
+    expect(info.revision).toBe(2);
+    expect(info.localChanged).toBe(false);
+  });
+
   it("unlinks a recording whose meeting was deleted on the platform", async () => {
     const { store, meetings, sync } = setup();
     await sync();

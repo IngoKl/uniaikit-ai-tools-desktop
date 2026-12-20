@@ -270,6 +270,7 @@ pub fn run() {
             commands::meeting_document,
             commands::meeting_set_shared,
             commands::meeting_synced,
+            commands::meeting_settle,
             commands::meeting_apply_document,
             commands::meeting_unlink,
         ])
