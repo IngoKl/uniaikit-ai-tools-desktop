@@ -373,7 +373,7 @@ function RecordingItem({
             : `${when} · ${formatDuration(recording.durationSeconds)}`}
         </span>
         {status !== null && (
-          <Badge appearance="tint" color={status.color} size="small">
+          <Badge appearance="tint" color={status.color}>
             {status.label}
           </Badge>
         )}
@@ -417,7 +417,7 @@ function PlatformItem({
             ? `${when} · ${formatDuration(meeting.duration_seconds)}`
             : when}
         </span>
-        <Badge appearance="tint" color="informative" size="small">
+        <Badge appearance="tint" color="informative">
           {meeting.origin_app === "web"
             ? t("meetings.platform.badgeWeb")
             : t("meetings.platform.badgePlatform")}

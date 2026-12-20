@@ -105,11 +105,7 @@ function ProjectLine({ project }: { project: LearningProject }) {
       <div className={styles.row}>
         <Body1>{project.title}</Body1>
         {project.deadline_label !== "" && (
-          <Badge
-            appearance="tint"
-            color={project.deadline_soon ? "danger" : "informative"}
-            size="small"
-          >
+          <Badge appearance="tint" color={project.deadline_soon ? "danger" : "informative"}>
             {project.deadline_label}
           </Badge>
         )}
@@ -288,7 +284,7 @@ function UpcomingCard({ overview }: { overview: LearningOverview }) {
               <div className={styles.row}>
                 <Body1>{event.title}</Body1>
                 {event.exam === true && (
-                  <Badge appearance="tint" color="danger" size="small">
+                  <Badge appearance="tint" color="danger">
                     {t("learning.panel.exam")}
                   </Badge>
                 )}
