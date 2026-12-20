@@ -13,14 +13,13 @@ were fixed in `d0aae8e`; the AI Act notice in chats, the line on where files
 go and the refusal of unusable files at the drop were decided and added
 since. Principle numbers are those of that page.
 
-1. **Settings density (principles 2 and 3).**
-   - The quick bar's shortcut and clipboard controls stay visible, only
-     disabled, while the quick bar is off (`QuickBarSettings.tsx`).
-   - Two switches are both about notifications (`SettingsView.tsx`,
-     `InboxNotificationSettings.tsx`).
-   - The per-kind inbox checkboxes sit open under their switch.
-   - Whether the shortcut and the clipboard switch are needed at all is a
-     question for the owner.
-2. **One word for stopping the model, on both surfaces (principle 10).**
+1. **One word for stopping the model, on both surfaces (principle 10).**
    The app and the web now say „Stopp“ for stopping a run. The learning
    timer says „Beenden“, which stops a timer, not the model, so it may stay.
+
+## Decided to Keep
+
+- **Settings density (principles 2 and 3), 2026-12-20.** The settings stay
+  as they are: the quick bar's shortcut and clipboard controls remain
+  visible (disabled while the quick bar is off), the two notification
+  switches and the open per-kind inbox checkboxes remain.
