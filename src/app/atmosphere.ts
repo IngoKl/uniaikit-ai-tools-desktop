@@ -5,7 +5,7 @@
  *
  * The SVGs are copies of the meta repo's assets/graphics/grain/ and
  * dot-grid.svg. The grain's strength is baked into each file (a background
- * layer has no opacity of its own); at the worst speck muted text keeps 5:1.
+ * layer has no opacity of its own); at the worst speck text and muted text keep 4.5:1.
  * The theme root sets the grain per mode as two custom properties, so every
  * surface takes the right one without knowing the mode.
  *
