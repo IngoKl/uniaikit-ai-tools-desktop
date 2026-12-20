@@ -34,6 +34,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
+import { useFlashcardDecks, useFlashcardsEnabled } from "@/features/flashcards/flashcards";
 import { OpenInBrowser } from "./BlockFrame";
 import { formatShare } from "./courseBlocks";
 import { courseLevel, useCourse, useCourseResults, useStartCourse } from "./courses";
@@ -80,6 +81,12 @@ const useStyles = makeStyles({
     gap: tokens.spacingVerticalM,
   },
   row: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
+  deck: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+  },
 });
 
 /** The step to go on at: the platform names it; `end` or nothing means there is none. */
@@ -222,6 +229,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       <Completion course={data} completed={completed} />
       <Outline course={data} onOpen={toStep} />
+      <Decks deckIds={data.deck_ids} />
       {data.results_page && <Results courseId={courseId} />}
     </div>
   );
@@ -374,6 +382,52 @@ function Outline({ course, onOpen }: { course: CourseView; onOpen: (stepId: stri
           </ol>
         </div>
       ))}
+    </section>
+  );
+}
+
+/**
+ * The flashcard decks the course hands out (`CourseView.deck_ids`), studied in
+ * the flashcards view. The ids come from the course; a title comes from the
+ * person's own decks where the list holds the deck (and where it cannot be read
+ * at all), else the deck is numbered.
+ * Where flashcards are off on the platform there is nothing to open.
+ */
+function Decks({ deckIds }: { deckIds: string[] }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const enabled = useFlashcardsEnabled();
+  const decks = useFlashcardDecks(enabled && deckIds.length > 0);
+  if (!enabled || deckIds.length === 0) return null;
+  const titles = new Map((decks.data?.decks ?? []).map((deck) => [deck.id, deck.title]));
+  return (
+    <section className={styles.outline} aria-labelledby="course-decks">
+      <Subtitle1 as="h2" id="course-decks">
+        {t("courses.flashcards.title")}
+      </Subtitle1>
+      {decks.isPending ? (
+        <Spinner size="tiny" label={t("flashcards.loading")} />
+      ) : (
+        <ul className={styles.rows} aria-label={t("courses.flashcards.title")}>
+          {deckIds.map((deckId, index) => {
+            const title =
+              titles.get(deckId) ?? t("courses.flashcards.deckFallback", { number: index + 1 });
+            return (
+              <li key={deckId} className={styles.deck}>
+                <Body1>{title}</Body1>
+                <Button
+                  appearance="secondary"
+                  aria-label={t("courses.flashcards.openDeck", { title })}
+                  onClick={() => void navigate({ to: "/karteikarten", search: { deck: deckId } })}
+                >
+                  {t("courses.flashcards.open")}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

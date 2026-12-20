@@ -16,10 +16,11 @@ import {
 } from "@fluentui/react-components";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { CourseEssayBlock } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { BlockFrame, type BlockProps } from "./BlockFrame";
-import { blockData, parseEssay, readVerdict, type VerdictView, wordCount } from "./courseBlocks";
+import { readVerdict, type VerdictView, wordCount } from "./courseBlocks";
 import { useAnswerBlock } from "./courses";
 import { VerdictPanel } from "./VerdictPanel";
 
@@ -41,10 +42,11 @@ export function EssayBlock({
   stepId,
   mark,
   onAnswered,
-}: BlockProps & { onAnswered: (blockId: string) => void }) {
+}: BlockProps<CourseEssayBlock> & { onAnswered: (blockId: string) => void }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
-  const essay = parseEssay(blockData(block));
+  const essay = block.data;
+  const rubric = essay.rubric_markdown ?? "";
   const promptId = useId();
   const hintId = useId();
   const answer = useAnswerBlock(courseId, stepId);
@@ -57,8 +59,8 @@ export function EssayBlock({
   const resting = verdict !== null && (verdict.passed === true || verdict.status === "pending");
   const words = wordCount(text);
   const limits = [
-    essay.minWords > 0 ? t("courses.essay.min", { count: essay.minWords }) : null,
-    essay.maxWords > 0 ? t("courses.essay.max", { count: essay.maxWords }) : null,
+    essay.min_words > 0 ? t("courses.essay.min", { count: essay.min_words }) : null,
+    essay.max_words > 0 ? t("courses.essay.max", { count: essay.max_words }) : null,
   ].filter((each) => each !== null);
   const submit = () => {
     if (text.trim() === "") return;
@@ -79,10 +81,10 @@ export function EssayBlock({
           <MarkdownView markdown={essay.prompt} />
         </div>
       )}
-      {essay.rubric.trim() !== "" && (
+      {rubric.trim() !== "" && (
         <details className={styles.details}>
           <summary className={styles.summary}>{t("courses.essay.rubric")}</summary>
-          <MarkdownView markdown={essay.rubric} />
+          <MarkdownView markdown={rubric} />
         </details>
       )}
       <Field

@@ -10,6 +10,7 @@ import {
   seedCourseRun,
 } from "@/mocks/courses";
 import { clientConfig } from "@/mocks/fixtures";
+import { MOCK_COURSE_DECK_ID } from "@/mocks/flashcards";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 
@@ -796,4 +797,287 @@ describe("Kurse: finishing", () => {
     ).toBeVisible();
     expect(screen.getByText(/Erreicht: \d+ % der Punkte/)).toBeVisible();
   }, 30_000);
+});
+
+/** A step the platform answers with exactly these blocks (each a full `CourseBlock`). */
+function stepWith(blocks: Record<string, unknown>[]) {
+  mockServer.use(
+    http.get(`${API}/:courseId/steps/:stepId/`, () =>
+      HttpResponse.json({
+        success: true,
+        id: "s-start",
+        title: "Ein eigener Schritt",
+        lesson_title: "Grundlagen",
+        summative: false,
+        position: 1,
+        total: 6,
+        previous_step: null,
+        blocks: blocks.map((block, index) => ({
+          id: `b-${index}`,
+          label: "",
+          media_url: null,
+          required: false,
+          must_pass: false,
+          supported: true,
+          policy: null,
+          notice: null,
+          state: null,
+          ...block,
+        })),
+        web_url: `${MOCK_PLATFORM_URL}/user/content/courses/${MOCK_COURSE_ID}/steps/s-start/`,
+      }),
+    ),
+  );
+}
+
+describe("Kurse: typed blocks and the fallback", () => {
+  it("reads each kind's data through its own schema", async () => {
+    stepWith([
+      { kind: "text", data: { markdown: "Ein **Text**." } },
+      { kind: "callout", data: { tone: "warning", title: "Achtung", markdown: "Vorsicht." } },
+      {
+        kind: "choice",
+        data: {
+          prompt: "Wie weiter?",
+          options: [{ id: "x", label: "Links", description: "" }],
+        },
+      },
+      {
+        kind: "quiz",
+        required: true,
+        data: {
+          subtype: "true_false",
+          prompt: "Stimmt das?",
+          points: 1,
+          shuffle: false,
+          max_attempts: 0,
+        },
+      },
+    ]);
+    await atStep("s-start");
+    await heading("Ein eigener Schritt");
+    expect(screen.getByText("Text")).toBeVisible();
+    expect(screen.getByText("Achtung")).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Links" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Richtig" })).toBeInTheDocument();
+  });
+
+  it("shows a stored answer in the shape its subtype sends", async () => {
+    stepWith([
+      {
+        kind: "quiz",
+        data: {
+          subtype: "multiple",
+          prompt: "Welche?",
+          points: 1,
+          shuffle: false,
+          max_attempts: 0,
+          options: [
+            { id: "m1", text: "Eins" },
+            { id: "m2", text: "Zwei" },
+          ],
+        },
+        state: {
+          answer: ["m2"],
+          verdict: { score: 0, max_score: 1, passed: false, feedback: "" },
+        },
+      },
+    ]);
+    await atStep("s-start");
+    await heading("Ein eigener Schritt");
+    expect(screen.getByRole("checkbox", { name: "Zwei" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Eins" })).not.toBeChecked();
+  });
+
+  it("opens a kind and a quiz subtype the contract does not describe in the browser", async () => {
+    const user = userEvent.setup();
+    stepWith([
+      { kind: "whiteboard", supported: false, data: { board: "x" } },
+      {
+        kind: "quiz",
+        data: {
+          subtype: "hotspot",
+          prompt: "Tippe auf die Stelle.",
+          points: 1,
+          shuffle: false,
+          max_attempts: 0,
+        },
+      },
+      // A supported kind with data the app cannot answer from.
+      { kind: "choice", data: { prompt: "Wohin?", options: [] } },
+    ]);
+    const result = await atStep("s-start");
+    const openExternal = vi.spyOn(result.services.bridge, "openExternal").mockResolvedValue();
+    await heading("Ein eigener Schritt");
+    const fallbacks = await screen.findAllByText("Diesen Teil machst du im Browser.");
+    expect(fallbacks).toHaveLength(3);
+    await user.click(
+      screen.getAllByRole("button", { name: "Im Browser öffnen" })[1] as HTMLElement,
+    );
+    expect(openExternal).toHaveBeenCalledWith(
+      `${MOCK_PLATFORM_URL}/user/content/courses/${MOCK_COURSE_ID}/steps/s-start/`,
+    );
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+});
+
+describe("Kurse: caption tracks", () => {
+  it("renders a captions track for each file, loaded through the platform client", async () => {
+    const user = userEvent.setup();
+    const fetched: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      const { pathname } = new URL(request.url);
+      if (pathname.includes("/media/")) fetched.push(pathname.split("/").pop() ?? "");
+    });
+    const { container } = await atStep("s-start");
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    await user.click(screen.getByRole("button", { name: "Video laden: Zitieren in drei Minuten" }));
+    await waitFor(() => expect(container.querySelectorAll("video track")).toHaveLength(2));
+
+    const [german, blank] = Array.from(container.querySelectorAll("video track"));
+    expect(german).toHaveAttribute("kind", "captions");
+    expect(german).toHaveAttribute("srclang", "de");
+    expect(german).toHaveAttribute("label", "Deutsch");
+    expect(german?.getAttribute("src")).toMatch(/^blob:/);
+    // The author set no language and no name: the track is labelled `de`, as on the web.
+    expect(blank).toHaveAttribute("kind", "captions");
+    expect(blank).toHaveAttribute("srclang", "de");
+    expect(blank).toHaveAttribute("label", "de");
+    expect(fetched).toContain("a0a0a0a0-0003-4a00-8000-00000000a003");
+    expect(fetched).toContain("a0a0a0a0-0004-4a00-8000-00000000a004");
+  });
+
+  it("leaves a track out when its file does not load and plays on", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.get(`${API}/:courseId/media/a0a0a0a0-0003-4a00-8000-00000000a003`, () =>
+        HttpResponse.json(
+          { success: false, error: "course_media_not_found", detail: "Weg." },
+          { status: 404 },
+        ),
+      ),
+    );
+    const { container } = await atStep("s-start");
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    await user.click(screen.getByRole("button", { name: "Video laden: Zitieren in drei Minuten" }));
+    await waitFor(() => expect(container.querySelectorAll("video track")).toHaveLength(1));
+    expect(container.querySelector("video track")).toHaveAttribute("label", "de");
+  });
+
+  it("adds no track to a video without captions", async () => {
+    const user = userEvent.setup();
+    stepWith([
+      {
+        kind: "video",
+        media_url: `${API}/${MOCK_COURSE_ID}/media/a0a0a0a0-0002-4a00-8000-00000000a002`,
+        data: {
+          asset: "a0a0a0a0-0002-4a00-8000-00000000a002",
+          title: "Ohne Untertitel",
+          captions: [],
+          caption_tracks: [],
+        },
+      },
+    ]);
+    const { container } = await atStep("s-start");
+    await user.click(await screen.findByRole("button", { name: "Video laden: Ohne Untertitel" }));
+    await waitFor(() => expect(container.querySelector("video")).not.toBeNull());
+    expect(container.querySelectorAll("track")).toHaveLength(0);
+  });
+});
+
+describe("Kurse: flashcard decks", () => {
+  it("offers the course's decks on the course page and studies one in the app", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: COURSE_PATH });
+    const section = await screen.findByRole("region", { name: "Lernkarten zum Kurs" });
+    // The title comes from the person's decks.
+    expect(await within(section).findByText("Statistik-Grundlagen")).toBeVisible();
+    await user.click(
+      within(section).getByRole("button", { name: "Lernkarten öffnen: Statistik-Grundlagen" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Statistik-Grundlagen", level: 1 }),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe("/karteikarten");
+    expect(router.state.location.search).toEqual({ deck: MOCK_COURSE_DECK_ID });
+  });
+
+  it("numbers a deck the person's list does not hold", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/flashcards/decks/`, () =>
+        HttpResponse.json({ success: true, decks: [] }),
+      ),
+    );
+    await renderApp({ path: COURSE_PATH });
+    const section = await screen.findByRole("region", { name: "Lernkarten zum Kurs" });
+    expect(
+      await within(section).findByRole("button", { name: "Lernkarten öffnen: Lernkarten 1" }),
+    ).toBeVisible();
+  });
+
+  it("offers no decks for a course without flashcards", async () => {
+    await renderApp({ path: `/kurse/${MOCK_SHORT_COURSE_ID}` });
+    await heading("Datenschutz im Studium");
+    expect(screen.queryByRole("region", { name: "Lernkarten zum Kurs" })).not.toBeInTheDocument();
+  });
+
+  it("offers no decks while flashcards are off on the platform", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+        HttpResponse.json({
+          ...clientConfig,
+          features: { ...clientConfig.features, flashcards: false },
+        }),
+      ),
+    );
+    await renderApp({ path: COURSE_PATH });
+    await heading("Wissenschaftliches Arbeiten");
+    expect(screen.queryByRole("region", { name: "Lernkarten zum Kurs" })).not.toBeInTheDocument();
+  });
+
+  it("opens a flashcards block's deck in the app", async () => {
+    const user = userEvent.setup();
+    const { router, services } = await atStep("s-start");
+    const openExternal = vi.spyOn(services.bridge, "openExternal").mockResolvedValue();
+    await heading("Was ist gute wissenschaftliche Praxis?");
+    const block = (await screen.findByText("Statistik-Grundlagen")).closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      within(block).getByText("1 Karte · Zum Abschluss musst du 1 Karte gelernt haben"),
+    ).toBeVisible();
+    await user.click(
+      within(block).getByRole("button", { name: "Lernkarten öffnen: Statistik-Grundlagen" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Statistik-Grundlagen", level: 1 }),
+    ).toBeVisible();
+    expect(router.state.location.search).toEqual({ deck: MOCK_COURSE_DECK_ID });
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it("opens the step in the browser when the block names no deck", async () => {
+    const user = userEvent.setup();
+    stepWith([
+      {
+        kind: "flashcards",
+        supported: false,
+        data: {
+          deck_key: "",
+          title: "Gesperrter Stapel",
+          card_count: 4,
+          study_url: "/user/content/flashcards/x/study/",
+          required_cards: 0,
+        },
+      },
+    ]);
+    const result = await atStep("s-start");
+    const openExternal = vi.spyOn(result.services.bridge, "openExternal").mockResolvedValue();
+    await heading("Ein eigener Schritt");
+    expect(screen.queryByRole("button", { name: /Lernkarten öffnen/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Im Browser öffnen" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      `${MOCK_PLATFORM_URL}/user/content/courses/${MOCK_COURSE_ID}/steps/s-start/`,
+    );
+  });
 });

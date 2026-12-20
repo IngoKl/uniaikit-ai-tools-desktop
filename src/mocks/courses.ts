@@ -2,8 +2,10 @@
  * Mock of the `courses` operations: three courses (one begun in the app, one
  * finished with its certificate, one not started), a way with a branching
  * choice, quizzes of every subtype graded by a key the payload never shows
- * (with limited attempts), an essay, an image, a video, a callout and a block
- * the app opens in the browser. Errors as the contract names them:
+ * (with limited attempts), an essay, an image, a video with two caption
+ * tracks, a callout, a flashcards block (its deck is `deck_ids` of the
+ * course) and a block the app opens in the browser. The payloads follow the
+ * contract's per-kind `data` schemas. Errors as the contract names them:
  * `course_not_found`, `course_not_started`, `course_step_unavailable`,
  * `course_step_not_found`, `course_step_pending` (with `pending`, `failed`,
  * `waiting`), `course_block_in_browser`, `attempts_used`, `validation_error`.
@@ -18,12 +20,20 @@ import type {
   CourseView,
 } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { MOCK_COURSE_DECK_ID } from "./flashcards";
 
 export const MOCK_COURSE_ID = "c0a1b2c3-0001-4a00-8000-00000000c001";
 export const MOCK_DONE_COURSE_ID = "c0a1b2c3-0002-4a00-8000-00000000c002";
 export const MOCK_SHORT_COURSE_ID = "c0a1b2c3-0003-4a00-8000-00000000c003";
 const IMAGE_ASSET = "a0a0a0a0-0001-4a00-8000-00000000a001";
 const VIDEO_ASSET = "a0a0a0a0-0002-4a00-8000-00000000a002";
+/** The video's captions: one with its language and name, one the author left blank. */
+const CAPTIONS_DE_ASSET = "a0a0a0a0-0003-4a00-8000-00000000a003";
+const CAPTIONS_BLANK_ASSET = "a0a0a0a0-0004-4a00-8000-00000000a004";
+const mediaUrl = (courseId: string, asset: string) =>
+  `${MOCK_PLATFORM_URL}/api/v1/courses/${courseId}/media/${asset}`;
+
+const WEBVTT = "WEBVTT\n\n00:00.000 --> 00:03.000\nIm Video erfährst du, wie du zitierst.\n";
 
 /** A plain 480×180 PNG, enough for an `<img>` and a cover. */
 const PIXEL = Uint8Array.from(
@@ -114,11 +124,38 @@ function lessons(): MockLesson[] {
               label: "Video",
               data: {
                 asset: VIDEO_ASSET,
-                url: "",
+                captions: [CAPTIONS_DE_ASSET, CAPTIONS_BLANK_ASSET],
+                caption_tracks: [
+                  {
+                    id: CAPTIONS_DE_ASSET,
+                    language: "de",
+                    label: "Deutsch",
+                    media_url: mediaUrl(MOCK_COURSE_ID, CAPTIONS_DE_ASSET),
+                  },
+                  {
+                    id: CAPTIONS_BLANK_ASSET,
+                    language: "",
+                    label: "",
+                    media_url: mediaUrl(MOCK_COURSE_ID, CAPTIONS_BLANK_ASSET),
+                  },
+                ],
                 title: "Zitieren in drei Minuten",
                 transcript: "Im Video erfährst du, **wie** du richtig zitierst.",
               },
               asset: VIDEO_ASSET,
+            },
+            {
+              id: "b-cards",
+              kind: "flashcards",
+              label: "Lernkarten",
+              supported: false,
+              data: {
+                deck_key: MOCK_COURSE_DECK_ID,
+                title: "Statistik-Grundlagen",
+                card_count: 1,
+                study_url: "",
+                required_cards: 1,
+              },
             },
           ],
         },
@@ -404,8 +441,9 @@ const COURSES = [
     summary: "Quellen finden, belegen und ehrlich damit umgehen.",
     level: "intro",
     duration_minutes: 45,
-    cover_url: `${MOCK_PLATFORM_URL}/api/v1/courses/${MOCK_COURSE_ID}/media/${IMAGE_ASSET}`,
+    cover_url: mediaUrl(MOCK_COURSE_ID, IMAGE_ASSET),
     role: "learner",
+    deckIds: [MOCK_COURSE_DECK_ID],
     lessons,
   },
   {
@@ -416,6 +454,7 @@ const COURSES = [
     duration_minutes: 90,
     cover_url: null,
     role: "learner",
+    deckIds: [] as string[],
     lessons: () => SHORT_LESSONS,
   },
   {
@@ -426,6 +465,7 @@ const COURSES = [
     duration_minutes: null,
     cover_url: null,
     role: null,
+    deckIds: [] as string[],
     lessons: () => SHORT_LESSONS,
   },
 ];
@@ -585,6 +625,7 @@ function viewOf(course: MockCourse): CourseView {
     may_retake: done || run?.completedAt != null,
     certificate_url: done ? `${MOCK_PLATFORM_URL}/user/courses/${course.id}/certificate/` : null,
     badge_url: null,
+    deck_ids: course.deckIds,
   };
 }
 
@@ -950,6 +991,9 @@ export function courseHandlers(
       if (find(params.courseId) === undefined) return notFound();
       if (params.assetId === IMAGE_ASSET) {
         return new HttpResponse(PIXEL, { headers: { "Content-Type": "image/png" } });
+      }
+      if (params.assetId === CAPTIONS_DE_ASSET || params.assetId === CAPTIONS_BLANK_ASSET) {
+        return new HttpResponse(WEBVTT, { headers: { "Content-Type": "text/vtt" } });
       }
       if (params.assetId === VIDEO_ASSET) {
         return new HttpResponse(new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]), {

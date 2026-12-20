@@ -26,15 +26,14 @@ import {
 } from "@fluentui/react-icons";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { CourseAnswer, CourseQuizBlock } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { BlockFrame, type BlockProps, BrowserBlock } from "./BlockFrame";
 import {
-  blockData,
   hasAnswer,
   parseQuiz,
-  type QuizAnswer,
   type QuizModel,
   readVerdict,
   storedQuizAnswer,
@@ -84,9 +83,12 @@ const useStyles = makeStyles({
   feedback: { margin: 0, paddingInlineStart: tokens.spacingHorizontalXL },
 });
 
-export function QuizBlock(props: BlockProps & { onAnswered: (blockId: string) => void }) {
+export function QuizBlock(
+  props: BlockProps<CourseQuizBlock> & { onAnswered: (blockId: string) => void },
+) {
   const { onAnswered, ...block } = props;
-  const model = parseQuiz(blockData(block.block));
+  // A subtype the contract does not describe (`CourseQuizOtherData`) has no model.
+  const model = parseQuiz(block.block.data);
   if (model === null) return <BrowserBlock {...block} />;
   return (
     <Quiz
@@ -105,13 +107,13 @@ function Quiz({
   mark,
   model,
   onAnswered,
-}: BlockProps & { model: QuizModel; onAnswered: (blockId: string) => void }) {
+}: BlockProps<CourseQuizBlock> & { model: QuizModel; onAnswered: (blockId: string) => void }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const promptId = useId();
   const answer = useAnswerBlock(courseId, stepId);
   const stored = block.state ?? null;
-  const [value, setValue] = useState<QuizAnswer | undefined>(() =>
+  const [value, setValue] = useState<CourseAnswer | undefined>(() =>
     stored === null ? undefined : storedQuizAnswer(model, stored.answer),
   );
   const [verdict, setVerdict] = useState<VerdictView | null>(() =>
@@ -119,7 +121,7 @@ function Quiz({
   );
   // Another try is the platform's to allow; once right or out of attempts the answer rests.
   const done = verdict !== null && (verdict.correct === true || verdict.attemptsLeft === 0);
-  const change = (next: QuizAnswer) => {
+  const change = (next: CourseAnswer) => {
     setValue(next);
   };
   const submit = () => {
@@ -203,8 +205,8 @@ function OptionFeedback({ model, verdict }: { model: QuizModel; verdict: Verdict
 
 interface AnswerProps {
   model: QuizModel;
-  value: QuizAnswer | undefined;
-  onChange: (value: QuizAnswer) => void;
+  value: CourseAnswer | undefined;
+  onChange: (value: CourseAnswer) => void;
   locked: boolean;
   verdict: VerdictView | null;
   labelledBy: string;
@@ -288,7 +290,7 @@ function Answer({ model, value, onChange, locked, verdict, labelledBy }: AnswerP
       );
     case "cloze": {
       const given: Record<string, string> =
-        typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+        typeof value === "object" && !Array.isArray(value) ? value : {};
       return (
         <p className={styles.cloze} {...label}>
           {model.parts.map((part) => {

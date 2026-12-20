@@ -11,10 +11,16 @@ import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { unwrap } from "@/api/client";
 import { isApiError } from "@/api/errors";
-import type { CourseAdvance, CourseDetail, CourseStep, CourseVerdict } from "@/api/types";
+import type {
+  CourseAdvance,
+  CourseAnswer,
+  CourseDetail,
+  CourseStep,
+  CourseVerdict,
+} from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
-import { assetIdFromUrl, type QuizAnswer } from "./courseBlocks";
+import { assetIdFromUrl } from "./courseBlocks";
 
 export function useCourses(enabled = true) {
   const { api } = useServices();
@@ -99,7 +105,7 @@ export function useCourseStep(courseId: string, stepId: string) {
 
 export interface AnswerInput {
   blockId: string;
-  answer: QuizAnswer | string;
+  answer: CourseAnswer;
 }
 
 /** Handing in an answer; the server grades and answers with the verdict. */

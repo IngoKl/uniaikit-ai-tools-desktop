@@ -770,6 +770,14 @@
     "videoFailed": "The video could not be loaded.",
     "videoOpen": "Watch Video in Browser",
     "transcript": "Transcript",
+    "flashcards": {
+      "title": "Flashcards for the Course",
+      "deckFallback": "Flashcards {{number}}",
+      "open": "Open Flashcards",
+      "openDeck": "Open Flashcards: {{title}}",
+      "required_one": "To finish the course, you need to have learned {{count}} card",
+      "required_other": "To finish the course, you need to have learned {{count}} cards"
+    },
     "tone": {
       "info": "Note",
       "tip": "Tip",

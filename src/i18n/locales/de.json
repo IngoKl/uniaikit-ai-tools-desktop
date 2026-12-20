@@ -770,6 +770,14 @@
     "videoFailed": "Das Video konnte nicht geladen werden.",
     "videoOpen": "Video im Browser ansehen",
     "transcript": "Transkript",
+    "flashcards": {
+      "title": "Lernkarten zum Kurs",
+      "deckFallback": "Lernkarten {{number}}",
+      "open": "Lernkarten öffnen",
+      "openDeck": "Lernkarten öffnen: {{title}}",
+      "required_one": "Zum Abschluss musst du {{count}} Karte gelernt haben",
+      "required_other": "Zum Abschluss musst du {{count}} Karten gelernt haben"
+    },
     "tone": {
       "info": "Hinweis",
       "tip": "Tipp",

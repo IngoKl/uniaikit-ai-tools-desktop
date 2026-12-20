@@ -1,41 +1,60 @@
 /**
- * Reading a block's open `data` and the verdict extras the contract leaves
- * open (`CourseBlock.data`, `CourseVerdict`). The platform sends what its web
- * player receives, never an answer key; every reader here takes `unknown`,
- * keeps what has the expected shape and drops the rest, so a field the
- * platform adds later never breaks a step. A block the app cannot read falls
- * back to „Im Browser öffnen“ (open sets: AGENTS.md).
+ * Reading a block of a step through the contract's types (`CourseBlock`, one
+ * schema per `kind`; a quiz's `data` one per `subtype`) and the verdict
+ * extras the contract leaves open (`CourseVerdict`). The platform sends what
+ * its web player receives, never an answer key. The schemas carry no
+ * discriminator keyword and the open fallbacks (`CourseOtherBlock`,
+ * `CourseQuizOtherData`) share the discriminating field's type, so the
+ * guards here narrow on `kind` and `subtype`; a kind or subtype the app has
+ * not met stays what it is and falls back to „Im Browser öffnen“ (open sets:
+ * AGENTS.md).
  *
- * Nothing here grades or decides: it only turns the wire's loose objects into
- * what the views render and builds the `answer` the web player sends.
+ * Nothing here grades or decides: it only turns the wire's objects into what
+ * the views render and builds the `answer` the web player sends.
  */
-import type { CourseBlock, CourseVerdict } from "@/api/types";
+import type {
+  CourseAnswer,
+  CourseBlock,
+  CourseQuizData,
+  CourseQuizGap,
+  CourseVerdict,
+} from "@/api/types";
 
-type Loose = Record<string, unknown>;
+/** The kinds the contract describes; any other kind is a `CourseOtherBlock`. */
+type KnownKind =
+  | "text"
+  | "image"
+  | "video"
+  | "callout"
+  | "quiz"
+  | "choice"
+  | "essay"
+  | "flashcards";
 
-function isLoose(value: unknown): value is Loose {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** The block schema of one kind. */
+export type CourseBlockOf<K extends KnownKind> = Extract<CourseBlock, { kind: K }>;
+
+/** Whether the block is of a kind the contract describes, and narrows it to that kind's schema. */
+export function isBlockKind<K extends KnownKind>(
+  block: CourseBlock,
+  kind: K,
+): block is CourseBlockOf<K> {
+  return block.kind === kind;
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
+type QuizSubtype = "single" | "multiple" | "true_false" | "text_entry" | "ordering" | "cloze";
 
-function count(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+/** Whether a quiz's data is of a subtype the contract describes, and narrows it to that subtype's schema. */
+function isSubtype<S extends QuizSubtype>(
+  data: CourseQuizData,
+  subtype: S,
+): data is Extract<CourseQuizData, { subtype: S }> {
+  return data.subtype === subtype;
 }
 
 export interface Entry {
   id: string;
   text: string;
-}
-
-function entries(value: unknown, textKey = "text"): Entry[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((each): Entry[] => {
-    if (!isLoose(each) || typeof each.id !== "string" || each.id === "") return [];
-    return [{ id: each.id, text: text(each[textKey]) }];
-  });
 }
 
 /** What `data` says of a quiz, by its subtype; null for a subtype the app does not know. */
@@ -54,45 +73,39 @@ export type ClozePart =
 /** How the platform writes a gap in a cloze text: `{{luecke-1}}`. */
 const GAP = /\{\{([a-z0-9][a-z0-9_-]*)\}\}/g;
 
-export function parseQuiz(data: Loose): QuizModel | null {
-  const prompt = text(data.prompt);
-  const maxAttempts = count(data.max_attempts);
-  switch (data.subtype) {
-    case "single":
-    case "multiple": {
-      const options = entries(data.options);
-      return options.length === 0 ? null : { subtype: data.subtype, prompt, options, maxAttempts };
-    }
-    case "true_false":
-    case "text_entry":
-      return { subtype: data.subtype, prompt, maxAttempts };
-    case "ordering": {
-      const items = entries(data.items);
-      return items.length === 0 ? null : { subtype: "ordering", prompt, items, maxAttempts };
-    }
-    case "cloze": {
-      const parts = clozeParts(text(data.text), data.gaps);
-      return parts.some((part) => part.kind === "gap")
-        ? { subtype: "cloze", prompt, parts, maxAttempts }
-        : null;
-    }
-    default:
-      return null;
+/**
+ * The model of a quiz question. A subtype the contract does not describe, a
+ * choice without options, an ordering without items and a cloze without a
+ * gap are not answerable here: null, and the block opens in the browser.
+ */
+export function parseQuiz(data: CourseQuizData): QuizModel | null {
+  const { prompt } = data;
+  const maxAttempts = data.max_attempts;
+  if (isSubtype(data, "single") || isSubtype(data, "multiple")) {
+    return data.options.length === 0
+      ? null
+      : { subtype: data.subtype, prompt, options: data.options, maxAttempts };
   }
+  if (isSubtype(data, "true_false") || isSubtype(data, "text_entry")) {
+    return { subtype: data.subtype, prompt, maxAttempts };
+  }
+  if (isSubtype(data, "ordering")) {
+    return data.items.length === 0
+      ? null
+      : { subtype: "ordering", prompt, items: data.items, maxAttempts };
+  }
+  if (isSubtype(data, "cloze")) {
+    const parts = clozeParts(data.text, data.gaps);
+    return parts.some((part) => part.kind === "gap")
+      ? { subtype: "cloze", prompt, parts, maxAttempts }
+      : null;
+  }
+  return null;
 }
 
 /** A cloze text cut at its gaps; a gap the payload does not list gets no choices. */
-export function clozeParts(source: string, gaps: unknown): ClozePart[] {
-  const options = new Map<string, string[]>();
-  if (Array.isArray(gaps)) {
-    for (const gap of gaps) {
-      if (!isLoose(gap) || typeof gap.id !== "string") continue;
-      const list = Array.isArray(gap.options)
-        ? gap.options.filter((each): each is string => typeof each === "string")
-        : [];
-      options.set(gap.id, list);
-    }
-  }
+export function clozeParts(source: string, gaps: readonly CourseQuizGap[]): ClozePart[] {
+  const options = new Map(gaps.map((gap) => [gap.id, gap.options]));
   const parts: ClozePart[] = [];
   let last = 0;
   let number = 0;
@@ -108,11 +121,8 @@ export function clozeParts(source: string, gaps: unknown): ClozePart[] {
   return parts;
 }
 
-/** The answer a quiz sends, as the web player sends it. */
-export type QuizAnswer = string | string[] | boolean | Record<string, string>;
-
 /** Whether the person has given an answer that is worth sending (the server still grades). */
-export function hasAnswer(model: QuizModel, answer: QuizAnswer | undefined): boolean {
+export function hasAnswer(model: QuizModel, answer: CourseAnswer | undefined): boolean {
   switch (model.subtype) {
     case "single":
       return typeof answer === "string" && answer !== "";
@@ -126,7 +136,7 @@ export function hasAnswer(model: QuizModel, answer: QuizAnswer | undefined): boo
       return Array.isArray(answer) && answer.length === model.items.length;
     case "cloze": {
       if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return false;
-      const given = answer as Record<string, string>;
+      const given: Record<string, string> = answer;
       return model.parts.some(
         (part) => part.kind === "gap" && (given[part.id] ?? "").trim() !== "",
       );
@@ -134,61 +144,28 @@ export function hasAnswer(model: QuizModel, answer: QuizAnswer | undefined): boo
   }
 }
 
-/** The stored answer, when it has the shape this quiz sends; else nothing is prefilled. */
-export function storedQuizAnswer(model: QuizModel, stored: unknown): QuizAnswer | undefined {
+/**
+ * The stored answer, when it has the shape this quiz sends (`CourseAnswer`
+ * is the union of every kind's; the subtype says which holds); else nothing
+ * is prefilled.
+ */
+export function storedQuizAnswer(
+  model: QuizModel,
+  stored: CourseAnswer | null | undefined,
+): CourseAnswer | undefined {
+  if (stored === null || stored === undefined) return undefined;
   switch (model.subtype) {
     case "single":
     case "text_entry":
       return typeof stored === "string" ? stored : undefined;
     case "multiple":
     case "ordering":
-      return Array.isArray(stored) && stored.every((each) => typeof each === "string")
-        ? (stored as string[])
-        : undefined;
+      return Array.isArray(stored) ? stored : undefined;
     case "true_false":
       return typeof stored === "boolean" ? stored : undefined;
-    case "cloze": {
-      if (!isLoose(stored)) return undefined;
-      const result: Record<string, string> = {};
-      for (const [key, value] of Object.entries(stored)) {
-        if (typeof value === "string") result[key] = value;
-      }
-      return result;
-    }
+    case "cloze":
+      return typeof stored === "object" && !Array.isArray(stored) ? stored : undefined;
   }
-}
-
-export interface ChoiceModel {
-  prompt: string;
-  options: { id: string; label: string; description: string }[];
-}
-
-export function parseChoice(data: Loose): ChoiceModel | null {
-  const options = Array.isArray(data.options)
-    ? data.options.flatMap((each) =>
-        isLoose(each) && typeof each.id === "string" && each.id !== ""
-          ? [{ id: each.id, label: text(each.label), description: text(each.description) }]
-          : [],
-      )
-    : [];
-  return options.length === 0 ? null : { prompt: text(data.prompt), options };
-}
-
-export interface EssayModel {
-  prompt: string;
-  minWords: number;
-  maxWords: number;
-  /** The grading grid, where the author shows it. */
-  rubric: string;
-}
-
-export function parseEssay(data: Loose): EssayModel {
-  return {
-    prompt: text(data.prompt),
-    minWords: count(data.min_words),
-    maxWords: count(data.max_words),
-    rubric: text(data.rubric_markdown),
-  };
 }
 
 export function wordCount(value: string): number {
@@ -198,29 +175,9 @@ export function wordCount(value: string): number {
 
 export type CalloutTone = "info" | "tip" | "warning" | "important";
 
-export function parseCallout(data: Loose): { tone: CalloutTone; title: string; markdown: string } {
-  const tone =
-    data.tone === "tip" || data.tone === "warning" || data.tone === "important"
-      ? data.tone
-      : "info";
-  return { tone, title: text(data.title), markdown: text(data.markdown) };
-}
-
-export function parseImage(data: Loose): { alt: string; caption: string; decorative: boolean } {
-  return {
-    alt: text(data.alt),
-    caption: text(data.caption),
-    decorative: data.decorative === true,
-  };
-}
-
-export function parseVideo(data: Loose): { title: string; url: string; transcript: string } {
-  return { title: text(data.title), url: text(data.url), transcript: text(data.transcript) };
-}
-
-/** The `data` object of a block (always an object on the wire; guarded for a bad one). */
-export function blockData(block: CourseBlock): Loose {
-  return isLoose(block.data) ? block.data : {};
+/** `CourseCalloutData.tone` is an open set; one the app does not know reads as `info`. */
+export function calloutTone(tone: string | undefined): CalloutTone {
+  return tone === "tip" || tone === "warning" || tone === "important" ? tone : "info";
 }
 
 /**
@@ -240,7 +197,17 @@ export function assetIdFromUrl(url: string | null | undefined): string | null {
   return ASSET_ID.exec(path)?.[1] ?? null;
 }
 
-/** A verdict's open extras, read defensively. */
+type Loose = Record<string, unknown>;
+
+function isLoose(value: unknown): value is Loose {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** A verdict's open extras, read defensively (the contract leaves them open). */
 export interface VerdictView {
   score: number | null;
   maxScore: number | null;

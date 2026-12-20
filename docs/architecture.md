@@ -331,13 +331,24 @@ person; they are made and edited on the web.
   `useCourseStep` reads it once per opening (no refetch on focus, dropped
   on close). `409 course_step_pending` (with `pending`, `failed`, `waiting`)
   marks the blocks that held „Weiter“ back.
-- **Block `data` is an open set** the contract leaves untyped.
-  `courseBlocks.ts` reads each kind defensively (text, image, video,
-  callout, quiz with its six subtypes, choice, essay); a kind or subtype it
-  does not know, and every block with `supported: false`, opens the step in
-  the browser (`web_url`). The shapes are those of the platform's
-  `client_payload` (`courses/blocks/kinds.py`); asking the platform to put
-  them in the contract is an open item.
+- **Block `data` is typed per kind** (`CourseBlock` is a `oneOf` of text,
+  image, video, callout, quiz, choice, essay and flashcards, plus the open
+  `CourseOtherBlock`; a quiz's `data` one per subtype plus
+  `CourseQuizOtherData`; `answer` is a `CourseAnswer`). The schemas carry no
+  `discriminator` keyword, and the fallbacks share the discriminating
+  field's type, so `courseBlocks.ts` narrows on `kind` (`isBlockKind`) and
+  `subtype` itself and the views read the generated types without casts. A
+  kind or subtype the contract does not describe, and every block with
+  `supported: false` except a flashcards block, opens the step in the
+  browser (`web_url`); that fallback stays, because a later platform adds
+  kinds. Only the verdict's extras (`CourseVerdict`) are still read
+  defensively.
+- **Decks.** `CourseView.deck_ids` lists the course's flashcard decks, each a
+  `deck_id` of the flashcards operations. The course page offers them
+  (titles from the person's decks, else numbered) and opens the deck in the
+  flashcards view; a `flashcards` block with a `deck_key` does the same.
+  Without a key (the person may not open the deck) or with the `flashcards`
+  switch off, the step opens in the browser.
 - **Untrusted text.** Prompts, feedback and explanations render through
   `MarkdownView`; a cloze text outside its gaps and an ordering's entries
   are plain text. A block that lets the model read shows its `notice` lines
@@ -345,7 +356,9 @@ person; they are made and edited on the web.
 - **Files** (`media_url`, `cover_url`) load through the platform client as
   object URLs (`getCourseMedia`, the id taken off the URL); a video loads
   when the person asks, because the whole file comes through the client. A
-  video from another site opens in the browser.
+  video from another site opens in the browser. A video's `caption_tracks`
+  (WebVTT) load the same way and become `<track kind="captions">`; a track
+  with no language is labelled `de`, as the web player does.
 - **Keyboard and screen reader.** The step's title takes the focus when a
   step opens; a verdict lands in a live region; an ordering moves with
   arrow buttons that keep the focus on the moved entry.

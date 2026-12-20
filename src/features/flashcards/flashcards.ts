@@ -23,6 +23,7 @@ import type {
 } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
+import { useClientConfig } from "@/auth/session";
 
 /** The four ratings in the order the buttons show them, with their keys 1–4. */
 export const RATINGS: readonly FlashcardRatingValue[] = [1, 2, 3, 4];
@@ -34,9 +35,20 @@ export const ASSIST_MODES: readonly FlashcardAssistMode[] = [
   "check_answer",
 ];
 
-export function useFlashcardDecks() {
+/**
+ * Whether flashcards are on for this platform (`features.flashcards` of the
+ * client config). Until the config is read they count as on: the view says so
+ * itself when they are not.
+ */
+export function useFlashcardsEnabled(): boolean {
+  const config = useClientConfig();
+  return !config.isSuccess || config.data.features.flashcards === true;
+}
+
+export function useFlashcardDecks(enabled = true) {
   const { api } = useServices();
   return useQuery({
+    enabled,
     queryKey: queryKeys.flashcardDecks,
     queryFn: () => unwrap(api.GET("/api/v1/flashcards/decks/")),
   });

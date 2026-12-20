@@ -36,8 +36,9 @@ const useStyles = makeStyles({
   hidden: visuallyHidden,
 });
 
-export interface BlockProps {
-  block: CourseBlock;
+export interface BlockProps<B extends CourseBlock = CourseBlock> {
+  /** The block, narrowed to its kind's schema where the view is for one kind. */
+  block: B;
   courseId: string;
   stepId: string;
   /** The step's page on the web, for what the app does not show. */

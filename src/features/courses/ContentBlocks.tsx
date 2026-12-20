@@ -17,18 +17,22 @@ import {
   Spinner,
   tokens,
 } from "@fluentui/react-components";
+import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type {
+  CourseCalloutBlock,
+  CourseCaptionTrack,
+  CourseChoiceBlock,
+  CourseFlashcardsBlock,
+  CourseImageBlock,
+  CourseTextBlock,
+  CourseVideoBlock,
+} from "@/api/types";
 import { MarkdownView } from "@/components/MarkdownView";
+import { useFlashcardsEnabled } from "@/features/flashcards/flashcards";
 import { BlockFrame, type BlockProps, BrowserBlock, OpenInBrowser } from "./BlockFrame";
-import {
-  blockData,
-  type CalloutTone,
-  parseCallout,
-  parseChoice,
-  parseImage,
-  parseVideo,
-} from "./courseBlocks";
+import { type CalloutTone, calloutTone } from "./courseBlocks";
 import { useCourseMediaUrl } from "./courses";
 
 const useStyles = makeStyles({
@@ -48,11 +52,10 @@ const useStyles = makeStyles({
   description: { color: tokens.colorNeutralForeground3, paddingInlineStart: "28px" },
 });
 
-export function TextBlock({ block, mark }: BlockProps) {
-  const markdown = String(blockData(block).markdown ?? "");
+export function TextBlock({ block, mark }: BlockProps<CourseTextBlock>) {
   return (
     <BlockFrame block={block} mark={mark}>
-      <MarkdownView markdown={markdown} />
+      <MarkdownView markdown={block.data.markdown ?? ""} />
     </BlockFrame>
   );
 }
@@ -64,38 +67,42 @@ const TONE_INTENT: Record<CalloutTone, "info" | "success" | "warning"> = {
   important: "warning",
 };
 
-export function CalloutBlock({ block, mark }: BlockProps) {
+export function CalloutBlock({ block, mark }: BlockProps<CourseCalloutBlock>) {
   const { t } = useTranslation();
-  const callout = parseCallout(blockData(block));
-  const title = callout.title !== "" ? callout.title : t(`courses.tone.${callout.tone}`);
+  const tone = calloutTone(block.data.tone);
+  const title = block.data.title ? block.data.title : t(`courses.tone.${tone}`);
   return (
     <BlockFrame block={block} mark={mark}>
-      <MessageBar intent={TONE_INTENT[callout.tone]} layout="multiline">
+      <MessageBar intent={TONE_INTENT[tone]} layout="multiline">
         <MessageBarBody>
           <MessageBarTitle>{title}</MessageBarTitle>
-          <MarkdownView markdown={callout.markdown} />
+          <MarkdownView markdown={block.data.markdown ?? ""} />
         </MessageBarBody>
       </MessageBar>
     </BlockFrame>
   );
 }
 
-export function ImageBlock({ block, courseId, mark }: BlockProps) {
+export function ImageBlock({ block, courseId, mark }: BlockProps<CourseImageBlock>) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const image = parseImage(blockData(block));
+  const image = block.data;
   const media = useCourseMediaUrl(courseId, block.media_url);
   return (
     <BlockFrame block={block} mark={mark}>
       <figure className={styles.figure}>
         {media.url !== null ? (
-          <img className={styles.image} src={media.url} alt={image.decorative ? "" : image.alt} />
+          <img
+            className={styles.image}
+            src={media.url}
+            alt={image.decorative === true ? "" : (image.alt ?? "")}
+          />
         ) : media.failed ? (
           <Body1 className={styles.muted}>{t("courses.imageFailed")}</Body1>
         ) : (
           <Spinner size="tiny" label={t("courses.imageLoading")} />
         )}
-        {image.caption !== "" && (
+        {image.caption !== undefined && image.caption !== "" && (
           <figcaption>
             <Caption1 className={styles.muted}>{image.caption}</Caption1>
           </figcaption>
@@ -105,15 +112,38 @@ export function ImageBlock({ block, courseId, mark }: BlockProps) {
   );
 }
 
+/** The language of a track: an author who set none gets `de`, as the web player labels it. */
+const DEFAULT_CAPTION_LANGUAGE = "de";
+
+/**
+ * One WebVTT file of a video's captions, fetched through the platform client
+ * like every other file of the course and handed to the `<video>` as an
+ * object URL. A file that does not load leaves no track; the video plays on.
+ */
+function CaptionTrack({ courseId, track }: { courseId: string; track: CourseCaptionTrack }) {
+  const media = useCourseMediaUrl(courseId, track.media_url);
+  if (media.url === null) return null;
+  const language = track.language.trim() !== "" ? track.language : DEFAULT_CAPTION_LANGUAGE;
+  return (
+    <track
+      kind="captions"
+      src={media.url}
+      srcLang={language}
+      label={track.label.trim() !== "" ? track.label : language}
+    />
+  );
+}
+
 /**
  * A video of the course's own: loaded when the person asks, because the file
  * comes whole through the platform client. One from another site opens in the
- * browser; the app embeds no page.
+ * browser; the app embeds no page. Its captions load with it.
  */
-export function VideoBlock({ block, courseId, webUrl, mark }: BlockProps) {
+export function VideoBlock({ block, courseId, webUrl, mark }: BlockProps<CourseVideoBlock>) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const video = parseVideo(blockData(block));
+  const video = block.data;
+  const title = video.title ?? "";
   const [asked, setAsked] = useState(false);
   const media = useCourseMediaUrl(courseId, block.media_url, asked);
   const hasFile = block.media_url !== null && block.media_url !== undefined;
@@ -121,13 +151,17 @@ export function VideoBlock({ block, courseId, webUrl, mark }: BlockProps) {
     <BlockFrame block={block} mark={mark}>
       {hasFile ? (
         media.url !== null ? (
-          // biome-ignore lint/a11y/useMediaCaption: the course's captions are a separate file the contract does not describe; the transcript sits below
+          // biome-ignore lint/a11y/useMediaCaption: the tracks are `CaptionTrack`s, one per file the author attached; a video without any has its transcript below
           <video
             className={styles.video}
             controls
             src={media.url}
-            aria-label={video.title !== "" ? video.title : block.label}
-          />
+            aria-label={title !== "" ? title : block.label}
+          >
+            {video.caption_tracks.map((track) => (
+              <CaptionTrack key={track.id} courseId={courseId} track={track} />
+            ))}
+          </video>
         ) : asked && !media.failed ? (
           <Spinner size="tiny" label={t("courses.videoLoading")} />
         ) : (
@@ -135,9 +169,7 @@ export function VideoBlock({ block, courseId, webUrl, mark }: BlockProps) {
             {media.failed && <Body1 className={styles.muted}>{t("courses.videoFailed")}</Body1>}
             <span>
               <Button appearance="secondary" onClick={() => setAsked(true)}>
-                {video.title !== ""
-                  ? t("courses.videoLoadTitled", { title: video.title })
-                  : t("courses.videoLoad")}
+                {title !== "" ? t("courses.videoLoadTitled", { title }) : t("courses.videoLoad")}
               </Button>
             </span>
           </>
@@ -145,12 +177,12 @@ export function VideoBlock({ block, courseId, webUrl, mark }: BlockProps) {
       ) : (
         <span>
           <OpenInBrowser
-            url={video.url !== "" ? video.url : webUrl}
+            url={video.url !== undefined && video.url !== "" ? video.url : webUrl}
             label={t("courses.videoOpen")}
           />
         </span>
       )}
-      {video.transcript !== "" && (
+      {video.transcript !== undefined && video.transcript !== "" && (
         <details className={styles.details}>
           <summary className={styles.summary}>{t("courses.transcript")}</summary>
           <MarkdownView markdown={video.transcript} />
@@ -168,13 +200,17 @@ export function ChoiceBlock({
   pick,
   onPick,
   ...props
-}: BlockProps & { pick: string | undefined; onPick: (optionId: string) => void }) {
+}: BlockProps<CourseChoiceBlock> & {
+  pick: string | undefined;
+  onPick: (optionId: string) => void;
+}) {
   const { block, mark } = props;
   const styles = useStyles();
-  const choice = parseChoice(blockData(block));
+  const choice = block.data;
   const promptId = useId();
   const descriptionPrefix = useId();
-  if (choice === null) return <BrowserBlock {...props} />;
+  // Nothing to pick from: the person goes on in the browser.
+  if (choice.options.length === 0) return <BrowserBlock {...props} />;
   return (
     <BlockFrame block={block} mark={mark}>
       {choice.prompt !== "" && (
@@ -204,6 +240,48 @@ export function ChoiceBlock({
           </div>
         ))}
       </RadioGroup>
+    </BlockFrame>
+  );
+}
+
+/**
+ * A deck of flashcards the course hands out. The block itself is
+ * `supported: false` on the wire; the deck opens in the app, in the
+ * flashcards view, by its `deck_key` (the `deck_id` of those operations).
+ * With no key (the person may not open the deck) or with flashcards off on
+ * this platform, the step opens in the browser as for any block the app does
+ * not show.
+ */
+export function FlashcardsBlock(props: BlockProps<CourseFlashcardsBlock>) {
+  const { block, mark } = props;
+  const { t } = useTranslation();
+  const styles = useStyles();
+  const navigate = useNavigate();
+  const enabled = useFlashcardsEnabled();
+  const deck = block.data;
+  if (deck.deck_key === "" || !enabled) return <BrowserBlock {...props} />;
+  return (
+    <BlockFrame block={block} mark={mark}>
+      <Body1>{deck.title}</Body1>
+      <Caption1 className={styles.muted}>
+        {[
+          t("flashcards.cards", { count: deck.card_count }),
+          deck.required_cards > 0
+            ? t("courses.flashcards.required", { count: deck.required_cards })
+            : null,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ")}
+      </Caption1>
+      <span>
+        <Button
+          appearance="secondary"
+          aria-label={t("courses.flashcards.openDeck", { title: deck.title })}
+          onClick={() => void navigate({ to: "/karteikarten", search: { deck: deck.deck_key } })}
+        >
+          {t("courses.flashcards.open")}
+        </Button>
+      </span>
     </BlockFrame>
   );
 }

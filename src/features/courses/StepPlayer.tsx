@@ -26,8 +26,15 @@ import type { CourseBlock } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { type BlockMark, type BlockProps, BrowserBlock } from "./BlockFrame";
-import { CalloutBlock, ChoiceBlock, ImageBlock, TextBlock, VideoBlock } from "./ContentBlocks";
-import { type PendingBlocks, readPending } from "./courseBlocks";
+import {
+  CalloutBlock,
+  ChoiceBlock,
+  FlashcardsBlock,
+  ImageBlock,
+  TextBlock,
+  VideoBlock,
+} from "./ContentBlocks";
+import { isBlockKind, type PendingBlocks, readPending } from "./courseBlocks";
 import { useAdvanceCourse, useCourseStep } from "./courses";
 import { EssayBlock } from "./EssayBlock";
 import { QuizBlock } from "./QuizBlock";
@@ -73,7 +80,7 @@ function storedPicks(blocks: CourseBlock[]): Record<string, string> {
   const picks: Record<string, string> = {};
   for (const block of blocks) {
     const answer = block.state?.answer;
-    if (block.kind === "choice" && typeof answer === "string" && answer !== "") {
+    if (isBlockKind(block, "choice") && typeof answer === "string" && answer !== "") {
       picks[block.id] = answer;
     }
   }
@@ -173,7 +180,7 @@ function Player({
   };
 
   const held = isApiError(advance.error) && advance.error.code === "course_step_pending";
-  const shared = (block: CourseBlock): BlockProps => ({
+  const shared = <B extends CourseBlock>(block: B): BlockProps<B> => ({
     block,
     courseId,
     stepId: step.id,
@@ -181,33 +188,30 @@ function Player({
     mark: markOf(pending, block.id),
   });
 
+  // Narrowed by kind, so each view reads its own schema's `data`. The deck is
+  // the one block the app shows although the platform marks it
+  // `supported: false`; every other block the platform does not support, and
+  // every kind this contract does not describe, opens in the browser.
   const render = (block: CourseBlock) => {
     const props = shared(block);
+    if (isBlockKind(block, "flashcards")) return <FlashcardsBlock {...shared(block)} />;
     if (!block.supported) return <BrowserBlock {...props} />;
-    switch (block.kind) {
-      case "text":
-        return <TextBlock {...props} />;
-      case "callout":
-        return <CalloutBlock {...props} />;
-      case "image":
-        return <ImageBlock {...props} />;
-      case "video":
-        return <VideoBlock {...props} />;
-      case "quiz":
-        return <QuizBlock {...props} onAnswered={answered} />;
-      case "essay":
-        return <EssayBlock {...props} onAnswered={answered} />;
-      case "choice":
-        return (
-          <ChoiceBlock
-            {...props}
-            pick={picks[block.id]}
-            onPick={(optionId) => setPicks((old) => ({ ...old, [block.id]: optionId }))}
-          />
-        );
-      default:
-        return <BrowserBlock {...props} />;
+    if (isBlockKind(block, "text")) return <TextBlock {...shared(block)} />;
+    if (isBlockKind(block, "callout")) return <CalloutBlock {...shared(block)} />;
+    if (isBlockKind(block, "image")) return <ImageBlock {...shared(block)} />;
+    if (isBlockKind(block, "video")) return <VideoBlock {...shared(block)} />;
+    if (isBlockKind(block, "quiz")) return <QuizBlock {...shared(block)} onAnswered={answered} />;
+    if (isBlockKind(block, "essay")) return <EssayBlock {...shared(block)} onAnswered={answered} />;
+    if (isBlockKind(block, "choice")) {
+      return (
+        <ChoiceBlock
+          {...shared(block)}
+          pick={picks[block.id]}
+          onPick={(optionId) => setPicks((old) => ({ ...old, [block.id]: optionId }))}
+        />
+      );
     }
+    return <BrowserBlock {...props} />;
   };
 
   return (

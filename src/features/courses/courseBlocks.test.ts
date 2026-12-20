@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
+import type {
+  CourseAnswer,
+  CourseBlock,
+  CourseQuizData,
+  CourseQuizGap,
+  CourseQuizOption,
+} from "@/api/types";
 import {
   assetIdFromUrl,
+  calloutTone,
   clozeParts,
   formatShare,
   hasAnswer,
-  parseChoice,
-  parseEssay,
+  isBlockKind,
   parseQuiz,
   readPending,
   readVerdict,
@@ -13,60 +20,111 @@ import {
   wordCount,
 } from "./courseBlocks";
 
+const OPTIONS: CourseQuizOption[] = [
+  { id: "a", text: "A" },
+  { id: "b", text: "B" },
+];
+
+/** The fields every quiz carries, typed against the contract. */
+const COMMON = { prompt: "Frage", points: 1, shuffle: false, max_attempts: 0 };
+
+const single: CourseQuizData = { ...COMMON, subtype: "single", options: OPTIONS };
+const multiple: CourseQuizData = { ...COMMON, subtype: "multiple", options: OPTIONS };
+const trueFalse: CourseQuizData = { ...COMMON, subtype: "true_false" };
+const textEntry: CourseQuizData = { ...COMMON, subtype: "text_entry" };
+const ordering: CourseQuizData = { ...COMMON, subtype: "ordering", items: OPTIONS };
+const GAPS: CourseQuizGap[] = [{ id: "g-1", options: [] }];
+const cloze: CourseQuizData = { ...COMMON, subtype: "cloze", text: "Ein {{g-1}}.", gaps: GAPS };
+
+function must<T>(value: T | null): T {
+  if (value === null) throw new Error("model");
+  return value;
+}
+
+/** A block of any kind, as the contract's open fallback holds it. */
+function block(kind: string, data: Record<string, unknown>): CourseBlock {
+  return {
+    id: "b",
+    kind,
+    label: "",
+    data,
+    media_url: null,
+    required: false,
+    must_pass: false,
+    supported: true,
+    policy: null,
+    notice: null,
+    state: null,
+  };
+}
+
+describe("isBlockKind", () => {
+  it("narrows a block to its kind's data", () => {
+    const text = block("text", { markdown: "Hallo" });
+    if (!isBlockKind(text, "text")) throw new Error("kind");
+    // `markdown` is typed on `CourseTextData`; no cast is needed to read it.
+    expect(text.data.markdown).toBe("Hallo");
+
+    const video = block("video", { captions: [], caption_tracks: [] });
+    if (!isBlockKind(video, "video")) throw new Error("kind");
+    expect(video.data.caption_tracks).toEqual([]);
+
+    const cards = block("flashcards", { deck_key: "d" });
+    if (!isBlockKind(cards, "flashcards")) throw new Error("kind");
+    expect(cards.data.deck_key).toBe("d");
+  });
+
+  it("holds a kind the contract does not describe as the fallback", () => {
+    const interview = block("interview", {});
+    for (const kind of [
+      "text",
+      "image",
+      "video",
+      "callout",
+      "quiz",
+      "choice",
+      "essay",
+      "flashcards",
+    ] as const) {
+      expect(isBlockKind(interview, kind)).toBe(false);
+    }
+    // A later platform's kind is no different.
+    expect(isBlockKind(block("whiteboard", { x: 1 }), "text")).toBe(false);
+  });
+});
+
 describe("parseQuiz", () => {
-  it("reads each subtype the platform sends", () => {
-    const options = [
-      { id: "a", text: "A" },
-      { id: "b", text: "B" },
-    ];
-    expect(parseQuiz({ subtype: "single", prompt: "Frage", options, max_attempts: 2 })).toEqual({
+  it("narrows each subtype the contract describes", () => {
+    expect(parseQuiz({ ...single, max_attempts: 2 })).toEqual({
       subtype: "single",
       prompt: "Frage",
-      options,
+      options: OPTIONS,
       maxAttempts: 2,
     });
-    expect(parseQuiz({ subtype: "multiple", prompt: "", options })).toMatchObject({
-      subtype: "multiple",
-      maxAttempts: 0,
-    });
-    expect(parseQuiz({ subtype: "true_false", prompt: "x" })).toMatchObject({
-      subtype: "true_false",
-    });
-    expect(parseQuiz({ subtype: "text_entry", prompt: "x" })).toMatchObject({
-      subtype: "text_entry",
-    });
-    expect(parseQuiz({ subtype: "ordering", prompt: "x", items: options })).toMatchObject({
-      subtype: "ordering",
-      items: options,
-    });
-    expect(
-      parseQuiz({ subtype: "cloze", prompt: "", text: "Ein {{g-1}}.", gaps: [{ id: "g-1" }] }),
-    ).toMatchObject({ subtype: "cloze" });
+    expect(parseQuiz(multiple)).toMatchObject({ subtype: "multiple", options: OPTIONS });
+    expect(parseQuiz(trueFalse)).toMatchObject({ subtype: "true_false" });
+    expect(parseQuiz(textEntry)).toMatchObject({ subtype: "text_entry" });
+    expect(parseQuiz(ordering)).toMatchObject({ subtype: "ordering", items: OPTIONS });
+    expect(parseQuiz(cloze)).toMatchObject({ subtype: "cloze", maxAttempts: 0 });
   });
 
-  it("returns null for what the app cannot show", () => {
-    expect(parseQuiz({ subtype: "hotspot", prompt: "x" })).toBeNull();
-    expect(parseQuiz({ subtype: "single", prompt: "x", options: [] })).toBeNull();
-    expect(parseQuiz({ subtype: "ordering", prompt: "x", items: "no" })).toBeNull();
-    expect(parseQuiz({ subtype: "cloze", prompt: "x", text: "no gap", gaps: [] })).toBeNull();
-    expect(parseQuiz({})).toBeNull();
+  it("falls back for a subtype the contract does not describe", () => {
+    const hotspot: CourseQuizData = { ...COMMON, subtype: "hotspot" };
+    expect(parseQuiz(hotspot)).toBeNull();
   });
 
-  it("drops entries without an id", () => {
-    const model = parseQuiz({
-      subtype: "single",
-      prompt: "x",
-      options: [{ id: "a", text: "A" }, { text: "no id" }, null, { id: 3 }],
-    });
-    expect(model).toMatchObject({ options: [{ id: "a", text: "A" }] });
+  it("falls back for a question that cannot be answered", () => {
+    expect(parseQuiz({ ...single, options: [] })).toBeNull();
+    expect(parseQuiz({ ...ordering, items: [] } as CourseQuizData)).toBeNull();
+    expect(parseQuiz({ ...cloze, text: "no gap", gaps: [] } as CourseQuizData)).toBeNull();
   });
 });
 
 describe("clozeParts", () => {
   it("cuts the text at its gaps and numbers them", () => {
     const parts = clozeParts("Ein {{a-1}} und {{b_2}}.", [
-      { id: "a-1", options: ["x", "y", 3] },
-      { id: "b_2" },
+      { id: "a-1", options: ["x", "y"] },
+      { id: "b_2", options: [] },
     ]);
     expect(parts).toEqual([
       { kind: "text", text: "Ein " },
@@ -77,79 +135,67 @@ describe("clozeParts", () => {
     ]);
   });
 
+  it("leaves a gap the payload does not list without choices", () => {
+    expect(clozeParts("{{x}}", [])).toEqual([{ kind: "gap", id: "x", options: [], number: 1 }]);
+  });
+
   it("leaves a text without gaps whole", () => {
     expect(clozeParts("nichts", [])).toEqual([{ kind: "text", text: "nichts" }]);
   });
 });
 
 describe("hasAnswer", () => {
-  const options = [{ id: "a", text: "A" }];
   it("asks only that something was answered; the server grades", () => {
-    const single = parseQuiz({ subtype: "single", prompt: "", options });
-    const multiple = parseQuiz({ subtype: "multiple", prompt: "", options });
-    const trueFalse = parseQuiz({ subtype: "true_false", prompt: "" });
-    const text = parseQuiz({ subtype: "text_entry", prompt: "" });
-    if (!single || !multiple || !trueFalse || !text) throw new Error("model");
-    expect(hasAnswer(single, undefined)).toBe(false);
-    expect(hasAnswer(single, "a")).toBe(true);
-    expect(hasAnswer(multiple, [])).toBe(false);
-    expect(hasAnswer(multiple, ["a"])).toBe(true);
-    expect(hasAnswer(trueFalse, false)).toBe(true);
-    expect(hasAnswer(trueFalse, undefined)).toBe(false);
-    expect(hasAnswer(text, "  ")).toBe(false);
-    expect(hasAnswer(text, "x")).toBe(true);
+    const model = {
+      single: must(parseQuiz(single)),
+      multiple: must(parseQuiz(multiple)),
+      trueFalse: must(parseQuiz(trueFalse)),
+      text: must(parseQuiz(textEntry)),
+    };
+    expect(hasAnswer(model.single, undefined)).toBe(false);
+    expect(hasAnswer(model.single, "a")).toBe(true);
+    expect(hasAnswer(model.multiple, [])).toBe(false);
+    expect(hasAnswer(model.multiple, ["a"])).toBe(true);
+    expect(hasAnswer(model.trueFalse, false)).toBe(true);
+    expect(hasAnswer(model.trueFalse, undefined)).toBe(false);
+    expect(hasAnswer(model.text, "  ")).toBe(false);
+    expect(hasAnswer(model.text, "x")).toBe(true);
   });
 
   it("wants every entry of an ordering and one filled gap", () => {
-    const ordering = parseQuiz({
-      subtype: "ordering",
-      prompt: "",
-      items: [
-        { id: "a", text: "A" },
-        { id: "b", text: "B" },
-      ],
-    });
-    const cloze = parseQuiz({ subtype: "cloze", prompt: "", text: "{{g}}", gaps: [{ id: "g" }] });
-    if (!ordering || !cloze) throw new Error("model");
-    expect(hasAnswer(ordering, ["a"])).toBe(false);
-    expect(hasAnswer(ordering, ["b", "a"])).toBe(true);
-    expect(hasAnswer(cloze, {})).toBe(false);
-    expect(hasAnswer(cloze, { g: " " })).toBe(false);
-    expect(hasAnswer(cloze, { g: "x" })).toBe(true);
+    const order = must(parseQuiz(ordering));
+    const gaps = must(parseQuiz(cloze));
+    expect(hasAnswer(order, ["a"])).toBe(false);
+    expect(hasAnswer(order, ["b", "a"])).toBe(true);
+    expect(hasAnswer(gaps, {})).toBe(false);
+    expect(hasAnswer(gaps, { "g-1": " " })).toBe(false);
+    expect(hasAnswer(gaps, { "g-1": "x" })).toBe(true);
   });
 });
 
 describe("storedQuizAnswer", () => {
   it("takes the stored answer only in the shape the subtype sends", () => {
-    const single = parseQuiz({ subtype: "single", prompt: "", options: [{ id: "a", text: "A" }] });
-    const multiple = parseQuiz({
-      subtype: "multiple",
-      prompt: "",
-      options: [{ id: "a", text: "A" }],
-    });
-    const cloze = parseQuiz({ subtype: "cloze", prompt: "", text: "{{g}}", gaps: [{ id: "g" }] });
-    if (!single || !multiple || !cloze) throw new Error("model");
-    expect(storedQuizAnswer(single, "a")).toBe("a");
-    expect(storedQuizAnswer(single, ["a"])).toBeUndefined();
-    expect(storedQuizAnswer(multiple, ["a"])).toEqual(["a"]);
-    expect(storedQuizAnswer(multiple, [1])).toBeUndefined();
-    expect(storedQuizAnswer(cloze, { g: "x", h: 3 })).toEqual({ g: "x" });
-    expect(storedQuizAnswer(cloze, "x")).toBeUndefined();
+    const one = must(parseQuiz(single));
+    const many = must(parseQuiz(multiple));
+    const gaps = must(parseQuiz(cloze));
+    const stored = (answer: CourseAnswer | null) => answer;
+    expect(storedQuizAnswer(one, stored("a"))).toBe("a");
+    expect(storedQuizAnswer(one, stored(["a"]))).toBeUndefined();
+    expect(storedQuizAnswer(one, null)).toBeUndefined();
+    expect(storedQuizAnswer(many, stored(["a"]))).toEqual(["a"]);
+    expect(storedQuizAnswer(many, stored("a"))).toBeUndefined();
+    expect(storedQuizAnswer(must(parseQuiz(trueFalse)), stored(true))).toBe(true);
+    expect(storedQuizAnswer(gaps, stored({ "g-1": "x" }))).toEqual({ "g-1": "x" });
+    expect(storedQuizAnswer(gaps, stored("x"))).toBeUndefined();
   });
 });
 
-describe("parseChoice and parseEssay", () => {
-  it("reads a choice's options and an essay's limits", () => {
-    expect(
-      parseChoice({ prompt: "Weg?", options: [{ id: "a", label: "A", description: "d" }] }),
-    ).toEqual({ prompt: "Weg?", options: [{ id: "a", label: "A", description: "d" }] });
-    expect(parseChoice({ prompt: "x", options: [] })).toBeNull();
-    expect(parseEssay({ prompt: "p", min_words: 5, max_words: "no" })).toEqual({
-      prompt: "p",
-      minWords: 5,
-      maxWords: 0,
-      rubric: "",
-    });
+describe("calloutTone", () => {
+  it("reads the tones it knows and takes any other as info", () => {
+    expect(calloutTone("warning")).toBe("warning");
+    expect(calloutTone("tip")).toBe("tip");
+    expect(calloutTone("celebration")).toBe("info");
+    expect(calloutTone(undefined)).toBe("info");
   });
 });
 
