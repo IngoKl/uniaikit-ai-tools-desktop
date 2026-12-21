@@ -236,6 +236,7 @@ pub fn run() {
             commands::agent_pill_set_state,
             commands::agent_pill_listen,
             commands::agent_pill_listen_cancel,
+            commands::agent_pill_microphone,
             commands::agent_pill_hide,
             commands::agent_pill_messages,
             commands::agent_pill_confirm_key,

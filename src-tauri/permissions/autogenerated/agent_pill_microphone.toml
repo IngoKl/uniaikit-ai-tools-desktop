@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-pill-microphone"
+description = "Enables the agent_pill_microphone command without any pre-configured scope."
+commands.allow = ["agent_pill_microphone"]
+
+[[permission]]
+identifier = "deny-agent-pill-microphone"
+description = "Denies the agent_pill_microphone command without any pre-configured scope."
+commands.deny = ["agent_pill_microphone"]

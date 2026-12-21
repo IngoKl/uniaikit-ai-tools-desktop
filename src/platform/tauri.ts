@@ -86,6 +86,7 @@ export const COMMANDS = {
   agentPillHide: "agent_pill_hide",
   agentPillListen: "agent_pill_listen",
   agentPillListenCancel: "agent_pill_listen_cancel",
+  agentPillMicrophone: "agent_pill_microphone",
   agentPillMessages: "agent_pill_messages",
   agentPillConfirmKey: "agent_pill_confirm_key",
   agentPillNoticeSeen: "agent_pill_notice_seen",
@@ -226,6 +227,7 @@ export function createTauriBridge(): PlatformBridge {
       hide: () => invoke<void>(COMMANDS.agentPillHide),
       listen: (auto) => invoke<AgentVoiceHeard>(COMMANDS.agentPillListen, { auto }),
       cancelListening: () => invoke<void>(COMMANDS.agentPillListenCancel),
+      microphone: () => invoke<string | null>(COMMANDS.agentPillMicrophone),
       onVoiceLevel: (listener) =>
         subscribeEvent<number>(
           EVENTS.agentPillVoiceLevel,

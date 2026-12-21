@@ -339,6 +339,11 @@ export interface AgentPillBridge {
   listen(auto: boolean): Promise<AgentVoiceHeard>;
   /** Cancels the listening (Esc, typing). */
   cancelListening(): Promise<void>;
+  /**
+   * The name of the microphone it listens with (dictation's choice, or the
+   * system default), `null` when there is none.
+   */
+  microphone(): Promise<string | null>;
   /** The microphone meter (0..1) while listening. Returns the unsubscribe. */
   onVoiceLevel(listener: (level: number) => void): () => void;
   /** Drains the `say` texts; the event that asks for it carries no payload. */

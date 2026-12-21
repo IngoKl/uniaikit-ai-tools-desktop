@@ -36,6 +36,7 @@ import {
 } from "@fluentui/react-components";
 import {
   ChatBubblesQuestionRegular,
+  DismissRegular,
   MicOffRegular,
   MicRegular,
   StopRegular,
@@ -314,6 +315,8 @@ export function AgentPill() {
   const [heardLevel, setHeardLevel] = useState(false);
   const [level, setLevel] = useState(0);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  // Which microphone listens (dictation's choice or the system default).
+  const [microphone, setMicrophone] = useState<string | null>(null);
   useEffect(
     () =>
       bridge.agentPill.onVoiceLevel((value) => {
@@ -342,6 +345,10 @@ export function AgentPill() {
       setHeardLevel(false);
       setLevel(0);
       setListening(auto ? "auto" : "asked");
+      void bridge.agentPill
+        .microphone()
+        .then(setMicrophone)
+        .catch(() => setMicrophone(null));
       const heard: AgentVoiceHeard = await bridge.agentPill
         .listen(auto)
         .catch(() => ({ kind: "microphone" }) as const);
@@ -357,6 +364,10 @@ export function AgentPill() {
     [bridge, t],
   );
   const showListening = listening === "asked" || (listening === "auto" && heardLevel);
+  const microphoneLine =
+    microphone === null
+      ? t("desktopAgent.voiceMicrophoneDefault")
+      : t("desktopAgent.voiceMicrophoneName", { name: microphone });
 
   const closePill = useCallback(() => {
     void bridge.agentPill.hide().catch(() => {});
@@ -577,6 +588,14 @@ export function AgentPill() {
                   >
                     {t("desktopAgent.start")}
                   </Button>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    icon={<DismissRegular />}
+                    aria-label={t("desktopAgent.closeHint")}
+                    title={t("desktopAgent.closeHint")}
+                    onClick={closePill}
+                  />
                 </form>
                 {mode === "act" && (
                   // A choice of its own row, under the task (not a control in the task row).
@@ -607,12 +626,17 @@ export function AgentPill() {
                         thickness="large"
                         aria-label={t("desktopAgent.voiceLevel")}
                       />
+                      <Caption1 className={styles.muted}>{microphoneLine}</Caption1>
                     </div>
-                    <Caption1 className={styles.muted}>{t("desktopAgent.listeningHint")}</Caption1>
+                    <Button size="small" onClick={cancelListening}>
+                      {t("desktopAgent.voiceCancel")}
+                    </Button>
                   </div>
                 )}
                 {voiceNote !== null && !showListening && (
-                  <Caption1 className={styles.voiceNote}>{voiceNote}</Caption1>
+                  <Caption1 className={styles.voiceNote}>
+                    {voiceNote} {microphoneLine}
+                  </Caption1>
                 )}
               </>
             )}

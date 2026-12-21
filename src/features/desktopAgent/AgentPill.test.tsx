@@ -160,6 +160,13 @@ describe("Nibdive pill", () => {
     expect(turns[0]).not.toHaveProperty("confirmations");
   });
 
+  it("closes with its close button while a task is typed", async () => {
+    const user = userEvent.setup();
+    const { agent } = await renderAgentPill();
+    await user.click(await screen.findByRole("button", { name: "Nibdive schließen (Esc)" }));
+    expect(agent.hides.count).toBe(1);
+  });
+
   describe("voice", () => {
     it("listens as it opens and starts the spoken task, recognized on the PC", async () => {
       const turns = recordTurns();
@@ -201,12 +208,42 @@ describe("Nibdive pill", () => {
       expect(await within(card()).findByText("Ich höre zu …")).toBeVisible();
       expect(screen.getByRole("progressbar", { name: "Lautstärke des Mikrofons" })).toBeVisible();
       expect(screen.getByRole("status")).toHaveTextContent("Nibdive hört zu.");
+      expect(
+        await within(card()).findByText(
+          "Mikrofon: Mikrofon (Realtek Audio). Ändern unter Einstellungen → Diktieren.",
+        ),
+      ).toBeVisible();
 
       fireEvent.keyDown(screen.getByRole("textbox", { name: "Aufgabe" }), { key: "Escape" });
       expect(agent.listenCancels.count).toBe(1);
       expect(agent.hides.count).toBe(0);
       act(() => answer({ kind: "canceled" }));
       await waitFor(() => expect(within(card()).queryByText("Ich höre zu …")).toBeNull());
+    });
+
+    it("the Abbrechen button ends the listening; without a chosen microphone it names the default", async () => {
+      const user = userEvent.setup();
+      const { agent } = await renderAgentPill({
+        agent: { listen: () => new Promise(() => {}), microphone: null },
+      });
+      await user.click(await screen.findByRole("button", { name: "Aufgabe sprechen" }));
+      expect(
+        await within(card()).findByText(/Mikrofon: das Standardmikrofon von Windows/),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+      expect(agent.listenCancels.count).toBe(1);
+      expect(agent.hides.count).toBe(0);
+    });
+
+    it("says which microphone heard nothing", async () => {
+      const user = userEvent.setup();
+      await renderAgentPill({ agent: { listen: () => ({ kind: "nothing" }) } });
+      await user.click(await screen.findByRole("button", { name: "Aufgabe sprechen" }));
+      expect(
+        await within(card()).findByText(
+          /Ich habe nichts verstanden.*Mikrofon: Mikrofon \(Realtek Audio\)/,
+        ),
+      ).toBeVisible();
     });
 
     it("typing takes over from speaking", async () => {

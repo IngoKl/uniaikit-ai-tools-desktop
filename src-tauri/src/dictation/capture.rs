@@ -46,6 +46,13 @@ pub fn microphones() -> Vec<Microphone> {
     list
 }
 
+/// The name of the microphone a recording with `id` opens (the chosen one,
+/// or the default when it is gone or none is chosen), `None` when there is
+/// none. For the person to see which microphone listens.
+pub fn device_name(id: Option<&str>) -> Option<String> {
+    find_device(id).map(|device| device.to_string())
+}
+
 fn find_device(id: Option<&str>) -> Option<cpal::Device> {
     let host = cpal::default_host();
     if let Some(id) = id {

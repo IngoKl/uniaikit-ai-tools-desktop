@@ -519,6 +519,15 @@ pub async fn agent_pill_listen(app: AppHandle, auto: bool) -> AppResult<voice::H
     Ok(voice::listen(&app, auto).await)
 }
 
+/// The name of the microphone the pill listens with (dictation's choice or
+/// the system default), for the pill to show. The pill only.
+#[tauri::command]
+pub async fn agent_pill_microphone(app: AppHandle) -> AppResult<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || voice::microphone_name(&app))
+        .await
+        .map_err(|e| AppError::Internal(format!("the microphone lookup did not finish: {e}")))
+}
+
 /// Cancels the pill's listening (Esc, typing). The pill only.
 #[tauri::command]
 pub async fn agent_pill_listen_cancel(voice: State<'_, voice::Voice>) -> AppResult<()> {

@@ -7,8 +7,11 @@
 //!   the person types. Audio and text never reach a log or the disk; the
 //!   text goes only to the pill, as the answer of its own command (never in
 //!   an event: events are not isolated between windows).
+//! - **Which microphone.** Dictation's choice (Settings → Dictation), else
+//!   the Windows default; the pill names it ([`microphone_name`]).
 //! - **When it ends.** The pill listens from the moment it asks: speech
-//!   followed by [`END_SILENCE`] of quiet ends it ([`Endpointer`]); no speech
+//!   (measured against the room, [`Endpointer`]) followed by
+//!   [`END_SILENCE`] of quiet ends it; no speech
 //!   within [`NO_SPEECH`] gives [`Heard::Nothing`]; at most [`MAX_SECONDS`].
 //! - **Visible and cancelable.** While it listens the core emits the meter
 //!   value (`agent-pill:voice-level`, a number only) to the pill, which shows
@@ -37,9 +40,20 @@ pub const END_SILENCE: Duration = Duration::from_millis(1200);
 pub const NO_SPEECH: Duration = Duration::from_secs(8);
 /// The longest a spoken task may be.
 pub const MAX_SECONDS: u32 = 30;
-/// The meter value (0 at −60 dBFS, 1 at 0 dBFS) above which it is speech
-/// (about −27 dBFS).
-pub const SPEECH_LEVEL: f32 = 0.55;
+/// How far above the room's quiet a meter value must be to count as speech
+/// (the meter is 0 at −60 dBFS and 1 at 0 dBFS, so 0.15 is 9 dB).
+pub const SPEECH_ABOVE_QUIET: f32 = 0.15;
+/// A meter value below this is never speech, however quiet the room
+/// (about −48 dBFS).
+pub const SPEECH_FLOOR: f32 = 0.2;
+/// How fast the quiet the endpointer measures may rise per meter value
+/// (about every 60 ms) while the room is near it: a little louder room is
+/// learned within seconds.
+const QUIET_RISE: f32 = 0.004;
+/// How fast it may rise during what counts as speech: slowly, so a sentence
+/// is not learned as the room (pauses between words bring the quiet back
+/// down), but a fan that starts is, within about ten seconds.
+const QUIET_RISE_IN_SPEECH: f32 = 0.0005;
 /// How often the listening thread looks at the endpointer and the cancel flag.
 const POLL_EVERY: Duration = Duration::from_millis(50);
 
@@ -74,15 +88,33 @@ pub enum Verdict {
 }
 
 /// Ends listening after speech and a quiet moment (pure; tested below).
+///
+/// Speech is measured against the room, not a fixed loudness: microphones
+/// differ by 20 dB and more (a headset next to the mouth, a laptop's array
+/// at arm's length), so a fixed threshold misses quiet ones. The quiet is
+/// the lowest meter value so far, rising slowly ([`QUIET_RISE`]) when the
+/// room gets louder; a value [`SPEECH_ABOVE_QUIET`] above it, and at least
+/// [`SPEECH_FLOOR`], is speech.
 #[derive(Debug, Default)]
 pub struct Endpointer {
     last_speech: Option<Duration>,
+    quiet: Option<f32>,
 }
 
 impl Endpointer {
     /// `now`: time since listening began; `level`: the meter value.
     pub fn feed(&mut self, now: Duration, level: f32) -> Verdict {
-        if level >= SPEECH_LEVEL {
+        let quiet = match self.quiet {
+            Some(quiet) if level < quiet => level,
+            Some(quiet) if level < quiet + SPEECH_ABOVE_QUIET => {
+                quiet + QUIET_RISE.min(level - quiet)
+            }
+            Some(quiet) => quiet + QUIET_RISE_IN_SPEECH,
+            None => level,
+        };
+        self.quiet = Some(quiet);
+        let speech = level >= SPEECH_FLOOR && level >= quiet + SPEECH_ABOVE_QUIET;
+        if speech {
             self.last_speech = Some(now);
             return Verdict::Listening;
         }
@@ -162,6 +194,14 @@ pub async fn listen<R: Runtime>(app: &AppHandle<R>, auto: bool) -> Heard {
     heard
 }
 
+/// The name of the microphone the pill listens with: dictation's choice
+/// (Settings → Dictation), or the system default when none is chosen or
+/// it is gone. `None` without a microphone or without dictation.
+pub fn microphone_name<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    let dictation = app.try_state::<Dictation>()?;
+    crate::dictation::capture::device_name(dictation.microphone().as_deref())
+}
+
 /// Records on the calling (blocking) thread until the endpointer ends it,
 /// the cap is reached or `cancel` is set.
 fn record<R: Runtime>(
@@ -215,6 +255,51 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    #[test]
+    fn quiet_speech_on_a_quiet_microphone_is_heard() {
+        // A laptop microphone: the room at −54 dBFS (0.1), speech at −39 (0.35).
+        let mut end = Endpointer::default();
+        for at in (0..600).step_by(60) {
+            assert_eq!(end.feed(ms(at), 0.1), Verdict::Listening);
+        }
+        for at in (600..2400).step_by(60) {
+            assert_eq!(end.feed(ms(at), 0.35), Verdict::Listening);
+        }
+        assert_eq!(end.feed(ms(3000), 0.1), Verdict::Listening);
+        assert_eq!(end.feed(ms(3600), 0.1), Verdict::Ended, "spoke, then quiet");
+    }
+
+    #[test]
+    fn a_long_sentence_is_not_cut_off() {
+        let mut end = Endpointer::default();
+        end.feed(ms(0), 0.1);
+        let mut at = 60;
+        while at < 15_000 {
+            assert_eq!(end.feed(ms(at), 0.4), Verdict::Listening, "at {at} ms");
+            at += 60;
+        }
+    }
+
+    #[test]
+    fn a_noisy_room_alone_is_no_speech() {
+        // A fan at −36 dBFS (0.4): loud, but steady.
+        let mut end = Endpointer::default();
+        let mut at = 0;
+        while at < 8000 {
+            assert_eq!(end.feed(ms(at), 0.4), Verdict::Listening);
+            at += 60;
+        }
+        assert_eq!(end.feed(NO_SPEECH, 0.4), Verdict::NoSpeech);
+    }
+
+    #[test]
+    fn near_silence_is_never_speech() {
+        // A muted microphone's hiss rises a little above its own zero.
+        let mut end = Endpointer::default();
+        end.feed(ms(0), 0.0);
+        assert_eq!(end.feed(NO_SPEECH, 0.18), Verdict::NoSpeech);
     }
 
     #[test]

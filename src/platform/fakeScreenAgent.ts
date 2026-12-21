@@ -87,6 +87,8 @@ export interface FakeScreenAgentOptions {
    * opens, `unavailable` when asked (no dictation model).
    */
   listen?: (auto: boolean) => AgentVoiceHeard | Promise<AgentVoiceHeard>;
+  /** The microphone's name (`null`: none); default a Realtek one. */
+  microphone?: string | null;
 }
 
 export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): FakeScreenAgent {
@@ -171,6 +173,8 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
       cancelListening: async () => {
         listenCancels.count += 1;
       },
+      microphone: async () =>
+        options.microphone === undefined ? "Mikrofon (Realtek Audio)" : options.microphone,
       onVoiceLevel: (listener) => {
         voiceLevels.add(listener);
         return () => voiceLevels.delete(listener);
