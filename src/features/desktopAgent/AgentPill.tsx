@@ -44,6 +44,7 @@ import { useTranslation } from "react-i18next";
 import { REDUCED_MOTION } from "@/app/motion";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
+import { useMe } from "@/auth/session";
 import { MarkdownView } from "@/components/MarkdownView";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { type AgentPillState, type AgentVoiceHeard, STORE_KEYS } from "@/platform/bridge";
@@ -208,6 +209,9 @@ export function AgentPill() {
   const { bridge, appInfo } = useServices();
   const turn = useDesktopAgentTurn();
   const noticeSeen = useNoticeSeen();
+  // Older platforms send no model: the notice then names only the host.
+  const model = useMe().data?.computer_use_model ?? null;
+  const noticeValues = { host: instanceHost(appInfo.platformUrl ?? "") };
   const [task, setTask] = useState("");
   // „Ohne Rückfrage“: kept for the next task until the pill closes.
   const [bigRisksOnly, setBigRisksOnly] = useState(false);
@@ -479,7 +483,13 @@ export function AgentPill() {
                 {showNotice && (
                   <div className={styles.notice}>
                     <Caption1>
-                      {t("desktopAgent.notice", { host: instanceHost(appInfo.platformUrl ?? "") })}
+                      {model
+                        ? t("desktopAgent.noticeModel", {
+                            ...noticeValues,
+                            model: model.name,
+                            provider: model.provider,
+                          })
+                        : t("desktopAgent.notice", noticeValues)}
                     </Caption1>
                     <div className={styles.footer}>
                       <Button

@@ -1666,6 +1666,7 @@
     "off": "Nibdive is not available to you on this platform.",
     "signedOut": "Sign in to UniAiKit in the main window to use Nibdive.",
     "notice": "Nibdive is driven by a language model. It sees your screen while it works; the images go to the language model your institution has approved, through {{host}}, and are not stored. To stop: press Esc twice.",
+    "noticeModel": "Nibdive is driven by a language model. It sees your screen while it works; the images go to the language model your institution has approved, {{model}} from {{provider}}, through {{host}}, and are not stored. To stop: press Esc twice.",
     "noticeRead": "Got It",
     "task": "Task",
     "taskPlaceholder": "What should Nibdive do on your screen?",

@@ -398,6 +398,30 @@ describe("Nibdive pill", () => {
     expect(agent.states.at(-1)).toBe("input");
   });
 
+  it("names the approved model in the first-use notice when the platform sends it", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/me/`, () => {
+        return HttpResponse.json({
+          success: true,
+          user: {
+            id: "u1",
+            display_name: "Ingo",
+            email: null,
+            locale: "de",
+            credits: { balance: "1.00" },
+          },
+          device: null,
+          computer_use_model: { name: "Claude Sonnet", provider: "Anthropic" },
+        });
+      }),
+    );
+    await renderAgentPill({ noticeSeen: false });
+
+    expect(
+      await screen.findByText(/Nibdive wird von einem Sprachmodell gesteuert/),
+    ).toHaveTextContent("freigegebene Sprachmodell Claude Sonnet von Anthropic über platform.mock");
+  });
+
   it("describes both start buttons to screen readers, not only in a tooltip", async () => {
     await renderAgentPill();
 

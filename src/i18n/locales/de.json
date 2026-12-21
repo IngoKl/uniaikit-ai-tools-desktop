@@ -1666,6 +1666,7 @@
     "off": "Nibdive steht dir auf dieser Plattform nicht zur Verfügung.",
     "signedOut": "Melde dich im Hauptfenster von UniAiKit an, um Nibdive zu nutzen.",
     "notice": "Nibdive wird von einem Sprachmodell gesteuert. Während einer Aufgabe sieht Nibdive deinen Bildschirm; die Bilder gehen an das von deiner Einrichtung freigegebene Sprachmodell über {{host}} und werden nicht gespeichert. Stoppen: zweimal Esc drücken.",
+    "noticeModel": "Nibdive wird von einem Sprachmodell gesteuert. Während einer Aufgabe sieht Nibdive deinen Bildschirm; die Bilder gehen an das von deiner Einrichtung freigegebene Sprachmodell {{model}} von {{provider}} über {{host}} und werden nicht gespeichert. Stoppen: zweimal Esc drücken.",
     "noticeRead": "Verstanden",
     "task": "Aufgabe",
     "taskPlaceholder": "Was soll Nibdive am Bildschirm tun?",
