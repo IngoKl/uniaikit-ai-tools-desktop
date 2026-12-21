@@ -51,9 +51,13 @@
 //!   the one element of that name within a small radius in the same
 //!   window (`aim.rs`, UI Automation); none, several or another window
 //!   leave the point as it is.
+//! - **Named controls.** A new frame goes with the named controls of the
+//!   window in front and the taskbar (`controls.rs`, UI Automation, at most
+//!   400 ms), so the model can click a control's middle; every result says
+//!   how long the call took on the PC (`timing`).
 //!
 //! Files: `actions` (arguments), `keys`, `mapping` (frame → screen pixels),
-//! `change` (the gate), `capture`, `input`, `guard`, `pane`, `aim`, `act` (the whole call),
+//! `change` (the gate), `capture`, `input`, `guard`, `pane`, `aim`, `controls`, `act` (the whole call),
 //! `ink` (marks, their window and state), `pill` (the pill's window and shortcut).
 
 pub mod act;
@@ -61,6 +65,7 @@ pub mod actions;
 pub mod aim;
 pub mod capture;
 pub mod change;
+pub mod controls;
 pub mod guard;
 pub mod ink;
 pub mod input;

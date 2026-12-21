@@ -3755,8 +3755,27 @@ components:
 
         An empty `actions` list is a capture only (the turn's first call).
         The client executes the actions in order, waits for the screen to
-        settle and answers with `result: {done, changed, frame?: {width, height}, app?}`
-        (see `ToolResultForm`). `app` (optional) is the foreground app after
+        settle and answers with `result: {done, changed, frame?: {width, height}, app?, timing?, elements?}`
+        (see `ToolResultForm`).
+        `timing` (optional) is how long this call took on the PC, in whole
+        milliseconds: `{capture_ms?, act_ms?, settle_ms?}` (taking the frame,
+        running the actions, waiting for the screen to settle), each an
+        integer `0..600000`. It holds no content; the server uses it only to
+        tell where a turn spends its time. Any other shape is dropped, never
+        refused.
+        `elements` (optional, only with `changed: true`) are the named
+        controls of the window in front, as Windows UI Automation knows them,
+        so the model can click a control's middle instead of estimating it:
+        at most 80 of `{name, role, x, y, w, h}`. `name` is the control's
+        name (plain text, at most 80 characters; never an input field's
+        value), `role` its kind in lower case (`^[a-z_]{1,24}$`, open set,
+        e.g. `button`, `menu_item`, `tab_item`, `list_item`, `edit`,
+        `hyperlink`, `check_box`), `x`, `y`, `w`, `h` its box in pixels of
+        the frame sent with it (inside the frame, `w` and `h` at least 1).
+        A client leaves out controls without a name, off the frame or hidden.
+        The names are screen content like the frame: the server sends them
+        to the model as untrusted data and clears them once read. An entry
+        that does not fit is dropped, never refused. `app` (optional) is the foreground app after
         the batch ran and the screen settled: the lower-case base name of its
         executable (e.g. `powerpnt.exe`, pattern `^[a-z0-9._+-]{1,64}$`),
         sent with `changed: false` too. A client that sees the focus in web

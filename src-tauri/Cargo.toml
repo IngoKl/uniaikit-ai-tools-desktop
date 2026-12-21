@@ -94,7 +94,10 @@ clipboard-win = "5.5"
 # without it; only the element, its parent and three
 # properties are read, nothing is clicked or typed through it. `aim.rs`
 # also reads the name, rectangle and ids of the elements right around a
-# labelled click, in memory only, to aim it.
+# labelled click, in memory only, to aim it. `controls.rs` reads the name,
+# kind and rectangle of the named controls of the window in front and the
+# taskbar (never a value, nothing of a password field) to send along with a
+# new frame.
 uiautomation = { version = "0.25", default-features = false, features = ["input"] }
 
 [dev-dependencies]

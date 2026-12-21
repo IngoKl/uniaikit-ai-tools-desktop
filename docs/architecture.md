@@ -450,6 +450,22 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   middle of the one whose name carries the label, only when exactly one
   does and it is in the same top-level window as the point. Otherwise the
   point stays. Names are compared in memory and never logged or sent.
+- **Named controls.** With every new frame the core reads the named
+  controls of the window in front and of the taskbar through UI
+  Automation (`screen_agent/controls.rs`: buttons, menu and list items,
+  tabs, fields, links …; name, kind and rectangle only, never a field's
+  value, nothing of a password field) and sends them along as the
+  result's `elements` in frame pixels, at most 80. The platform gives them
+  to the model, which then clicks a control's middle instead of estimating
+  it. They leave the PC only with the frame that shows them, never while a
+  sensitive window is in front. The lookup runs on its own thread and is
+  given up after 400 ms (a huge web page sends no list); on this PC it took
+  about 0.15 to 0.5 s with VS Code in front, more the first time a Chromium
+  app is asked.
+- **Timing.** Every `screen_act` result carries `timing`
+  (`capture_ms`, `act_ms`, `settle_ms`): how long the call took on the PC,
+  no content. The platform adds it up into one activity line at the end of
+  a turn (where the time went: model, PC, transfer).
 - **Long tasks.** A turn may run for well over a hundred steps and about
   half an hour (the platform's limits, e.g. building a slide deck in
   PowerPoint or browsing a site). The client sets no step maximum and no

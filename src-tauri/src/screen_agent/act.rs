@@ -32,7 +32,9 @@
 //!    holds `done`, `changed`, `frame` (when a frame goes along) and `app`:
 //!    the foreground window's executable (`powerpnt.exe`) after the screen
 //!    settled, when known ([`guard::foreground_app`]), so the platform knows
-//!    which program a long task is in.
+//!    which program a long task is in; `timing`: the call's milliseconds on
+//!    the PC (capture, act, settle); and with a new frame `elements`: the
+//!    named controls in it ([`controls`]).
 //!
 //! With `expect_app` in the arguments (the platform sends it with a batch
 //! that starts in a document editor and types or presses keys there, since
@@ -58,6 +60,7 @@ use super::actions::{ScreenArgs, Step};
 use super::aim;
 use super::capture::{self, encode_jpeg};
 use super::change::{self, differs, Captured, Clock, RealClock, Sent};
+use super::controls::{self, Controls, FrameControl};
 use super::guard::{self, EscWatcher, UserWatch};
 use super::ink::{InkOp, InkTarget};
 use super::input::{Driver, Pointer, PAUSE_BETWEEN};
@@ -104,6 +107,31 @@ struct Reply {
     sent: Option<Sent>,
     /// The foreground window's executable after the screen settled.
     app: Option<String>,
+    /// Where the call's time went on this PC.
+    timing: Timing,
+    /// The named controls in the frame (`controls.rs`); only with a frame.
+    controls: Vec<FrameControl>,
+}
+
+/// The milliseconds of one call on the PC, sent as `result.timing`: taking
+/// the frame (with its JPEG and its controls), running the actions, waiting
+/// for the screen to settle. No content, only time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Timing {
+    capture: Duration,
+    act: Duration,
+    settle: Duration,
+}
+
+impl Timing {
+    fn json(self) -> Value {
+        let ms = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX).min(600_000);
+        json!({
+            "capture_ms": ms(self.capture),
+            "act_ms": ms(self.act),
+            "settle_ms": ms(self.settle),
+        })
+    }
 }
 
 /// What [`run_batch`] needs from the PC; the real one is [`Live`].
@@ -122,6 +150,8 @@ trait Machine {
     fn ink(&mut self, step: &Step, geometry: &Geometry);
     fn perform(&mut self, step: &Step, geometry: &Geometry) -> Result<(), ToolError>;
     fn release_all(&mut self);
+    /// The named controls in front, in pixels of the frame of `geometry`.
+    fn controls(&self, geometry: &Geometry) -> Vec<FrameControl>;
 }
 
 /// Runs `steps`, then looks at the screen. Always lets go of held keys when
@@ -157,6 +187,7 @@ fn batch(
     check_expected(machine)?;
     let checks = app_checks(steps);
     let mut done = 0;
+    let started = clock.elapsed();
     if let Some(geometry) = last.map(|sent| sent.geometry).filter(|_| !steps.is_empty()) {
         for (step, check_app) in steps.iter().zip(checks) {
             if step.is_ink() {
@@ -187,6 +218,7 @@ fn batch(
             clock.sleep(PAUSE_BETWEEN);
         }
     }
+    let acted = clock.elapsed();
     sensitive_check(machine)?;
     let frame = if steps.is_empty() {
         machine.capture()?
@@ -194,17 +226,35 @@ fn batch(
         let mut look = || machine.capture();
         change::settle(&mut look, clock)?
     };
+    let settled = clock.elapsed();
+    let looked = settled.saturating_sub(acted);
+    let mut timing = Timing {
+        act: acted.saturating_sub(started),
+        settle: if steps.is_empty() { Duration::ZERO } else { looked },
+        capture: if steps.is_empty() { looked } else { Duration::ZERO },
+    };
     // A password manager may have come up while the screen settled: this
     // frame must not leave the PC.
     sensitive_check(machine)?;
     let app = machine.foreground_app();
     let changed = last.is_none_or(|sent| differs(&sent.fingerprint, &frame.fingerprint));
     if !changed {
-        return Ok(Reply { done, changed, frame_size: None, jpeg: None, sent: None, app });
+        return Ok(Reply {
+            done,
+            changed,
+            frame_size: None,
+            jpeg: None,
+            sent: None,
+            app,
+            timing,
+            controls: Vec::new(),
+        });
     }
     let size = (frame.geometry.frame_width, frame.geometry.frame_height);
     let jpeg = encode_jpeg(&frame.image, size, quality)
         .map_err(|message| ToolError::new(ToolCode::CaptureFailed, message))?;
+    let controls = machine.controls(&frame.geometry);
+    timing.capture += clock.elapsed().saturating_sub(settled);
     Ok(Reply {
         done,
         changed,
@@ -212,6 +262,8 @@ fn batch(
         jpeg: Some(jpeg),
         sent: Some(Sent { fingerprint: frame.fingerprint, geometry: frame.geometry }),
         app,
+        timing,
+        controls,
     })
 }
 
@@ -333,6 +385,13 @@ impl Machine for Live {
 
     fn release_all(&mut self) {
         self.driver.release_all();
+    }
+
+    fn controls(&self, geometry: &Geometry) -> Vec<FrameControl> {
+        controls::Uia
+            .controls()
+            .map(|found| controls::in_frame(&found, geometry))
+            .unwrap_or_default()
     }
 }
 
@@ -496,6 +555,10 @@ async fn run(
             if let Some(app) = reply.app {
                 result["app"] = json!(app);
             }
+            result["timing"] = reply.timing.json();
+            if !reply.controls.is_empty() {
+                result["elements"] = json!(reply.controls);
+            }
             let output = ToolOutput {
                 result,
                 file: reply.jpeg.map(|bytes| (FRAME_NAME.to_owned(), bytes)),
@@ -606,6 +669,15 @@ mod tests {
         fn release_all(&mut self) {
             self.log.borrow_mut().push("release_all".into());
         }
+        fn controls(&self, geometry: &Geometry) -> Vec<FrameControl> {
+            self.log.borrow_mut().push("controls".into());
+            let found = [controls::Control {
+                name: "Speichern".into(),
+                role: "button",
+                rect: (30, 30, 90, 60),
+            }];
+            controls::in_frame(&found, geometry)
+        }
     }
 
     fn sent_of(fake: &Fake) -> Sent {
@@ -633,6 +705,40 @@ mod tests {
         let jpeg = reply.as_ref().and_then(|r| r.jpeg.clone()).unwrap_or_default();
         assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
         assert!(reply.is_some_and(|r| r.sent.is_some()));
+    }
+
+    #[test]
+    fn a_new_frame_carries_its_controls_and_every_answer_its_timing() {
+        let mut fake = Fake::new();
+        let last = sent_of(&fake);
+        let mut clock = FakeClock::default();
+        let reply = run_batch(&mut fake, &mut clock, &[click()], 70, Some(&last), None).ok();
+        let reply = reply.as_ref();
+        let names: Vec<&str> =
+            reply.map(|r| r.controls.iter().map(|c| c.name.as_str()).collect()).unwrap_or_default();
+        assert_eq!(names, ["Speichern"]);
+        let timing = reply.map(|r| r.timing).unwrap_or_default();
+        assert!(timing.act >= PAUSE_BETWEEN, "{timing:?}");
+        assert!(timing.settle > Duration::ZERO, "{timing:?}");
+        let json = timing.json();
+        assert!(json["act_ms"].as_u64().is_some() && json["capture_ms"].as_u64().is_some());
+
+        let mut same = Fake::new();
+        let unchanged =
+            run_batch(&mut same, &mut FakeClock::default(), &[], 70, Some(&last), None).ok();
+        assert!(unchanged.is_some_and(|r| r.controls.is_empty()));
+        assert!(!same.log().contains(&"controls".to_owned()), "no frame, no controls");
+    }
+
+    #[test]
+    fn a_sensitive_window_after_settling_reads_no_controls() {
+        let mut fake = Fake::new();
+        fake.sensitive_from = Some(5);
+        let last = sent_of(&fake);
+        let reply =
+            run_batch(&mut fake, &mut FakeClock::default(), &[click()], 70, Some(&last), None);
+        assert!(reply.is_err());
+        assert!(!fake.log().contains(&"controls".to_owned()));
     }
 
     #[test]
