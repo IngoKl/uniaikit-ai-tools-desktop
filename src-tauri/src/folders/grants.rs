@@ -103,11 +103,24 @@ impl Grants {
         self.lock.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn load(&self) -> Vec<StoredGrant> {
-        std::fs::read(&self.file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    /// The grants on disk. No file is no grants. A file that cannot be read
+    /// is an error, so the next `add` never overwrites grants that are only
+    /// out of reach for a moment. A file that is not valid JSON is moved
+    /// aside (`grants.json.damaged`) and counts as empty: the person grants
+    /// the folders again, and the damaged copy stays for a manual rescue.
+    fn load(&self) -> AppResult<Vec<StoredGrant>> {
+        let bytes = match std::fs::read(&self.file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(AppError::FileReadFailed(e.to_string())),
+        };
+        serde_json::from_slice(&bytes).or_else(|e| {
+            let aside = self.file.with_extension("json.damaged");
+            log::error!("{GRANTS_FILE} is damaged ({e}); keeping it as {}", aside.display());
+            std::fs::rename(&self.file, &aside)
+                .map_err(|e| AppError::FileWriteFailed(e.to_string()))?;
+            Ok(Vec::new())
+        })
     }
 
     /// Writes through a temporary file, so a crash never leaves half a file
@@ -126,7 +139,13 @@ impl Grants {
 
     pub fn list(&self) -> Vec<LocalFolderGrant> {
         let _guard = self.locked();
-        self.load().iter().map(StoredGrant::public).collect()
+        self.load().map_or_else(
+            |e| {
+                log::warn!("the folder grants cannot be listed: {e}");
+                Vec::new()
+            },
+            |grants| grants.iter().map(StoredGrant::public).collect(),
+        )
     }
 
     /// Keeps a grant for `path`; the same folder again keeps its id and
@@ -137,7 +156,7 @@ impl Grants {
             return Err(AppError::FolderNotAllowed);
         }
         let _guard = self.locked();
-        let mut grants = self.load();
+        let mut grants = self.load()?;
         if let Some(existing) = grants.iter_mut().find(|g| g.path == canonical) {
             existing.writable = writable;
             let public = existing.public();
@@ -159,7 +178,7 @@ impl Grants {
 
     pub fn remove(&self, grant: &str) -> AppResult<()> {
         let _guard = self.locked();
-        let mut grants = self.load();
+        let mut grants = self.load()?;
         let before = grants.len();
         grants.retain(|g| g.grant != grant);
         if grants.len() == before {
@@ -172,7 +191,7 @@ impl Grants {
     /// vanished or became a link elsewhere is no longer the grant.
     pub fn root(&self, grant: &str) -> Option<GrantRoot> {
         let _guard = self.locked();
-        let stored = self.load().into_iter().find(|g| g.grant == grant)?;
+        let stored = self.load().ok()?.into_iter().find(|g| g.grant == grant)?;
         let canonical = std::fs::canonicalize(&stored.path).ok()?;
         (canonical == stored.path && canonical.is_dir())
             .then_some(GrantRoot { root: canonical, writable: stored.writable })
@@ -212,6 +231,41 @@ mod tests {
         assert!(grants.remove(&added.grant).is_ok());
         assert!(grants.root(&added.grant).is_none());
         assert!(grants.list().is_empty());
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_aside_and_not_overwritten() {
+        let data = TempDir::new();
+        let folder = TempDir::new();
+        let grants = Grants::new(&data.0);
+        let file = data.0.join(GRANTS_FILE);
+        std::fs::write(&file, b"[{\"grant\": \"a\", ").unwrap_or_default();
+
+        // Nothing is granted, but the damaged file is not lost.
+        assert!(grants.list().is_empty());
+        let aside = data.0.join("grants.json.damaged");
+        assert_eq!(std::fs::read(&aside).ok().as_deref(), Some(&b"[{\"grant\": \"a\", "[..]));
+
+        let Ok(added) = grants.add(&folder.0, true, &no_denials()) else { panic!("add failed") };
+        assert_eq!(grants.list(), vec![added]);
+        assert!(aside.exists());
+    }
+
+    #[test]
+    fn an_unreadable_file_is_an_error_and_is_not_overwritten() {
+        let data = TempDir::new();
+        let folder = TempDir::new();
+        let grants = Grants::new(&data.0);
+        // A directory where the file belongs: reading it fails, it is not "no grants".
+        std::fs::create_dir(data.0.join(GRANTS_FILE)).unwrap_or_default();
+
+        assert!(matches!(
+            grants.add(&folder.0, false, &no_denials()),
+            Err(AppError::FileReadFailed(_))
+        ));
+        assert!(matches!(grants.remove("x"), Err(AppError::FileReadFailed(_))));
+        assert!(grants.list().is_empty());
+        assert!(data.0.join(GRANTS_FILE).is_dir());
     }
 
     #[test]
