@@ -1,9 +1,11 @@
 # Accounts and Devices
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/auth/` (`mod.rs`, `oauth.rs`, `store.rs`, `loopback.rs`), `src-tauri/src/http.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/poller.rs`, `src-tauri/src/activity.rs`, `src-tauri/src/notify.rs`, `src-tauri/src/reminders.rs`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 How the app signs a person in, what it sends with every request and what it
 polls in the background. The platform's side (the device row, the consent, the
@@ -79,10 +81,18 @@ network.
 - **Single instance.** All of this goes to the one chosen instance; the refresh
   token is keyed by it, so a token never goes to another instance.
 
-## Limits
+## Gaps
+
+### Open Items
 
 - The Credential Manager entry is readable by processes of the same Windows
-  user; protecting the Windows account is the operator's and the person's
-  measure.
-- Toast content in the Windows notification history is outside the app's
-  control.
+  user (`src-tauri/src/auth/store.rs`).
+- Toast content (subject, sender name, appointment title, tool name) is handed
+  to Windows and can stay in the notification history and show on a locked
+  screen (`src-tauri/src/notify.rs`); the app does not control it.
+
+### Operator Checks
+
+- Set the PCs' notification policy, or have people turn toasts off
+  (`settings.notifications`, `settings.inbox_toasts`).
+- Protecting the Windows account is the operator's and the person's measure.

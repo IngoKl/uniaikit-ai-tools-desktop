@@ -1,21 +1,29 @@
 # Compliance Frameworks
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Index
 Primary source files: `docs/compliance/frameworks/`
 Last verified: 2026-12-21
 
-How the Desktop App stands toward the laws and standards the platform's
+One row per law or standard the platform's
 [Frameworks](../../../../uniaikit-ai-tools/docs/compliance/frameworks/README.md)
-section covers. The app is not certified against, and claims no compliance with,
-any of them. A page here exists only where the app has something of its own to
-say; for every other framework (ISO/IEC 27001, 27701, 42001 and 27090, SOC 2,
-BSI C5, NIS2, copyright) read the platform's page and apply it to the app as
-software the institution lets its people install.
+section lists. A row with an app page links to it; every other row links to the
+platform's page, and no app-specific page exists for it.
 
-| Page                                            | What the app adds                                                                                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| [GDPR](gdpr.md)                                 | What the app does toward the principles and the data subject rights, and what stays with the operator                 |
-| [EU AI Act](eu-ai-act.md)                       | The disclosure lines in the app, the oversight controls of Nibdive and what the platform's classification leaves open |
-| [Accessibility](accessibility.md)               | The app's accessibility measures and what no document states yet                                                      |
-| [Cyber Resilience Act](cyber-resilience-act.md) | What the repository provides for a distributed Windows installer and what it lacks                                    |
+The project is not certified against, and makes no claim of compliance with, any standard below.
+
+| Standard             | Page                                                                                                                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GDPR                 | [App page](gdpr.md)                                                                                                                                                                                               |
+| EU AI Act            | [App page](eu-ai-act.md)                                                                                                                                                                                          |
+| Copyright            | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/copyright.md); no app-specific page exists                                                                                               |
+| Accessibility Law    | [App page](accessibility.md)                                                                                                                                                                                      |
+| Cyber Resilience Act | [App page](cyber-resilience-act.md)                                                                                                                                                                               |
+| NIS2                 | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/nis2.md); no app-specific page exists                                                                                                    |
+| WCAG                 | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/wcag.md); no app-specific page exists, the app's measures are in the [Accessibility](accessibility.md) page                              |
+| ISO/IEC 27001        | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/iso-27001.md); no app-specific page exists, the app's controls are in [Information Security](../information-security/README.md)          |
+| ISO/IEC 27701        | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/iso-27701.md); no app-specific page exists                                                                                               |
+| ISO/IEC 42001        | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/iso-42001.md); no app-specific page exists                                                                                               |
+| ISO/IEC 27090        | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/iso-27090.md); no app-specific page exists, Nibdive's handling of screen content is in [Isolation](../information-security/isolation.md) |
+| SOC 2                | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/soc2.md); no app-specific page exists                                                                                                    |
+| BSI C5               | [Platform page](../../../../uniaikit-ai-tools/docs/compliance/frameworks/bsi-c5.md); no app-specific page exists                                                                                                  |

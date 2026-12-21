@@ -1,9 +1,11 @@
 # Retention and Deletion
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/auth/mod.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/folders/tools/write.rs`, `src-tauri/src/meetings/`, `src-tauri/src/dictation/models.rs`, `src-tauri/tauri.conf.json`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 How long the app keeps each local item and what deletes it. The app's own
 age limits are three: 30 days for the earlier versions of replaced files, 30
@@ -39,7 +41,7 @@ which the operator configures.
 | Deletes a recording            | The recording's folder, to the Recycle Bin                                                                                                                                                                    |
 | Removes a granted folder       | The grant; the files in the folder are untouched                                                                                                                                                              |
 | Deletes a speech model         | The model's folder                                                                                                                                                                                            |
-| Uninstalls the app             | The program files. The installer is Tauri's NSIS installer with no custom uninstall step; whether it offers to delete the data folders is Tauri's default and has not been verified here                      |
+| Uninstalls the app             | The program files. The installer is Tauri's NSIS installer with no custom uninstall step; **Unverified:** whether it offers to delete the data folders                                                        |
 | Deletes the folders by hand    | `%LOCALAPPDATA%\de.uniaikit.desktop\` (store, recordings, grants, versions, models, the web view's profile) and `%APPDATA%\de.uniaikit.desktop\` (the instance address, the window state)                     |
 | Removes the credential by hand | „UniAiKit Desktop“ in Windows Credential Manager, if a sign-out could not delete it                                                                                                                           |
 
@@ -47,17 +49,25 @@ A person who leaves the institution needs the platform's account deletion
 ([GDPR](../../../../uniaikit-ai-tools/docs/compliance/frameworks/gdpr.md)) and, on a shared or returned PC,
 the steps above: account deletion on the platform does not reach files on the PC.
 
-## Limits
+## Gaps
+
+### Open Items
 
 - Recordings, grants and the web view's profile outlive a sign-out. The files
-  are plain files under the Windows user's profile: anyone who uses that Windows
-  account can read them, whatever the account key in the folder name.
-- The 30 days are constants in the app, not a setting; an operator who wants
-  other windows has none to set. A recording's audio is deleted, its
-  transcript and analyses stay, and the recording keeps its length. Nib's
-  transcript is pruned when the Nib view reads it (`pruneTranscript`), so a
-  transcript Nib never opens again is removed by sign-out only. This is an
-  [operator decision](../operator-privacy-notice/decisions.md#local-data).
-- The sweep runs at startup for every account of the instance, not at the 30th
-  day: audio can outlive the window by as long as the app stays closed or
-  running without a restart.
+  are plain files under the Windows user's profile: anyone who uses that
+  Windows account can read them, whatever the account key in the folder name.
+- The 30 days are constants in the app (`src-tauri/src/meetings/storage.rs`,
+  `src-tauri/src/folders/mod.rs`, `src/features/nib/transcript.ts`), not
+  settings. A recording's audio is deleted, its transcript and analyses stay.
+- Nib's transcript is pruned when the Nib view reads it (`pruneTranscript`), so
+  a transcript Nib never opens again is removed by sign-out only.
+- The sweep runs at startup for every account of the instance, not on the 30th
+  day: audio can outlive the window while the app stays running without a
+  restart.
+- **Unverified:** whether Tauri's NSIS installer offers to delete the data
+  folders on uninstall; the installer has no custom uninstall step.
+
+### Operator Checks
+
+- Operator decision needed: whether a retention rule is needed for the PC
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#local-data)).

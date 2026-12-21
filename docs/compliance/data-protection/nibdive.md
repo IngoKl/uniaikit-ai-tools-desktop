@@ -1,9 +1,11 @@
 # Nibdive on the PC
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/screen_agent/` (`act.rs`, `capture.rs`, `change.rs`, `controls.rs`, `guard.rs`, `pill.rs`, `ink.rs`, `voice.rs`, `keys.rs`), `src/features/desktopAgent/`, `src-tauri/src/store.rs`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 Nibdive lets a vision model operate the PC for one task the person typed or
 spoke. The loop runs on the platform; the app takes the screenshots, runs the
@@ -91,8 +93,7 @@ while it works and that the images go to the instance's host and the model
 chosen there and are not stored (`desktopAgent.notice`); „Verstanden“ is kept
 as `ui.desktop_agent_notice_seen`, which the sign-out wipe clears, so the
 notice returns after the next sign-in. The settings repeat that a language
-model drives Nibdive. The notice names the instance's host, not the model
-provider or its country.
+model drives Nibdive.
 
 ## Kept on the PC
 
@@ -103,13 +104,24 @@ lines of the agent, ten history entries and a bounded activity list, and drops
 them when it closes. No frame, control name, typed text, audio or task text is
 written anywhere.
 
-## Limits
+## Gaps
 
-The deny list and the confirmation rules reduce what the model can see and do
-and do not remove it: they see program names and the labels the model gives,
-and what the screen shows can mislead the model. Everything on the screen
-reaches the provider of the run, including other people's messages, documents
-and personal data, while the task runs. Whether that is acceptable, and what
-staff are told, is an operator decision
-([Operator Decisions](../operator-privacy-notice/decisions.md#nibdive)); the
-exposure is summarized in [Risk Assessment](../risk-assessment/README.md).
+### Open Items
+
+- The deny list and the confirmation rules reduce what the model can see and
+  do and do not remove it: they see program names and the labels the model
+  gives, and what the screen shows can mislead the model
+  (`src-tauri/src/screen_agent/guard.rs`).
+- The sensitive-window list looks at the foreground window only; a password
+  manager, a mail window or a document visible but not in front is in the frame.
+- The first-use notice names the instance's host, not the model provider or its
+  country (`desktopAgent.notice` in `src/i18n/locales/de.json`).
+- Everything on the screen reaches the provider of the run while the task
+  runs, including other people's messages, documents and personal data.
+
+### Operator Checks
+
+- Operator decision needed: whether that exposure is acceptable and what staff
+  are told ([Operator Decisions](../operator-privacy-notice/decisions.md#nibdive)).
+- The exposure is summarized in [Risk Assessment](../risk-assessment/feature-exposure.md); the
+  EU AI Act reading is in [EU AI Act](../frameworks/eu-ai-act.md#gaps).

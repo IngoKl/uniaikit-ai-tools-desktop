@@ -1,9 +1,11 @@
 # Isolation Between the Web View and the Core
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/capabilities/*.json`, `src-tauri/build.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/config.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [Cyber Resilience Act](../frameworks/cyber-resilience-act.md).
 
 The app's security rests on a split: the web view renders and the Rust core does
 everything that touches the PC, a token or the network. This page lists the
@@ -21,19 +23,34 @@ controls of that split. The rules and their reasons are in
 | The core checks what the web view hands it | Run and call ids are plain tokens; a folder call's tool, arguments and paths are validated against the grant; a Nibdive batch is validated against limits and a key whitelist; a save goes through a one-time token, never a path from the web view                                                                                                                       |
 | Secrets stay in the core                   | The refresh token lives in Credential Manager and is single-flight refreshed; the web view sees access tokens only, in memory                                                                                                                                                                                                                                             |
 | Events carry nothing sensitive             | Tauri does not fully isolate events between windows, so events carry ids, counts or nothing; text such as an appointment's title, a task's words or the marks of the ink is pulled by the window that needs it, through a command only its capability grants                                                                                                              |
-| The instance address is checked            | `https://` is required except for `localhost`; the core probes the address with `GET /api/v1/client/config/` without following redirects and caps the answer at 256 KiB (64 KiB for token answers)                                                                                                                                                                        |
+| The instance address is checked            | `https://` is required except for loopback addresses (`127.0.0.1`, `localhost`, `[::1]`; `src-tauri/src/config.rs`); the core probes the address with `GET /api/v1/client/config/` without following redirects and caps the answer at 256 KiB (64 KiB for token answers)                                                                                                  |
 | Store namespaces                           | The web view may read and write only `settings.*`, `nib.*` and `ui.*`; a new namespace for it is reviewed like a new permission                                                                                                                                                                                                                                           |
 | Untrusted output                           | Model text renders only through `MarkdownView`: no raw HTML, no remote images, links only `http`, `https` and `mailto`, opened through the core                                                                                                                                                                                                                           |
 | No `unsafe`                                | The app's Rust crate forbids `unsafe_code`; the capture, input and Windows access go through safe wrapper crates                                                                                                                                                                                                                                                          |
 | The loopback sign-in                       | PKCE; the listener binds `127.0.0.1` only                                                                                                                                                                                                                                                                                                                                 |
 
-## Known Gaps
+## Gaps
 
-| Gap                                                          | What it means                                                                                                                                                                                                                                                                                                                        | Source                                                               |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| The core trusts the pill's `confirmed` for Nibdive           | The platform's confirmation gate is the authority; the core re-checks only risky key combinations and otherwise takes `confirmed` from the pill window. A compromised pill could pass a confirmation it was not given. The architecture notes that the core should fetch the pending call and confirmation from the platform instead | [architecture: Security Notes](../../architecture.md#security-notes) |
-| Web panes inside an editor                                   | A pane the UI Automation lookup cannot see counts as the editor, so the platform may relax its confirmation for typing there                                                                                                                                                                                                         | same                                                                 |
-| `img-src` allows any `https` host                            | A tool icon of kind „image“ is requested by the web view directly, so the host named by the platform sees the PC's IP address                                                                                                                                                                                                        | `tauri.conf.json`                                                    |
-| The web view's profile is not cleared on sign-out            | WebView2's own cache stays until the folder is removed                                                                                                                                                                                                                                                                               | [Local Data](../data-protection/local-data.md#the-web-view)          |
-| UI Automation reading turns on Chromium's accessibility tree | Reading the focused element for the pane check makes a Chromium pane build its accessibility tree                                                                                                                                                                                                                                    | [architecture: Security Notes](../../architecture.md#security-notes) |
-| Elevated windows                                             | Pasting or typing into an elevated window fails silently (UIPI)                                                                                                                                                                                                                                                                      | [Dictation](../data-protection/dictation.md)                         |
+### Open Items
+
+- The core trusts the pill's `confirmed` for Nibdive: the platform's
+  confirmation gate is the authority; the core re-checks only risky key
+  combinations (`src-tauri/src/screen_agent/keys.rs`) and otherwise takes
+  `confirmed` from the pill window. A compromised pill could pass a
+  confirmation it was not given
+  ([architecture: Security Notes](../../architecture.md#security-notes)).
+- A web pane inside an editor that the UI Automation lookup cannot see counts as
+  the editor, so the platform may relax its confirmation for typing there
+  (`src-tauri/src/screen_agent/pane.rs`).
+- `img-src` allows any `https` host (`src-tauri/tauri.conf.json`): a tool icon
+  of kind „image“ is requested by the web view directly, so the host the
+  platform names sees the PC's IP address.
+- The web view's profile is not cleared on sign-out
+  ([Local Data](../data-protection/local-data.md#the-web-view)).
+- Reading the focused element for the pane check makes a Chromium pane build its
+  accessibility tree ([architecture: Security Notes](../../architecture.md#security-notes)).
+- Pasting or typing into an elevated window fails silently (UIPI;
+  [Dictation](../data-protection/dictation.md#gaps)).
+- No app-specific page exists for ISO/IEC 27090 although Nibdive reads screen
+  content: instruction-like text on the screen is data to the platform, and the
+  model can still be misled ([Risk Assessment](../risk-assessment/feature-exposure.md)).

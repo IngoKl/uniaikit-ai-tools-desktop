@@ -1,9 +1,11 @@
 # Recipients
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/lib.rs`, `src-tauri/src/http.rs`, `src-tauri/src/dictation/download.rs`, `src-tauri/src/updater.rs`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 Every network destination the app contacts, and what each receives. The
 platform's list of what reaches model, speech and other providers is
@@ -42,3 +44,21 @@ platform's
 Whether the update check to GitHub, the installer's request to Microsoft and the
 download hosts of a dictation catalog need an entry of their own is an
 [operator decision](../operator-privacy-notice/decisions.md#updates).
+
+## Gaps
+
+### Open Items
+
+- An image host named by the platform sees the PC's IP address when the web
+  view loads a tool icon (`img-src` in `src-tauri/tauri.conf.json`).
+- The update check to GitHub cannot be turned off in an unlocked build
+  (`src-tauri/src/updater.rs`).
+
+### Operator Checks
+
+- Operator decision needed: whether GitHub, Microsoft and the download hosts of
+  a dictation catalog need an entry of their own
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#updates)).
+- Operator decision needed: the location and transfer mechanisms of the
+  instance and the providers behind it (platform
+  [Operator Decisions](../../../../uniaikit-ai-tools/docs/compliance/operator-privacy-notice/decisions.md#recipients-processors-and-transfers)).

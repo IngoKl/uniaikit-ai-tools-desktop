@@ -1,9 +1,11 @@
 # Local Data
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/meetings/storage.rs`, `src-tauri/src/dictation/models.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/auth/store.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 Everything the app writes on the PC, where, and what deletes it. Design:
 [architecture: Local Data](../../architecture.md#local-data). The web view
@@ -63,7 +65,7 @@ stores nothing in it on purpose: all platform requests go through the core, and
 the UI keeps no data in `localStorage`. The app does not clear that profile on
 sign-out; what the web view caches (static assets, images loaded through the
 `img-src` allowance, see [Isolation](../information-security/isolation.md)) is
-WebView2's. This page has not verified what that profile contains in practice.
+WebView2's. **Unverified:** what that profile contains in practice.
 
 ## Windows and the Clipboard
 
@@ -82,3 +84,21 @@ WebView2's. This page has not verified what that profile contains in practice.
 
 [Retention](retention.md#deleting-local-data) lists, per item, how the person
 deletes it and what happens on uninstall.
+
+## Gaps
+
+### Open Items
+
+- The app does not encrypt the local files: the store, grants, versions and
+  recordings are plain files in the Windows profile
+  (`src-tauri/src/store.rs`, `src-tauri/src/meetings/storage.rs`).
+- The app writes no log file and no crash dump, so what it did on a PC cannot
+  be reconstructed from the PC; the platform's records are the trail.
+- The web view's profile is not cleared on sign-out. **Unverified:** what it
+  contains in practice.
+
+### Operator Checks
+
+- Require disk encryption and a protected Windows account on every PC that runs
+  the app, and decide which PCs may be used
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#roles-and-notice)).

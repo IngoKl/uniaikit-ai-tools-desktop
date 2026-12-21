@@ -1,9 +1,11 @@
 # Dictation
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/dictation/` (`capture.rs`, `pipeline.rs`, `runs.rs`, `catalog.rs`, `download.rs`, `archive.rs`, `models.rs`, `paste.rs`, `hotkey.rs`, `settings.rs`), `src-tauri/build.rs`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 Push-to-talk dictation: the person holds a button, speaks, lets go, and the text
 is pasted at the cursor in any app. Design:
@@ -71,9 +73,18 @@ without path escapes. The speech engine's DLLs and the bundled voice-activity
 model are checked against SHA-256 values pinned in `build.rs` when the app is
 built.
 
-## Known Limits
+## Gaps
 
-- A password field is not detected.
-- Which models and hosts a catalog names is the platform's decision; the app
-  accepts any public `https` host (see
-  [Operator Decisions](../operator-privacy-notice/decisions.md#dictation)).
+### Open Items
+
+- A password field is not detected: dictating into one pastes like into any
+  field (`src-tauri/src/dictation/paste.rs`).
+- Pasting into an elevated window fails silently (`src-tauri/src/dictation/paste.rs`).
+- The app accepts any public `https` host a platform catalog names
+  (`src-tauri/src/dictation/catalog.rs`).
+
+### Operator Checks
+
+- Operator decision needed: the model source and the legal basis for voice
+  recordings sent to a speech provider
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#dictation)).

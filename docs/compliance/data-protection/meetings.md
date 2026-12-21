@@ -1,9 +1,11 @@
 # Meeting Recorder
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/meetings/` (`recorder.rs`, `capture.rs`, `storage.rs`, `transcribe.rs`, `document.rs`), `src/features/meetings/`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 The meeting recorder records the microphone and, if the person wants, the PC's
 own sound, keeps the recording on the PC and, when the person starts it,
@@ -56,12 +58,23 @@ Where a transcription runs is stated in the view („Zum Verschriftlichen wird
 das Audio in Teilen an die Plattform geschickt. Die Aufnahme selbst bleibt auf
 diesem PC.“ and, locally, „Das Audio bleibt auf diesem PC“).
 
-## Limits
+## Gaps
+
+### Open Items
 
 - A recording's audio is deleted 30 days after the recording began; the
   transcript and analyses stay until the person deletes the recording, and the
-  window is not a setting ([Retention](retention.md)).
+  window is not a setting (`src-tauri/src/meetings/storage.rs`,
+  [Retention](retention.md)).
 - A deleted recording goes to the Recycle Bin, so the audio stays recoverable
-  there until it is emptied.
-- The audio is not encrypted by the app; protection of the folder is the
-  PC's (disk encryption, user profile).
+  there until it is emptied (`src-tauri/src/meetings/mod.rs`).
+- The audio is not encrypted by the app.
+- The app collects no consent and records no attendee list.
+
+### Operator Checks
+
+- Operator decision needed: the institution's rule for informing participants
+  and the legal basis for transcripts that name other people
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#meeting-recorder)).
+- Protection of the recordings folder is the PC's (disk encryption, user
+  profile).

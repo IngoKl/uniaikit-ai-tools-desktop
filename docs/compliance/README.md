@@ -1,7 +1,7 @@
 # Compliance
 
 Audience: Operators, compliance officers and legal teams
-Status: Current implementation
+Status: Index
 Primary source files: `src-tauri/src/`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/`, `docs/architecture.md`
 Last verified: 2026-12-21
 
@@ -13,10 +13,15 @@ what is specific to the app and link to the platform's page for the rest. Read
 the platform's [Compliance overview](../../../uniaikit-ai-tools/docs/compliance/README.md)
 first.
 
+These pages follow the project's
+[Compliance Docs](https://github.com/IngoKl/uniaikit-ai-tools-meta/blob/main/design/language-design/compliance-docs.md)
+standard: core documents under `frameworks/`, deep dives in topic folders, a
+`## Gaps` section on every page.
+
 ## How These Pages Work
 
-- **They describe what the code does today.** Where a page and the code
-  disagree, the code is right and the page is wrong.
+- **They describe what the code does.** Every claim names its source; where a
+  page and the code disagree, the code is right and the page is wrong.
 - **They do not give legal advice.** A legal choice is named „Operator decision
   needed“ and listed in [Operator Decisions](operator-privacy-notice/decisions.md).
 - **They link instead of copying.** What the platform already says about the
@@ -39,25 +44,30 @@ so the platform's operator is the one party that receives the person's data.
 ## Principles the Code Follows
 
 - **One recipient.** All platform traffic goes to the one chosen instance,
-  through the Rust core; the web view has no other network permission
-  ([Recipients](data-protection/recipients.md),
+  through the Rust core; the web view's HTTP permission is scoped to it
+  (`src-tauri/src/lib.rs`, `src-tauri/capabilities/`;
+  [Recipients](data-protection/recipients.md),
   [Isolation](information-security/isolation.md)).
 - **Off until chosen.** Nibdive, local folders and voice for Nibdive are off
   until the operator and the person switch them on; usage reports ask first
-  ([Operator Settings](operator-privacy-notice/settings.md)).
+  (`src/features/telemetry/telemetry.ts`;
+  [Operator Settings](operator-privacy-notice/settings.md)).
 - **Little is kept on the PC.** Frames, dictation audio and typed text live in
-  memory; the local store is wiped on sign-out
-  ([Local Data](data-protection/local-data.md),
+  memory; the local store is wiped on sign-out (`src-tauri/src/store.rs`;
+  [Local Data](data-protection/local-data.md),
   [Retention](data-protection/retention.md)).
 - **The person stays in charge.** Nibdive stops on a mouse move, a key or
   Esc twice and asks before risky steps; a delete or an overwrite in a local
-  folder always asks ([Nibdive](data-protection/nibdive.md),
+  folder always asks (`src-tauri/src/screen_agent/guard.rs`,
+  `src-tauri/src/folders/confirm.rs`;
+  [Nibdive](data-protection/nibdive.md),
   [Local Folders](data-protection/local-folders.md)).
 - **Secrets stay in the core.** The refresh token is in Windows Credential
-  Manager and never enters the web view
-  ([Accounts and Devices](data-protection/accounts-and-devices.md)).
+  Manager and never enters the web view (`src-tauri/src/auth/store.rs`;
+  [Accounts and Devices](data-protection/accounts-and-devices.md)).
 - **The platform decides.** Content, permissions, credits and retention of what
-  was sent are the platform's; the app renders what it is sent.
+  was sent are the platform's; the app renders what it is sent
+  ([architecture](../architecture.md#what-lives-where)).
 
 ## Where to Go Next
 
@@ -65,8 +75,8 @@ so the platform's operator is the one party that receives the person's data.
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Data Protection](data-protection/README.md)                 | The data inventory: what the app reads, sends and keeps, per feature, with recipients and local retention                                                                     |
 | [Operator Privacy Notice](operator-privacy-notice/README.md) | What the notice must say about the app, the [settings](operator-privacy-notice/settings.md) that change it and the [Operator Decisions](operator-privacy-notice/decisions.md) |
-| [Frameworks](frameworks/README.md)                           | GDPR, EU AI Act, Cyber Resilience Act and accessibility as they touch the app                                                                                                 |
-| [Information Security](information-security/README.md)       | The controls, the update and supply-chain notes and the known gaps                                                                                                            |
+| [Frameworks](frameworks/README.md)                           | Every law and standard the platform lists: four with an app page, the rest linked to the platform                                                                             |
+| [Information Security](information-security/README.md)       | The controls, the update and supply-chain notes and their gaps                                                                                                                |
 | [Risk Assessment](risk-assessment/README.md)                 | Which features expose what, and where the safeguards stop                                                                                                                     |
 
 The platform's side of the same data flow:

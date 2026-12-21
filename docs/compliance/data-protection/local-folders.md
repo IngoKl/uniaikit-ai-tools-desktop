@@ -1,9 +1,11 @@
 # Local Folders and Files
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src-tauri/src/folders/` (`grants.rs`, `resolve.rs`, `execute.rs`, `confirm.rs`, `upload.rs`, `tools/`), `src-tauri/src/files.rs`, `src-tauri/src/documents.rs`, `src/components/toolForm/dropRules.ts`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 Two ways a file's content leaves the PC for the instance: a person picks or
 drops a file into a tool or a chat, or a chat turn asks the person's PC for
@@ -90,11 +92,20 @@ picked there (the web view gets an opaque handle, never a path), only while it
 is unchanged on disk, and only text (`md`, `txt`, at most 5 MiB). „KI-Hilfe“ is
 a normal platform tool run on the text the person sends.
 
-## Limits
+## Gaps
+
+### Open Items
 
 - A file the person grants or drops reaches the model provider of the run in
   full; the app does not remove personal data from it. The platform offers PII
   masking for tool inputs
   ([GDPR](../../../../uniaikit-ai-tools/docs/compliance/frameworks/gdpr.md)).
-- The previous content in `versions\` is not encrypted; the person's own folder
-  permissions protect it.
+- The previous content in `versions\` is not encrypted
+  (`src-tauri/src/folders/tools/write.rs`); the person's own folder permissions
+  protect it.
+
+### Operator Checks
+
+- Operator decision needed: which files a model may read and what the model
+  provider receives of them
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#local-folders)).

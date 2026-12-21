@@ -1,9 +1,11 @@
 # Operator Decisions
 
 Audience: Operators, compliance officers and legal teams
-Status: Reference material, not legal advice
+Status: Deep dive
 Primary source files: `docs/compliance/`, `src-tauri/src/`, `src/features/`, `rest_api/models/desktop.py` (platform repository)
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md) and [EU AI Act](../frameworks/eu-ai-act.md).
 
 Every point the Desktop App's compliance pages leave to the operator: what to
 decide, why it matters, where the facts are and which setting exists. The
@@ -11,9 +13,9 @@ platform's list is the model and holds the decisions that arise on the
 platform, among them the controller, the legal-basis scheme, the processors and
 transfers and the retention windows
 ([Operator Decisions](../../../../uniaikit-ai-tools/docs/compliance/operator-privacy-notice/decisions.md));
-this page adds what the app brings with it. The project owner has recorded no
-initial assessment for any item here, so each is an open question. The app
-decides none of them.
+this page adds what the app brings with it. Each item is an open question unless it
+states an **Initial assessment (project owner):**. The app decides none of
+them.
 
 ## Roles and Notice
 
@@ -26,10 +28,11 @@ decides none of them.
   the disk and the user profile: the app keeps recordings, folder grants and
   Nib's transcript as plain files there
   ([Local Data](../data-protection/local-data.md)).
-- **AI disclosure in Nib and the Lernbegleitung.** The app shows the chat line
-  „Du chattest mit einer KI“ in chatbot chats and not in Nib's or the
-  Lernbegleitung's chat. Decide how those people are told, in the notice or on
-  the platform ([EU AI Act](../frameworks/eu-ai-act.md#disclosure-in-the-app)).
+- **AI disclosure.** The app shows the chat line „Du chattest mit einer KI“ in
+  chatbot chats, in Nib's chat and in the Lernbegleitung's chat; it does not
+  travel with text the person copies or saves. Decide how people are told
+  elsewhere, in the notice or on the platform
+  ([EU AI Act](../frameworks/eu-ai-act.md#disclosure-in-the-app)).
 - **Who may use it.** The role permission `use_desktop` and the switch
   `desktop_enabled` decide
   ([Operator Settings](settings.md)); decide which roles get it.
@@ -68,9 +71,10 @@ decides none of them.
   agent runs on a work PC; the platform raises the same question for other
   features
   ([features you enable](../../../../uniaikit-ai-tools/docs/compliance/operator-privacy-notice/decisions.md#features-you-enable-profiling-automated-decisions-and-the-eu-ai-act)).
-- **The EU AI Act role.** The platform declares no category for Nibdive and
-  gives an initial assessment of `limited`; confirm it for the deployment and
-  decide who oversees the use ([EU AI Act](../frameworks/eu-ai-act.md)).
+- **The EU AI Act role.** **Initial assessment (project owner):** Nibdive is
+  `limited`; the platform declares no category for it. Operator decision needed:
+  confirm it for the deployment and decide who oversees the use
+  ([EU AI Act](../frameworks/eu-ai-act.md)).
 
 ## Dictation
 
@@ -135,3 +139,17 @@ decides none of them.
   need the steps in [Retention](../data-protection/retention.md#deleting-local-data).
 - **Accessibility statement.** Decide whether the instance's statement covers the
   app ([Accessibility](../frameworks/accessibility.md)).
+
+## Gaps
+
+### Open Items
+
+- The app decides none of the items above. The only initial assessment of the
+  project owner is the EU AI Act category of Nibdive.
+- `desktop_watched_folders_enabled` has no app feature behind it
+  ([Operator Settings](settings.md#gaps)).
+
+### Operator Checks
+
+- Every section above is an operator decision; each reads „Decide“ and names the
+  facts and the setting.

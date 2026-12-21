@@ -1,9 +1,11 @@
 # Usage Reports and Updates
 
 Audience: Operators and compliance officers
-Status: Current implementation
+Status: Deep dive
 Primary source files: `src/features/telemetry/telemetry.ts`, `src/features/telemetry/TelemetryConsentDialog.tsx`, `src-tauri/src/updater.rs`, `src-tauri/tauri.conf.json`, `docs/releasing.md`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 The only two things the app sends that no tool run or chat asks for: an opt-in
 usage report to the instance, and an update check to GitHub. The app has no
@@ -58,3 +60,21 @@ GitHub acts for the update check as a recipient outside the platform operator's
 control. Whether to name it in the notice is an
 [operator decision](../operator-privacy-notice/decisions.md#updates). The
 signing key and its handling are in [Supply Chain](../information-security/supply-chain.md).
+
+## Gaps
+
+### Open Items
+
+- The update check cannot be turned off in the app; a locked build is the way
+  to stop it (`src-tauri/src/updater.rs`).
+- The consent text says „anonyme Nutzungsdaten“ (`src/i18n/locales/de.json`),
+  while the installation id is a random identifier the instance can attribute to
+  a sign-in through its request logs.
+
+### Operator Checks
+
+- Operator decision needed: whether the notice calls the report „anonym“ or
+  „pseudonym“
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#usage-reports)).
+- Operator decision needed: whether GitHub is named in the notice
+  ([Operator Decisions](../operator-privacy-notice/decisions.md#updates)).

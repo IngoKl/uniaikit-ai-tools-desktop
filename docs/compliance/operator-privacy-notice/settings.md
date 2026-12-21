@@ -1,9 +1,11 @@
 # Operator Settings
 
 Audience: Operators and compliance officers
-Status: Reference material, not legal advice
+Status: Deep dive
 Primary source files: `rest_api/models/desktop.py` (platform repository), `src/platform/bridge.ts`, `src-tauri/src/quick_bar.rs`, `src-tauri/src/dictation/settings.rs`, `docs/architecture.md`
 Last verified: 2026-12-21
+
+Deep dive for [GDPR](../frameworks/gdpr.md).
 
 The switches that decide what the Desktop App offers and sends, and what the
 notice has to say when each is on. The operator sets the first table on the
@@ -31,9 +33,10 @@ it does not list the Desktop App's switches, so this page does.
 | `desktop_chats_enabled`, `desktop_inbox_enabled`, `desktop_nib_enabled`, `desktop_learning_assistant_enabled`, `desktop_apps_enabled`, `desktop_editor_enabled`, `desktop_flashcards_enabled`, `desktop_courses_enabled`, `desktop_quick_bar_enabled` | On                         | Which views the app shows                                                           | What the platform's own notice says about the same feature on the web                                                                                       |
 | `desktop_min_client_version`, `desktop_latest_client_version`, `desktop_download_url`                                                                                                                                                                 | Per instance               | Which versions may connect (older ones get `426`), what the app offers to download  | Nothing                                                                                                                                                     |
 
-`desktop_watched_folders_enabled` („Überwachte Ordner“) is reported to the app,
-but the app has no watched-folders feature yet; the switch changes nothing and
-no folder is watched ([architecture](../../architecture.md#the-contract)).
+`desktop_watched_folders_enabled` („Überwachte Ordner“) is reported to the app as
+`features.watched_folders`; nothing in `src/` or `src-tauri/src/` reads it, so
+the switch changes nothing in the app and no folder is watched
+([Gaps](#gaps)).
 
 A person's role also decides who may use the app at all (`use_desktop`); room
 guests and LMS-only accounts without a password cannot sign in
@@ -61,3 +64,20 @@ The person can switch each of these on the PC; none is stored on the platform.
 Whether the operator wants any of these off for everyone has no setting in the
 app: a locked build fixes only the instance. An instance-wide switch is the
 platform's.
+
+## Gaps
+
+### Open Items
+
+- The platform switch `desktop_watched_folders_enabled` has no app feature
+  behind it: `features.watched_folders` appears only in the mock fixtures
+  (`src/mocks/fixtures.ts`) and the generated client.
+- No central control of the person's own switches: a locked build fixes only the
+  instance (`src/platform/bridge.ts`).
+
+### Operator Checks
+
+- Switch each feature of the first table on or off for the instance; the defaults
+  are in the table. An instance-wide switch is the platform's.
+- Operator decision needed: which of these switches to turn on
+  ([Operator Decisions](decisions.md)).
