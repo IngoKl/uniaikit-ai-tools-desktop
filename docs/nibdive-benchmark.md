@@ -46,9 +46,10 @@ which part is missing) or **Failed** (nothing usable, or Nibdive stopped).
 - **Task:** „Please draw a simple house.“
 - **Completion:** the canvas shows a house: a body with a roof on top.
 
-| Run | Date       | Time    | Steps | Completion                              | Notes                                                              |
-| --- | ---------- | ------- | ----- | --------------------------------------- | ------------------------------------------------------------------ |
-| 1   | 2026-12-21 | ≈ 245 s | 36    | Failed: three loose rectangles, no roof | Fast model Claude Haiku 5.5 (6 of 36 steps); stopped as a takeover |
+| Run | Date       | Time    | Steps | Completion                                               | Notes                                                                                    |
+| --- | ---------- | ------- | ----- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1   | 2026-12-21 | ≈ 245 s | 36    | Failed: three loose rectangles, no roof                  | Fast model Claude Haiku 5.5 (6 of 36 steps); stopped as a takeover                       |
+| 2   | 2026-12-21 | 272 s   | 50    | Partial: body, window and roof, roof off-center, no door | Claude Sonnet 5.5, fast model Haiku 5.5 (20 of 50 steps); looped on saving, not asked to |
 
 ## Adding a Scenario
 
