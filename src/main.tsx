@@ -8,6 +8,7 @@ import { createAppRouter } from "@/app/router";
 import { StartupErrorApp } from "@/app/StartupError";
 import { createServices, isConnected } from "@/app/services";
 import { createI18n } from "@/i18n";
+import { blockStrayDrops } from "@/lib/strayDrops";
 import { createPlatformBridge } from "@/platform";
 
 async function start(root: Root, i18n: i18n): Promise<void> {
@@ -50,6 +51,8 @@ async function startOrShowError(root: Root, i18n: i18n, attempt = 0): Promise<vo
 }
 
 async function bootstrap(): Promise<void> {
+  // The window's own drag-and-drop is off; a stray drop must not navigate it away.
+  blockStrayDrops();
   if (import.meta.env.MODE === "mock") {
     const { startMockWorker } = await import("@/mocks/browser");
     await startMockWorker();
