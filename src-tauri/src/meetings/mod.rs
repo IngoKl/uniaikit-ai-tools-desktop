@@ -366,11 +366,17 @@ impl Meetings {
     }
 
     /// Deletes the audio of recordings older than [`storage::KEEP_AUDIO`],
-    /// for every account of the instance; transcripts and analyses stay.
-    /// Runs on its own thread at startup, so it never waits for a sign-in.
+    /// for every account of the instance; transcripts and analyses stay, and
+    /// so does the audio of a recording that is being transcribed. Runs on
+    /// its own thread, so it never waits for a sign-in; at startup and then
+    /// daily (`retention.rs`).
     pub fn sweep_old_audio(&self) {
         let Some(base) = self.0.base.clone() else { return };
-        std::thread::spawn(move || storage::sweep_audio(&base, storage::KEEP_AUDIO, now_ms()));
+        let inner = Arc::clone(&self.0);
+        std::thread::spawn(move || {
+            let busy = |id: &str| lock(&inner.jobs).contains_key(id);
+            storage::sweep_audio(&base, storage::KEEP_AUDIO, now_ms(), &busy);
+        });
     }
 
     /// The signed-in account's folder of recordings.

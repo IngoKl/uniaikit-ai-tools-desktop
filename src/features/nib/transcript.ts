@@ -11,8 +11,10 @@
  * the history. Cards ride on the answer they came with, so their state
  * survives a restart. Messages older than `TRANSCRIPT_KEEP_DAYS` are dropped
  * when the transcript is read and again with every change
- * (`pruneTranscript`): the same 30 days the core keeps the earlier versions
- * of replaced files.
+ * (`pruneTranscript`), and the core prunes the stored transcript every 24
+ * hours whether or not the Nib view is open (`src-tauri/src/retention.rs`,
+ * which keeps the same number): the same 30 days the core keeps the earlier
+ * versions of replaced files.
  */
 import type { AssistantTurnRequest } from "@/api/types";
 import {

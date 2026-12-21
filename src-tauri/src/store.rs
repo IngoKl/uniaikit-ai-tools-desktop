@@ -73,6 +73,17 @@ pub mod keys {
     pub const DESKTOP_AGENT_NOTICE_SEEN: &str = "ui.desktop_agent_notice_seen";
 }
 
+/// What [`AppStore::update_value`] does with the value it was given.
+#[derive(Debug, PartialEq)]
+pub enum Update {
+    /// Leave the stored value as it is.
+    Keep,
+    /// Remove the key.
+    Remove,
+    /// Replace the value.
+    Set(serde_json::Value),
+}
+
 /// The account the store currently writes for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Account {
@@ -240,16 +251,43 @@ impl AppStore {
         if value.is_null() {
             return self.remove(key);
         }
+        let mut writes = lock(&self.0.writes);
+        self.write_locked(&mut writes, key, value)
+    }
+
+    /// Reads `key`, lets `change` decide and applies the answer, all under
+    /// the write lock, so a write of the web view cannot slip in between and
+    /// be overwritten. `change` gets the stored value (`None` when unset or
+    /// unreadable) and answers what to do with it.
+    pub fn update_value(
+        &self,
+        key: &str,
+        change: impl FnOnce(Option<serde_json::Value>) -> Update,
+    ) -> AppResult<()> {
+        let mut writes = lock(&self.0.writes);
+        let current = self.get_value(key)?;
+        match change(current) {
+            Update::Keep => Ok(()),
+            Update::Set(value) if !value.is_null() => self.write_locked(&mut writes, key, &value),
+            Update::Set(_) | Update::Remove => self.remove_locked(&mut writes, key),
+        }
+    }
+
+    fn write_locked(
+        &self,
+        writes: &mut Option<Usage>,
+        key: &str,
+        value: &serde_json::Value,
+    ) -> AppResult<()> {
         let bytes = serde_json::to_vec(value).map_err(|e| AppError::Internal(e.to_string()))?;
         if bytes.len() > MAX_VALUE_BYTES {
             return Err(AppError::StoreFull);
         }
         // The account is read under the lock, so a wipe cannot slip in between.
-        let mut writes = lock(&self.0.writes);
         let path = self.file(key)?;
         let dir = path.parent().ok_or_else(|| AppError::Internal("no store folder".into()))?;
         std::fs::create_dir_all(dir).map_err(|e| io(&e))?;
-        let usage = self.usage(&mut writes, dir)?;
+        let usage = self.usage(writes, dir)?;
         let existing = usage.sizes.get(key).copied();
         if existing.is_none() && usage.sizes.len() >= MAX_KEYS_PER_ACCOUNT {
             return Err(AppError::StoreFull);
@@ -284,6 +322,10 @@ impl AppStore {
 
     pub fn remove(&self, key: &str) -> AppResult<()> {
         let mut writes = lock(&self.0.writes);
+        self.remove_locked(&mut writes, key)
+    }
+
+    fn remove_locked(&self, writes: &mut Option<Usage>, key: &str) -> AppResult<()> {
         let path = self.file(key)?;
         match std::fs::remove_file(path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(&error)),

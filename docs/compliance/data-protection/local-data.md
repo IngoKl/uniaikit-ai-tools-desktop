@@ -2,7 +2,7 @@
 
 Audience: Operators and compliance officers
 Status: Deep dive
-Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/meetings/storage.rs`, `src-tauri/src/dictation/models.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/auth/store.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/webview_profile.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
+Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/retention.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/meetings/storage.rs`, `src-tauri/src/dictation/models.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/auth/store.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/webview_profile.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
 Last verified: 2026-12-21
 
 Deep dive for [GDPR](../frameworks/gdpr.md).
@@ -32,8 +32,9 @@ The store's keys are `namespace.name`; the web view may use only `settings.*`,
 (4 MiB per value, 32 MiB and 512 keys per account). Tokens, file contents from
 local folders and anything the platform already keeps (messages, runs, chats)
 are never stored here. Nib's transcript is the one store value that holds
-conversation text; its messages are dropped after 30 days (when the Nib view
-reads it) and the size cap applies as well.
+conversation text; its messages are dropped after 30 days (the core prunes the stored
+transcript every 24 hours, and the Nib view prunes it when it reads and writes
+it; `src-tauri/src/retention.rs`) and the size cap applies as well.
 
 ## What Is Only in Memory
 

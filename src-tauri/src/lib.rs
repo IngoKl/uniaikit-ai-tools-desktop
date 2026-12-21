@@ -27,6 +27,7 @@ mod notify;
 mod poller;
 mod quick_bar;
 mod reminders;
+mod retention;
 mod screen_agent;
 mod store;
 mod timer;
@@ -193,6 +194,8 @@ pub fn run() {
             nib_timer::restore_when_signed_in(app.handle());
             // Ends by itself when nobody is signed in; sign-in starts it again.
             poller::start(app.handle());
+            // Keeps to the 30-day limits while the app runs (recordings' audio, Nib's transcript).
+            retention::start(app.handle());
             // Looks for a newer release now and then; not in a locked build.
             updater::start(app.handle());
             Ok(())
