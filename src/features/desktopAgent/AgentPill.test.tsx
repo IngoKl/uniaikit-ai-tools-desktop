@@ -23,7 +23,7 @@ const card = () => screen.getByRole("region", { name: "Nibdive" });
 
 async function startTask(user: ReturnType<typeof userEvent.setup>, task: string) {
   await user.type(await screen.findByRole("textbox", { name: "Aufgabe" }), task);
-  await user.click(screen.getByRole("button", { name: "Starten" }));
+  await user.click(screen.getByRole("button", { name: "Machen lassen" }));
 }
 
 /** The bodies of the turn requests the pill sent. */
@@ -148,7 +148,7 @@ describe("Nibdive pill", () => {
     expect(await within(card()).findByText(/nichts gespeichert/)).toBeVisible();
   });
 
-  it("asks only before big risks when „Ohne Rückfrage“ is on, and only with Machen", async () => {
+  it("asks only before big risks when „Ohne Rückfrage“ is on", async () => {
     const user = userEvent.setup();
     const turns = recordTurns();
     await renderAgentPill();
@@ -157,11 +157,7 @@ describe("Nibdive pill", () => {
     expect(noAsk).toHaveAccessibleDescription(/fragt nur vor großen Risiken/);
     expect(noAsk).not.toBeChecked();
     await user.click(noAsk);
-    // Zeigen clicks nothing: the switch is not offered there.
-    await user.click(screen.getByRole("button", { name: "Zeigen" }));
-    expect(screen.queryByRole("switch", { name: "Ohne Rückfrage" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Machen" }));
-    expect(screen.getByRole("switch", { name: "Ohne Rückfrage" })).toBeChecked();
+    expect(noAsk).toBeChecked();
 
     await startTask(user, "Räum den Desktop auf");
     await waitFor(() => expect(turns).toHaveLength(1));
@@ -290,14 +286,16 @@ describe("Nibdive pill", () => {
     });
   });
 
-  it("sends mode show after the toggle and shows the agent's words as plain text", async () => {
+  it("sends mode show from „Nur zeigen“ and shows the agent's words as plain text", async () => {
     const user = userEvent.setup();
     const turns = recordTurns();
     const { agent } = await renderAgentPill({ agent: { executeMs: 1000 } });
 
-    await user.click(await screen.findByRole("button", { name: "Zeigen" }));
-    expect(screen.getByRole("button", { name: "Zeigen" })).toHaveAttribute("aria-pressed", "true");
-    await startTask(user, "Zeig mir die Seitenränder");
+    const field = await screen.findByRole("textbox", { name: "Aufgabe" });
+    const showButton = screen.getByRole("button", { name: "Nur zeigen" });
+    expect(showButton).toBeDisabled();
+    await user.type(field, "Zeig mir die Seitenränder");
+    await user.click(showButton);
     await waitFor(() => expect(turns[0]).toMatchObject({ mode: "show" }));
 
     act(() => agent.say("**fett** <b>fett</b> [Link](https://example.org)"));
@@ -398,14 +396,14 @@ describe("Nibdive pill", () => {
     expect(agent.states.at(-1)).toBe("input");
   });
 
-  it("describes the modes to screen readers, not only in a tooltip", async () => {
+  it("describes both start buttons to screen readers, not only in a tooltip", async () => {
     await renderAgentPill();
 
-    expect(await screen.findByRole("button", { name: "Machen" })).toHaveAccessibleDescription(
-      "Nibdive darf klicken und tippen.",
-    );
-    expect(screen.getByRole("button", { name: "Zeigen" })).toHaveAccessibleDescription(
-      "Nibdive zeigt nur auf dem Bildschirm; nichts wird geklickt oder getippt.",
+    expect(
+      await screen.findByRole("button", { name: "Machen lassen" }),
+    ).toHaveAccessibleDescription("Startet die Aufgabe: Nibdive klickt und tippt für dich.");
+    expect(screen.getByRole("button", { name: "Nur zeigen" })).toHaveAccessibleDescription(
+      "Startet die Aufgabe: Nibdive zeigt dir auf dem Bildschirm, wo es langgeht; du klickst selbst.",
     );
   });
 

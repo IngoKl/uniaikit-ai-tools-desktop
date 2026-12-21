@@ -444,7 +444,7 @@ the [Nibdive benchmark](nibdive-benchmark.md).
 
 A floating pill (`agent-pill.html`, `screen_agent/pill.rs`) lets a vision
 model operate the PC through screenshots, mouse and keyboard, or only point
-at things („Zeigen“). Off by default: the platform's switch
+at things („Nur zeigen“). Off by default: the platform's switch
 `features.computer_use` and the person's `settings.desktop_agent` must both
 be on; the pill's shortcut is then registered. The **loop runs on the
 platform** (`startDesktopAgentTurn`, run kind `desktop_agent_turn`); the PC
@@ -692,7 +692,7 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   `grants.json.damaged` (then `.damaged-2`, …) and the folders are empty.
   The core remembers it, and the KI-Chat tells the person once, through
   `folder_grants_reset`, that folders must be granted again.
-- Nibdive „Ohne Rückfrage“: the pill's switch (only with Machen, off
+- Nibdive „Ohne Rückfrage“: the pill's switch (applies to „Machen lassen“, off
   again when the pill closes) sends `confirmations: "risky"` with the turn;
   the platform then asks only before the big risks it keeps
   (`policy.BIG_RISKS`). The app chooses, never decides what counts as a big

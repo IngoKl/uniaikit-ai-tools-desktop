@@ -1,23 +1,21 @@
 /**
  * Nibdive's pill (its own window, `agent-pill.html`): the task field with
- * „Machen“/„Zeigen“, Nibdive working with Stopp, a confirmation with
- * Ja/Nein, and the outcome. The window's height follows the content (it
- * reports its height with the state), so a long notice, question or
- * failure is never cut off. The task field and the outcome take the
- * keyboard focus (focus moves to the outcome's first control when it
- * appears); while Nibdive works the window is not focusable (the core's
- * `agent_pill_set_state`), so Stopp is for the mouse (and Esc twice, which
- * the core listens for) and a confirmation can also be answered with
- * Ctrl+Alt+Y / Ctrl+Alt+N. The microphone button listens for a spoken task,
- * and so does opening the pill when „Nach dem Öffnen zuhören“ is on (off by
- * default):
- * the core recognizes the speech on this PC and the words start the task.
- * While it listens a row says so with a meter; Esc or typing cancels it.
- * Everything Nibdive says is plain text; the
- * summary goes through `MarkdownView`; the Details are `TurnDetails`. Screen readers get
- * the phase, the newest thing Nibdive said or marked and the outcome
- * through a polite live region, a pending confirmation through an
- * assertive one.
+ * its two start buttons „Machen lassen“/„Nur zeigen“, Nibdive working with
+ * Stopp, a confirmation with Ja/Nein, and the outcome. The window's height
+ * follows the content (it reports its height with the state), so a long
+ * notice, question or failure is never cut off. The task field and the
+ * outcome take the keyboard focus (focus moves to the outcome's first
+ * control when it appears); while Nibdive works the window is not focusable
+ * (the core's `agent_pill_set_state`), so Stopp is for the mouse (and Esc
+ * twice, which the core listens for) and a confirmation can also be answered
+ * with Ctrl+Alt+Y / Ctrl+Alt+N. The microphone button listens for a spoken
+ * task, and so does opening the pill when „Nach dem Öffnen zuhören“ is on
+ * (off by default): the core recognizes the speech on this PC and the words
+ * start the task. While it listens a row says so with a meter; Esc or typing
+ * cancels it. Everything Nibdive says is plain text; the summary goes
+ * through `MarkdownView`; the Details are `TurnDetails`. Screen readers get
+ * the phase, the newest thing Nibdive said or marked and the outcome through
+ * a polite live region, a pending confirmation through an assertive one.
  */
 import {
   Button,
@@ -31,7 +29,6 @@ import {
   Switch,
   shorthands,
   Text,
-  ToggleButton,
   tokens,
 } from "@fluentui/react-components";
 import {
@@ -121,14 +118,6 @@ const useStyles = makeStyles({
   ellipsis: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   muted: { color: tokens.colorNeutralForeground3 },
   icon: { color: tokens.colorBrandForeground1, fontSize: "20px", flexShrink: 0 },
-  modes: {
-    display: "flex",
-    flexShrink: 0,
-    gap: tokens.spacingHorizontalXS,
-    border: "none",
-    margin: 0,
-    padding: 0,
-  },
   option: {
     display: "flex",
     flexDirection: "column",
@@ -220,7 +209,6 @@ export function AgentPill() {
   const turn = useDesktopAgentTurn();
   const noticeSeen = useNoticeSeen();
   const [task, setTask] = useState("");
-  const [mode, setMode] = useState<AgentMode>("act");
   // „Ohne Rückfrage“: kept for the next task until the pill closes.
   const [bigRisksOnly, setBigRisksOnly] = useState(false);
   const [details, setDetails] = useState(false);
@@ -314,14 +302,15 @@ export function AgentPill() {
   const cancelListening = useCallback(() => {
     void bridge.agentPill.cancelListening().catch(() => {});
   }, [bridge]);
+  // Enter and a spoken task run as „Machen lassen“; „Nur zeigen“ is its own button.
   const startTask = useCallback(
-    (text: string) => {
+    (text: string, mode: AgentMode = "act") => {
       if (showNotice) noticeSeen.mutation.mutate();
       setTask("");
       setVoiceNote(null);
       void turn.start(text, mode, bigRisksOnly);
     },
-    [showNotice, noticeSeen.mutation, turn.start, mode, bigRisksOnly],
+    [showNotice, noticeSeen.mutation, turn.start, bigRisksOnly],
   );
   const startTaskRef = useRef(startTask);
   startTaskRef.current = startTask;
@@ -414,12 +403,15 @@ export function AgentPill() {
     }
   }, [phase]);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const run = (mode: AgentMode) => {
     const text = task.trim();
     if (text === "") return;
     if (listening !== "no") cancelListening();
-    startTask(text);
+    startTask(text, mode);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    run("act");
   };
 
   const { summary, latest } = turn;
@@ -532,42 +524,31 @@ export function AgentPill() {
                     }
                     onClick={() => (listening !== "no" ? cancelListening() : void listen(false))}
                   />
-                  <fieldset className={styles.modes}>
-                    <legend className={styles.srOnly}>{t("desktopAgent.mode")}</legend>
-                    <span id={actHintId} className={styles.srOnly}>
-                      {t("desktopAgent.modeActHint")}
-                    </span>
-                    <span id={showHintId} className={styles.srOnly}>
-                      {t("desktopAgent.modeShowHint")}
-                    </span>
-                    <ToggleButton
-                      size="small"
-                      shape="rounded"
-                      checked={mode === "act"}
-                      title={t("desktopAgent.modeActHint")}
-                      aria-describedby={actHintId}
-                      onClick={() => setMode("act")}
-                    >
-                      {t("desktopAgent.modeAct")}
-                    </ToggleButton>
-                    <ToggleButton
-                      size="small"
-                      shape="rounded"
-                      checked={mode === "show"}
-                      title={t("desktopAgent.modeShowHint")}
-                      aria-describedby={showHintId}
-                      onClick={() => setMode("show")}
-                    >
-                      {t("desktopAgent.modeShow")}
-                    </ToggleButton>
-                  </fieldset>
+                  {/* Two ways to start, one button each: no mode to set first. */}
+                  <span id={actHintId} className={styles.srOnly}>
+                    {t("desktopAgent.modeActHint")}
+                  </span>
+                  <span id={showHintId} className={styles.srOnly}>
+                    {t("desktopAgent.modeShowHint")}
+                  </span>
                   <Button
                     type="submit"
                     appearance="primary"
                     size="small"
                     disabled={task.trim() === ""}
+                    title={t("desktopAgent.modeActHint")}
+                    aria-describedby={actHintId}
                   >
-                    {t("desktopAgent.start")}
+                    {t("desktopAgent.modeAct")}
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={task.trim() === ""}
+                    title={t("desktopAgent.modeShowHint")}
+                    aria-describedby={showHintId}
+                    onClick={() => run("show")}
+                  >
+                    {t("desktopAgent.modeShow")}
                   </Button>
                   <Button
                     size="small"
@@ -578,23 +559,21 @@ export function AgentPill() {
                     onClick={closePill}
                   />
                 </form>
-                {mode === "act" && (
-                  // A choice of its own row, under the task (not a control in the task row).
-                  <div className={styles.option}>
-                    <span id={noAskHintId} className={styles.srOnly}>
-                      {t("desktopAgent.noAskHint")}
-                    </span>
-                    <Switch
-                      checked={bigRisksOnly}
-                      label={t("desktopAgent.noAsk")}
-                      aria-describedby={noAskHintId}
-                      onChange={(_, data) => setBigRisksOnly(data.checked)}
-                    />
-                    <Caption1 className={styles.muted} aria-hidden>
-                      {t("desktopAgent.noAskHint")}
-                    </Caption1>
-                  </div>
-                )}
+                {/* A choice of its own row, under the task (not a control in the task row). */}
+                <div className={styles.option}>
+                  <span id={noAskHintId} className={styles.srOnly}>
+                    {t("desktopAgent.noAskHint")}
+                  </span>
+                  <Switch
+                    checked={bigRisksOnly}
+                    label={t("desktopAgent.noAsk")}
+                    aria-describedby={noAskHintId}
+                    onChange={(_, data) => setBigRisksOnly(data.checked)}
+                  />
+                  <Caption1 className={styles.muted} aria-hidden>
+                    {t("desktopAgent.noAskHint")}
+                  </Caption1>
+                </div>
                 {showListening && (
                   // Its own row: the person sees the microphone is open.
                   <div className={styles.listening}>

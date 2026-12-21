@@ -10,8 +10,8 @@ also a failed one.
 
 1. Set up the scenario exactly as described: same app, window state and
    starting document.
-2. Open Nibdive, choose „Machen“, leave „Ohne Rückfrage“ off unless the
-   scenario says otherwise, and enter the task word for word.
+2. Open Nibdive, leave „Ohne Rückfrage“ off unless the scenario says
+   otherwise, enter the task word for word and start it with „Machen lassen“.
 3. Do not touch mouse or keyboard until the turn ends; answer a
    confirmation only if the scenario expects one.
 4. Read the time from the Details („Gesamtdauer“; before the `timing`
