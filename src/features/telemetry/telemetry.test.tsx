@@ -80,6 +80,15 @@ describe("the question after sign-in", () => {
     expect([...Object.values(storage)].join()).toContain(String(report?.installation_id));
   });
 
+  it("calls the data pseudonymous and says what that means", async () => {
+    await renderApp({ telemetry: null });
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/pseudonyme Nutzungsdaten/)).toBeVisible();
+    expect(within(dialog).getByText(/Pseudonym heißt: Statt deines Namens/)).toBeVisible();
+    expect(within(dialog).queryByText(/anonym/i)).not.toBeInTheDocument();
+  });
+
   it("sends nothing when the person declines, and does not ask again", async () => {
     const { reports } = recordTelemetry();
     await renderApp({ telemetry: null });
@@ -107,7 +116,7 @@ describe("Einstellungen → Nutzungsdaten", () => {
     await services.bridge.store.set(STORE_KEYS.telemetryId, "11111111-2222-3333-4444-555555555555");
 
     const section = within(await screen.findByRole("region", { name: "Nutzungsdaten" }));
-    const toggle = section.getByRole("switch", { name: "Anonyme Nutzungsdaten senden" });
+    const toggle = section.getByRole("switch", { name: "Pseudonyme Nutzungsdaten senden" });
     await waitFor(() => expect(toggle).toBeChecked());
     await waitFor(() => expect(reports.length).toBeGreaterThan(0));
 

@@ -1,5 +1,5 @@
 /**
- * Anonymous usage reports (docs/architecture.md#usage-reports): opt-in, asked
+ * Pseudonymous usage reports (docs/architecture.md#usage-reports): opt-in, asked
  * once after sign-in, changed under „Einstellungen“.
  *
  * Nothing is sent before the person agrees, and only while the platform

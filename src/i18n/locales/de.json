@@ -503,10 +503,10 @@
   },
   "telemetry": {
     "title": "Nutzungsdaten",
-    "switch": "Anonyme Nutzungsdaten senden",
-    "hint": "Einmal am Tag: App-Version, Windows-Version, Sprache und eine zufällige Kennung dieser Installation, nie dein Name, deine Dateien oder Inhalte. Ausschalten löscht die Daten auf der Plattform.",
+    "switch": "Pseudonyme Nutzungsdaten senden",
+    "hint": "Einmal am Tag: App-Version, Windows-Version, Sprache und eine zufällige Kennung dieser Installation, nie dein Name, deine Dateien oder Inhalte. Ausschalten löscht die Daten auf der Plattform. Pseudonym heißt: Statt deines Namens steht eine zufällige Kennung dabei, die sich über die Protokolle deiner Einrichtung aber einer Anmeldung zuordnen lassen kann.",
     "askTitle": "Hilfst du, die App zu verbessern?",
-    "askText": "Die App kann einmal am Tag anonyme Nutzungsdaten an deine UniAiKit schicken: App-Version, Windows-Version, Sprache und eine zufällige Kennung dieser Installation. Dein Name, deine Dateien und deine Inhalte sind nie dabei. So sehen die Betreiber*innen, welche Versionen noch verwendet werden.",
+    "askText": "Die App kann einmal am Tag pseudonyme Nutzungsdaten an deine UniAiKit schicken: App-Version, Windows-Version, Sprache und eine zufällige Kennung dieser Installation. Dein Name, deine Dateien und deine Inhalte sind nie dabei. Pseudonym heißt: Statt deines Namens steht eine zufällige Kennung dabei, die sich über die Protokolle deiner Einrichtung aber einer Anmeldung zuordnen lassen kann. So sehen die Betreiber*innen, welche Versionen noch verwendet werden.",
     "askChange": "Du kannst deine Antwort jederzeit unter „Einstellungen“ ändern.",
     "agree": "Ja, senden",
     "decline": "Nein, danke"

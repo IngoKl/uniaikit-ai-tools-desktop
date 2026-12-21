@@ -36,10 +36,12 @@ draws a new id. The request is an ordinary authenticated call, so the instance's
 web server sees the bearer token and the PC's IP address as it does for any
 request; whether it keeps them with the report is the platform's
 ([Logs](../../../../uniaikit-ai-tools/docs/compliance/data-protection/logs.md)).
-The consent text says the data is anonymous („anonyme Nutzungsdaten“); the
-installation id is a random identifier that the instance can attribute to a
-sign-in only through its request logs, so whether to call it anonymous in the
-notice is an
+The consent text and the switch call the data „pseudonyme Nutzungsdaten“
+(`src/i18n/locales/de.json`, `telemetry.askText`, `telemetry.switch`) and add
+one sentence: a random id stands in for the name, and the institution's logs can
+still link it to a sign-in. The installation id is a random identifier that the
+instance can attribute to a sign-in only through its request logs; whether the
+notice uses the same word is an
 [operator decision](../operator-privacy-notice/decisions.md#usage-reports).
 
 ## Updates
@@ -67,14 +69,11 @@ signing key and its handling are in [Supply Chain](../information-security/suppl
 
 - The update check cannot be turned off in the app; a locked build is the way
   to stop it (`src-tauri/src/updater.rs`).
-- The consent text says „anonyme Nutzungsdaten“ (`src/i18n/locales/de.json`),
-  while the installation id is a random identifier the instance can attribute to
-  a sign-in through its request logs.
 
 ### Operator Checks
 
-- Operator decision needed: whether the notice calls the report „anonym“ or
-  „pseudonym“
+- Operator decision needed: whether the notice calls the report „pseudonym“, as
+  the app does, or something else
   ([Operator Decisions](../operator-privacy-notice/decisions.md#usage-reports)).
 - Operator decision needed: whether GitHub is named in the notice
   ([Operator Decisions](../operator-privacy-notice/decisions.md#updates)).

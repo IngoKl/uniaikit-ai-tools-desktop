@@ -1,5 +1,5 @@
 /**
- * Asks once, after sign-in, whether the app may send anonymous usage
+ * Asks once, after sign-in, whether the app may send pseudonymous usage
  * reports. Only while the platform collects them and the person has not
  * answered yet; either button answers, and closing the dialog declines.
  */

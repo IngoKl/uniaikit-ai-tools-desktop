@@ -1,4 +1,4 @@
-/** Einstellungen → Nutzungsdaten: the switch for the anonymous usage reports. */
+/** Einstellungen → Nutzungsdaten: the switch for the pseudonymous usage reports. */
 import { Caption1, makeStyles, Subtitle2, Switch, Text, tokens } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
 import { Surface } from "@/components/Surface";

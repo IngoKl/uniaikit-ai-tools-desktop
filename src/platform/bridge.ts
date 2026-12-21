@@ -476,7 +476,7 @@ export const STORE_KEYS = {
   quickBarClipboard: "settings.quick_bar_clipboard",
   /** `boolean`, default off: new recordings are shared with the platform's „Meetings“. */
   meetingShare: "settings.meeting_share",
-  /** `boolean`; unset until asked: whether anonymous usage reports may be sent. */
+  /** `boolean`; unset until asked: whether pseudonymous usage reports may be sent. */
   telemetry: "settings.telemetry",
   /** `string`: the random installation id of the usage reports, while agreed. */
   telemetryId: "settings.telemetry_id",

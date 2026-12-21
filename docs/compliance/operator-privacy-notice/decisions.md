@@ -113,9 +113,10 @@ them.
 ## Usage Reports
 
 - **Whether to collect them** (`desktop_telemetry_enabled`, on by default; the
-  person answers once). Decide whether the notice calls the report „anonym“ or
-  „pseudonym“: the installation id is random, but the instance can see the
-  request's token and IP address in its own logs
+  person answers once). The app calls the report „pseudonym“ in its consent text and
+  settings; decide whether the notice does the same: the installation id is
+  random, but the instance can see the request's token and IP address in its own
+  logs
   ([Usage Reports and Updates](../data-protection/telemetry.md#usage-reports)).
 
 ## Updates

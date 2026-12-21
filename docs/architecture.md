@@ -663,7 +663,7 @@ Updates). The rules, and why:
 
 ### Usage Reports
 
-Anonymous usage reports are opt-in (`src/features/telemetry/`). The app
+Pseudonymous usage reports are opt-in (`src/features/telemetry/`). The app
 asks once after sign-in, and only while the platform collects them
 (`ClientConfig.features.telemetry`); nothing is sent before the person
 agrees, and „Einstellungen → Nutzungsdaten“ changes the answer.
