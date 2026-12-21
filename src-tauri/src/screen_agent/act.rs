@@ -37,7 +37,9 @@
 //! still be that one at the batch's start and before every `key` and `type`
 //! up to the batch's first click ([`app_checks`]); otherwise nothing more
 //! runs and the answer is `app_changed`, posted like every refusal. An
-//! unknown foreground is a mismatch.
+//! unknown foreground is a mismatch. A web pane inside the editor (an add-in,
+//! Copilot) does not count as the editor either: [`pane::refine_app`] names
+//! it `web-pane`, in this check and in the result's `app`.
 //!
 //! The web view gets only `{ok, code}`: never a frame, never its bytes.
 
@@ -57,6 +59,7 @@ use super::ink::{InkOp, InkTarget};
 use super::input::{Driver, Pointer, PAUSE_BETWEEN};
 use super::keys;
 use super::mapping::Geometry;
+use super::pane;
 use super::ScreenAgent;
 use crate::error::{AppError, AppResult};
 use crate::folders::tools::ToolOutput;
@@ -275,7 +278,7 @@ impl Machine for Live {
     }
 
     fn foreground_app(&self) -> Option<String> {
-        guard::foreground_app()
+        pane::refine_app(guard::foreground_app(), &pane::Uia)
     }
 
     fn capture(&mut self) -> Result<Captured, ToolError> {
@@ -696,6 +699,12 @@ mod tests {
         let log = fake.log();
         assert!(!log.iter().any(|l| l.starts_with("Click")), "the click never ran");
         assert!(!log.contains(&"capture".to_owned()));
+    }
+
+    #[test]
+    fn a_web_pane_is_not_the_expected_editor() {
+        assert!(app_matches("powerpnt.exe", Some("powerpnt.exe")));
+        assert!(!app_matches("powerpnt.exe", Some(pane::PANE_APP)));
     }
 
     #[test]

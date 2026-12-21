@@ -43,8 +43,13 @@
 //!   their sizes and focusability, position setting. The cursor is placed
 //!   through the pill window (the main window is often hidden in the tray).
 //!
+//! - **Web panes.** A web pane inside an Office window (add-in, Copilot)
+//!   counts as another program than the document, so `expect_app` fails
+//!   and `app` says `web-pane` (`pane.rs`, UI Automation, Windows only;
+//!   when it cannot tell, the plain foreground program is used).
+//!
 //! Files: `actions` (arguments), `keys`, `mapping` (frame → screen pixels),
-//! `change` (the gate), `capture`, `input`, `guard`, `act` (the whole call),
+//! `change` (the gate), `capture`, `input`, `guard`, `pane`, `act` (the whole call),
 //! `ink` (marks, their window and state), `pill` (the pill's window and shortcut).
 
 pub mod act;
@@ -56,6 +61,7 @@ pub mod ink;
 pub mod input;
 pub mod keys;
 pub mod mapping;
+pub mod pane;
 pub mod pill;
 
 pub use act::{execute, ScreenRequest};

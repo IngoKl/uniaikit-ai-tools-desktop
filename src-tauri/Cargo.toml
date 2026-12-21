@@ -87,6 +87,13 @@ trash = { version = "5.4.2", default-features = false, features = ["coinit_apart
 # content secret (`IsClipboardFormatAvailable` behind a safe function).
 # Already in the tree as `arboard`'s Windows backend.
 clipboard-win = "5.5"
+# Nibdive's pane check (`screen_agent/pane.rs`): which UI Automation element
+# has the focus, to tell a web pane inside an Office window (add-in,
+# Copilot) from the document. Safe API over COM (our crate stays
+# unsafe-free). `input` is only there because the crate does not build
+# without it; only the element, its parent and three
+# properties are read, nothing is clicked or typed through it.
+uiautomation = { version = "0.25", default-features = false, features = ["input"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

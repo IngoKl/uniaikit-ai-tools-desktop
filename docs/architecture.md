@@ -628,10 +628,22 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   foreground program at the batch's start and before every `key` and
   `type` up to the first click, and on a mismatch (or an unknown
   foreground) runs nothing more and answers `app_changed` (the turn goes
-  on: the platform looks again). Residual risk: `foreground_app()` sees
-  only the top-level process, not a dialog or a web pane inside it (a
-  browser frame inside PowerPoint, an add-in's pane). Checking the focused
-  element through UI Automation needs a new crate and is a later step.
+  on: the platform looks again). A web pane inside the program (a task-pane
+  add-in, the Copilot pane) is told apart from the document through UI
+  Automation (`screen_agent/pane.rs`, crate `uiautomation`, Windows only):
+  the focused element's parents up to the top-level window are read, and
+  when web content (a Chromium or WebView2 render widget, `Internet
+  Explorer_Server`) sits inside a window that is not itself web, the
+  foreground program counts as `web-pane` for `expect_app` and for the
+  result's `app`, like any non-editor program. A browser or an Electron
+  editor is its own program, not a pane. The lookup is a best effort on its
+  own thread with a 300 ms limit; when it fails, times out or is too deep,
+  the plain foreground program is used, so the old behavior is the
+  fallback. Residual risk: a pane the lookup cannot see (UI Automation
+  refused, a program that exposes nothing, a lookup that timed out) still
+  counts as the editor, and a dialog of the editor's own process is not
+  told apart from the document. Reading the focus makes Chromium switch on
+  its accessibility tree in that pane.
 - Dictation and meeting audio never reach the web view or a log.
 - Updates install only when signed with the release key; locked builds
   never take the public installer ([Updates](#updates)).
