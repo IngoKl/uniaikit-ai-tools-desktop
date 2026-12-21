@@ -97,7 +97,8 @@ state) live in one store in the core (`store.rs`):
   the web view is reviewed like a new permission.
 - Writes are atomic and capped (4 MiB per value, 32 MiB / 512 keys per
   account).
-- Everything is **wiped on sign-out and on instance switch**.
+- Everything is **wiped on sign-out and on instance switch**, and so is the
+  web view's own profile (cookies, storage, cache; `webview_profile.rs`).
 - Never stored here: tokens, file contents, anything the platform already
   keeps (messages, runs, chats).
 - Exceptions outside the store: speech models (shared, public data) and

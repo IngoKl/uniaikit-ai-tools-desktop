@@ -34,16 +34,16 @@ which the operator configures.
 
 ## Deleting Local Data
 
-| What the person does           | What it removes                                                                                                                                                                                               |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signs out in the app           | The refresh token in Credential Manager, the whole store of the instance's accounts, the poller and the usage-report id; asks the platform to revoke the device. Recordings, grants, versions and models stay |
-| Switches instance              | The same as sign-out, and the instance address; the app restarts                                                                                                                                              |
-| Deletes a recording            | The recording's folder, to the Recycle Bin                                                                                                                                                                    |
-| Removes a granted folder       | The grant; the files in the folder are untouched                                                                                                                                                              |
-| Deletes a speech model         | The model's folder                                                                                                                                                                                            |
-| Uninstalls the app             | The program files. The installer is Tauri's NSIS installer with no custom uninstall step; **Unverified:** whether it offers to delete the data folders                                                        |
-| Deletes the folders by hand    | `%LOCALAPPDATA%\de.uniaikit.desktop\` (store, recordings, grants, versions, models, the web view's profile) and `%APPDATA%\de.uniaikit.desktop\` (the instance address, the window state)                     |
-| Removes the credential by hand | „UniAiKit Desktop“ in Windows Credential Manager, if a sign-out could not delete it                                                                                                                           |
+| What the person does           | What it removes                                                                                                                                                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signs out in the app           | The refresh token in Credential Manager, the whole store of the instance's accounts, the poller and the usage-report id, the web view's cookies, storage and cache; asks the platform to revoke the device. Recordings, grants, versions and models stay |
+| Switches instance              | The same as sign-out, and the instance address; the app restarts                                                                                                                                                                                         |
+| Deletes a recording            | The recording's folder, to the Recycle Bin                                                                                                                                                                                                               |
+| Removes a granted folder       | The grant; the files in the folder are untouched                                                                                                                                                                                                         |
+| Deletes a speech model         | The model's folder                                                                                                                                                                                                                                       |
+| Uninstalls the app             | The program files. The installer is Tauri's NSIS installer with no custom uninstall step; **Unverified:** whether it offers to delete the data folders                                                                                                   |
+| Deletes the folders by hand    | `%LOCALAPPDATA%\de.uniaikit.desktop\` (store, recordings, grants, versions, models, the web view's profile) and `%APPDATA%\de.uniaikit.desktop\` (the instance address, the window state)                                                                |
+| Removes the credential by hand | „UniAiKit Desktop“ in Windows Credential Manager, if a sign-out could not delete it                                                                                                                                                                      |
 
 A person who leaves the institution needs the platform's account deletion
 ([GDPR](../../../../uniaikit-ai-tools/docs/compliance/frameworks/gdpr.md)) and, on a shared or returned PC,
@@ -53,7 +53,7 @@ the steps above: account deletion on the platform does not reach files on the PC
 
 ### Open Items
 
-- Recordings, grants and the web view's profile outlive a sign-out. The files
+- Recordings and grants outlive a sign-out. The files
   are plain files under the Windows user's profile: anyone who uses that
   Windows account can read them, whatever the account key in the folder name.
 - The 30 days are constants in the app (`src-tauri/src/meetings/storage.rs`,

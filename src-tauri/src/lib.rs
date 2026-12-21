@@ -32,6 +32,7 @@ mod store;
 mod timer;
 mod tray;
 mod updater;
+mod webview_profile;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, WindowEvent};
@@ -149,6 +150,7 @@ pub fn run() {
                         meetings.shutdown(&handle, Some(meetings::StopReason::SignedOut));
                     }
                     store.wipe();
+                    webview_profile::clear(&handle);
                     timers.clear();
                     nib_timer.stop();
                     poller::stop(&handle);

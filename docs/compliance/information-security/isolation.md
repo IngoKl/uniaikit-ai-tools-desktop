@@ -2,7 +2,7 @@
 
 Audience: Operators and compliance officers
 Status: Deep dive
-Primary source files: `src-tauri/capabilities/*.json`, `src-tauri/build.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/config.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
+Primary source files: `src-tauri/capabilities/*.json`, `src-tauri/build.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/webview_profile.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/config.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
 Last verified: 2026-12-21
 
 Deep dive for [Cyber Resilience Act](../frameworks/cyber-resilience-act.md).
@@ -45,7 +45,8 @@ controls of that split. The rules and their reasons are in
 - `img-src` allows any `https` host (`src-tauri/tauri.conf.json`): a tool icon
   of kind „image“ is requested by the web view directly, so the host the
   platform names sees the PC's IP address.
-- The web view's profile is not cleared on sign-out
+- The web view's profile is cleared on sign-out through an asynchronous call
+  that a WebView2 runtime too old to offer it skips
   ([Local Data](../data-protection/local-data.md#the-web-view)).
 - Reading the focused element for the pane check makes a Chromium pane build its
   accessibility tree ([architecture: Security Notes](../../architecture.md#security-notes)).

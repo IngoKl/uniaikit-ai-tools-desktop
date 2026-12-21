@@ -140,6 +140,9 @@ pub async fn instance_select(
     }
     // Nothing kept for this instance's accounts survives a switch (docs/architecture.md#local-data).
     app.state::<AppStore>().wipe();
+    crate::webview_profile::clear(&app);
+    // The web view clears asynchronously; give it a moment before the restart ends the process.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     session.file.save(&url)?;
     app.restart()
 }

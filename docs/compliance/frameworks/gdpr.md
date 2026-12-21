@@ -53,7 +53,7 @@ reads, keeps and sends from the PC.
 ### Open Items
 
 - Account deletion on the platform does not reach the PC: recordings, folder
-  grants, speech models and the web view's profile stay
+  grants and speech models stay
   (`src-tauri/src/auth/mod.rs` wipes the store only;
   [Retention](../data-protection/retention.md#deleting-local-data)).
 - The age limits are constants, not settings: 30 days for a recording's audio,

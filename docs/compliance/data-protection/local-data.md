@@ -2,7 +2,7 @@
 
 Audience: Operators and compliance officers
 Status: Deep dive
-Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/meetings/storage.rs`, `src-tauri/src/dictation/models.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/auth/store.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
+Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/meetings/storage.rs`, `src-tauri/src/dictation/models.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/auth/store.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/webview_profile.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
 Last verified: 2026-12-21
 
 Deep dive for [GDPR](../frameworks/gdpr.md).
@@ -62,10 +62,15 @@ control over them.
 Tauri runs the UI in WebView2, which keeps its own profile (cache, cookies,
 local storage) in a folder under the app's local data folder. The app's code
 stores nothing in it on purpose: all platform requests go through the core, and
-the UI keeps no data in `localStorage`. The app does not clear that profile on
-sign-out; what the web view caches (static assets, images loaded through the
-`img-src` allowance, see [Isolation](../information-security/isolation.md)) is
-WebView2's. **Unverified:** what that profile contains in practice.
+the UI keeps no data in `localStorage`. Sign-out and an instance switch clear
+the profile (cookies, local and session storage, IndexedDB, service workers and
+the HTTP cache) through WebView2's own call
+(`src-tauri/src/webview_profile.rs`, `ICoreWebView2Profile2::ClearBrowsingDataAll`),
+next to the store's wipe. The call is asynchronous and best effort: a WebView2
+runtime too old to offer it logs a warning and the sign-out goes on. What the
+web view caches (static assets, images loaded through the `img-src` allowance,
+see [Isolation](../information-security/isolation.md)) is WebView2's until
+then. **Unverified:** what that profile contains in practice.
 
 ## Windows and the Clipboard
 
@@ -94,8 +99,10 @@ deletes it and what happens on uninstall.
   (`src-tauri/src/store.rs`, `src-tauri/src/meetings/storage.rs`).
 - The app writes no log file and no crash dump, so what it did on a PC cannot
   be reconstructed from the PC; the platform's records are the trail.
-- The web view's profile is not cleared on sign-out. **Unverified:** what it
-  contains in practice.
+- The web view's profile is cleared on sign-out through an asynchronous,
+  best-effort WebView2 call (`src-tauri/src/webview_profile.rs`); an old
+  WebView2 runtime that lacks it leaves the profile in place.
+  **Unverified:** what the profile contains in practice.
 
 ### Operator Checks
 
