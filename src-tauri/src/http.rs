@@ -149,20 +149,75 @@ impl Form {
     }
 }
 
-/// Reads a response body of at most `max` bytes, chunk by chunk; `None`
-/// when it is larger or the connection breaks off.
-pub async fn read_limited(response: &mut reqwest::Response, max: usize) -> Option<Vec<u8>> {
+/// Why [`read_capped`] gave up.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CapError {
+    /// The body is larger than the cap (announced or streamed).
+    TooLarge,
+    /// The connection broke off before the body ended.
+    Broken,
+}
+
+/// Reads a response body of at most `max` bytes, chunk by chunk, and stops
+/// reading as soon as the cap is passed: a server that streams without end
+/// costs at most `max` bytes of memory, not the whole stream.
+pub async fn read_capped(
+    response: &mut reqwest::Response,
+    max: usize,
+) -> Result<Vec<u8>, CapError> {
     if response.content_length().is_some_and(|len| len > max as u64) {
-        return None;
+        return Err(CapError::TooLarge);
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
+    while let Some(chunk) = response.chunk().await.map_err(|_| CapError::Broken)? {
         if bytes.len() + chunk.len() > max {
-            return None;
+            return Err(CapError::TooLarge);
         }
         bytes.extend_from_slice(&chunk);
     }
-    Some(bytes)
+    Ok(bytes)
+}
+
+/// [`read_capped`] for callers that treat both failures alike: `None` when
+/// the body is larger or the connection breaks off.
+pub async fn read_limited(response: &mut reqwest::Response, max: usize) -> Option<Vec<u8>> {
+    read_capped(response, max).await.ok()
+}
+
+/// A one-connection HTTP server on the loopback interface, for tests.
+#[cfg(test)]
+pub mod test_server {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// Answers the first request with `head` (status line and headers, no
+    /// blank line), then a blank line, then `chunks` one after the other.
+    /// Returns the port. Stops writing when the client hangs up.
+    pub async fn serve_once(head: &'static str, chunks: Vec<Vec<u8>>) -> u16 {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap_or_else(|_| unreachable!());
+        let port = listener.local_addr().unwrap_or_else(|_| unreachable!()).port();
+        tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                match socket.read(&mut buffer).await {
+                    Ok(0) | Err(_) => return,
+                    Ok(read) => request.extend_from_slice(&buffer[..read]),
+                }
+            }
+            if socket.write_all(format!("{head}\r\n\r\n").as_bytes()).await.is_err() {
+                return;
+            }
+            for chunk in chunks {
+                if socket.write_all(&chunk).await.is_err() {
+                    return;
+                }
+            }
+            let _ = socket.shutdown().await;
+        });
+        port
+    }
 }
 
 /// Sends requests with the person's access token.
@@ -234,6 +289,57 @@ mod tests {
             "name=\"file\"; filename=\"a_b__.pdf\"\r\nContent-Type: application/pdf\r\n\r\n"
         ));
         assert!(text.ends_with(&format!("--{boundary}--\r\n")));
+    }
+
+    async fn get(port: u16) -> reqwest::Response {
+        let url =
+            Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap_or_else(|_| unreachable!());
+        let client = client(&url, Duration::from_secs(10)).unwrap_or_else(|_| unreachable!());
+        client.get(url).send().await.unwrap_or_else(|_| unreachable!())
+    }
+
+    #[tokio::test]
+    async fn read_capped_returns_a_body_within_the_cap() {
+        let port = test_server::serve_once(
+            "HTTP/1.1 200 OK\r\nconnection: close",
+            vec![b"hello ".to_vec(), b"world".to_vec()],
+        )
+        .await;
+        let mut response = get(port).await;
+        assert_eq!(read_capped(&mut response, 11).await, Ok(b"hello world".to_vec()));
+    }
+
+    #[tokio::test]
+    async fn read_capped_refuses_a_body_announced_as_too_large() {
+        let port = test_server::serve_once(
+            "HTTP/1.1 200 OK\r\ncontent-length: 1000000\r\nconnection: close",
+            vec![vec![b'a'; 100]],
+        )
+        .await;
+        let mut response = get(port).await;
+        assert_eq!(read_capped(&mut response, 1024).await, Err(CapError::TooLarge));
+    }
+
+    #[tokio::test]
+    async fn read_capped_stops_a_stream_without_a_length() {
+        // No content-length: the body only ends when the server hangs up. The
+        // server offers far more than the cap; the read gives up at the cap.
+        let chunks = (0..2048).map(|_| vec![b'a'; 1024]).collect();
+        let port = test_server::serve_once("HTTP/1.1 200 OK\r\nconnection: close", chunks).await;
+        let mut response = get(port).await;
+        assert_eq!(read_capped(&mut response, 4096).await, Err(CapError::TooLarge));
+        assert_eq!(read_limited(&mut response, 4096).await, None);
+    }
+
+    #[tokio::test]
+    async fn read_capped_reports_a_connection_that_breaks_off() {
+        let port = test_server::serve_once(
+            "HTTP/1.1 200 OK\r\ncontent-length: 100\r\nconnection: close",
+            vec![b"short".to_vec()],
+        )
+        .await;
+        let mut response = get(port).await;
+        assert_eq!(read_capped(&mut response, 1024).await, Err(CapError::Broken));
     }
 
     #[test]

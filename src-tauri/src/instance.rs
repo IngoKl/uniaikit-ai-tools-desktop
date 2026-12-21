@@ -128,7 +128,7 @@ pub async fn probe(url: &Url, client_header: &str) -> AppResult<Candidate> {
     let http = http::client(url, PROBE_TIMEOUT)?;
     let unreachable =
         |e: reqwest::Error| AppError::InstanceUnreachable(e.without_url().to_string());
-    let response = http
+    let mut response = http
         .get(endpoint)
         .header(CLIENT_HEADER, client_header)
         .header("Accept", "application/json")
@@ -136,7 +136,15 @@ pub async fn probe(url: &Url, client_header: &str) -> AppResult<Candidate> {
         .await
         .map_err(unreachable)?;
     let status = response.status().as_u16();
-    let body = response.bytes().await.map_err(unreachable)?;
+    let body =
+        http::read_capped(&mut response, MAX_CONFIG_BYTES).await.map_err(|error| match error {
+            http::CapError::TooLarge => {
+                AppError::InstanceNotUniAiKit("the answer is too large".into())
+            }
+            http::CapError::Broken => {
+                AppError::InstanceUnreachable("the connection broke off".into())
+            }
+        })?;
     read_config(url, status, &body)
 }
 
@@ -181,6 +189,45 @@ mod tests {
 
     const CONFIG: &str = r#"{"success": true, "platform_name": " UniAiKit Demo ",
         "features": {"desktop_enabled": true, "something_new": true}, "extra": 1}"#;
+
+    fn local(port: u16) -> Url {
+        Url::parse(&format!("http://127.0.0.1:{port}")).unwrap_or_else(|_| unreachable!())
+    }
+
+    #[tokio::test]
+    async fn probe_reads_a_configuration_from_a_server() {
+        let port = http::test_server::serve_once(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close",
+            vec![CONFIG.as_bytes().to_vec()],
+        )
+        .await;
+        let candidate = probe(&local(port), "desktop/0.0.0 (test; caps=)").await.ok();
+        assert_eq!(candidate.map(|c| c.platform_name), Some("UniAiKit Demo".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn probe_gives_up_on_an_endless_answer() {
+        // No content-length and far more than MAX_CONFIG_BYTES: the probe must
+        // stop at the cap instead of buffering the stream.
+        let chunks = (0..1024).map(|_| vec![b' '; 4096]).collect();
+        let port =
+            http::test_server::serve_once("HTTP/1.1 200 OK\r\nconnection: close", chunks).await;
+        let result = probe(&local(port), "desktop/0.0.0 (test; caps=)").await;
+        assert!(
+            matches!(result, Err(AppError::InstanceNotUniAiKit(why)) if why.contains("too large"))
+        );
+    }
+
+    #[tokio::test]
+    async fn probe_refuses_an_announced_oversize_answer() {
+        let port = http::test_server::serve_once(
+            "HTTP/1.1 200 OK\r\ncontent-length: 99999999\r\nconnection: close",
+            vec![b"{".to_vec()],
+        )
+        .await;
+        let result = probe(&local(port), "desktop/0.0.0 (test; caps=)").await;
+        assert!(matches!(result, Err(AppError::InstanceNotUniAiKit(_))));
+    }
 
     #[test]
     fn accepts_a_uniaikit_configuration() {

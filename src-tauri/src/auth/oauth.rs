@@ -15,6 +15,8 @@ use crate::error::{AppError, AppResult};
 use crate::http::{self, CLIENT_HEADER};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// A token response or an OAuth error is a few hundred bytes.
+const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct TokenResponse {
@@ -127,7 +129,7 @@ impl OAuthClient {
     }
 
     async fn token_request(&self, form: &[(&str, &str)]) -> Result<TokenResponse, TokenError> {
-        let response = self
+        let mut response = self
             .http
             .post(self.endpoint("/oauth/token")?)
             .header(CLIENT_HEADER, &self.client_header)
@@ -137,13 +139,24 @@ impl OAuthClient {
             .map_err(AppError::from)?;
         let status = response.status();
         if status.is_success() {
-            let body = response.bytes().await.map_err(AppError::from)?;
+            let body =
+                http::read_capped(&mut response, MAX_RESPONSE_BYTES).await.map_err(|error| {
+                    match error {
+                        http::CapError::TooLarge => AppError::InvalidResponse(
+                            "the token endpoint's answer is too large".into(),
+                        ),
+                        http::CapError::Broken => {
+                            AppError::Network("the connection broke off".into())
+                        }
+                    }
+                })?;
             return serde_json::from_slice::<TokenResponse>(&body)
                 .map_err(|e| TokenError::Other(AppError::InvalidResponse(e.to_string())));
         }
         if status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNAUTHORIZED
         {
-            let body = response.bytes().await.unwrap_or_default();
+            let body =
+                http::read_limited(&mut response, MAX_RESPONSE_BYTES).await.unwrap_or_default();
             let code = serde_json::from_slice::<OAuthErrorBody>(&body)
                 .map_or_else(|_| "invalid_response".to_owned(), |body| body.error);
             return Err(classify_oauth_error(&code));
@@ -182,6 +195,44 @@ mod tests {
         assert!(pairs.contains(&("redirect_uri".into(), "http://127.0.0.1:5000/callback".into())));
         assert!(pairs.contains(&("scope".into(), "desktop".into())));
         assert!(pairs.contains(&("device_name".into(), "LAPTOP 1".into())));
+    }
+
+    fn client_for(port: u16) -> OAuthClient {
+        let platform =
+            Url::parse(&format!("http://127.0.0.1:{port}")).unwrap_or_else(|_| unreachable!());
+        OAuthClient::new(platform, "desktop/0.0.0 (test; caps=)".into())
+            .unwrap_or_else(|_| unreachable!())
+    }
+
+    #[tokio::test]
+    async fn reads_a_token_response() {
+        let body = br#"{"access_token":"a","expires_in":900,"refresh_token":"r"}"#.to_vec();
+        let port = http::test_server::serve_once(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close",
+            vec![body],
+        )
+        .await;
+        let token = client_for(port).refresh("old").await.ok();
+        assert_eq!(token.map(|t| t.refresh_token), Some("r".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn gives_up_on_an_endless_token_response() {
+        let chunks = (0..1024).map(|_| vec![b' '; 4096]).collect();
+        let port =
+            http::test_server::serve_once("HTTP/1.1 200 OK\r\nconnection: close", chunks).await;
+        let result = client_for(port).refresh("old").await;
+        assert!(matches!(result, Err(TokenError::Other(AppError::InvalidResponse(_)))));
+    }
+
+    #[tokio::test]
+    async fn an_oversize_error_body_counts_as_an_unknown_error() {
+        let chunks = (0..1024).map(|_| vec![b' '; 4096]).collect();
+        let port =
+            http::test_server::serve_once("HTTP/1.1 400 Bad Request\r\nconnection: close", chunks)
+                .await;
+        let result = client_for(port).refresh("old").await;
+        assert!(matches!(result, Err(TokenError::Other(_))));
     }
 
     #[test]
