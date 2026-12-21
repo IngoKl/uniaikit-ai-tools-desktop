@@ -128,7 +128,7 @@ export interface DictationStatus {
   /** While `recognizing`: `server` when the recording is being sent to the platform. */
   route?: "local" | "server";
   /**
-   * Open set: `pasted`, `focus_changed`, `blocked`, `failed`, `empty`,
+   * Open set: `pasted`, `focus_changed`, `password_field`, `blocked`, `failed`, `empty`,
    * `too_short`, `canceled` (Abbrechen in the overlay), `error`.
    */
   outcome?: string;

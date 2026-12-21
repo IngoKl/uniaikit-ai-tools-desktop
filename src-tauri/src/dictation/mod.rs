@@ -150,7 +150,7 @@ pub struct Status {
     /// is being sent to the platform).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<&'static str>,
-    /// After a dictation: `pasted`, `focus_changed`, `blocked`, `failed`,
+    /// After a dictation: `pasted`, `focus_changed`, `password_field`, `blocked`, `failed`,
     /// `empty` (nothing recognized), `too_short` or `error` (see `code`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outcome: Option<&'static str>,
@@ -865,16 +865,30 @@ impl Dictation {
                 );
                 Ok("focus_changed")
             }
+            PasteOutcome::PasswordField => {
+                toast(
+                    app,
+                    (
+                        "Nicht in das Passwortfeld eingefügt",
+                        "In Passwortfelder fügt die App nichts ein. Der Text liegt in der Zwischenablage.",
+                    ),
+                    (
+                        "Not pasted into the password field",
+                        "The app pastes nothing into password fields. The text is on the clipboard.",
+                    ),
+                );
+                Ok("password_field")
+            }
             PasteOutcome::Blocked => {
                 toast(
                     app,
                     (
                         "Text liegt in der Zwischenablage",
-                        "Dieses Fenster nimmt keine Eingaben an. Füge den Text mit Strg+V ein.",
+                        "Dieses Fenster nimmt keine Eingaben an, etwa weil es als Administrator läuft. Füge den Text mit Strg+V ein.",
                     ),
                     (
                         "Text is on the clipboard",
-                        "This window does not accept input. Paste it with Ctrl+V.",
+                        "This window does not accept input, for example because it runs as administrator. Paste it with Ctrl+V.",
                     ),
                 );
                 Ok("blocked")

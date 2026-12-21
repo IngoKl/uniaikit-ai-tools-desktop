@@ -48,9 +48,13 @@ recognition on the platform is allowed
 | Settings and a speed benchmark | The local store (`dictation.settings`: the trigger button, the microphone id, the language, the engine mode, the model id, the cleanup switch, the overlay position; `dictation.benchmark`: the measured speed of the model on this PC) | Wiped on sign-out                                                                                                                      |
 | Speech models                  | `%LOCALAPPDATA%\de.uniaikit.desktop\speech-models\<sha256>\`                                                                                                                                                                            | Shared by all accounts on the PC; they survive sign-out and are removed in the settings or with the folder                             |
 
-Pasting into an elevated window fails silently, and a password field is not
-detected: dictating into one pastes like into any field
-([architecture](../../architecture.md#dictation)).
+Right before the keystrokes the core asks UI Automation whether the focused
+element is a password field (only that flag is read, never the field's name or
+content). If it is, nothing is pasted or typed, the text stays on the clipboard
+and a toast says so. When Windows refuses the input (an elevated window: UIPI),
+the text stays on the clipboard and a toast says that the window takes no input
+(`src-tauri/src/dictation/paste.rs`;
+[architecture](../../architecture.md#dictation)).
 
 ## Model Downloads
 
@@ -77,9 +81,17 @@ built.
 
 ### Open Items
 
-- A password field is not detected: dictating into one pastes like into any
-  field (`src-tauri/src/dictation/paste.rs`).
-- Pasting into an elevated window fails silently (`src-tauri/src/dictation/paste.rs`).
+- The password check is a best effort: when UI Automation fails, takes longer
+  than 300 ms or the program does not expose the flag (a web page whose
+  accessibility tree is not built yet, a custom-drawn field), the field counts
+  as an ordinary one and the dictation is pasted
+  (`src-tauri/src/dictation/paste.rs`).
+- An elevated window is noticed only when Windows reports the refused input
+  (UIPI). The app has no safe way to read another program's elevation, so input
+  that Windows drops without an error is not noticed
+  (`src-tauri/src/dictation/paste.rs`).
+- A refused paste leaves the dictated text on the clipboard (excluded from the
+  history and the cloud clipboard) until something else replaces it.
 - The app accepts any public `https` host a platform catalog names
   (`src-tauri/src/dictation/catalog.rs`).
 

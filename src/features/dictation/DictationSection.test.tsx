@@ -243,6 +243,22 @@ describe("Einstellungen › Diktieren", () => {
     dictation.simulate({ phase: "idle", outcome: "pasted" });
     expect(await screen.findByText("Eingefügt.")).toBeInTheDocument();
   });
+
+  it("says that a password field got nothing and the text is on the clipboard", async () => {
+    const { dictation } = await renderSection();
+    dictation.simulate({ phase: "idle", outcome: "password_field" });
+    expect(
+      await screen.findByText(
+        "In Passwortfelder fügt die App nichts ein. Der Text liegt in der Zwischenablage.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says that a window that takes no input got nothing", async () => {
+    const { dictation } = await renderSection();
+    dictation.simulate({ phase: "idle", outcome: "blocked" });
+    expect(await screen.findByText(/als Administrator läuft/)).toBeInTheDocument();
+  });
 });
 
 const PLATFORM: DictationConfig = {

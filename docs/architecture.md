@@ -204,12 +204,16 @@ cursor in any app.
   a log or the disk.
 - **Paste** puts the text on the clipboard (excluded from clipboard
   history), sends Ctrl+V and restores the previous text. If the focused
-  window changed meanwhile, it does not paste.
+  window changed meanwhile, or UI Automation says the focused element is a
+  password field, it does not paste: the text stays on the clipboard and a
+  toast says why.
 - **The DLLs.** sherpa-onnx and ONNX Runtime ship as DLLs next to the exe;
   Windows' own, older `onnxruntime.dll` would load otherwise. `build.rs`
   checks them against pinned SHA-256 hashes (x64 only).
-- Known limits: pasting into an elevated window fails silently; a non-text
-  clipboard is not restored; password fields are not detected.
+- Known limits: an elevated window is noticed only when Windows reports the
+  refused input (UIPI), and the person is then told (`blocked`); a non-text
+  clipboard is not restored; the password check is a best effort (UI
+  Automation answers within 300 ms or the field counts as ordinary).
 
 ### Text Editor
 

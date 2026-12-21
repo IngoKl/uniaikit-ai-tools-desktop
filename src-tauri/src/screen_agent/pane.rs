@@ -92,7 +92,7 @@ pub fn refine_app(app: Option<String>, focus: &impl FocusChain) -> Option<String
 /// `busy` is set while a worker lives: a call that finds it set returns
 /// `None` at once, so a stuck lookup costs one thread, not one per call.
 /// The thread is not killed on a timeout; it ends when `work` does.
-pub(super) fn run_bounded<T: Send + 'static>(
+pub(crate) fn run_bounded<T: Send + 'static>(
     busy: &'static AtomicBool,
     limit: Duration,
     work: impl FnOnce() -> Option<T> + Send + 'static,
@@ -101,7 +101,7 @@ pub(super) fn run_bounded<T: Send + 'static>(
         return None;
     }
     let (sender, receiver) = mpsc::channel();
-    let spawned = std::thread::Builder::new().name("screen-agent-uia".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("uia-lookup".into()).spawn(move || {
         let answer = work();
         busy.store(false, Ordering::SeqCst);
         // The caller may have given up; nobody listening is fine.

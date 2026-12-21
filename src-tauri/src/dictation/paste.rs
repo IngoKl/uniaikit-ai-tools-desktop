@@ -8,6 +8,13 @@
 //! refused the input (an elevated window: UIPI), the text stays on the
 //! clipboard and the person is told.
 //!
+//! Right before the keystrokes, UI Automation is asked whether the focused
+//! element is a password field ([`Field`]). If it is, nothing is pasted or
+//! typed: the text stays on the clipboard and the person is told. The
+//! lookup is a best effort, like Nibdive's pane check: when it fails, takes
+//! longer than [`LOOKUP_LIMIT`] or the program does not expose the flag, the
+//! field counts as an ordinary one.
+//!
 //! The window is checked again right before the keystrokes go out, so a
 //! switch while the modifiers were still held never pastes into the wrong
 //! window. The text is cleaned first ([`sanitize`]: no control characters
@@ -16,8 +23,9 @@
 //! it out of the clipboard history and the cloud clipboard.
 //!
 //! Limits (docs/architecture.md#dictation): only text on the clipboard is restored (an image
-//! there is replaced); password fields are not detected (no UI Automation
-//! without `unsafe`), so dictating into one pastes like any field.
+//! there is replaced). An elevated window is noticed only when `SendInput`
+//! reports the refusal (UIPI); the app has no safe way to read another
+//! program's elevation.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -71,10 +79,56 @@ pub enum PasteOutcome {
     Pasted,
     /// Another window is in front now; the text is on the clipboard.
     FocusChanged,
+    /// The focus is in a password field; nothing was pasted and the text is on the clipboard.
+    PasswordField,
     /// Windows refused the keystrokes (e.g. an admin window); the text is on the clipboard.
     Blocked,
     /// Not even the clipboard could be written.
     Failed,
+}
+
+/// How long the UI Automation lookup of the focused field may take before
+/// the field counts as an ordinary one.
+const LOOKUP_LIMIT: Duration = Duration::from_millis(300);
+
+/// What the focused element says about itself.
+pub trait Field {
+    /// Whether the element is a password field; `None` when it could not be
+    /// read in time.
+    fn is_password(&self) -> Option<bool>;
+}
+
+/// Whether the dictation must not go into the focused field.
+pub fn refuses(field: &impl Field) -> bool {
+    field.is_password() == Some(true)
+}
+
+/// The real UI Automation lookup (Windows only; elsewhere always unknown).
+pub struct Uia;
+
+impl Field for Uia {
+    fn is_password(&self) -> Option<bool> {
+        #[cfg(windows)]
+        {
+            use std::sync::atomic::AtomicBool;
+            // While an earlier lookup is stuck, new ones are skipped.
+            static BUSY: AtomicBool = AtomicBool::new(false);
+            crate::screen_agent::pane::run_bounded(&BUSY, LOOKUP_LIMIT, read_is_password)
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+}
+
+/// Reads the flag on the calling thread, which must be a fresh one:
+/// `UIAutomation::new` joins the thread to the multithreaded COM apartment.
+/// Only the flag is read, never the field's name or content.
+#[cfg(windows)]
+fn read_is_password() -> Option<bool> {
+    let automation = uiautomation::UIAutomation::new().ok()?;
+    automation.get_focused_element().ok()?.is_password().ok()
 }
 
 /// An opaque id of the foreground window, to compare later.
@@ -130,15 +184,12 @@ pub fn paste(text: &str, window_at_press: Option<&str>) -> PasteOutcome {
     let text = sanitize(text);
     let text = text.as_str();
     let Ok(mut clipboard) = arboard::Clipboard::new() else { return PasteOutcome::Failed };
-    let on_clipboard = |clipboard: &mut arboard::Clipboard| {
-        if put_text(clipboard, text).is_ok() {
+    if !same_window(window_at_press, foreground_window().as_deref()) {
+        return if put_text(&mut clipboard, text).is_ok() {
             PasteOutcome::FocusChanged
         } else {
             PasteOutcome::Failed
-        }
-    };
-    if !same_window(window_at_press, foreground_window().as_deref()) {
-        return on_clipboard(&mut clipboard);
+        };
     }
     let previous = clipboard.get_text().ok();
     if put_text(&mut clipboard, text).is_err() {
@@ -151,6 +202,10 @@ pub fn paste(text: &str, window_at_press: Option<&str>) -> PasteOutcome {
     // again right before the keystrokes; the text then stays on the clipboard.
     if !same_window(window_at_press, foreground_window().as_deref()) {
         return PasteOutcome::FocusChanged;
+    }
+    // A password field takes no dictation: the text stays on the clipboard.
+    if refuses(&Uia) {
+        return PasteOutcome::PasswordField;
     }
     let sent = Enigo::new(&Settings::default()).map_err(|_| ()).and_then(|mut enigo| {
         send_ctrl_v(&mut enigo).map_err(|_| ()).or_else(|()| {
@@ -193,6 +248,25 @@ mod tests {
         assert!(same_window(Some("42"), None));
     }
 
+    struct Fake(Option<bool>);
+
+    impl Field for Fake {
+        fn is_password(&self) -> Option<bool> {
+            self.0
+        }
+    }
+
+    #[test]
+    fn a_password_field_takes_no_dictation() {
+        assert!(refuses(&Fake(Some(true))));
+    }
+
+    #[test]
+    fn an_ordinary_or_unknown_field_takes_it() {
+        assert!(!refuses(&Fake(Some(false))));
+        assert!(!refuses(&Fake(None)), "a lookup that failed never blocks a paste");
+    }
+
     #[test]
     fn pasted_text_is_sanitized() {
         assert_eq!(sanitize("Hallo\r\nWelt\rzwei"), "Hallo\nWelt\nzwei");
@@ -210,6 +284,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(PasteOutcome::FocusChanged).unwrap_or_default(),
             "focus_changed"
+        );
+        assert_eq!(
+            serde_json::to_value(PasteOutcome::PasswordField).unwrap_or_default(),
+            "password_field"
         );
     }
 }
