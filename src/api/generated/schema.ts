@@ -1203,6 +1203,146 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/courses/{course_id}/learners/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The other learners of the course, by name.
+     * @description „Lernende“: the learners who also take the course, by display name
+     *     and the letters of an initials disc and nothing else (no progress,
+     *     no points, no address, no code). Open while the author switched the
+     *     view on (`CourseView.learners_visible`) and the person takes part
+     *     (`learners_available`); otherwise `404 course_view_unavailable`. The
+     *     person is not in the list; `hidden` says whether they chose to be
+     *     left out for the others. A person who hid themselves still sees the
+     *     others. Opening the list counts as having read the notice that
+     *     others see their name (`learners_notice_due` is false afterwards).
+     */
+    get: operations["getCourseLearners"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/learners/visibility/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hide the person from the list of learners, or show them again.
+     * @description „Mich ausblenden“ (`hidden: true`) and „Wieder anzeigen“. It takes
+     *     effect at once and holds through a retake. Making the choice also
+     *     counts as having read the notice. `404 course_view_unavailable`
+     *     while the view is not open to the person.
+     */
+    post: operations["setCourseLearnersVisibility"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/learners/notice/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Answer the notice that others see the person's name.
+     * @description While `CourseView.learners_notice_due` is true, the app tells the
+     *     person once that the course shows other learners their name and
+     *     offers „Verstanden“ (an empty body, or `hide: false`) and „Mich
+     *     ausblenden“ (`hide: true`, which also hides them). Either answer ends
+     *     the notice. Answers the course. `404 course_view_unavailable` while
+     *     the view is not open to the person.
+     */
+    post: operations["answerCourseLearnersNotice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/learning-path/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's own way through the course and what they reached.
+     * @description „Mein Lernweg“: the person's steps in the course's order with what
+     *     became of each (`done`, `current`, `open`, `skipped`; an open set),
+     *     then their assessments with points, whether they passed, the checks
+     *     used and whether the result waits for Lehrende. Only the numbers and
+     *     the state: feedback and the rubric stay with `getCourseResults`. It
+     *     reads the person's own run only. Open while the author switched it on
+     *     (`CourseView.learning_path_visible`); otherwise
+     *     `404 course_view_unavailable`, and `409 course_not_started` before
+     *     `startCourse`.
+     */
+    get: operations["getCourseLearningPath"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/courses/{course_id}/reset/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What resetting the person's progress removes and keeps.
+     * @description „Fortschritt zurücksetzen“ under „Von vorn beginnen“, offered while
+     *     `CourseView.may_reset` is true. It changes nothing: it counts the
+     *     answers and runs a reset clears and what stays (completions, their
+     *     credentials, a submitted evaluation). The final exam's attempts are
+     *     the author's choice: `exam_returns` says whether they come back,
+     *     `exam_used` how many of the limited exam questions the person
+     *     already used. `409 course_nothing_to_reset` without a run under way.
+     */
+    get: operations["getCourseReset"];
+    put?: never;
+    /**
+     * Begin the course again, clearing the person's progress.
+     * @description Closes the run under way and starts a new one on the version a new
+     *     run starts on, in the language of the course the person reset it
+     *     from. The answers, conversations, path and picks of every run that is
+     *     not complete go, in the course's language versions too; completions,
+     *     certificates and Open Badges stay valid. The final exam's attempts
+     *     follow the author's choice (`getCourseReset`). It cannot be undone.
+     *     `409 course_nothing_to_reset` without a run under way.
+     */
+    post: operations["resetCourseProgress"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/courses/{course_id}/media/{asset_id}": {
     parameters: {
       query?: never;
@@ -3824,13 +3964,39 @@ export interface components {
     CourseView: components["schemas"]["CourseSummary"] & {
       started: boolean;
       reviewing: boolean;
-      /** @description Where the run goes on; `end` at the end. */
+      /**
+       * @description Where the run goes on; `end` at the end. A finished course
+       *     (`reviewing`) names the first step of the person's own way,
+       *     where they read it again, never `end`.
+       */
       resume_step: string | null;
       lessons: components["schemas"]["CourseLesson"][];
       completion: components["schemas"]["CourseCompletion"] | null;
       /** @description Whether `getCourseResults` answers. */
       results_page: boolean;
       may_retake: boolean;
+      /**
+       * @description Whether the person has a run under way they may clear
+       *     (`getCourseReset`, `resetCourseProgress`). Absent from a
+       *     platform that predates it: read as false.
+       */
+      may_reset?: boolean;
+      /**
+       * @description The author switched „Lernende“ on for the course. Absent
+       *     from a platform that predates it: read as false.
+       */
+      learners_visible?: boolean;
+      /** @description „Lernende“ is open to the person now (`getCourseLearners`): switched on and they take part. */
+      learners_available?: boolean;
+      /**
+       * @description The person has yet to be told that the course shows other
+       *     learners their name; `answerCourseLearnersNotice` ends it.
+       */
+      learners_notice_due?: boolean;
+      /** @description The author switched „Mein Lernweg“ on for the course. */
+      learning_path_visible?: boolean;
+      /** @description „Mein Lernweg“ is open to the person now (`getCourseLearningPath`): switched on and they have begun the course. */
+      learning_path_available?: boolean;
       /**
        * Format: uri
        * @description The completion certificate (a web page) once the course is complete.
@@ -3894,8 +4060,8 @@ export interface components {
     };
     /**
      * @description What the person may see of a grade (open set). A quiz's verdict adds
-     *     `correct`, `explanation`, `solution`, `option_feedback`, `gaps`,
-     *     `attempts` and `attempts_left`; an essay's adds `status`,
+     *     `correct`, `explanation`, `solution`, `option_feedback`,
+     *     `option_marks`, `gaps`, `attempts` and `attempts_left`; an essay's adds `status`,
      *     `status_label` and `criteria`. Never an answer key before the last
      *     attempt.
      */
@@ -3908,6 +4074,16 @@ export interface components {
       status?: string;
       status_label?: string;
       stored?: boolean;
+      /**
+       * @description A partly right multiple-choice answer: for each option the person
+       *     picked, whether it belongs to the answer (`true`) or not
+       *     (`false`). Empty for any other verdict, and where the platform
+       *     holds the key back (a check nothing is stored for on a quiz with
+       *     limited attempts).
+       */
+      option_marks?: {
+        [key: string]: boolean;
+      };
     } & {
       [key: string]: unknown;
     };
@@ -4150,6 +4326,8 @@ export interface components {
       /** @constant */
       kind: "choice";
       data: components["schemas"]["CourseChoiceData"];
+      /** @description The option the person picked here before (an option id of `data.options`); null for none. */
+      picked?: string | null;
     };
     /**
      * @description The person picks the way on; `advanceCourse` takes the pick as
@@ -4212,6 +4390,14 @@ export interface components {
       title: string;
       lesson_title: string;
       summative: boolean;
+      /**
+       * @description The step belongs to a finished course the person reads again:
+       *     answers and picks are shown as stored and locked,
+       *     `answerCourseBlock` answers `409 course_step_unavailable`,
+       *     and `advanceCourse` records nothing and holds nothing back.
+       *     Absent from a platform that predates it: read as false.
+       */
+      reviewing?: boolean;
       position: number;
       total: number;
       previous_step: string | null;
@@ -4258,6 +4444,99 @@ export interface components {
         [key: string]: unknown;
       }[];
       rubric: components["schemas"]["CourseRubric"] | null;
+    };
+    CourseLearner: {
+      /** @description The display name; never a code. */
+      name: string;
+      /** @description The letters of the disc: the first of the first and of the last word of the name; empty without a name. */
+      initials: string;
+    };
+    CourseLearners: components["schemas"]["Success"] & {
+      /** @description The other learners, by name. */
+      learners: components["schemas"]["CourseLearner"][];
+      /** @description Whether the person chose to be left out of the others' list. */
+      hidden: boolean;
+    };
+    CoursePathStep: {
+      id: string;
+      title: string;
+      /** @description `done`, `current`, `open` or `skipped` (open set). */
+      state: string;
+      /** @description Whether the person can open it again: they took it or are on it. */
+      readable: boolean;
+    };
+    CoursePathLesson: {
+      title: string;
+      summative: boolean;
+      steps: components["schemas"]["CoursePathStep"][];
+    };
+    CoursePathLine: {
+      block_id: string;
+      step_id: string;
+      step_title: string;
+      kind_label: string;
+      /** @description The task as plain text; may be empty. */
+      task: string;
+      answered: boolean;
+      score: number | null;
+      max_score: number | null;
+      passed: boolean | null;
+      /** @description Whether the result counts yet (a grade Lehrende still confirm does not). */
+      counts: boolean;
+      /** @description The grading state (open set), as in `CourseResultRow`. */
+      status: string | null;
+      status_label: string;
+      /** @description The result waits for Lehrende. */
+      waiting: boolean;
+      /** @description The checks used. */
+      attempts: number;
+      /** @description The checks the task allows; 0 for no limit. */
+      attempts_limit: number;
+    };
+    CoursePathGroup: {
+      key: string;
+      title: string;
+      lines: components["schemas"]["CoursePathLine"][];
+    };
+    CourseLearningPath: components["schemas"]["Success"] & {
+      /** @description The person completed the run the path reads. */
+      completed: boolean;
+      steps_done: number;
+      /** @description The steps the person takes or may still take; a skipped one is not part of their way. */
+      steps_total: number;
+      /** @description Results that wait for a person's grade. */
+      waiting: number;
+      /** @description The share the summative assessment must reach. */
+      summative_minimum: number | null;
+      completion: components["schemas"]["CourseCompletion"] | null;
+      lessons: components["schemas"]["CoursePathLesson"][];
+      /** @description The assessments, one group per lesson, the summative assessment last. */
+      groups: components["schemas"]["CoursePathGroup"][];
+    };
+    CourseResetReach: {
+      /** @description The runs a reset clears (every one that is not complete, in all language versions). */
+      runs: number;
+      /** @description The stored answers that go. */
+      answers: number;
+      /** @description Of them, answers waiting for Lehrende; they are withdrawn. */
+      waiting: number;
+      /** @description The other language versions of the course in which progress is cleared too. */
+      languages: string[];
+      /** @description The final exam's quizzes with limited checks. */
+      exam_quizzes: number;
+      /** @description Of them, those with checks already used. */
+      exam_used: number;
+      /** @description The author lets a reset give the exam's checks back. */
+      exam_returns: boolean;
+      /** @description Completed runs that stay. */
+      completions: number;
+      /** @description Open Badges that stay valid. */
+      credentials: number;
+      /** @description Submitted course evaluations that stay. */
+      evaluations: number;
+    };
+    CourseReset: components["schemas"]["Success"] & {
+      reach: components["schemas"]["CourseResetReach"];
     };
     CourseResults: components["schemas"]["Success"] & {
       results: components["schemas"]["CourseResultRow"][];
@@ -6255,6 +6534,233 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getCourseLearners: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The learners. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseLearners"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  setCourseLearnersVisibility: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          hidden: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description The learners as the person sees them now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseLearners"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  answerCourseLearnersNotice: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": {
+          hide?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description The course, with the notice answered. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseDetail"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getCourseLearningPath: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The learning path. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseLearningPath"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description Not started (`course_not_started`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  getCourseReset: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What a reset touches. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseReset"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description No run under way (`course_nothing_to_reset`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  resetCourseProgress: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path: {
+        /** @description `Course.id`. */
+        course_id: components["parameters"]["CourseId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The course with the new run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseDetail"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      /** @description No run under way (`course_nothing_to_reset`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
     };

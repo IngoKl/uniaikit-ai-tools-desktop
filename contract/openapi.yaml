@@ -1843,6 +1843,206 @@ paths:
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/courses/{course_id}/learners/:
+    get:
+      tags: [courses]
+      operationId: getCourseLearners
+      summary: The other learners of the course, by name.
+      description: |
+        „Lernende“: the learners who also take the course, by display name
+        and the letters of an initials disc and nothing else (no progress,
+        no points, no address, no code). Open while the author switched the
+        view on (`CourseView.learners_visible`) and the person takes part
+        (`learners_available`); otherwise `404 course_view_unavailable`. The
+        person is not in the list; `hidden` says whether they chose to be
+        left out for the others. A person who hid themselves still sees the
+        others. Opening the list counts as having read the notice that
+        others see their name (`learners_notice_due` is false afterwards).
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The learners.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseLearners" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/learners/visibility/:
+    post:
+      tags: [courses]
+      operationId: setCourseLearnersVisibility
+      summary: Hide the person from the list of learners, or show them again.
+      description: |
+        „Mich ausblenden“ (`hidden: true`) and „Wieder anzeigen“. It takes
+        effect at once and holds through a retake. Making the choice also
+        counts as having read the notice. `404 course_view_unavailable`
+        while the view is not open to the person.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+      responses:
+        "200":
+          description: The learners as the person sees them now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseLearners" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/learners/notice/:
+    post:
+      tags: [courses]
+      operationId: answerCourseLearnersNotice
+      summary: Answer the notice that others see the person's name.
+      description: |
+        While `CourseView.learners_notice_due` is true, the app tells the
+        person once that the course shows other learners their name and
+        offers „Verstanden“ (an empty body, or `hide: false`) and „Mich
+        ausblenden“ (`hide: true`, which also hides them). Either answer ends
+        the notice. Answers the course. `404 course_view_unavailable` while
+        the view is not open to the person.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hide: { type: boolean }
+      responses:
+        "200":
+          description: The course, with the notice answered.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/learning-path/:
+    get:
+      tags: [courses]
+      operationId: getCourseLearningPath
+      summary: The person's own way through the course and what they reached.
+      description: |
+        „Mein Lernweg“: the person's steps in the course's order with what
+        became of each (`done`, `current`, `open`, `skipped`; an open set),
+        then their assessments with points, whether they passed, the checks
+        used and whether the result waits for Lehrende. Only the numbers and
+        the state: feedback and the rubric stay with `getCourseResults`. It
+        reads the person's own run only. Open while the author switched it on
+        (`CourseView.learning_path_visible`); otherwise
+        `404 course_view_unavailable`, and `409 course_not_started` before
+        `startCourse`.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The learning path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseLearningPath" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "Not started (`course_not_started`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/courses/{course_id}/reset/:
+    get:
+      tags: [courses]
+      operationId: getCourseReset
+      summary: What resetting the person's progress removes and keeps.
+      description: |
+        „Fortschritt zurücksetzen“ under „Von vorn beginnen“, offered while
+        `CourseView.may_reset` is true. It changes nothing: it counts the
+        answers and runs a reset clears and what stays (completions, their
+        credentials, a submitted evaluation). The final exam's attempts are
+        the author's choice: `exam_returns` says whether they come back,
+        `exam_used` how many of the limited exam questions the person
+        already used. `409 course_nothing_to_reset` without a run under way.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: What a reset touches.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseReset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "No run under way (`course_nothing_to_reset`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      tags: [courses]
+      operationId: resetCourseProgress
+      summary: Begin the course again, clearing the person's progress.
+      description: |
+        Closes the run under way and starts a new one on the version a new
+        run starts on, in the language of the course the person reset it
+        from. The answers, conversations, path and picks of every run that is
+        not complete go, in the course's language versions too; completions,
+        certificates and Open Badges stay valid. The final exam's attempts
+        follow the author's choice (`getCourseReset`). It cannot be undone.
+        `409 course_nothing_to_reset` without a run under way.
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ClientHeader"
+      responses:
+        "200":
+          description: The course with the new run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "No run under way (`course_nothing_to_reset`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/courses/{course_id}/media/{asset_id}:
     get:
       tags: [courses]
@@ -5268,7 +5468,12 @@ components:
           properties:
             started: { type: boolean }
             reviewing: { type: boolean }
-            resume_step: { type: [string, "null"], description: "Where the run goes on; `end` at the end." }
+            resume_step:
+              type: [string, "null"]
+              description: |
+                Where the run goes on; `end` at the end. A finished course
+                (`reviewing`) names the first step of the person's own way,
+                where they read it again, never `end`.
             lessons:
               type: array
               items: { $ref: "#/components/schemas/CourseLesson" }
@@ -5278,6 +5483,31 @@ components:
                 - type: "null"
             results_page: { type: boolean, description: "Whether `getCourseResults` answers." }
             may_retake: { type: boolean }
+            may_reset:
+              type: boolean
+              description: |
+                Whether the person has a run under way they may clear
+                (`getCourseReset`, `resetCourseProgress`). Absent from a
+                platform that predates it: read as false.
+            learners_visible:
+              type: boolean
+              description: |
+                The author switched „Lernende“ on for the course. Absent
+                from a platform that predates it: read as false.
+            learners_available:
+              type: boolean
+              description: "„Lernende“ is open to the person now (`getCourseLearners`): switched on and they take part."
+            learners_notice_due:
+              type: boolean
+              description: |
+                The person has yet to be told that the course shows other
+                learners their name; `answerCourseLearnersNotice` ends it.
+            learning_path_visible:
+              type: boolean
+              description: "The author switched „Mein Lernweg“ on for the course."
+            learning_path_available:
+              type: boolean
+              description: "„Mein Lernweg“ is open to the person now (`getCourseLearningPath`): switched on and they have begun the course."
             certificate_url: { type: [string, "null"], format: uri, description: The completion certificate (a web page) once the course is complete. }
             badge_url: { type: [string, "null"], format: uri, description: The Open Badge's certificate (a web page) once awarded. }
             version:
@@ -5340,8 +5570,8 @@ components:
       type: object
       description: |
         What the person may see of a grade (open set). A quiz's verdict adds
-        `correct`, `explanation`, `solution`, `option_feedback`, `gaps`,
-        `attempts` and `attempts_left`; an essay's adds `status`,
+        `correct`, `explanation`, `solution`, `option_feedback`,
+        `option_marks`, `gaps`, `attempts` and `attempts_left`; an essay's adds `status`,
         `status_label` and `criteria`. Never an answer key before the last
         attempt.
       required: [score, max_score, passed, feedback]
@@ -5353,6 +5583,15 @@ components:
         status: { type: string }
         status_label: { type: string }
         stored: { type: boolean }
+        option_marks:
+          type: object
+          description: |
+            A partly right multiple-choice answer: for each option the person
+            picked, whether it belongs to the answer (`true`) or not
+            (`false`). Empty for any other verdict, and where the platform
+            holds the key back (a check nothing is stored for on a quiz with
+            limited attempts).
+          additionalProperties: { type: boolean }
       additionalProperties: true
     CourseBlockState:
       type: object
@@ -5637,6 +5876,9 @@ components:
           properties:
             kind: { type: string, const: choice }
             data: { $ref: "#/components/schemas/CourseChoiceData" }
+            picked:
+              type: [string, "null"]
+              description: "The option the person picked here before (an option id of `data.options`); null for none."
     CourseChoiceData:
       type: object
       description: |
@@ -5713,6 +5955,14 @@ components:
             title: { type: string }
             lesson_title: { type: string }
             summative: { type: boolean }
+            reviewing:
+              type: boolean
+              description: |
+                The step belongs to a finished course the person reads again:
+                answers and picks are shown as stored and locked,
+                `answerCourseBlock` answers `409 course_step_unavailable`,
+                and `advanceCourse` records nothing and holds nothing back.
+                Absent from a platform that predates it: read as false.
             position: { type: integer, minimum: 1 }
             total: { type: integer, minimum: 1 }
             previous_step: { type: [string, "null"] }
@@ -5776,6 +6026,114 @@ components:
           oneOf:
             - $ref: "#/components/schemas/CourseRubric"
             - type: "null"
+    CourseLearner:
+      type: object
+      required: [name, initials]
+      properties:
+        name: { type: string, description: "The display name; never a code." }
+        initials: { type: string, description: "The letters of the disc: the first of the first and of the last word of the name; empty without a name." }
+    CourseLearners:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [learners, hidden]
+          properties:
+            learners:
+              type: array
+              description: The other learners, by name.
+              items: { $ref: "#/components/schemas/CourseLearner" }
+            hidden: { type: boolean, description: "Whether the person chose to be left out of the others' list." }
+    CoursePathStep:
+      type: object
+      required: [id, title, state, readable]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        state: { type: string, description: "`done`, `current`, `open` or `skipped` (open set)." }
+        readable: { type: boolean, description: "Whether the person can open it again: they took it or are on it." }
+    CoursePathLesson:
+      type: object
+      required: [title, summative, steps]
+      properties:
+        title: { type: string }
+        summative: { type: boolean }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/CoursePathStep" }
+    CoursePathLine:
+      type: object
+      required: [block_id, step_id, step_title, kind_label, task, answered, score, max_score, passed, counts, status, status_label, waiting, attempts, attempts_limit]
+      properties:
+        block_id: { type: string }
+        step_id: { type: string }
+        step_title: { type: string }
+        kind_label: { type: string }
+        task: { type: string, description: "The task as plain text; may be empty." }
+        answered: { type: boolean }
+        score: { type: [number, "null"] }
+        max_score: { type: [number, "null"] }
+        passed: { type: [boolean, "null"] }
+        counts: { type: boolean, description: "Whether the result counts yet (a grade Lehrende still confirm does not)." }
+        status: { type: [string, "null"], description: "The grading state (open set), as in `CourseResultRow`." }
+        status_label: { type: string }
+        waiting: { type: boolean, description: "The result waits for Lehrende." }
+        attempts: { type: integer, minimum: 0, description: "The checks used." }
+        attempts_limit: { type: integer, minimum: 0, description: "The checks the task allows; 0 for no limit." }
+    CoursePathGroup:
+      type: object
+      required: [key, title, lines]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/CoursePathLine" }
+    CourseLearningPath:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [completed, steps_done, steps_total, waiting, summative_minimum, completion, lessons, groups]
+          properties:
+            completed: { type: boolean, description: "The person completed the run the path reads." }
+            steps_done: { type: integer, minimum: 0 }
+            steps_total: { type: integer, minimum: 0, description: "The steps the person takes or may still take; a skipped one is not part of their way." }
+            waiting: { type: integer, minimum: 0, description: "Results that wait for a person's grade." }
+            summative_minimum: { type: [number, "null"], minimum: 0, maximum: 1, description: "The share the summative assessment must reach." }
+            completion:
+              oneOf:
+                - $ref: "#/components/schemas/CourseCompletion"
+                - type: "null"
+            lessons:
+              type: array
+              items: { $ref: "#/components/schemas/CoursePathLesson" }
+            groups:
+              type: array
+              description: "The assessments, one group per lesson, the summative assessment last."
+              items: { $ref: "#/components/schemas/CoursePathGroup" }
+    CourseResetReach:
+      type: object
+      required: [runs, answers, waiting, languages, exam_quizzes, exam_used, exam_returns, completions, credentials, evaluations]
+      properties:
+        runs: { type: integer, minimum: 0, description: "The runs a reset clears (every one that is not complete, in all language versions)." }
+        answers: { type: integer, minimum: 0, description: "The stored answers that go." }
+        waiting: { type: integer, minimum: 0, description: "Of them, answers waiting for Lehrende; they are withdrawn." }
+        languages:
+          type: array
+          description: The other language versions of the course in which progress is cleared too.
+          items: { type: string }
+        exam_quizzes: { type: integer, minimum: 0, description: "The final exam's quizzes with limited checks." }
+        exam_used: { type: integer, minimum: 0, description: "Of them, those with checks already used." }
+        exam_returns: { type: boolean, description: "The author lets a reset give the exam's checks back." }
+        completions: { type: integer, minimum: 0, description: "Completed runs that stay." }
+        credentials: { type: integer, minimum: 0, description: "Open Badges that stay valid." }
+        evaluations: { type: integer, minimum: 0, description: "Submitted course evaluations that stay." }
+    CourseReset:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [reach]
+          properties:
+            reach: { $ref: "#/components/schemas/CourseResetReach" }
     CourseResults:
       allOf:
         - $ref: "#/components/schemas/Success"
