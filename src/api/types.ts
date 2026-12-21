@@ -29,6 +29,7 @@ export type Tool = Schemas["Tool"];
 export type MeetingRecorder = Schemas["MeetingRecorder"];
 export type ToolInput = Schemas["ToolInput"];
 export type Field = Schemas["Field"];
+export type ChatMaterial = Schemas["ChatMaterial"];
 export type ToolPage = Schemas["ToolPage"];
 
 export type Run = Schemas["Run"];

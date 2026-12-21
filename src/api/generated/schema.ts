@@ -390,7 +390,10 @@ export interface paths {
      * @description A succeeded run lists its files in `RunResult.files`. The Markdown
      *     file is the result as written; `.docx` and `.pdf` are rendered on
      *     download, with the platform's AI-provenance marks, and count toward
-     *     the person's export limit (`429 too_many_exports`). Another
+     *     the person's export limit (`429 too_many_exports`). A run with
+     *     `RunResult.kind` `image` lists its pictures instead (`image-1`, …):
+     *     they are kept with the run and answered as they were made, with the
+     *     provenance marks the platform stamps into the picture. Another
      *     person's run, a run without a result and an unknown `file_id`
      *     answer `404 file_not_found`.
      */
@@ -448,6 +451,15 @@ export interface paths {
      * @description `chatbot_id` is an id from `listChatbots` (`404 chatbot_not_found`
      *     otherwise). A custom chatbot's conversation opens with its greeting
      *     as the first assistant message; any other starts empty.
+     *
+     *     A chatbot with `material` starts from the multipart form instead:
+     *     the documents (a file per slot, or text pasted into the slot) and
+     *     the settings are read like the web page reads them, each file
+     *     behind the platform's upload gate, and become the conversation's
+     *     material, which its later turns read. The wallet is asked first
+     *     (`402`). The JSON body answers such a chatbot `400 material_missing`,
+     *     and the form answers any other chatbot `400 material_not_supported`.
+     *     A conversation's material cannot be replaced.
      */
     post: operations["createConversation"];
     delete?: never;
@@ -2435,6 +2447,15 @@ export interface components {
     RunResult: {
       /** @description Untrusted; render only through a sanitizing renderer. */
       markdown: string;
+      /**
+       * @description Open set; absent or `text` is a text answer. `image`: the run made
+       *     pictures, `files` lists them (`content_type` `image/*`, one entry
+       *     each) and `markdown` is only what the person asked a picture of,
+       *     to caption them; there is no Markdown, Word or PDF file.
+       * @example text
+       * @example image
+       */
+      kind?: string;
       /** @description Base name without extension, e.g. `Bericht – Zusammenfassung`. */
       suggested_filename?: string;
       files: components["schemas"]["ResultFile"][];
@@ -3032,6 +3053,45 @@ export interface components {
       kind: string;
       icon?: components["schemas"]["Icon"] | null;
       accepts_files: string[];
+      /** @description Set for a chatbot that starts from material (`createConversation`'s multipart form); absent for any other. */
+      material?: components["schemas"]["ChatMaterial"];
+    };
+    ChatMaterial: {
+      /** @description The documents the chatbot asks for, in order; empty for a chatbot that asks only for `fields`. */
+      slots: components["schemas"]["MaterialSlot"][];
+      /** @description The file types a slot takes. */
+      extensions: string[];
+      /** @description The largest file a slot takes. */
+      max_file_bytes: number;
+      /** @description The longest text a slot takes, pasted or read from a file. */
+      max_chars: number;
+      /** @description The settings the person chooses before the chat starts (e.g. a role), as a tool's `fields`. */
+      fields: components["schemas"]["Field"][];
+      /** @description The chatbot's own name for starting the chat (e.g. „Interview starten“), in the request language. */
+      submit_label?: string | null;
+    };
+    MaterialSlot: {
+      /** @description The slot's key in `files[<name>]` and `texts`. */
+      name: string;
+      label: string;
+      required: boolean;
+      help_text?: string | null;
+    };
+    MaterialConversationForm: {
+      chatbot_id: string;
+      title?: string;
+      /** @description One file per slot, as the parts `files[<slot>]` (the part name carries the slot). */
+      files?: {
+        [key: string]: string;
+      };
+      /** @description Text pasted into a slot, by slot name; JSON-encoded in the multipart part. A file of the same slot wins. */
+      texts?: {
+        [key: string]: string;
+      };
+      /** @description The chosen settings, by `ChatMaterial.fields[].name`; JSON-encoded in the multipart part. An unknown name is dropped and a refused value becomes the default. */
+      field_values?: {
+        [key: string]: unknown;
+      };
     };
     ChatbotList: components["schemas"]["Success"] & {
       chatbots: components["schemas"]["Chatbot"][];
@@ -3052,6 +3112,13 @@ export interface components {
       updated_at: components["schemas"]["Timestamp"];
       /** Format: uri */
       web_url?: string | null;
+      /** @description What a material chatbot's chat was started with, for its header; never the text. Absent for any other chat. */
+      material?: {
+        /** @description The slot's label. */
+        label: string;
+        /** @description The file's name; empty for pasted text. */
+        filename: string;
+      }[];
     };
     ConversationEnvelope: components["schemas"]["Success"] & {
       conversation: components["schemas"]["Conversation"];
@@ -5260,6 +5327,9 @@ export interface operations {
           "text/markdown": string;
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
           "application/pdf": string;
+          "image/png": string;
+          "image/jpeg": string;
+          "image/webp": string;
         };
       };
       401: components["responses"]["Unauthorized"];
@@ -5363,10 +5433,11 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["CreateConversationRequest"];
+        "multipart/form-data": components["schemas"]["MaterialConversationForm"];
       };
     };
     responses: {
-      /** @description The new, empty conversation. */
+      /** @description The new conversation; without a message, unless it carries its material. */
       201: {
         headers: {
           [name: string]: unknown;
@@ -5377,6 +5448,7 @@ export interface operations {
       };
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
       /** @description A request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`). */

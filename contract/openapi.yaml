@@ -655,7 +655,10 @@ paths:
         A succeeded run lists its files in `RunResult.files`. The Markdown
         file is the result as written; `.docx` and `.pdf` are rendered on
         download, with the platform's AI-provenance marks, and count toward
-        the person's export limit (`429 too_many_exports`). Another
+        the person's export limit (`429 too_many_exports`). A run with
+        `RunResult.kind` `image` lists its pictures instead (`image-1`, …):
+        they are kept with the run and answered as they were made, with the
+        provenance marks the platform stamps into the picture. Another
         person's run, a run without a result and an unknown `file_id`
         answer `404 file_not_found`.
       parameters:
@@ -671,6 +674,12 @@ paths:
             application/vnd.openxmlformats-officedocument.wordprocessingml.document:
               schema: { type: string, format: binary }
             application/pdf:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -753,6 +762,15 @@ paths:
         `chatbot_id` is an id from `listChatbots` (`404 chatbot_not_found`
         otherwise). A custom chatbot's conversation opens with its greeting
         as the first assistant message; any other starts empty.
+
+        A chatbot with `material` starts from the multipart form instead:
+        the documents (a file per slot, or text pasted into the slot) and
+        the settings are read like the web page reads them, each file
+        behind the platform's upload gate, and become the conversation's
+        material, which its later turns read. The wallet is asked first
+        (`402`). The JSON body answers such a chatbot `400 material_missing`,
+        and the form answers any other chatbot `400 material_not_supported`.
+        A conversation's material cannot be replaced.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -761,14 +779,20 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreateConversationRequest" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/MaterialConversationForm" }
+            encoding:
+              texts: { contentType: application/json }
+              field_values: { contentType: application/json }
       responses:
         "201":
-          description: The new, empty conversation.
+          description: The new conversation; without a message, unless it carries its material.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConversationEnvelope" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
@@ -3738,6 +3762,14 @@ components:
       properties:
         markdown:
           { type: string, description: Untrusted; render only through a sanitizing renderer. }
+        kind:
+          type: string
+          description: |
+            Open set; absent or `text` is a text answer. `image`: the run made
+            pictures, `files` lists them (`content_type` `image/*`, one entry
+            each) and `markdown` is only what the person asked a picture of,
+            to caption them; there is no Markdown, Word or PDF file.
+          examples: [text, image]
         suggested_filename:
           type: string
           description: Base name without extension, e.g. `Bericht – Zusammenfassung`.
@@ -4326,6 +4358,56 @@ components:
         accepts_files:
           type: array
           items: { type: string, pattern: '^\.[a-z0-9]+$' }
+        material:
+          description: "Set for a chatbot that starts from material (`createConversation`'s multipart form); absent for any other."
+          $ref: "#/components/schemas/ChatMaterial"
+    ChatMaterial:
+      type: object
+      required: [slots, extensions, max_file_bytes, max_chars, fields]
+      properties:
+        slots:
+          type: array
+          description: The documents the chatbot asks for, in order; empty for a chatbot that asks only for `fields`.
+          items: { $ref: "#/components/schemas/MaterialSlot" }
+        extensions:
+          type: array
+          description: The file types a slot takes.
+          items: { type: string, pattern: '^\.[a-z0-9]+$' }
+        max_file_bytes: { type: integer, description: "The largest file a slot takes." }
+        max_chars: { type: integer, description: "The longest text a slot takes, pasted or read from a file." }
+        fields:
+          type: array
+          description: The settings the person chooses before the chat starts (e.g. a role), as a tool's `fields`.
+          items: { $ref: "#/components/schemas/Field" }
+        submit_label:
+          type: [string, "null"]
+          description: The chatbot's own name for starting the chat (e.g. „Interview starten“), in the request language.
+    MaterialSlot:
+      type: object
+      required: [name, label, required]
+      properties:
+        name: { type: string, description: "The slot's key in `files[<name>]` and `texts`." }
+        label: { type: string }
+        required: { type: boolean }
+        help_text: { type: [string, "null"] }
+    MaterialConversationForm:
+      type: object
+      required: [chatbot_id]
+      properties:
+        chatbot_id: { type: string }
+        title: { type: string, maxLength: 200 }
+        files:
+          type: object
+          description: "One file per slot, as the parts `files[<slot>]` (the part name carries the slot)."
+          additionalProperties: { type: string, format: binary }
+        texts:
+          type: object
+          description: "Text pasted into a slot, by slot name; JSON-encoded in the multipart part. A file of the same slot wins."
+          additionalProperties: { type: string }
+        field_values:
+          type: object
+          description: "The chosen settings, by `ChatMaterial.fields[].name`; JSON-encoded in the multipart part. An unknown name is dropped and a refused value becomes the default."
+          additionalProperties: true
     ChatbotList:
       allOf:
         - $ref: "#/components/schemas/Success"
@@ -4357,6 +4439,15 @@ components:
         created_at: { $ref: "#/components/schemas/Timestamp" }
         updated_at: { $ref: "#/components/schemas/Timestamp" }
         web_url: { type: [string, "null"], format: uri }
+        material:
+          type: array
+          description: "What a material chatbot's chat was started with, for its header; never the text. Absent for any other chat."
+          items:
+            type: object
+            required: [label, filename]
+            properties:
+              label: { type: string, description: "The slot's label." }
+              filename: { type: string, description: "The file's name; empty for pasted text." }
     ConversationEnvelope:
       allOf:
         - $ref: "#/components/schemas/Success"
