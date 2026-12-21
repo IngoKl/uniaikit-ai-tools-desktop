@@ -66,7 +66,7 @@ function NotSetUp({
         <Button
           appearance="primary"
           icon={<OpenRegular />}
-          onClick={() => void bridge.openExternal(state.setup_url)}
+          onClick={() => void bridge.openExternal(state.setup_url).catch(() => {})}
         >
           {t("learning.setup.open")}
         </Button>

@@ -37,4 +37,6 @@ async function start(): Promise<void> {
   );
 }
 
-void start();
+start().catch((error: unknown) => {
+  console.error("Nib on the desktop failed to start", error);
+});

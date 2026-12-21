@@ -346,7 +346,7 @@ export function ConversationPane({
             className={styles.noShrink}
             appearance="subtle"
             icon={<OpenRegular />}
-            onClick={() => void bridge.openExternal(webUrl)}
+            onClick={() => void bridge.openExternal(webUrl).catch(() => {})}
           >
             {t("chats.openInBrowser")}
           </Button>

@@ -73,7 +73,10 @@ export function PlatformMeetingView({ summary }: { summary: MeetingSummary }) {
         </Caption1>
       </header>
       <div>
-        <Button icon={<OpenRegular />} onClick={() => void bridge.openExternal(summary.web_url)}>
+        <Button
+          icon={<OpenRegular />}
+          onClick={() => void bridge.openExternal(summary.web_url).catch(() => {})}
+        >
           {t("meetings.share.openWeb")}
         </Button>
       </div>

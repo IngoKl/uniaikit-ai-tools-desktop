@@ -109,10 +109,12 @@ export const EVENTS = {
 function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
   let stopped = false;
   let unlisten: UnlistenFn | undefined;
-  void listen<T>(event, (e) => listener(e.payload), { target: MAIN_WINDOW }).then((stop) => {
-    if (stopped) stop();
-    else unlisten = stop;
-  });
+  void listen<T>(event, (e) => listener(e.payload), { target: MAIN_WINDOW })
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    })
+    .catch((error: unknown) => console.warn(`cannot listen to ${event}`, error));
   return () => {
     stopped = true;
     unlisten?.();
@@ -127,7 +129,11 @@ export function createTauriBridge(): PlatformBridge {
   return {
     kind: "tauri",
     appInfo: () => {
-      info ??= invoke<AppInfo>(COMMANDS.appInfo);
+      // A failed read is not kept: the next call asks again.
+      info ??= invoke<AppInfo>(COMMANDS.appInfo).catch((error: unknown) => {
+        info = undefined;
+        throw error;
+      });
       return info;
     },
     fetch: (request) => tauriFetch(request),

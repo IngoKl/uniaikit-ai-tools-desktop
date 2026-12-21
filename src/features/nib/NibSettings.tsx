@@ -613,7 +613,7 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
           className={styles.action}
           icon={<OpenRegular />}
           aria-describedby="nib-web-hint"
-          onClick={() => void bridge.openExternal(profile.web_url)}
+          onClick={() => void bridge.openExternal(profile.web_url).catch(() => {})}
         >
           {t("nib.settings.openInBrowser")}
         </Button>

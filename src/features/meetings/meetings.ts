@@ -84,9 +84,12 @@ export function useLiveRecording(): MeetingLive | null {
     const stop = bridge.meetings.onLive((next) => {
       if (current) setLive(next);
     });
-    void bridge.meetings.live().then((next) => {
-      if (current) setLive(next);
-    });
+    bridge.meetings
+      .live()
+      .then((next) => {
+        if (current) setLive(next);
+      })
+      .catch(() => {});
     return () => {
       current = false;
       stop();

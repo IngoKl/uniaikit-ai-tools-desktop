@@ -530,7 +530,8 @@ export function AiPanel({
             <Link
               inline
               onClick={() => {
-                if (writingHelp.info_url) void bridge.openExternal(writingHelp.info_url);
+                if (writingHelp.info_url)
+                  void bridge.openExternal(writingHelp.info_url).catch(() => {});
               }}
             >
               {t("editor.ai.more", { name: toolName })}

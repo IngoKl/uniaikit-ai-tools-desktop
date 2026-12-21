@@ -205,7 +205,10 @@ function NowCard({
           <>
             <Body1>{t("learning.panel.onboarding")}</Body1>
             <div className={styles.actions}>
-              <Button icon={<OpenRegular />} onClick={() => void bridge.openExternal(url)}>
+              <Button
+                icon={<OpenRegular />}
+                onClick={() => void bridge.openExternal(url).catch(() => {})}
+              >
                 {t("learning.panel.onboardingOpen")}
               </Button>
             </div>

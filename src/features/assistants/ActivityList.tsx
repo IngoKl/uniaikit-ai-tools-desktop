@@ -78,7 +78,7 @@ function ActivityItem({
               size="small"
               appearance="subtle"
               icon={<OpenRegular />}
-              onClick={() => void bridge.openExternal(link)}
+              onClick={() => void bridge.openExternal(link).catch(() => {})}
             >
               {t("assistants.proposal.open")}
             </Button>

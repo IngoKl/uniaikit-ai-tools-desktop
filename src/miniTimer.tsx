@@ -38,4 +38,6 @@ async function start(): Promise<void> {
   );
 }
 
-void start();
+start().catch((error: unknown) => {
+  console.error("The mini timer failed to start", error);
+});

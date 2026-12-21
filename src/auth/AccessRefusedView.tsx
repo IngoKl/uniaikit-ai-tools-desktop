@@ -57,7 +57,7 @@ export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry
           <Button
             appearance="primary"
             icon={<ArrowDownloadRegular />}
-            onClick={() => void bridge.openExternal(downloadUrl)}
+            onClick={() => void bridge.openExternal(downloadUrl).catch(() => {})}
           >
             {t("auth.refused.download")}
           </Button>

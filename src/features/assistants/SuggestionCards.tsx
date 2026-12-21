@@ -91,7 +91,7 @@ export function SuggestionCards({ suggestions }: { suggestions: readonly Suggest
                 size="small"
                 icon={<OpenRegular />}
                 aria-label={t("assistants.openToolWeb", { name: suggestion.name })}
-                onClick={() => webUrl !== null && void bridge.openExternal(webUrl)}
+                onClick={() => webUrl !== null && void bridge.openExternal(webUrl).catch(() => {})}
               >
                 {t("assistants.openWeb")}
               </Button>

@@ -41,4 +41,6 @@ async function start(): Promise<void> {
   );
 }
 
-void start();
+start().catch((error: unknown) => {
+  console.error("The dictation overlay failed to start", error);
+});

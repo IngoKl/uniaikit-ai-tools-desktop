@@ -107,7 +107,7 @@ function ToolRunner({
             <Button
               appearance="subtle"
               icon={<OpenRegular />}
-              onClick={() => void bridge.openExternal(tool.web_url ?? "")}
+              onClick={() => void bridge.openExternal(tool.web_url ?? "").catch(() => {})}
             >
               {t("tools.openInBrowser")}
             </Button>

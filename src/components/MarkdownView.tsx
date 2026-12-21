@@ -48,7 +48,7 @@ export function MarkdownView({ markdown }: { markdown: string }) {
           href={href}
           onClick={(event) => {
             event.preventDefault();
-            void bridge.openExternal(href);
+            void bridge.openExternal(href).catch(() => {});
           }}
         >
           {children}

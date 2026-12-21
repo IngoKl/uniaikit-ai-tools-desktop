@@ -53,10 +53,12 @@ export function subscribeEvent<T>(
 ): () => void {
   let stopped = false;
   let unlisten: UnlistenFn | undefined;
-  void listen<T>(event, (e) => listener(e.payload), { target }).then((stop) => {
-    if (stopped) stop();
-    else unlisten = stop;
-  });
+  void listen<T>(event, (e) => listener(e.payload), { target })
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    })
+    .catch((error: unknown) => console.warn(`cannot listen to ${event}`, error));
   return () => {
     stopped = true;
     unlisten?.();
