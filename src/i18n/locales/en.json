@@ -6,6 +6,10 @@
     "credits_other": "{{balance}} credits",
     "clearSearch": "Clear search"
   },
+  "startup": {
+    "title": "UniAiKit Can't Start",
+    "text": "Something went wrong while starting. Try again. If that doesn't help, restart the app."
+  },
   "nav": {
     "label": "Main navigation",
     "start": "Start",
