@@ -37,6 +37,16 @@ async function openChat() {
 }
 
 describe("the Lernbegleitung", () => {
+  it("tells the learner they are chatting with an AI", async () => {
+    await openChat();
+
+    expect(
+      screen.getByText(
+        "Du chattest mit einer KI. Die Antworten werden automatisch erzeugt und können Fehler enthalten.",
+      ),
+    ).toBeVisible();
+  });
+
   it("sends a learner who has not set it up to the browser", async () => {
     mockServer.use(
       http.get(`${ROOT}/`, () =>

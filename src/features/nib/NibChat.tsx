@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import type { AssistantTurnRequest, NibProfile } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
+import { AiNotice } from "@/components/AiNotice";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
@@ -456,6 +457,7 @@ export function NibChat({
         </MessageBar>
       )}
 
+      <AiNotice kind="chat" />
       <QuickReplies replies={replies} disabled={busy} onPick={send} />
       <Composer
         focusKey={focusKey}

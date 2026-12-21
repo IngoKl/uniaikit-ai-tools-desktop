@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { isRunActive, type RunState } from "@/runs/runState";
+import { AiNotice } from "./AiNotice";
 import { MarkdownView } from "./MarkdownView";
 import { ResultActions } from "./ResultActions";
 
@@ -98,7 +99,7 @@ export function RunResultView({
         <ProgressStatus state={state} />
       </div>
       <RunBody state={state} errorText={errorText} fileName={fileName} />
-      {state.phase === "succeeded" && <Caption1>{t("result.aiNotice")}</Caption1>}
+      {state.phase === "succeeded" && <AiNotice kind="result" />}
     </section>
   );
 }

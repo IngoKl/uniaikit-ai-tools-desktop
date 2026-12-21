@@ -7,7 +7,6 @@
 import {
   Body1,
   Button,
-  Caption1,
   MessageBar,
   MessageBarActions,
   MessageBarBody,
@@ -26,6 +25,7 @@ import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fonts } from "@/app/theme";
 import { useClientConfig } from "@/auth/session";
+import { AiNotice } from "@/components/AiNotice";
 import { ErrorState } from "@/components/ErrorState";
 import { useOpenExternal } from "@/components/OpenLink";
 import { ToolIconChip } from "@/components/ToolIcon";
@@ -362,7 +362,7 @@ export function ConversationPane({
         )}
       </div>
       {/* The transparency line of every AI chat (Art. 50 EU-KI-Verordnung), as on the web. */}
-      <Caption1 className={styles.hint}>{t("chats.aiNotice")}</Caption1>
+      <AiNotice kind="chat" />
 
       <div
         ref={scrollRef}

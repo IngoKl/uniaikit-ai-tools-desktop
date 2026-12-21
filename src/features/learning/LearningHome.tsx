@@ -34,6 +34,7 @@ import type { AssistantResult, LearningAssistantState, LearningMessage } from "@
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
+import { AiNotice } from "@/components/AiNotice";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { visuallyHidden } from "@/components/visuallyHidden";
@@ -590,6 +591,8 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
             <MessageBarBody>{notice}</MessageBarBody>
           </MessageBar>
         )}
+
+        <AiNotice kind="chat" />
 
         <form
           className={styles.composer}

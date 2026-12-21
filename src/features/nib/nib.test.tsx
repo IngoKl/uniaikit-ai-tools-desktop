@@ -55,6 +55,16 @@ async function sendMessage(user: ReturnType<typeof userEvent.setup>, text: strin
 }
 
 describe("Nib", () => {
+  it("tells the person they are chatting with an AI", async () => {
+    await openWithWelcome();
+
+    expect(
+      screen.getByText(
+        "Du chattest mit einer KI. Die Antworten werden automatisch erzeugt und können Fehler enthalten.",
+      ),
+    ).toBeVisible();
+  });
+
   it("starts Nibdive from its header when the platform offers it", async () => {
     const user = userEvent.setup();
     const { services } = await openWithWelcome();
