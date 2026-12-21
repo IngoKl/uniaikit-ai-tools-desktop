@@ -17,9 +17,8 @@ also a failed one.
 4. Read the time from the Details („Gesamtdauer“; before the `timing`
    event, the steps times the average from the „Dauer“ line). Check the
    result against the scenario's completion rule.
-5. Add a row: the date, the time, the steps, the completion and in the
-   notes what went wrong, the app and platform commits and the models
-   (main and fast), if known.
+5. Add a row: the date, the time, the steps, the completion and a short
+   note (the models, what went wrong).
 
 Completion is **Full** (the rule holds), **Partial** (part of it holds; say
 which part is missing) or **Failed** (nothing usable, or Nibdive stopped).
@@ -35,9 +34,10 @@ which part is missing) or **Failed** (nothing usable, or Nibdive stopped).
 - **Completion:** the presentation has four slides: the title slide and
   three new ones whose titles are „Folie A“, „Folie B“ and „Folie C“.
 
-| Run | Date       | Time                  | Steps | Completion                                                  | Notes                                                                                                                                                                                                                                                                       |
-| --- | ---------- | --------------------- | ----- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 2026-12-21 | ≈ 254 s (13 × 19.5 s) | 13    | Partial: three slides added, the last one without „Folie C“ | Platform before `fd96f6b2d`, app before `48bdfdc`. Model 16.0 s, PC and transfer 3.5 s per step. One batch clicked „Neue Folie“ and then the title placeholder, whose place came from the screenshot taken before the slide existed; the done check missed the empty slide. |
+| Run | Date | Time | Steps | Completion | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-21 | ≈ 254 s | 13 | Partial: last slide without text | Main model only |
+| 2 | 2026-12-21 | ≈ 101 s | 11 | Full | Fast model Claude Haiku 5.5 (8 of 11 steps) |
 
 ## Adding a Scenario
 
