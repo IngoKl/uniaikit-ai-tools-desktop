@@ -1,0 +1,83 @@
+# Local Data
+
+Audience: Operators and compliance officers
+Status: Current implementation
+Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/meetings/storage.rs`, `src-tauri/src/dictation/models.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/auth/store.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `docs/architecture.md`
+Last verified: 2026-12-21
+
+Everything the app writes on the PC, where, and what deletes it. Design:
+[architecture: Local Data](../../architecture.md#local-data). The web view
+persists nothing itself; every file below is written by the Rust core. Folder
+names use `<instance key>` (the first 8 bytes of a SHA-256 of the instance
+address, in hex) and `<account key>` (a hash of the user id), so no name,
+address or e-mail becomes a folder name.
+
+## Where It Lives
+
+| Place                                                                              | Holds                                                                                                                                                                                    | Personal data                                                                  | Wiped on sign-out               |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------- |
+| `%APPDATA%\de.uniaikit.desktop\instance.json`                                      | The chosen instance address                                                                                                                                                              | No                                                                             | No; replaced on instance switch |
+| `%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\store\<account key>\<key>.json` | The store: settings, Nib's transcript, timer state, reminders already fired, the last seen inbox message id, dictation settings, the usage-report answer and id, the Nibdive notice flag | Yes: Nib's transcript holds what the person wrote to Nib and what Nib answered | Yes                             |
+| `...\<instance key>\grants.json`                                                   | The granted folders, with their paths                                                                                                                                                    | Paths can name the person                                                      | No                              |
+| `...\<instance key>\versions\`                                                     | The previous content of files a chat replaced in a granted folder                                                                                                                        | Yes: file content                                                              | No; swept after 30 days         |
+| `...\<instance key>\meetings\<account key>\`                                       | Meeting recordings, transcripts and analyses                                                                                                                                             | Yes: voices, what was said                                                     | No                              |
+| `...\speech-models\<sha256>\`                                                      | Downloaded dictation models, shared by all accounts and instances                                                                                                                        | No                                                                             | No                              |
+| Windows Credential Manager, „UniAiKit Desktop“                                     | The refresh token, one entry per instance                                                                                                                                                | A credential                                                                   | Yes (deleted)                   |
+| The window state                                                                   | Size and position of the main window (`tauri-plugin-window-state`)                                                                                                                       | No                                                                             | No                              |
+
+The store's keys are `namespace.name`; the web view may use only `settings.*`,
+`nib.*` and `ui.*`, the rest belongs to the core. Writes are atomic and capped
+(4 MiB per value, 32 MiB and 512 keys per account). Tokens, file contents from
+local folders and anything the platform already keeps (messages, runs, chats)
+are never stored here. Nib's transcript is the one store value that holds
+conversation text; the app sets no age limit on it, only the size cap.
+
+## What Is Only in Memory
+
+Frames and the control names Nibdive sends, dictation and Nibdive-voice audio,
+typed text, the access token, Nibdive's task history and the clipboard's
+previous text during a paste. Nib's desktop window also reads how long the
+cursor has been still, in memory, to animate Nib; it is not sent or kept. None
+of it is written to disk or to a log.
+
+## Logs
+
+The core uses the `log` crate for operator-facing diagnostics, but no logging
+backend is installed: there is no log plugin, file appender or console writer,
+so those lines go nowhere in an installed app. The app writes no log file and
+no crash dump of its own, and sends none. Output in a developer build
+(`npm run app:dev`) is the exception. The code's rule is that audio, text,
+frames, paths, item names and URLs are not logged; error messages carry an error
+kind rather than a path.
+
+Windows keeps its own records of the app: the Windows event log and, on a
+crash, Windows Error Reporting if the PC has it switched on. The app has no
+control over them.
+
+## The Web View
+
+Tauri runs the UI in WebView2, which keeps its own profile (cache, cookies,
+local storage) in a folder under the app's local data folder. The app's code
+stores nothing in it on purpose: all platform requests go through the core, and
+the UI keeps no data in `localStorage`. The app does not clear that profile on
+sign-out; what the web view caches (static assets, images loaded through the
+`img-src` allowance, see [Isolation](../information-security/isolation.md)) is
+WebView2's. This page has not verified what that profile contains in practice.
+
+## Windows and the Clipboard
+
+- **Quick bar.** It reads the clipboard's text only when the bar opens, only
+  while „Text aus der Zwischenablage anbieten“ is on (`settings.quick_bar_clipboard`, on by
+  default), and never when a password manager marked it secret
+  (`ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`).
+  The text stays in the bar until the person runs a tool with it; nothing is
+  sent on its own.
+- **Dictation paste.** The text goes on the clipboard with flags that keep it
+  out of the clipboard history and the cloud clipboard and the previous text
+  is restored ([Dictation](dictation.md)).
+- **Toasts** hand text to Windows ([Accounts and Devices](accounts-and-devices.md#background-polling-and-toasts)).
+
+## Deleting It
+
+[Retention](retention.md#deleting-local-data) lists, per item, how the person
+deletes it and what happens on uninstall.

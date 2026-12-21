@@ -13,6 +13,7 @@ in [architecture: What Lives Where](architecture.md#what-lives-where).
 | [Releasing](releasing.md)                 | publish a version that installed apps update to; the signing key and secrets  |
 | [Open decisions](open-decisions.md)       | see findings that wait for the owner before they are fixed                    |
 | [Nibdive benchmark](nibdive-benchmark.md) | run Nibdive's tasks by hand and record whether it finished them, and how fast |
+| [Compliance](compliance/README.md)        | review what the app does with personal data and what an operator decides      |
 
 The rules for every change are in [AGENTS.md](../AGENTS.md) and, per area,
 in `.claude/rules/`. The API contract is

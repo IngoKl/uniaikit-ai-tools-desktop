@@ -1,0 +1,100 @@
+# Local Folders and Files
+
+Audience: Operators and compliance officers
+Status: Current implementation
+Primary source files: `src-tauri/src/folders/` (`grants.rs`, `resolve.rs`, `execute.rs`, `confirm.rs`, `upload.rs`, `tools/`), `src-tauri/src/files.rs`, `src-tauri/src/documents.rs`, `src/components/toolForm/dropRules.ts`, `docs/architecture.md`
+Last verified: 2026-12-21
+
+Two ways a file's content leaves the PC for the instance: a person picks or
+drops a file into a tool or a chat, or a chat turn asks the person's PC for
+files in a folder the person granted. Both go to the one chosen instance
+through the Rust core or the web view's instance-scoped HTTP permission. What
+the platform stores of them is in
+[Desktop App Runs](../../../../uniaikit-ai-tools/docs/compliance/data-protection/api-runs.md)
+and [Folders](../../../../uniaikit-ai-tools/docs/compliance/data-protection/folders.md).
+
+## Files the Person Picks or Drops
+
+The person picks a file or drops it on a tool's zone or a chat's composer. The
+web view reads it and sends the raw bytes as the run's input; the app never
+parses a PDF or Word file itself. Files are screened where they are picked,
+against the limits the server sent: one that cannot be used is refused at once
+with its name and the reason, never kept to fail later. Next to the zone and
+the composer, one line names the instance's host and says the model processes
+the files there. Nothing is kept on the PC. Saving a result opens a save
+dialog; the app writes only where the person pointed and never overwrites a
+file (a name that exists gets a number). The text editor is the one exception
+([Text Editor](#text-editor)).
+
+## Local Folders for the KI-Chat
+
+The operator switches this on (`desktop_local_folders_enabled`, off by
+default). The person then grants folders and, per message, names up to eight of
+them and a mode: „ask“ (every change waits for a yes) or „auto“. The server
+never reaches the PC: it hands each folder call to the app, which runs it
+after checking it and posts the answer back.
+
+| Tool                                                     | What it does on the PC                                                                   | What leaves                                                                                                                |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `list_files`                                             | Lists up to 2,000 entries below the granted folder                                       | Relative paths, whether each is a folder, file sizes and a version token                                                   |
+| `search_files`                                           | Looks at up to 20,000 entries and reads text files of up to 1 MB (known text extensions) | At most 50 matches with excerpts of at most 200 characters                                                                 |
+| `read_file`                                              | Reads one file of up to 20 MiB                                                           | The raw bytes; the platform extracts the text                                                                              |
+| `write_file`, `move_files`, `copy_files`, `make_folders` | Writes or arranges files inside a writable grant                                         | Nothing, except the platform's result of the call; a write may first download its content from the instance (up to 50 MiB) |
+| `delete_files`                                           | Moves files to the Recycle Bin                                                           | Nothing                                                                                                                    |
+
+What the platform keeps of a call (the path, the arguments, a read file's text,
+the result) and for how long is in
+[Desktop App Runs](../../../../uniaikit-ai-tools/docs/compliance/data-protection/api-runs.md#what-is-stored)
+(`LocalToolCall`).
+
+### Grants
+
+- A grant is a folder the person picks. The web view and the platform know it
+  by an id and a label only; the path stays in the core
+  (`%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\grants.json`).
+- Never grantable: a drive root, the profile folder or anything above it, and
+  anything under Windows, the program folders, `ProgramData` or `AppData` (which
+  holds this app's own data). A grant is read-only or writable.
+- At most 64 grants. A `grants.json` that cannot be parsed is moved to
+  `grants.json.damaged` and the folders are empty until granted again.
+- Grants survive sign-out and are per instance. The person removes one in the
+  app; later calls on it are answered `grant_missing`.
+
+### Checks in the Core
+
+- Every request is checked by the core, not the web view: plain run and call
+  ids, a known tool, the contract's argument shapes and every path inside the
+  grant. Links (symbolic links and junctions) are never followed while
+  listing, searching or copying.
+- A delete and a write onto an existing file always wait for the person's yes
+  in a dialog the core shows, also in „auto“ mode; the web view cannot answer
+  it. Without a yes the call is answered `not_confirmed`.
+- A replaced file's previous content is first copied to
+  `<instance key>\versions\` and swept after 30 days.
+- A write that does not name the version it replaces creates a new file only;
+  a move or copy onto a taken name fails.
+- Item names in the dialog are shown as plain text and never logged.
+
+### What the Person Is Told
+
+The grant and the mode are the person's; a chat's folder choice shows in the
+chat. Which files a model may read and what an instance's model provider
+receives of them is an operator decision
+([Operator Decisions](../operator-privacy-notice/decisions.md#local-folders)).
+
+## Text Editor
+
+A scratch pad, local text files and files in the person's platform folders. The
+editor is the one place that replaces a file: only one the person opened or
+picked there (the web view gets an opaque handle, never a path), only while it
+is unchanged on disk, and only text (`md`, `txt`, at most 5 MiB). „KI-Hilfe“ is
+a normal platform tool run on the text the person sends.
+
+## Limits
+
+- A file the person grants or drops reaches the model provider of the run in
+  full; the app does not remove personal data from it. The platform offers PII
+  masking for tool inputs
+  ([GDPR](../../../../uniaikit-ai-tools/docs/compliance/frameworks/gdpr.md)).
+- The previous content in `versions\` is not encrypted; the person's own folder
+  permissions protect it.
