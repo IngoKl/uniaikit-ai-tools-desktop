@@ -27,7 +27,8 @@
 //!
 //! Reading the focus makes Chromium switch its accessibility tree on for
 //! that pane (slightly slower while it is on); nothing is clicked or typed
-//! through UI Automation, and no element text or name is read.
+//! through UI Automation, and no element text or name is read here (`aim.rs`
+//! reads the names right around a labelled click, in memory only).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -91,7 +92,7 @@ pub fn refine_app(app: Option<String>, focus: &impl FocusChain) -> Option<String
 /// `busy` is set while a worker lives: a call that finds it set returns
 /// `None` at once, so a stuck lookup costs one thread, not one per call.
 /// The thread is not killed on a timeout; it ends when `work` does.
-fn run_bounded<T: Send + 'static>(
+pub(super) fn run_bounded<T: Send + 'static>(
     busy: &'static AtomicBool,
     limit: Duration,
     work: impl FnOnce() -> Option<T> + Send + 'static,

@@ -92,7 +92,9 @@ clipboard-win = "5.5"
 # Copilot) from the document. Safe API over COM (our crate stays
 # unsafe-free). `input` is only there because the crate does not build
 # without it; only the element, its parent and three
-# properties are read, nothing is clicked or typed through it.
+# properties are read, nothing is clicked or typed through it. `aim.rs`
+# also reads the name, rectangle and ids of the elements right around a
+# labelled click, in memory only, to aim it.
 uiautomation = { version = "0.25", default-features = false, features = ["input"] }
 
 [dev-dependencies]

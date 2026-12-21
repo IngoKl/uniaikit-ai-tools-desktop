@@ -2472,9 +2472,16 @@ export interface components {
      *     An `Action` (open set by `type`; coordinates are pixels of the last
      *     frame the server received):
      *
-     *     - `click` `{x, y, button?: left|right|middle, count?: 1|2}`
+     *     - `click` `{x, y, button?: left|right|middle, count?: 1|2, label?}`
      *     - `move` `{x, y}`
-     *     - `drag` `{x1, y1, x2, y2}`
+     *     - `drag` `{x1, y1, x2, y2, label?}`
+     *
+     *     `label` on `click` and `drag` (optional, model output, plain text) is
+     *     the name of the target on screen, the same words a confirmation
+     *     quotes. It is a hint: a client may aim at the one element of that
+     *     name right next to the point (within a few pixels, in the same
+     *     window), and otherwise uses the point. A client that does not know
+     *     it ignores it.
      *     - `scroll` `{x, y, dx, dy}` (wheel notches)
      *     - `type` `{text}` (at most 2000 characters): typed literally, so no
      *       SendKeys-style syntax (`~`, `{ENTER}`, `+^%`) has a meaning; it never

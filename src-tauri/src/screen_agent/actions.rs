@@ -62,6 +62,9 @@ pub enum Action {
         button: Button,
         #[serde(default = "one")]
         count: u8,
+        /// The target's name as the model gave it (a hint, `aim.rs`).
+        #[serde(default)]
+        label: Option<String>,
     },
     Move {
         x: f64,
@@ -165,6 +168,9 @@ pub enum Step {
         y: u32,
         button: Button,
         count: u8,
+        /// The target's name, cleaned and cut ([`hint`]); `aim.rs` may aim
+        /// at the one element of that name right next to the point.
+        label: Option<String>,
     },
     Move {
         x: u32,
@@ -296,6 +302,14 @@ fn plain(raw: &str, max: usize, multiline: bool) -> Result<Option<String>, ToolE
     Ok((!cleaned.is_empty()).then_some(cleaned))
 }
 
+/// A click's label: only a hint, so a long or odd one is cut and cleaned,
+/// never refused.
+fn hint(raw: Option<&str>) -> Option<String> {
+    let cut: String = raw?.chars().take(MAX_LABEL_CHARS).collect();
+    let cleaned = sanitize(&cut).replace(['\n', '\t'], " ").trim().to_owned();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
 fn label(raw: Option<&String>) -> Result<Option<String>, ToolError> {
     raw.map_or(Ok(None), |text| plain(text, MAX_LABEL_CHARS, false))
 }
@@ -316,12 +330,12 @@ fn fit_length(from: u32, length: f64, limit: u32) -> Result<u32, ToolError> {
 
 fn step(action: &Action, geometry: Option<&Geometry>) -> Result<Step, ToolError> {
     Ok(match action {
-        Action::Click { x, y, button, count } => {
+        Action::Click { x, y, button, count, label } => {
             if !matches!(count, 1 | 2) {
                 return Err(ToolError::bad_arguments("`count` must be 1 or 2"));
             }
             let (x, y) = point(geometry, *x, *y)?;
-            Step::Click { x, y, button: *button, count: *count }
+            Step::Click { x, y, button: *button, count: *count, label: hint(label.as_deref()) }
         }
         Action::Move { x, y } => {
             let (x, y) = point(geometry, *x, *y)?;
@@ -429,6 +443,27 @@ mod tests {
     }
 
     #[test]
+    fn a_click_label_is_a_hint_cleaned_and_cut_never_refused() {
+        let long = "x".repeat(MAX_LABEL_CHARS + 50);
+        let steps = plan(&json!({
+            "actions": [
+                {"type": "click", "x": 1, "y": 2, "label": "  Datei-\u{202e}Explorer\n "},
+                {"type": "click", "x": 1, "y": 2, "label": long},
+                {"type": "click", "x": 1, "y": 2, "label": "   "},
+            ]
+        }));
+        let labels: Vec<Option<usize>> = steps
+            .unwrap_or_default()
+            .iter()
+            .map(|step| match step {
+                Step::Click { label, .. } => label.as_ref().map(|l| l.chars().count()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, vec![Some("Datei-Explorer".len()), Some(MAX_LABEL_CHARS), None]);
+    }
+
+    #[test]
     fn every_action_type_plans() {
         let steps = plan(&json!({
             "actions": [
@@ -442,8 +477,14 @@ mod tests {
         }));
         let steps = steps.unwrap_or_default();
         assert_eq!(steps.len(), 5);
-        assert_eq!(steps[0], Step::Click { x: 10, y: 20, button: Button::Left, count: 1 });
-        assert_eq!(steps[1], Step::Click { x: 10, y: 21, button: Button::Right, count: 2 });
+        assert_eq!(
+            steps[0],
+            Step::Click { x: 10, y: 20, button: Button::Left, count: 1, label: None }
+        );
+        assert_eq!(
+            steps[1],
+            Step::Click { x: 10, y: 21, button: Button::Right, count: 2, label: None }
+        );
         assert_eq!(steps[3], Step::Drag { from: (1, 2), to: (1279, 719) });
         assert_eq!(steps[4], Step::Scroll { x: 5, y: 5, dx: 0, dy: -3 });
         let more = plan(&json!({"actions": [

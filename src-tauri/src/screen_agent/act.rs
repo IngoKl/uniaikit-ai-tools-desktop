@@ -55,6 +55,7 @@ use serde_json::{json, Map, Value};
 use url::Url;
 
 use super::actions::{ScreenArgs, Step};
+use super::aim;
 use super::capture::{self, encode_jpeg};
 use super::change::{self, differs, Captured, Clock, RealClock, Sent};
 use super::guard::{self, EscWatcher, UserWatch};
@@ -320,6 +321,13 @@ impl Machine for Live {
     }
 
     fn perform(&mut self, step: &Step, geometry: &Geometry) -> Result<(), ToolError> {
+        // A labelled click may be aimed at the one element of that name
+        // right next to its point (`aim.rs`); otherwise the point it is.
+        if let (Step::Click { button, count, .. }, Some(at)) =
+            (step, aim::aim(step, geometry, &aim::Uia))
+        {
+            return self.driver.click_at(at, *button, *count);
+        }
         self.driver.perform(step, geometry)
     }
 
@@ -606,7 +614,13 @@ mod tests {
     }
 
     fn click() -> Step {
-        Step::Click { x: 10, y: 10, button: super::super::actions::Button::Left, count: 1 }
+        Step::Click {
+            x: 10,
+            y: 10,
+            button: super::super::actions::Button::Left,
+            count: 1,
+            label: None,
+        }
     }
 
     #[test]

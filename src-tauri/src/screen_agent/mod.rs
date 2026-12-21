@@ -47,13 +47,18 @@
 //!   counts as another program than the document, so `expect_app` fails
 //!   and `app` says `web-pane` (`pane.rs`, UI Automation, Windows only;
 //!   when it cannot tell, the plain foreground program is used).
+//! - **Aimed clicks.** A click's `label` (the target's name) may move it to
+//!   the one element of that name within a small radius in the same
+//!   window (`aim.rs`, UI Automation); none, several or another window
+//!   leave the point as it is.
 //!
 //! Files: `actions` (arguments), `keys`, `mapping` (frame → screen pixels),
-//! `change` (the gate), `capture`, `input`, `guard`, `pane`, `act` (the whole call),
+//! `change` (the gate), `capture`, `input`, `guard`, `pane`, `aim`, `act` (the whole call),
 //! `ink` (marks, their window and state), `pill` (the pill's window and shortcut).
 
 pub mod act;
 pub mod actions;
+pub mod aim;
 pub mod capture;
 pub mod change;
 pub mod guard;

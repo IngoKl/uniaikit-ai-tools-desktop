@@ -442,6 +442,14 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
 - **Frames never reach the web view.** The core captures, downsizes,
   encodes and posts the frame itself and tells the UI `{ok, code}` only.
   Frames live in memory and in the provider request; nothing is stored.
+- **Aimed clicks.** On a high-resolution monitor the model sees the screen
+  scaled down (a 4K monitor at a third), so a small target such as a
+  taskbar button is a few frame pixels wide. A click carries its `label`
+  (the target's name, contract `screen_act`); `screen_agent/aim.rs` asks
+  UI Automation for the elements within 24 frame pixels and clicks the
+  middle of the one whose name carries the label, only when exactly one
+  does and it is in the same top-level window as the point. Otherwise the
+  point stays. Names are compared in memory and never logged or sent.
 - **Long tasks.** A turn may run for well over a hundred steps and about
   half an hour (the platform's limits, e.g. building a slide deck in
   PowerPoint or browsing a site). The client sets no step maximum and no

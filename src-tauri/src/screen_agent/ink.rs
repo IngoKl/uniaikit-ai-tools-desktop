@@ -512,6 +512,7 @@ mod tests {
                 y: 20,
                 button: crate::screen_agent::actions::Button::Left,
                 count: 1,
+                label: None,
             },
             Step::Type("abc".into()),
             Step::Drag { from: (1, 2), to: (30, 40) },

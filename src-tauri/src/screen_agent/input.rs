@@ -129,16 +129,8 @@ impl Driver {
     /// Runs one step (not `Wait`, which the caller handles).
     pub fn perform(&mut self, step: &Step, geometry: &Geometry) -> Result<(), ToolError> {
         match step {
-            Step::Click { x, y, button, count } => {
-                self.move_to(geometry.screen_point(*x, *y))?;
-                let button = enigo_button(*button);
-                for n in 0..*count {
-                    if n > 0 {
-                        sleep(CLICK_GAP);
-                    }
-                    self.enigo.button(button, Direction::Click).map_err(|e| input_error(&e))?;
-                }
-                Ok(())
+            Step::Click { x, y, button, count, .. } => {
+                self.click_at(geometry.screen_point(*x, *y), *button, *count)
             }
             Step::Move { x, y } => self.move_to(geometry.screen_point(*x, *y)),
             Step::Drag { from, to } => {
@@ -159,6 +151,20 @@ impl Driver {
             // Waits are the caller's, ink never reaches the driver.
             Step::Wait(_) | Step::Mark(_) | Step::Say(_) | Step::Clear => Ok(()),
         }
+    }
+
+    /// Clicks `count` times with `button` at the desktop pixel `at` (a
+    /// click aimed by `aim.rs` comes here directly).
+    pub fn click_at(&mut self, at: (i32, i32), button: Button, count: u8) -> Result<(), ToolError> {
+        self.move_to(at)?;
+        let button = enigo_button(button);
+        for n in 0..count {
+            if n > 0 {
+                sleep(CLICK_GAP);
+            }
+            self.enigo.button(button, Direction::Click).map_err(|e| input_error(&e))?;
+        }
+        Ok(())
     }
 
     fn move_to(&mut self, at: (i32, i32)) -> Result<(), ToolError> {
