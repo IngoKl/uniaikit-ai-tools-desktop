@@ -39,6 +39,16 @@ which part is missing) or **Failed** (nothing usable, or Nibdive stopped).
 | 1 | 2026-12-21 | ≈ 254 s | 13 | Partial: last slide without text | Main model only |
 | 2 | 2026-12-21 | ≈ 101 s | 11 | Full | Fast model Claude Haiku 5.5 (8 of 11 steps) |
 
+### Simple House in Paint
+
+- **Scenario:** Microsoft Paint is open in full screen with an empty canvas.
+- **Task:** „Please draw a simple house.“
+- **Completion:** the canvas shows a house: a body with a roof on top.
+
+| Run | Date | Time | Steps | Completion | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-21 | ≈ 245 s | 36 | Failed: three loose rectangles, no roof | Fast model Claude Haiku 5.5 (6 of 36 steps); stopped as a takeover |
+
 ## Adding a Scenario
 
 Put it under the level that fits (Simple, then harder ones in a new
