@@ -459,7 +459,13 @@ describe("chat rules", () => {
     const groups = groupChatbots([...chatbots, team]);
     expect(groups.custom.map((bot) => bot.id)).toEqual(["custom-7"]);
     // The KI-Chat has its own view and is not offered under Chats.
-    expect(groups.platform.map((bot) => bot.id)).toEqual(["general", "didactics", "x"]);
+    expect(groups.platform.map((bot) => bot.id)).toEqual([
+      "general",
+      "didactics",
+      "tutor-v1",
+      "interviewtrainer-v1",
+      "x",
+    ]);
   });
 });
 

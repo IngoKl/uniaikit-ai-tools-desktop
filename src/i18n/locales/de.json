@@ -86,6 +86,8 @@
     "files": "Dateien",
     "dropFiles": "Dateien hierher ziehen oder auswählen",
     "chooseFiles": "Dateien auswählen",
+    "dropFile": "Datei hierher ziehen oder auswählen",
+    "chooseFile": "Datei auswählen",
     "removeFile": "{{name}} entfernen",
     "required": "Pflichtfeld",
     "run": "Ausführen",
@@ -109,6 +111,10 @@
     "copyFailed": "Kopieren hat nicht geklappt.",
     "aiNotice": "Dieses Ergebnis wurde von einer KI erzeugt und kann Fehler enthalten.",
     "saveAsFile": "Als Datei speichern",
+    "pictures": "Erzeugte Bilder",
+    "pictureAlt": "Erzeugtes Bild",
+    "pictureLoading": "Das Bild wird geladen …",
+    "pictureFailed": "Das Bild konnte nicht geladen werden.",
     "queued": "In der Warteschlange …",
     "running": "Läuft …",
     "phase": {
@@ -126,7 +132,10 @@
     "formats": {
       "md": "Markdown",
       "docx": "Word-Dokument",
-      "pdf": "PDF-Dokument"
+      "pdf": "PDF-Dokument",
+      "png": "PNG-Bild",
+      "jpeg": "JPEG-Bild",
+      "webp": "WebP-Bild"
     },
     "saved": "Gespeichert als {{name}}",
     "reveal": "Im Ordner zeigen",
@@ -196,6 +205,17 @@
     "stillWriting": "Die Antwort wird noch geschrieben …",
     "noAnswer": "Auf diese Nachricht gibt es keine Antwort.",
     "openInBrowser": "Im Browser öffnen",
+    "material": {
+      "lead": "{{name}} arbeitet mit deinem Material. Wähle es aus, dann beginnt der Chat.",
+      "start": "Chat starten",
+      "starting": "Der Chat wird gestartet …",
+      "pasteLabel": "Oder Text für „{{slot}}“ einfügen",
+      "pastePlaceholder": "Text einfügen …",
+      "missing": "Wähle eine Datei oder füge einen Text ein.",
+      "listLabel": "Material dieses Chats",
+      "item": "{{label}}: {{filename}}",
+      "itemText": "{{label}}: eingefügter Text"
+    },
     "composer": {
       "label": "Nachricht an {{name}}",
       "placeholder": "Nachricht schreiben …",

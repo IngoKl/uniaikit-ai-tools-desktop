@@ -21,11 +21,14 @@ import { dictationHandlers } from "./dictation";
 import { editorHandlers, type WritingInput, writingFrames, writingTool } from "./editor";
 import {
   activities,
+  agenticTool,
   categories,
   chatAnswer,
   chatbots,
   clientConfig,
+  extraCategories,
   historyRuns,
+  imageTool,
   me,
   newConversation,
   resultFiles,
@@ -39,6 +42,7 @@ import { createInboxHandlers } from "./inbox";
 import { learningHandlers } from "./learning";
 import { meetingHandlers, meetingToolIds } from "./meetings";
 import { nibHandlers } from "./nib";
+import { samplePicture } from "./samplePicture";
 
 export interface MockOptions {
   baseUrl?: string;
@@ -235,6 +239,52 @@ export function createHandlers(options: MockOptions = {}) {
   // The person's runs, as the server keeps them; newest first.
   const runs: Run[] = historyRuns();
   const findRun = (id: string) => runs.find((run) => run.id === id);
+
+  /** The multipart form that starts a material chat: the slots' files or texts, then the chat. */
+  const startMaterialChat = async (form: FormData) => {
+    const chatbotId = String(form.get("chatbot_id") ?? "");
+    const bot = chatbots.find((candidate) => candidate.id === chatbotId);
+    if (bot === undefined) return notFound("Diesen Chatbot gibt es nicht.");
+    if (bot.material === undefined) {
+      return HttpResponse.json(
+        {
+          success: false,
+          error: "material_not_supported",
+          detail: "Dieser Chatbot nimmt zum Start kein Material.",
+        },
+        { status: 400 },
+      );
+    }
+    const texts = await jsonPart(form.get("texts"));
+    const material: { label: string; filename: string }[] = [];
+    for (const slot of bot.material.slots) {
+      const part = form.get(`files[${slot.name}]`);
+      const text = texts[slot.name];
+      if (part !== null && typeof part !== "string") {
+        material.push({ label: slot.label, filename: (part as File).name });
+      } else if (typeof text === "string" && text.trim() !== "") {
+        material.push({ label: slot.label, filename: "" });
+      } else if (slot.required) {
+        return HttpResponse.json(
+          {
+            success: false,
+            error: "validation_error",
+            detail: "Wähle eine Datei oder füge einen Text ein.",
+            fields: { [`files[${slot.name}]`]: "Wähle eine Datei oder füge einen Text ein." },
+          },
+          { status: 400 },
+        );
+      }
+    }
+    const conversation = newConversation(
+      `conv-new-${nextConversationId++}`,
+      chatbotId,
+      "",
+      material,
+    );
+    conversations.unshift({ conversation, messages: [] });
+    return HttpResponse.json({ success: true, conversation }, { status: 201 });
+  };
   const updateRun = (id: string, change: Partial<Run>) => {
     const index = runs.findIndex((run) => run.id === id);
     const current = runs[index];
@@ -250,6 +300,8 @@ export function createHandlers(options: MockOptions = {}) {
   const folderTurns = new Map<string, FolderTurn>();
   // Runs of the editor's writing help, with what they were asked.
   const writingRuns = new Map<string, WritingInput>();
+  /** What the person asked an image run to draw, by run. */
+  const pictureRuns = new Map<string, string>();
   const toolAnswers = new Map<string, (form: FormData) => void>();
   const toolKey = (runId: string, callId: string) => `${runId}/${callId}`;
   const askDevice = (
@@ -583,14 +635,15 @@ export function createHandlers(options: MockOptions = {}) {
 
     http.get(`${base}/api/v1/tools/`, ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
+      const offered = [...tools, imageTool, agenticTool];
       return HttpResponse.json({
         success: true,
-        total: tools.length,
-        count: tools.length,
+        total: offered.length,
+        count: offered.length,
         limit: 50,
         offset: 0,
-        tools,
-        categories,
+        tools: offered,
+        categories: [...categories, ...extraCategories],
         activities,
       });
     }),
@@ -601,6 +654,8 @@ export function createHandlers(options: MockOptions = {}) {
       const toolId = form.get("tool_id");
       const known =
         tools.some((t) => t.id === toolId) ||
+        toolId === imageTool.id ||
+        toolId === agenticTool.id ||
         toolId === writingTool.id ||
         meetingToolIds.includes(String(toolId));
       if (typeof toolId !== "string" || !known) {
@@ -614,6 +669,10 @@ export function createHandlers(options: MockOptions = {}) {
         rerun: { fields: await jsonPart(fields) },
       };
       runs.unshift(run);
+      if (toolId === imageTool.id) {
+        const text = form.get("text");
+        pictureRuns.set(run.id, typeof text === "string" ? text.trim() : "");
+      }
       if (toolId === writingTool.id) {
         const text = form.get("text");
         writingRuns.set(run.id, {
@@ -694,6 +753,46 @@ export function createHandlers(options: MockOptions = {}) {
           },
         });
       }
+      const description = pictureRuns.get(String(params.runId));
+      if (run !== undefined && description !== undefined) {
+        pictureRuns.delete(run.id);
+        const result: Run["result"] = {
+          kind: "image",
+          markdown: description,
+          suggested_filename: "Bild",
+          files: [
+            {
+              id: "image-1",
+              filename: "Bild.png",
+              content_type: "image/png",
+              size: samplePicture().length,
+              url: `/api/v1/runs/${run.id}/files/image-1/`,
+            },
+          ],
+        };
+        updateRun(run.id, {
+          status: "succeeded",
+          finished_at: new Date().toISOString(),
+          credits_charged: "2.00",
+          result,
+        });
+        return new HttpResponse(
+          sseFrames(
+            [
+              ["status", { status: "running", phase: "thinking", filename: null }],
+              ["result", { result }],
+              ["done", { status: "succeeded", credits_charged: "2.00", credit_balance: "118.00" }],
+            ],
+            frameDelayMs,
+          ),
+          {
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache",
+            },
+          },
+        );
+      }
       const chat = run?.kind === "chat_turn";
       const parts = chat ? chatAnswer : sampleAnswer;
       const markdown = parts.join("");
@@ -744,6 +843,11 @@ export function createHandlers(options: MockOptions = {}) {
       if (result === undefined || result === null || file === undefined) {
         return notFound("Diese Datei gibt es nicht.");
       }
+      if (result.kind === "image") {
+        return new HttpResponse(samplePicture(), {
+          headers: { "Content-Type": file.content_type },
+        });
+      }
       // The Markdown file is the result as written; Word and PDF are stand-in bytes.
       const body = file.id === "md" ? result.markdown : `mock ${file.filename}`;
       return new HttpResponse(new TextEncoder().encode(body), {
@@ -784,10 +888,25 @@ export function createHandlers(options: MockOptions = {}) {
 
     http.post(`${base}/api/v1/conversations/`, async ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
+      if (request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+        return startMaterialChat(await request.formData());
+      }
       const body = (await request.json()) as { chatbot_id?: unknown; title?: unknown };
       const chatbotId = typeof body.chatbot_id === "string" ? body.chatbot_id : "";
-      if (!chatbots.some((bot) => bot.id === chatbotId)) {
+      const chosen = chatbots.find((bot) => bot.id === chatbotId);
+      if (chosen === undefined) {
         return notFound("Diesen Chatbot gibt es nicht.");
+      }
+      if (chosen.material !== undefined) {
+        return HttpResponse.json(
+          {
+            success: false,
+            error: "material_missing",
+            detail:
+              "Für diesen Chat fehlt noch das Material: Wähle eine Datei oder füge einen Text ein.",
+          },
+          { status: 400 },
+        );
       }
       const title = typeof body.title === "string" ? body.title : "";
       const conversation = newConversation(`conv-new-${nextConversationId++}`, chatbotId, title);

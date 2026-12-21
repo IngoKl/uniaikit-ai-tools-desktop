@@ -24,21 +24,26 @@ type SaveStatus =
   | { kind: "saved"; file: SavedFile }
   | { kind: "failed"; message: string };
 
-export function useSaveAction(result: RunResult, fallbackName: string) {
+/** Runs a save (`null`: the person canceled) and tracks what to say about it. */
+export function useSaveStatus(run: () => Promise<SavedFile | null>) {
   const { t } = useTranslation();
-  const saveResult = useSaveResult();
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
 
   const save = async () => {
     setStatus({ kind: "saving" });
     try {
-      const file = await saveResult(result, fallbackName);
+      const file = await run();
       setStatus(file === null ? { kind: "idle" } : { kind: "saved", file });
     } catch (error) {
       setStatus({ kind: "failed", message: saveErrorMessage(t, error) });
     }
   };
   return { status, save };
+}
+
+export function useSaveAction(result: RunResult, fallbackName: string) {
+  const saveResult = useSaveResult();
+  return useSaveStatus(() => saveResult(result, fallbackName));
 }
 
 export function SaveButton({

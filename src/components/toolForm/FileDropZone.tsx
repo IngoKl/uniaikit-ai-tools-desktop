@@ -47,6 +47,8 @@ export interface FileDropZoneProps {
   /** The largest file the platform takes, when it says. */
   maxBytes?: number | undefined;
   onChange: (files: File[]) => void;
+  /** One document, named by the caller: the texts say „Datei“ instead of „Dateien“. */
+  single?: boolean;
 }
 
 export function FileDropZone({
@@ -55,6 +57,7 @@ export function FileDropZone({
   maxCount,
   maxBytes,
   onChange,
+  single = false,
 }: FileDropZoneProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
@@ -90,7 +93,7 @@ export function FileDropZone({
       onDrop={onDrop}
     >
       <legend className={styles.legend}>
-        <Text>{t("form.dropFiles")}</Text>
+        <Text>{t(single ? "form.dropFile" : "form.dropFiles")}</Text>
       </legend>
       <Text size={200}>
         {maxBytes === undefined
@@ -102,7 +105,7 @@ export function FileDropZone({
       </Text>
       <FilesDataLine className={styles.dataLine} />
       <Button icon={<AttachRegular />} onClick={() => inputRef.current?.click()}>
-        {t("form.chooseFiles")}
+        {t(single ? "form.chooseFile" : "form.chooseFiles")}
       </Button>
       <input
         ref={inputRef}
@@ -110,7 +113,7 @@ export function FileDropZone({
         hidden
         multiple={maxCount > 1}
         accept={extensions.join(",")}
-        aria-label={t("form.chooseFiles")}
+        aria-label={t(single ? "form.chooseFile" : "form.chooseFiles")}
         onChange={(event) => {
           add(event.target.files);
           event.target.value = "";

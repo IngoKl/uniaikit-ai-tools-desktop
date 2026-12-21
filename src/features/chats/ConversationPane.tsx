@@ -39,6 +39,7 @@ import { Composer } from "./Composer";
 import {
   type AttachmentRules,
   isBeingWritten,
+  isMaterialChatbot,
   useChatbots,
   useChatTurn,
   useConversation,
@@ -46,6 +47,8 @@ import {
 } from "./chats";
 import { FolderBar } from "./FolderBar";
 import { type FolderMode, KI_CHAT_ID } from "./localFolders";
+import { MaterialStart } from "./MaterialStart";
+import { MaterialSummary } from "./MaterialSummary";
 import {
   LiveAnswerView,
   QuestionView,
@@ -233,6 +236,9 @@ export function ConversationPane({
     );
   }
 
+  // A material chatbot asks for its documents before the chat exists.
+  const startsFromMaterial = conversationId === null && isMaterialChatbot(bot);
+
   const send = () => {
     if (botId === null) return;
     stickToEnd.current = true;
@@ -361,107 +367,114 @@ export function ConversationPane({
           </Button>
         )}
       </div>
+      <MaterialSummary material={stored?.conversation.material} />
       {/* The transparency line of every AI chat (Art. 50 EU-KI-Verordnung), as on the web. */}
       <AiNotice kind="chat" />
 
-      <div
-        ref={scrollRef}
-        className={styles.messages}
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          stickToEnd.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight < STICKY_PX;
-        }}
-      >
-        {messages.length === 0 && !showLive ? (
-          <Body1 className={styles.hint}>
-            {rules === null ? t("chats.startHint") : t("chats.startHintFiles")}
-          </Body1>
-        ) : (
-          <ol className={styles.list} aria-label={t("chats.messagesLabel")}>
-            {messages.map((message) => (
-              <li key={message.id} className={styles.item}>
-                <StoredMessageView message={message} botName={botName} fileName={fileName} />
-                {message.proposal?.status === "pending" &&
-                  approvalCard(message.proposal, message.run_id)}
-              </li>
-            ))}
-            {showLive && (
-              <>
-                <li className={styles.item}>
-                  <QuestionView text={sent.text} attachments={sent.attachments} />
-                </li>
-                <li className={styles.item}>
-                  <LiveAnswerView state={turn.state} botName={botName} fileName={fileName} />
-                  {turn.state.pendingApproval !== null &&
-                    !streaming &&
-                    approvalCard(turn.state.pendingApproval, turn.state.runId)}
-                </li>
-              </>
+      {startsFromMaterial && isMaterialChatbot(bot) ? (
+        <MaterialStart bot={bot} onCreated={onCreated} />
+      ) : (
+        <>
+          <div
+            ref={scrollRef}
+            className={styles.messages}
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              stickToEnd.current =
+                element.scrollHeight - element.scrollTop - element.clientHeight < STICKY_PX;
+            }}
+          >
+            {messages.length === 0 && !showLive ? (
+              <Body1 className={styles.hint}>
+                {rules === null ? t("chats.startHint") : t("chats.startHintFiles")}
+              </Body1>
+            ) : (
+              <ol className={styles.list} aria-label={t("chats.messagesLabel")}>
+                {messages.map((message) => (
+                  <li key={message.id} className={styles.item}>
+                    <StoredMessageView message={message} botName={botName} fileName={fileName} />
+                    {message.proposal?.status === "pending" &&
+                      approvalCard(message.proposal, message.run_id)}
+                  </li>
+                ))}
+                {showLive && (
+                  <>
+                    <li className={styles.item}>
+                      <QuestionView text={sent.text} attachments={sent.attachments} />
+                    </li>
+                    <li className={styles.item}>
+                      <LiveAnswerView state={turn.state} botName={botName} fileName={fileName} />
+                      {turn.state.pendingApproval !== null &&
+                        !streaming &&
+                        approvalCard(turn.state.pendingApproval, turn.state.runId)}
+                    </li>
+                  </>
+                )}
+              </ol>
             )}
-          </ol>
-        )}
-      </div>
+          </div>
 
-      {refused && (
-        <MessageBar intent="error" role="alert">
-          <MessageBarBody>{runErrorMessage(t, turn.state.error)}</MessageBarBody>
-        </MessageBar>
-      )}
-      {conversation.isError && (stored !== undefined || showLive) && (
-        <MessageBar intent="warning">
-          <MessageBarBody>{errorMessage(t, conversation.error)}</MessageBarBody>
-        </MessageBar>
-      )}
+          {refused && (
+            <MessageBar intent="error" role="alert">
+              <MessageBarBody>{runErrorMessage(t, turn.state.error)}</MessageBarBody>
+            </MessageBar>
+          )}
+          {conversation.isError && (stored !== undefined || showLive) && (
+            <MessageBar intent="warning">
+              <MessageBarBody>{errorMessage(t, conversation.error)}</MessageBarBody>
+            </MessageBar>
+          )}
 
-      {offersFolders && (
-        <FolderBar
-          grants={grants.data ?? []}
-          active={activeFolders}
-          mode={folderMode}
-          busy={streaming}
-          onAdd={(writable) => void addFolder(writable)}
-          onUse={(grant) => setActiveFolders((current) => [...current, grant])}
-          onRemove={(grant) =>
-            setActiveFolders((current) => current.filter((folder) => folder.grant !== grant))
-          }
-          onModeChange={setFolderMode}
-          sampleOnly={bridge.kind === "browser" && bridge.folders.pickerAvailable === false}
-        />
-      )}
-      {grantsReset && (
-        <MessageBar intent="warning" role="status">
-          <MessageBarBody>{t("chats.folders.grantsReset")}</MessageBarBody>
-          <MessageBarActions>
-            <Button onClick={() => setGrantsReset(false)}>
-              {t("chats.folders.grantsResetDismiss")}
-            </Button>
-          </MessageBarActions>
-        </MessageBar>
-      )}
-      {folderError !== null && (
-        <MessageBar intent="error" role="alert">
-          <MessageBarBody>{folderError}</MessageBarBody>
-        </MessageBar>
-      )}
+          {offersFolders && (
+            <FolderBar
+              grants={grants.data ?? []}
+              active={activeFolders}
+              mode={folderMode}
+              busy={streaming}
+              onAdd={(writable) => void addFolder(writable)}
+              onUse={(grant) => setActiveFolders((current) => [...current, grant])}
+              onRemove={(grant) =>
+                setActiveFolders((current) => current.filter((folder) => folder.grant !== grant))
+              }
+              onModeChange={setFolderMode}
+              sampleOnly={bridge.kind === "browser" && bridge.folders.pickerAvailable === false}
+            />
+          )}
+          {grantsReset && (
+            <MessageBar intent="warning" role="status">
+              <MessageBarBody>{t("chats.folders.grantsReset")}</MessageBarBody>
+              <MessageBarActions>
+                <Button onClick={() => setGrantsReset(false)}>
+                  {t("chats.folders.grantsResetDismiss")}
+                </Button>
+              </MessageBarActions>
+            </MessageBar>
+          )}
+          {folderError !== null && (
+            <MessageBar intent="error" role="alert">
+              <MessageBarBody>{folderError}</MessageBarBody>
+            </MessageBar>
+          )}
 
-      <Composer
-        focusKey={focusKey}
-        botName={botName}
-        text={text}
-        files={files}
-        onTextChange={setText}
-        onFilesChange={(next) => {
-          clearRefusals();
-          setFiles(next);
-        }}
-        onAddFiles={addIncoming}
-        refusals={refusals}
-        rules={rules}
-        busy={streaming}
-        dragging={dragging}
-        onSend={send}
-      />
+          <Composer
+            focusKey={focusKey}
+            botName={botName}
+            text={text}
+            files={files}
+            onTextChange={setText}
+            onFilesChange={(next) => {
+              clearRefusals();
+              setFiles(next);
+            }}
+            onAddFiles={addIncoming}
+            refusals={refusals}
+            rules={rules}
+            busy={streaming}
+            dragging={dragging}
+            onSend={send}
+          />
+        </>
+      )}
     </div>
   );
 }

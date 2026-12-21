@@ -166,14 +166,15 @@ export function ToolForm({
   );
 }
 
-interface SchemaFieldProps {
+export interface SchemaFieldProps {
   field: Field;
   values: FieldValues;
   onChange: (name: string, value: unknown) => void;
   error: string | undefined;
 }
 
-function SchemaField({ field, values, onChange, error }: SchemaFieldProps) {
+/** One field of the server's form; an unknown type is a text field. */
+export function SchemaField({ field, values, onChange, error }: SchemaFieldProps) {
   const styles = useStyles();
   const value = values[field.name];
   const common = {

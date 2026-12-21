@@ -23,8 +23,10 @@ import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { isRunActive, type RunState } from "@/runs/runState";
+import { isPictureResult } from "@/runs/saveResult";
 import { AiNotice } from "./AiNotice";
 import { MarkdownView } from "./MarkdownView";
+import { PictureResult } from "./PictureResult";
 import { ResultActions } from "./ResultActions";
 
 const useStyles = makeStyles({
@@ -175,15 +177,23 @@ export function RunBody({
         </MessageBar>
       )}
 
-      {state.phase === "succeeded" && (
-        <ResultActions
-          key={state.runId ?? ""}
-          size={actionsSize}
-          result={resultOf(state)}
-          fileName={fileName}
-          credits={state.creditsCharged}
-        />
-      )}
+      {state.phase === "succeeded" &&
+        (isPictureResult(resultOf(state)) ? (
+          <PictureResult
+            key={state.runId ?? ""}
+            size={actionsSize}
+            result={resultOf(state)}
+            credits={state.creditsCharged}
+          />
+        ) : (
+          <ResultActions
+            key={state.runId ?? ""}
+            size={actionsSize}
+            result={resultOf(state)}
+            fileName={fileName}
+            credits={state.creditsCharged}
+          />
+        ))}
     </>
   );
 }

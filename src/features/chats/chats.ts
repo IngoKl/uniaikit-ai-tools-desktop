@@ -6,13 +6,14 @@
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { unwrap } from "@/api/client";
-import type { Chatbot, Message, Run, RunEventToolRequest } from "@/api/types";
+import type { Chatbot, ChatMaterial, Message, Run, RunEventToolRequest } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fileExtension } from "@/components/toolForm/model";
@@ -150,6 +151,62 @@ export function buildMessageForm(
     form.set("folder_mode", choice.mode);
   }
   return form;
+}
+
+/** A chatbot that starts from material, with what it asks for. */
+export type MaterialChatbot = Chatbot & { material: ChatMaterial };
+
+export function isMaterialChatbot(bot: Chatbot | undefined): bot is MaterialChatbot {
+  return bot?.material !== undefined;
+}
+
+/** What the person gave a material chatbot before the chat. */
+export interface MaterialInput {
+  chatbotId: string;
+  /** The picked file of each slot, by slot name. */
+  files: Readonly<Record<string, File>>;
+  /** Text pasted into a slot, by slot name. */
+  texts: Readonly<Record<string, string>>;
+  /** The chatbot's settings, by field name. */
+  fieldValues: Readonly<Record<string, unknown>>;
+}
+
+/** Builds the multipart body that starts a material chat (contract: `MaterialConversationForm`). */
+export function buildMaterialForm(input: MaterialInput): FormData {
+  const form = new FormData();
+  form.set("chatbot_id", input.chatbotId);
+  for (const [slot, file] of Object.entries(input.files)) {
+    form.append(`files[${slot}]`, file, file.name);
+  }
+  // A slot with a file reads the file; its text would only be ignored.
+  const texts = Object.fromEntries(
+    Object.entries(input.texts).filter(
+      ([slot, text]) => text.trim() !== "" && !(slot in input.files),
+    ),
+  );
+  form.set("texts", JSON.stringify(texts));
+  form.set("field_values", JSON.stringify(input.fieldValues));
+  return form;
+}
+
+/** Starts a chat from material; the new conversation is reported through `onCreated`. */
+export function useStartMaterialChat(onCreated: (conversationId: string) => void) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: MaterialInput) =>
+      unwrap(
+        api.POST("/api/v1/conversations/", {
+          params: { header: { "Idempotency-Key": crypto.randomUUID() } },
+          body: { chatbot_id: input.chatbotId },
+          bodySerializer: () => buildMaterialForm(input),
+        }),
+      ),
+    onSuccess: ({ conversation }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations });
+      onCreated(conversation.id);
+    },
+  });
 }
 
 export interface AttachmentRules {

@@ -71,6 +71,12 @@ export const categories: Category[] = [
   { id: "vision", label: "Bildverarbeitung", icon: { kind: "emoji", value: "👁️" } },
 ];
 
+/** The types of the two tools a platform with image generation and research adds. */
+export const extraCategories: Category[] = [
+  { id: "image_generation", label: "Bildgenerierung", icon: { kind: "emoji", value: "🎨" } },
+  { id: "agentic", label: "Recherche", icon: { kind: "emoji", value: "🔎" } },
+];
+
 /** The web catalog's activities the tools below fall into, in its order. */
 export const activities: Activity[] = [
   { id: "lehren", label: "Lehren" },
@@ -78,6 +84,47 @@ export const activities: Activity[] = [
   { id: "schreiben", label: "Schreiben" },
 ];
 
+/** The image tool: one picture per run, saved by the person. */
+export const imageTool: Tool = {
+  id: "imagegenerator-v1",
+  name: "Bildgenerator",
+  description: "Erzeugt ein Bild aus deiner Beschreibung.",
+  category: "image_generation",
+  activity: "schreiben",
+  tags: ["Schreiben", "Bild"],
+  icon: { kind: "emoji", value: "🎨" },
+  accepts: { text: true, files: { extensions: [], max_count: 0 } },
+  fields: [
+    {
+      name: "style",
+      type: "select",
+      label: "Stil",
+      required: false,
+      default: "illustration",
+      options: [
+        { value: "illustration", label: "Illustration" },
+        { value: "photo", label: "Foto" },
+      ],
+    },
+  ],
+  web_url: null,
+};
+
+/** An agentic tool: it researches on the platform and answers like any other tool. */
+export const agenticTool: Tool = {
+  id: "websearch-v1",
+  name: "Websuche",
+  description: "Recherchiert im Web und fasst die Quellen für dich zusammen.",
+  category: "agentic",
+  activity: "auswerten",
+  tags: ["Auswerten", "Recherche"],
+  icon: { kind: "emoji", value: "🔎" },
+  accepts: { text: true, files: { extensions: [], max_count: 0 } },
+  fields: [],
+  web_url: null,
+};
+
+/** The tools every test of the catalog knows; `imageTool` and `agenticTool` come on top in the mock. */
 export const tools: Tool[] = [
   {
     id: "summary-v1",
@@ -177,7 +224,7 @@ export const sampleAnswer = [
 ];
 
 export function sampleRun(id: string, toolId: string): Run {
-  const tool = tools.find((t) => t.id === toolId);
+  const tool = [...tools, imageTool, agenticTool].find((t) => t.id === toolId);
   return {
     id,
     kind: "tool",
@@ -211,6 +258,74 @@ export const chatbots: Chatbot[] = [
     kind: "platform",
     icon: { kind: "emoji", value: "🎓" },
     accepts_files: [],
+  },
+  {
+    // Starts from one document, as the platform's tutor does.
+    id: "tutor-v1",
+    name: "Tutor",
+    description: "Erklärt dir den Stoff eines Dokuments und fragt dich ab.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "🧑‍🏫" },
+    accepts_files: [],
+    material: {
+      slots: [
+        {
+          name: "material",
+          label: "Lernmaterial",
+          required: true,
+          help_text: "Skript, Folien oder Text, mit dem du lernen möchtest.",
+        },
+      ],
+      extensions: [".pdf", ".docx", ".txt"],
+      max_file_bytes: 10 * 1024 * 1024,
+      max_chars: 60_000,
+      fields: [
+        {
+          name: "level",
+          type: "select",
+          label: "Niveau",
+          required: true,
+          default: "beginner",
+          options: [
+            { value: "beginner", label: "Einsteiger" },
+            { value: "advanced", label: "Fortgeschritten" },
+          ],
+        },
+      ],
+      submit_label: "Lernen starten",
+    },
+  },
+  {
+    // Starts from two documents and a setting; its own name for starting.
+    id: "interviewtrainer-v1",
+    name: "Interviewtrainer",
+    description: "Übt mit dir ein Vorstellungsgespräch.",
+    kind: "platform",
+    icon: { kind: "emoji", value: "🎤" },
+    accepts_files: [],
+    material: {
+      slots: [
+        { name: "application", label: "Bewerbungsunterlagen", required: true, help_text: null },
+        { name: "job_posting", label: "Stellenanzeige", required: false, help_text: null },
+      ],
+      extensions: [".pdf", ".docx", ".txt"],
+      max_file_bytes: 10 * 1024 * 1024,
+      max_chars: 30_000,
+      fields: [
+        {
+          name: "role",
+          type: "select",
+          label: "Rolle",
+          required: true,
+          default: "friendly",
+          options: [
+            { value: "friendly", label: "Freundlich" },
+            { value: "strict", label: "Streng" },
+          ],
+        },
+      ],
+      submit_label: "Interview starten",
+    },
   },
   {
     // The KI-Chat: the chatbot that works on folders on this PC.
@@ -248,7 +363,12 @@ function chatbotRef(id: string): Conversation["chatbot"] {
   return { id, name: bot?.name ?? id, kind: bot?.kind ?? "platform" };
 }
 
-export function newConversation(id: string, chatbotId: string, title: string): Conversation {
+export function newConversation(
+  id: string,
+  chatbotId: string,
+  title: string,
+  material?: Conversation["material"],
+): Conversation {
   const now = new Date().toISOString();
   return {
     id,
@@ -257,6 +377,7 @@ export function newConversation(id: string, chatbotId: string, title: string): C
     created_at: now,
     updated_at: now,
     web_url: `https://platform.mock/chat/${id}/`,
+    ...(material !== undefined && { material }),
   };
 }
 
