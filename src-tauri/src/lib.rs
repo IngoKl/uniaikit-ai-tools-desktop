@@ -173,6 +173,7 @@ pub fn run() {
             app.manage(screen_agent::ScreenAgent::default());
             // Its pill (shortcut follows `features.computer_use` and `settings.desktop_agent`) and its ink.
             app.manage(screen_agent::pill::AgentPill::default());
+            app.manage(screen_agent::voice::Voice::default());
             app.manage(screen_agent::ink::Ink::default());
             app.manage(updater::Updates::default());
             app.manage(documents::Documents::default());
@@ -233,6 +234,8 @@ pub fn run() {
             commands::screen_stop,
             commands::agent_pill_open,
             commands::agent_pill_set_state,
+            commands::agent_pill_listen,
+            commands::agent_pill_listen_cancel,
             commands::agent_pill_hide,
             commands::agent_pill_messages,
             commands::agent_pill_confirm_key,

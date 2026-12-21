@@ -36,6 +36,8 @@ const useStyles = makeStyles({
 });
 
 const parseOn = (raw: unknown) => raw === true;
+/** Listening as the pill opens is off unless switched on. */
+const parseVoice = (raw: unknown) => raw === true;
 const parsePosition = (raw: unknown): OverlayPosition =>
   OVERLAY_POSITIONS.find((known) => known === raw) ?? "bottom_center";
 
@@ -46,21 +48,29 @@ export function DesktopAgentSettings() {
   const enabled = useLocalSetting(STORE_KEYS.desktopAgent, parseOn);
   const shortcut = useLocalSetting(STORE_KEYS.desktopAgentShortcut, parseAgentShortcut);
   const position = useLocalSetting(STORE_KEYS.desktopAgentPosition, parsePosition);
+  const voice = useLocalSetting(STORE_KEYS.desktopAgentVoice, parseVoice);
   if (config.data?.features.computer_use !== true) return null;
 
   const on = enabled.query.data ?? false;
-  const failed = enabled.mutation.error ?? shortcut.mutation.error ?? position.mutation.error;
+  const failed =
+    enabled.mutation.error ??
+    shortcut.mutation.error ??
+    position.mutation.error ??
+    voice.mutation.error;
   const busy =
     enabled.query.isPending ||
     enabled.mutation.isPending ||
     shortcut.query.isPending ||
     shortcut.mutation.isPending ||
     position.query.isPending ||
-    position.mutation.isPending;
+    position.mutation.isPending ||
+    voice.query.isPending ||
+    voice.mutation.isPending;
   const resetOthers = () => {
     enabled.mutation.reset();
     shortcut.mutation.reset();
     position.mutation.reset();
+    voice.mutation.reset();
   };
 
   return (
@@ -113,6 +123,20 @@ export function DesktopAgentSettings() {
           ))}
         </Select>
       </Field>
+      <Caption1 id="settings-desktop-agent-voice-hint" className={styles.muted}>
+        {t("desktopAgent.settingsVoiceHint")}
+      </Caption1>
+      <Switch
+        label={t("desktopAgent.settingsVoice")}
+        aria-describedby="settings-desktop-agent-voice-hint"
+        checked={voice.query.data ?? false}
+        disabled={!on}
+        onChange={(_, data) => {
+          if (busy) return;
+          resetOthers();
+          voice.mutation.mutate(data.checked);
+        }}
+      />
       {failed && (
         <Text role="alert">
           {isBridgeError(failed) && failed.code === "shortcut_taken"

@@ -48,6 +48,8 @@ const COMMANDS: &[&str] = &[
     "screen_stop",
     "agent_pill_open",
     "agent_pill_set_state",
+    "agent_pill_listen",
+    "agent_pill_listen_cancel",
     "agent_pill_hide",
     "agent_pill_messages",
     "agent_pill_confirm_key",

@@ -39,7 +39,7 @@ use crate::meetings::{
 use crate::poller::{self, Poller};
 use crate::screen_agent::ink::{self, AppInk, Ink, InkSet, Messages};
 use crate::screen_agent::pill::{self, AgentPill, PillState, PILL_WINDOW};
-use crate::screen_agent::{self, ScreenAgent, ScreenRequest};
+use crate::screen_agent::{self, voice, ScreenAgent, ScreenRequest};
 use crate::store::{self, AppStore};
 use crate::timer::{TimerSnapshot, Timers};
 use crate::tray;
@@ -508,6 +508,22 @@ pub async fn agent_pill_set_state(
     height: Option<f64>,
 ) -> AppResult<()> {
     pill::set_state(&app, state, height)
+}
+
+/// Listens for a spoken task and answers the words, recognized on this PC
+/// with the installed dictation model (`screen_agent/voice.rs`); nothing is
+/// sent anywhere. `auto`: the pill just opened, so the person's setting
+/// (`settings.desktop_agent_voice`) decides. The pill only.
+#[tauri::command]
+pub async fn agent_pill_listen(app: AppHandle, auto: bool) -> AppResult<voice::Heard> {
+    Ok(voice::listen(&app, auto).await)
+}
+
+/// Cancels the pill's listening (Esc, typing). The pill only.
+#[tauri::command]
+pub async fn agent_pill_listen_cancel(voice: State<'_, voice::Voice>) -> AppResult<()> {
+    voice.cancel();
+    Ok(())
 }
 
 /// Hides the pill. A run that is still going is stopped and the ink goes.

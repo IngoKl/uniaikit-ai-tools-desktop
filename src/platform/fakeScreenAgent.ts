@@ -10,6 +10,7 @@ import {
   type AgentPillBridge,
   type AgentPillMessages,
   type AgentPillState,
+  type AgentVoiceHeard,
   type LocalStoreBridge,
   type ScreenBridge,
   type ScreenToolRequest,
@@ -27,6 +28,12 @@ export interface FakeScreenAgent {
   /** Every `previewTargets` call, in order (`null` removes the preview). */
   readonly previews: (Record<string, unknown> | null)[];
   readonly hides: { count: number };
+  /** Every `listen` call's `auto`, in order. */
+  readonly listens: boolean[];
+  /** How often listening was canceled. */
+  readonly listenCancels: { count: number };
+  /** Sends a meter value to the pill, as the core does while it listens. */
+  emitVoiceLevel(level: number): void;
   /** How often the main window opened the pill (`agentPill.open`). */
   readonly opens: { count: number };
   /** The content heights the pill reported with `setState`, in order. */
@@ -75,6 +82,11 @@ export interface FakeScreenAgentOptions {
    * as the core keeps it in the local store; default in memory, unread.
    */
   noticeStore?: LocalStoreBridge;
+  /**
+   * What listening gives (`auto`: as the pill opens). Default: `off` as it
+   * opens, `unavailable` when asked (no dictation model).
+   */
+  listen?: (auto: boolean) => AgentVoiceHeard | Promise<AgentVoiceHeard>;
 }
 
 export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): FakeScreenAgent {
@@ -85,6 +97,9 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
   const previews: (Record<string, unknown> | null)[] = [];
   const hides = { count: 0 };
   const opens = { count: 0 };
+  const listens: boolean[] = [];
+  const listenCancels = { count: 0 };
+  const voiceLevels = new Set<(level: number) => void>();
   const heights: (number | undefined)[] = [];
   let ink: AgentInkItem[] = options.ink ?? (import.meta.env.MODE === "mock" ? demoInk() : []);
   let says: string[] = [];
@@ -120,6 +135,11 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
     previews,
     hides,
     opens,
+    listens,
+    listenCancels,
+    emitVoiceLevel: (level) => {
+      for (const listener of voiceLevels) listener(level);
+    },
     heights,
     screen: {
       execute: async (request) => {
@@ -143,6 +163,17 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
         pillState = state;
         states.push(state);
         heights.push(height);
+      },
+      listen: async (auto) => {
+        listens.push(auto);
+        return (await options.listen?.(auto)) ?? { kind: auto ? "off" : "unavailable" };
+      },
+      cancelListening: async () => {
+        listenCancels.count += 1;
+      },
+      onVoiceLevel: (listener) => {
+        voiceLevels.add(listener);
+        return () => voiceLevels.delete(listener);
       },
       open: async () => {
         opens.count += 1;

@@ -45,6 +45,25 @@ describe("Einstellungen → Nibdive", () => {
     );
   });
 
+  it("never opens the microphone as the pill opens unless the person switches it on", async () => {
+    const user = userEvent.setup();
+    const { storage } = await renderApp({ path: "/settings" });
+    const section = await screen.findByRole("region", { name: "Nibdive" });
+    await user.click(
+      within(section).getByRole("switch", { name: "Nibdive mit Tastenkombination öffnen" }),
+    );
+
+    const listen = within(section).getByRole("switch", { name: "Nach dem Öffnen zuhören" });
+    await waitFor(() => expect(listen).toBeEnabled());
+    expect(listen).not.toBeChecked();
+    expect(listen).toHaveAccessibleDescription(/Mikrofon-Schaltfläche/);
+
+    await user.click(listen);
+    await waitFor(() =>
+      expect(storage.getItem("uniaikit.mock.store.settings.desktop_agent_voice")).toBe("true"),
+    );
+  });
+
   it("is not shown when the platform does not offer the agent", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>

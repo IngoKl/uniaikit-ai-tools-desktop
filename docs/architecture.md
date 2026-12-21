@@ -480,6 +480,18 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   state; its height grows to the content the pill measures and reports
   with `agent_pill_set_state` (at most 360 px; the details keep their size
   and scroll), so a notice, question or failure is never cut off.
+- **Speaking the task** (`screen_agent/voice.rs`). The pill's microphone
+  button listens; opening the pill does too when the person switched on
+  „Nach dem Öffnen zuhören“ (`settings.desktop_agent_voice`, **off** by
+  default, so the microphone never opens unasked). Speech followed by
+  1.2 s of quiet ends it, no speech in 8 s gives up, 30 s at most. The
+  audio is recognized **on this PC** with the dictation model
+  (`Dictation::meeting_model`); without one the pill says how to get one
+  and the person types. Nothing leaves the PC before the task starts; the
+  words reach only the pill, as the answer of `agent_pill_listen` (the
+  meter comes as `agent-pill:voice-level`, a number). While it listens a
+  row with a meter says so (and the live region); Esc, typing or hiding the
+  pill cancels it. Audio and text never reach a log or the disk.
 - **Starting.** The shortcut, or „Nibdive starten“ in the Nib view
   (`agent_pill_open`, main window only, shown while the platform offers
   the agent; it opens the pill whether or not the shortcut is switched on).

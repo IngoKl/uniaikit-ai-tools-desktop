@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-pill-listen"
+description = "Enables the agent_pill_listen command without any pre-configured scope."
+commands.allow = ["agent_pill_listen"]
+
+[[permission]]
+identifier = "deny-agent-pill-listen"
+description = "Denies the agent_pill_listen command without any pre-configured scope."
+commands.deny = ["agent_pill_listen"]

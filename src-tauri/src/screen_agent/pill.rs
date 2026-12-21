@@ -393,6 +393,9 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
         agent.stop();
     }
     ink::clear_all(app);
+    if let Some(voice) = app.try_state::<super::voice::Voice>() {
+        voice.cancel();
+    }
     confirm_keys(app, false);
     if let Some(pill) = app.try_state::<AgentPill>() {
         pill.clear_answer();

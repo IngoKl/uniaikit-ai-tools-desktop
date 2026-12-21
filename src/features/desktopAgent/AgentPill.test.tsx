@@ -160,6 +160,82 @@ describe("Nibdive pill", () => {
     expect(turns[0]).not.toHaveProperty("confirmations");
   });
 
+  describe("voice", () => {
+    it("listens as it opens and starts the spoken task, recognized on the PC", async () => {
+      const turns = recordTurns();
+      const { agent } = await renderAgentPill({
+        agent: { listen: (auto) => ({ kind: "text", text: auto ? "Öffne den Explorer" : "" }) },
+      });
+      await screen.findByRole("textbox", { name: "Aufgabe" });
+
+      act(() => agent.emitShown());
+
+      await waitFor(() => expect(turns).toHaveLength(1));
+      expect(agent.listens).toEqual([true]);
+      expect(turns[0]).toMatchObject({ task: "Öffne den Explorer", mode: "act" });
+    });
+
+    it("a spoken task keeps „Ohne Rückfrage“", async () => {
+      const user = userEvent.setup();
+      const turns = recordTurns();
+      const { agent } = await renderAgentPill({
+        agent: { listen: (auto) => ({ kind: "text", text: auto ? "" : "Öffne den Explorer" }) },
+      });
+      await user.click(await screen.findByRole("switch", { name: "Ohne Rückfrage" }));
+      await user.click(screen.getByRole("button", { name: "Aufgabe sprechen" }));
+
+      await waitFor(() => expect(turns).toHaveLength(1));
+      expect(agent.listens).toEqual([false]);
+      expect(turns[0]).toMatchObject({ task: "Öffne den Explorer", confirmations: "risky" });
+    });
+
+    it("shows that it listens; Esc cancels the listening, not the pill", async () => {
+      let answer: (heard: { kind: "canceled" }) => void = () => {};
+      const { agent } = await renderAgentPill({
+        agent: { listen: () => new Promise((resolve) => (answer = resolve)) },
+      });
+      await screen.findByRole("textbox", { name: "Aufgabe" });
+      act(() => agent.emitShown());
+      // The row appears once the microphone is open (its first meter value).
+      act(() => agent.emitVoiceLevel(0.7));
+      expect(await within(card()).findByText("Ich höre zu …")).toBeVisible();
+      expect(screen.getByRole("progressbar", { name: "Lautstärke des Mikrofons" })).toBeVisible();
+      expect(screen.getByRole("status")).toHaveTextContent("Nibdive hört zu.");
+
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Aufgabe" }), { key: "Escape" });
+      expect(agent.listenCancels.count).toBe(1);
+      expect(agent.hides.count).toBe(0);
+      act(() => answer({ kind: "canceled" }));
+      await waitFor(() => expect(within(card()).queryByText("Ich höre zu …")).toBeNull());
+    });
+
+    it("typing takes over from speaking", async () => {
+      const user = userEvent.setup();
+      const { agent } = await renderAgentPill({
+        agent: { listen: () => new Promise(() => {}) },
+      });
+      const field = await screen.findByRole("textbox", { name: "Aufgabe" });
+      act(() => agent.emitShown());
+      await user.type(field, "D");
+      expect(agent.listenCancels.count).toBeGreaterThan(0);
+    });
+
+    it("says how to get voice input when no model is installed, only when asked", async () => {
+      const user = userEvent.setup();
+      const { agent } = await renderAgentPill({
+        agent: { listen: () => ({ kind: "unavailable" }) },
+      });
+      await screen.findByRole("textbox", { name: "Aufgabe" });
+      act(() => agent.emitShown());
+      await waitFor(() => expect(agent.listens).toEqual([true]));
+      expect(within(card()).queryByText(/lade in Einstellungen/)).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Aufgabe sprechen" }));
+      expect(await within(card()).findByText(/lade in Einstellungen → Diktieren/)).toBeVisible();
+      expect(agent.listens).toEqual([true, false]);
+    });
+  });
+
   it("sends mode show after the toggle and shows the agent's words as plain text", async () => {
     const user = userEvent.setup();
     const turns = recordTurns();

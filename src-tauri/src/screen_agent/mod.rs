@@ -68,6 +68,7 @@ pub mod keys;
 pub mod mapping;
 pub mod pane;
 pub mod pill;
+pub mod voice;
 
 pub use act::{execute, ScreenRequest};
 pub use guard::cursor as guard_cursor;

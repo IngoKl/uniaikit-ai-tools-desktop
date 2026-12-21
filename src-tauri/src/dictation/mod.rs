@@ -652,6 +652,11 @@ impl Dictation {
         self.local_model(&config, &self.settings())
     }
 
+    /// The microphone the person chose for dictation (`None`: the default).
+    pub fn microphone(&self) -> Option<String> {
+        self.settings().microphone
+    }
+
     /// Recognizes 16 kHz mono audio of any length on this PC (VAD chunks),
     /// for a meeting transcription. Waits behind a running dictation.
     pub async fn transcribe_samples(

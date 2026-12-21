@@ -15,6 +15,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type {
   AgentInkItem,
   AgentPillMessages,
+  AgentVoiceHeard,
   AppInfo,
   InstanceCandidate,
   LearningTimer,
@@ -83,6 +84,8 @@ export const COMMANDS = {
   agentPillOpen: "agent_pill_open",
   agentPillSetState: "agent_pill_set_state",
   agentPillHide: "agent_pill_hide",
+  agentPillListen: "agent_pill_listen",
+  agentPillListenCancel: "agent_pill_listen_cancel",
   agentPillMessages: "agent_pill_messages",
   agentPillConfirmKey: "agent_pill_confirm_key",
   agentPillNoticeSeen: "agent_pill_notice_seen",
@@ -122,6 +125,8 @@ export const EVENTS = {
   agentPillChanged: "agent-pill:changed",
   agentPillShown: "agent-pill:shown",
   agentPillConfirmKey: "agent-pill:confirm-key",
+  /** `LEVEL_EVENT` in `screen_agent/voice.rs`: the meter while the pill listens. */
+  agentPillVoiceLevel: "agent-pill:voice-level",
   /** `INK_EVENT` in `screen_agent/ink.rs`; to the ink window only. */
   agentInkChanged: "agent-ink:changed",
 } as const;
@@ -219,6 +224,16 @@ export function createTauriBridge(): PlatformBridge {
         invoke<void>(COMMANDS.agentPillSetState, { state, height: height ?? null }),
       open: () => invoke<boolean>(COMMANDS.agentPillOpen),
       hide: () => invoke<void>(COMMANDS.agentPillHide),
+      listen: (auto) => invoke<AgentVoiceHeard>(COMMANDS.agentPillListen, { auto }),
+      cancelListening: () => invoke<void>(COMMANDS.agentPillListenCancel),
+      onVoiceLevel: (listener) =>
+        subscribeEvent<number>(
+          EVENTS.agentPillVoiceLevel,
+          (level) => {
+            if (typeof level === "number") listener(level);
+          },
+          PILL_WINDOW,
+        ),
       messages: () => invoke<AgentPillMessages>(COMMANDS.agentPillMessages),
       noticeSeen: () => invoke<boolean>(COMMANDS.agentPillNoticeSeen),
       markNoticeSeen: () => invoke<void>(COMMANDS.agentPillMarkNoticeSeen),

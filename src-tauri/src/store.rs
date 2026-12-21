@@ -65,6 +65,9 @@ pub mod keys {
     /// `String`: where the pill sits, a dictation overlay position
     /// (`bottom_center` by default).
     pub const DESKTOP_AGENT_POSITION: &str = "settings.desktop_agent_position";
+    /// `bool`: Nibdive's pill listens for a spoken task as it opens (off by
+    /// default; the core reads it, `screen_agent/voice.rs`).
+    pub const DESKTOP_AGENT_VOICE: &str = "settings.desktop_agent_voice";
     /// `bool`: the person read Nibdive's first-use notice. The pill reaches
     /// it only through `agent_pill_notice_seen` / `agent_pill_mark_notice_seen`.
     pub const DESKTOP_AGENT_NOTICE_SEEN: &str = "ui.desktop_agent_notice_seen";

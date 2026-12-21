@@ -8,7 +8,12 @@
  * appears); while Nibdive works the window is not focusable (the core's
  * `agent_pill_set_state`), so Stopp is for the mouse (and Esc twice, which
  * the core listens for) and a confirmation can also be answered with
- * Ctrl+Alt+Y / Ctrl+Alt+N. Everything Nibdive says is plain text; the
+ * Ctrl+Alt+Y / Ctrl+Alt+N. The microphone button listens for a spoken task,
+ * and so does opening the pill when „Nach dem Öffnen zuhören“ is on (off by
+ * default):
+ * the core recognizes the speech on this PC and the words start the task.
+ * While it listens a row says so with a meter; Esc or typing cancels it.
+ * Everything Nibdive says is plain text; the
  * summary and the step log go through `MarkdownView`. Screen readers get
  * the phase, the newest thing Nibdive said or marked and the outcome
  * through a polite live region, a pending confirmation through an
@@ -20,6 +25,7 @@ import {
   Input,
   makeStyles,
   mergeClasses,
+  ProgressBar,
   Spinner,
   Subtitle2,
   Switch,
@@ -28,7 +34,12 @@ import {
   ToggleButton,
   tokens,
 } from "@fluentui/react-components";
-import { ChatBubblesQuestionRegular, StopRegular } from "@fluentui/react-icons";
+import {
+  ChatBubblesQuestionRegular,
+  MicOffRegular,
+  MicRegular,
+  StopRegular,
+} from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +48,7 @@ import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { MarkdownView } from "@/components/MarkdownView";
 import { visuallyHidden } from "@/components/visuallyHidden";
-import { type AgentPillState, STORE_KEYS } from "@/platform/bridge";
+import { type AgentPillState, type AgentVoiceHeard, STORE_KEYS } from "@/platform/bridge";
 import { instanceHost } from "@/platform/instanceAddress";
 import { type AgentMode, useDesktopAgentTurn } from "./useDesktopAgentTurn";
 
@@ -120,6 +131,17 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-start",
+    paddingLeft: "28px",
+    paddingBottom: tokens.spacingVerticalXS,
+  },
+  listening: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingBottom: tokens.spacingVerticalXS,
+  },
+  voiceNote: {
+    color: tokens.colorNeutralForeground2,
     paddingLeft: "28px",
     paddingBottom: tokens.spacingVerticalXS,
   },
@@ -286,6 +308,56 @@ export function AgentPill() {
     };
   }, [bridge, pillState, contentHeight]);
 
+  // Listening for a spoken task. `heardLevel`: the microphone is open (an
+  // automatic listening that is switched off never shows the row).
+  const [listening, setListening] = useState<"no" | "auto" | "asked">("no");
+  const [heardLevel, setHeardLevel] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  useEffect(
+    () =>
+      bridge.agentPill.onVoiceLevel((value) => {
+        setHeardLevel(true);
+        setLevel(value);
+      }),
+    [bridge],
+  );
+  const cancelListening = useCallback(() => {
+    void bridge.agentPill.cancelListening().catch(() => {});
+  }, [bridge]);
+  const startTask = useCallback(
+    (text: string) => {
+      if (showNotice) noticeSeen.mutation.mutate();
+      setTask("");
+      setVoiceNote(null);
+      void turn.start(text, mode, bigRisksOnly);
+    },
+    [showNotice, noticeSeen.mutation, turn.start, mode, bigRisksOnly],
+  );
+  const startTaskRef = useRef(startTask);
+  startTaskRef.current = startTask;
+  const listen = useCallback(
+    async (auto: boolean) => {
+      setVoiceNote(null);
+      setHeardLevel(false);
+      setLevel(0);
+      setListening(auto ? "auto" : "asked");
+      const heard: AgentVoiceHeard = await bridge.agentPill
+        .listen(auto)
+        .catch(() => ({ kind: "microphone" }) as const);
+      setListening("no");
+      setHeardLevel(false);
+      if (heard.kind === "text") startTaskRef.current(heard.text);
+      else if (heard.kind === "nothing") setVoiceNote(t("desktopAgent.voiceNothing"));
+      else if (heard.kind === "microphone") setVoiceNote(t("desktopAgent.voiceMicrophone"));
+      else if (heard.kind === "unavailable" && !auto) {
+        setVoiceNote(t("desktopAgent.voiceUnavailable"));
+      }
+    },
+    [bridge, t],
+  );
+  const showListening = listening === "asked" || (listening === "auto" && heardLevel);
+
   const closePill = useCallback(() => {
     void bridge.agentPill.hide().catch(() => {});
     turn.endSession();
@@ -308,8 +380,13 @@ export function AgentPill() {
       bridge.agentPill.onShown(() => {
         if (phase === "done") newTask();
         else if (phase === "input") field.current?.focus();
+        // Hands-free when switched on: opened, it listens (the core reads
+        // the setting, off by default, and answers `off` otherwise).
+        if ((phase === "done" || phase === "input") && !showNotice && listening === "no") {
+          void listen(true);
+        }
       }),
-    [bridge, phase, newTask],
+    [bridge, phase, newTask, showNotice, listening, listen],
   );
   // Ctrl+Alt+Y / Ctrl+Alt+N: the pill cannot take the focus while it asks.
   useEffect(() => bridge.agentPill.onConfirmKey((yes) => turn.answer(yes)), [bridge, turn.answer]);
@@ -344,9 +421,8 @@ export function AgentPill() {
     event.preventDefault();
     const text = task.trim();
     if (text === "") return;
-    if (showNotice) noticeSeen.mutation.mutate();
-    setTask("");
-    void turn.start(text, mode, bigRisksOnly);
+    if (listening !== "no") cancelListening();
+    startTask(text);
   };
 
   const { summary, latest } = turn;
@@ -359,13 +435,15 @@ export function AgentPill() {
           (summary === null
             ? t("desktopAgent.done")
             : t("desktopAgent.doneWith", { text: plainSummary(summary) })))
-        : phase === "working"
-          ? latest === null
-            ? t("desktopAgent.workingAnnounce")
-            : latest.kind === "say"
-              ? t("desktopAgent.says", { text: latest.text })
-              : t("desktopAgent.inkAnnounce", { text: latest.text })
-          : "";
+        : phase === "input" && showListening
+          ? t("desktopAgent.listeningAnnounce")
+          : phase === "working"
+            ? latest === null
+              ? t("desktopAgent.workingAnnounce")
+              : latest.kind === "say"
+                ? t("desktopAgent.says", { text: latest.text })
+                : t("desktopAgent.inkAnnounce", { text: latest.text })
+            : "";
   const urgent =
     phase === "confirm" ? t("desktopAgent.confirmAnnounce", { label: openEnded(confirmText) }) : "";
 
@@ -386,7 +464,10 @@ export function AgentPill() {
     <div
       className={styles.root}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && phase === "input") closePill();
+        if (event.key !== "Escape" || phase !== "input") return;
+        // Esc first ends the listening, then closes the task field.
+        if (listening !== "no") cancelListening();
+        else closePill();
       }}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -437,7 +518,27 @@ export function AgentPill() {
                     maxLength={2000}
                     placeholder={t("desktopAgent.taskPlaceholder")}
                     aria-label={t("desktopAgent.task")}
-                    onChange={(_, data) => setTask(data.value)}
+                    onChange={(_, data) => {
+                      // Typing takes over from speaking.
+                      if (listening !== "no") cancelListening();
+                      setTask(data.value);
+                    }}
+                  />
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    icon={listening !== "no" ? <MicOffRegular /> : <MicRegular />}
+                    aria-label={
+                      listening !== "no"
+                        ? t("desktopAgent.voiceStop")
+                        : t("desktopAgent.voiceListen")
+                    }
+                    title={
+                      listening !== "no"
+                        ? t("desktopAgent.voiceStop")
+                        : t("desktopAgent.voiceListen")
+                    }
+                    onClick={() => (listening !== "no" ? cancelListening() : void listen(false))}
                   />
                   <fieldset className={styles.modes}>
                     <legend className={styles.srOnly}>{t("desktopAgent.mode")}</legend>
@@ -493,6 +594,25 @@ export function AgentPill() {
                       {t("desktopAgent.noAskHint")}
                     </Caption1>
                   </div>
+                )}
+                {showListening && (
+                  // Its own row: the person sees the microphone is open.
+                  <div className={styles.listening}>
+                    <MicRegular className={styles.icon} aria-hidden />
+                    <div className={mergeClasses(styles.column, styles.grow)}>
+                      <Text weight="semibold">{t("desktopAgent.listening")}</Text>
+                      <ProgressBar
+                        value={level}
+                        max={1}
+                        thickness="large"
+                        aria-label={t("desktopAgent.voiceLevel")}
+                      />
+                    </div>
+                    <Caption1 className={styles.muted}>{t("desktopAgent.listeningHint")}</Caption1>
+                  </div>
+                )}
+                {voiceNote !== null && !showListening && (
+                  <Caption1 className={styles.voiceNote}>{voiceNote}</Caption1>
                 )}
               </>
             )}

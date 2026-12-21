@@ -310,6 +310,11 @@ export interface AgentPillMessages {
   ink: AgentInkLine[];
 }
 
+/** What listening for a spoken task gave (`screen_agent::voice::Heard`). */
+export type AgentVoiceHeard =
+  | { kind: "text"; text: string }
+  | { kind: "nothing" | "canceled" | "unavailable" | "microphone" | "busy" | "off" };
+
 /** The agent pill window's link to the core (its capability `agent-pill`). */
 export interface AgentPillBridge {
   /**
@@ -325,6 +330,17 @@ export interface AgentPillBridge {
   open(): Promise<boolean>;
   /** Hides the pill; a running turn is stopped and the ink goes. */
   hide(): Promise<void>;
+  /**
+   * Listens for a spoken task until the person stops speaking; the words
+   * are recognized on this PC with the installed dictation model and come
+   * back only here. `auto`: the pill just opened (the person's setting
+   * decides, else `off`).
+   */
+  listen(auto: boolean): Promise<AgentVoiceHeard>;
+  /** Cancels the listening (Esc, typing). */
+  cancelListening(): Promise<void>;
+  /** The microphone meter (0..1) while listening. Returns the unsubscribe. */
+  onVoiceLevel(listener: (level: number) => void): () => void;
   /** Drains the `say` texts; the event that asks for it carries no payload. */
   messages(): Promise<AgentPillMessages>;
   /** Whether the first-use notice was read (the pill's only read of the local store). */
@@ -472,6 +488,8 @@ export const STORE_KEYS = {
    * it only through `agentPill.noticeSeen` / `markNoticeSeen` (it has no store access).
    */
   desktopAgentNoticeSeen: "ui.desktop_agent_notice_seen",
+  /** Whether Nibdive's pill listens for a spoken task as it opens (off by default). */
+  desktopAgentVoice: "settings.desktop_agent_voice",
 } as const;
 
 /** What the core's background poller and toasts tell the UI. */
