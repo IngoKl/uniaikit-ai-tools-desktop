@@ -20,7 +20,10 @@
 //!   always on top and excluded from capture (`content_protected`), so the
 //!   model never sees it. The window-state plugin must not track it
 //!   (`lib.rs`).
-//! - **States** ([`PillState`]) decide size and focus: `input` and `notice`
+//! - **States** ([`PillState`]) decide width, least height and focus; the
+//!   pill's web view reports how tall its content is and the window grows
+//!   to it, up to [`MAX_FIT_HEIGHT`] (a long notice, failure or question is
+//!   never cut off). States: `input` and `notice`
 //!   take the focus (a text field), and so do `done` and `done_details` (the
 //!   agent has finished, so taking the focus from the app is harmless and
 //!   their buttons and step log must be reachable by keyboard); `working`
@@ -79,6 +82,9 @@ pub const CONFIRM_KEY_EVENT: &str = "agent-pill:confirm-key";
 pub const CONFIRM_YES: &str = "Ctrl+Alt+Y";
 pub const CONFIRM_NO: &str = "Ctrl+Alt+N";
 
+/// The tallest the pill grows to fit its content (logical px).
+pub const MAX_FIT_HEIGHT: f64 = 360.0;
+
 /// The combos the settings offer; the first is the default. None of them
 /// types a character with `AltGr` on a German keyboard or is a Windows shortcut.
 pub const SHORTCUTS: [&str; 3] = ["Ctrl+Alt+K", "Ctrl+Alt+J", "Ctrl+Alt+G"];
@@ -105,17 +111,32 @@ pub enum PillState {
 }
 
 impl PillState {
-    /// The window's logical size in this state.
+    /// The window's logical width and least height in this state.
     pub const fn size(self) -> (f64, f64) {
         match self {
-            Self::Input => (480.0, 56.0),
-            Self::Notice => (480.0, 176.0),
+            Self::Input => (560.0, 56.0),
+            Self::Notice => (560.0, 176.0),
             Self::Working => (360.0, 60.0),
             Self::WorkingSay => (360.0, 124.0),
             Self::Confirm => (420.0, 136.0),
             Self::Done => (420.0, 80.0),
             Self::DoneDetails => (420.0, 320.0),
         }
+    }
+
+    /// The logical size for content `content` px tall (the pill's own
+    /// measure): at least [`Self::size`], at most [`MAX_FIT_HEIGHT`]. The
+    /// details keep their size; their log scrolls. A missing or unusable
+    /// measure keeps the least size.
+    pub fn fitted(self, content: Option<f64>) -> (f64, f64) {
+        let (width, least) = self.size();
+        let height = match content {
+            Some(h) if h.is_finite() && self != Self::DoneDetails => {
+                h.ceil().clamp(least, MAX_FIT_HEIGHT.max(least))
+            }
+            _ => least,
+        };
+        (width, height)
     }
 
     /// Whether the window may take the keyboard focus: the task field and
@@ -208,10 +229,9 @@ fn failed(error: &tauri::Error) -> AppError {
     AppError::Internal(format!("agent pill: {error}"))
 }
 
-/// The pill's size in physical pixels at `scale`.
+/// A logical size in physical pixels at `scale`.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn physical_size(state: PillState, scale: f64) -> (u32, u32) {
-    let (w, h) = state.size();
+fn physical_size((w, h): (f64, f64), scale: f64) -> (u32, u32) {
     ((w * scale).round() as u32, (h * scale).round() as u32)
 }
 
@@ -299,7 +319,7 @@ fn place<R: Runtime>(
     let Some(monitor) = monitor else { return Ok(()) };
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
-    let size = physical_size(state, scale);
+    let size = physical_size(state.size(), scale);
     let (x, y) = corner(
         anchor,
         (area.position.x, area.position.y),
@@ -314,14 +334,15 @@ fn place<R: Runtime>(
     window.set_position(PhysicalPosition::new(x, y))
 }
 
-/// Gives the window the size and focusability of `state`, keeping the
-/// anchored edges where they are.
+/// Gives the window the size (fitted to `content`, see [`PillState::fitted`])
+/// and focusability of `state`, keeping the anchored edges where they are.
 fn reshape<R: Runtime>(
     window: &tauri::WebviewWindow<R>,
     anchor: OverlayPosition,
     state: PillState,
+    content: Option<f64>,
 ) -> tauri::Result<()> {
-    let size = physical_size(state, window.scale_factor()?);
+    let size = physical_size(state.fitted(content), window.scale_factor()?);
     let at = window.outer_position()?;
     let old = window.outer_size()?;
     let area = window.current_monitor()?.map(|monitor| {
@@ -335,12 +356,17 @@ fn reshape<R: Runtime>(
     window.set_position(PhysicalPosition::new(x, y))
 }
 
-/// Switches the pill to `state` (size and focusability). Called by the
-/// pill's web view as its own state changes.
-pub fn set_state<R: Runtime>(app: &AppHandle<R>, state: PillState) -> AppResult<()> {
+/// Switches the pill to `state` (size and focusability), `content` px tall
+/// as the web view measured it. Called by the pill's web view as its own
+/// state or content changes.
+pub fn set_state<R: Runtime>(
+    app: &AppHandle<R>,
+    state: PillState,
+    content: Option<f64>,
+) -> AppResult<()> {
     let window = window(app).map_err(|e| failed(&e))?;
     let store = app.try_state::<AppStore>();
-    reshape(&window, position(store.as_deref()), state).map_err(|e| failed(&e))?;
+    reshape(&window, position(store.as_deref()), state, content).map_err(|e| failed(&e))?;
     if let Some(pill) = app.try_state::<AgentPill>() {
         // A new confirmation never sees an answer given to an earlier one.
         if pill.state() != state {
@@ -523,6 +549,19 @@ fn toggle_now<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     open(app)
 }
 
+/// Opens the pill for a new task from the main window (not a toggle).
+/// `false` when the platform does not offer the agent. Call it off the
+/// main thread: building the window waits for the event loop.
+pub fn open_for_task<R: Runtime>(app: &AppHandle<R>) -> AppResult<bool> {
+    let offered =
+        app.try_state::<AgentPill>().is_some_and(|state| state.offered.load(Ordering::SeqCst));
+    if !offered {
+        return Ok(false);
+    }
+    open(app).map_err(|e| failed(&e))?;
+    Ok(true)
+}
+
 fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let Some(state) = app.try_state::<AgentPill>() else { return Ok(()) };
     if !state.offered.load(Ordering::SeqCst) {
@@ -542,7 +581,7 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     ) {
         // Back to a new task.
         state.set(PillState::Input);
-        reshape(&window, anchor, PillState::Input)?;
+        reshape(&window, anchor, PillState::Input, None)?;
     }
     if state.state() == PillState::Input {
         window.set_focus()?;
@@ -558,8 +597,8 @@ mod tests {
 
     #[test]
     fn every_state_has_the_planned_size_and_only_a_working_pill_refuses_focus() {
-        assert_eq!(PillState::Input.size(), (480.0, 56.0));
-        assert_eq!(PillState::Notice.size(), (480.0, 176.0));
+        assert_eq!(PillState::Input.size(), (560.0, 56.0));
+        assert_eq!(PillState::Notice.size(), (560.0, 176.0));
         assert_eq!(PillState::Working.size(), (360.0, 60.0));
         assert_eq!(PillState::WorkingSay.size(), (360.0, 124.0));
         assert_eq!(PillState::Confirm.size(), (420.0, 136.0));
@@ -610,10 +649,22 @@ mod tests {
 
     #[test]
     fn sizes_follow_the_monitor_scale() {
-        assert_eq!(physical_size(PillState::Input, 1.0), (480, 56));
-        assert_eq!(physical_size(PillState::Confirm, 1.5), (630, 204));
-        assert_eq!(physical_size(PillState::Done, 1.25), (525, 100));
-        assert_eq!(physical_size(PillState::DoneDetails, 2.0), (840, 640));
+        assert_eq!(physical_size(PillState::Input.size(), 1.0), (560, 56));
+        assert_eq!(physical_size(PillState::Confirm.size(), 1.5), (630, 204));
+        assert_eq!(physical_size(PillState::Done.size(), 1.25), (525, 100));
+        assert_eq!(physical_size(PillState::DoneDetails.size(), 2.0), (840, 640));
+    }
+
+    #[test]
+    fn the_pill_grows_to_its_content_within_bounds() {
+        // Taller content grows the window; shorter never shrinks it below the state's size.
+        assert_eq!(PillState::Notice.fitted(Some(230.4)), (560.0, 231.0));
+        assert_eq!(PillState::Done.fitted(Some(40.0)), (420.0, 80.0));
+        assert_eq!(PillState::Confirm.fitted(Some(9000.0)), (420.0, MAX_FIT_HEIGHT));
+        assert_eq!(PillState::Done.fitted(None), PillState::Done.size());
+        assert_eq!(PillState::Done.fitted(Some(f64::NAN)), PillState::Done.size());
+        // The details keep their size; their log scrolls.
+        assert_eq!(PillState::DoneDetails.fitted(Some(900.0)), PillState::DoneDetails.size());
     }
 
     #[test]

@@ -26,6 +26,7 @@
     "allow-document-close",
     "allow-folder-add",
     "allow-folder-list",
+    "allow-agent-pill-open",
     "allow-folder-grants-reset",
     "allow-folder-remove",
     "allow-folder-execute",

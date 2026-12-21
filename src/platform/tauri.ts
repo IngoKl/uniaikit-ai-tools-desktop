@@ -79,6 +79,8 @@ export const COMMANDS = {
   /** Nibdive (`src-tauri/src/screen_agent/`); granted to the agent pill (`agent-pill.json`). */
   screenExecute: "screen_execute",
   screenStop: "screen_stop",
+  /** The main window only: opens the pill for a new task. */
+  agentPillOpen: "agent_pill_open",
   agentPillSetState: "agent_pill_set_state",
   agentPillHide: "agent_pill_hide",
   agentPillMessages: "agent_pill_messages",
@@ -213,7 +215,9 @@ export function createTauriBridge(): PlatformBridge {
       stop: () => invoke<void>(COMMANDS.screenStop),
     },
     agentPill: {
-      setState: (state) => invoke<void>(COMMANDS.agentPillSetState, { state }),
+      setState: (state, height) =>
+        invoke<void>(COMMANDS.agentPillSetState, { state, height: height ?? null }),
+      open: () => invoke<boolean>(COMMANDS.agentPillOpen),
       hide: () => invoke<void>(COMMANDS.agentPillHide),
       messages: () => invoke<AgentPillMessages>(COMMANDS.agentPillMessages),
       noticeSeen: () => invoke<boolean>(COMMANDS.agentPillNoticeSeen),

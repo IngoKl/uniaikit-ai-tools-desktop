@@ -7,6 +7,11 @@
 //!   keyboard and mouse buttons are looked at: the agent holds no key or
 //!   button between actions, so one that is down is the person's. Either
 //!   ends the run with `user_took_over`.
+//! - **Hands off after a yes.** A batch the person just confirmed starts
+//!   only once their hands are off: no key or button down (Ctrl+Alt+Y may
+//!   still be held, the click on „Ja“ just released) and the cursor resting
+//!   for [`HANDS_REST`]. Answering is not a takeover; hands that stay busy
+//!   for [`HANDS_WAIT`] are ([`HandsRest`]).
 //! - **Esc Esc.** A thread polls Escape every 15 ms while a batch executes
 //!   ([`EscWatcher`]); two presses within one second set the stop flag. The
 //!   agent's own Escape (`key: "esc"`) is masked by a flag the input
@@ -31,6 +36,12 @@ use crate::folders::{ToolCode, ToolError};
 /// How far the real cursor may be from where the agent put it. Windows
 /// rounds absolute moves and DPI scaling shifts them by a pixel or two.
 pub const CURSOR_TOLERANCE_PX: i32 = 6;
+/// How long the cursor must rest, with no key or button down, before a
+/// confirmed batch starts.
+pub const HANDS_REST: Duration = Duration::from_millis(300);
+/// How long a confirmed batch waits for the hands to come off; longer
+/// counts as the person taking over.
+pub const HANDS_WAIT: Duration = Duration::from_secs(4);
 /// Two Escape presses within this long stop the agent.
 pub const ESC_WINDOW: Duration = Duration::from_secs(1);
 /// How often the Esc watcher looks, like the dictation hotkey poller.
@@ -71,6 +82,30 @@ impl EscDetector {
             }
             _ => {
                 self.last_press = Some(now);
+                false
+            }
+        }
+    }
+}
+
+/// Whether the person's hands came off the mouse and keyboard, fed one
+/// sample per poll: no key or button down and the cursor within
+/// [`CURSOR_TOLERANCE_PX`] of where it was for [`HANDS_REST`].
+#[derive(Debug, Default)]
+pub struct HandsRest {
+    resting_since: Option<(Duration, (i32, i32))>,
+}
+
+impl HandsRest {
+    /// `true` once the hands rested long enough. `now` is time since some
+    /// fixed start; `busy` is any key or button down.
+    pub fn feed(&mut self, now: Duration, cursor: (i32, i32), busy: bool) -> bool {
+        match self.resting_since {
+            Some((since, at)) if !busy && !cursor_moved(at, cursor) => {
+                now.saturating_sub(since) >= HANDS_REST
+            }
+            _ => {
+                self.resting_since = (!busy).then_some((now, cursor));
                 false
             }
         }
@@ -154,6 +189,29 @@ pub struct UserWatch {
 impl UserWatch {
     pub fn new() -> Self {
         Self { state: DeviceState::new() }
+    }
+
+    /// Waits until the hands are off ([`HandsRest`]) after the person
+    /// answered a confirmation; `Err(user_took_over)` when they stay busy
+    /// for [`HANDS_WAIT`], `Err(stopped)` when the agent was stopped.
+    pub fn wait_for_rest(&self, stop: &AtomicBool) -> Result<(), ToolError> {
+        let start = Instant::now();
+        let mut rest = HandsRest::default();
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                return Err(stopped());
+            }
+            let mouse = self.state.get_mouse();
+            let button_down = mouse.button_pressed.iter().skip(1).any(|down| *down);
+            let busy = foreign_input(&self.state.get_keys(), button_down);
+            if rest.feed(start.elapsed(), mouse.coords, busy) {
+                return Ok(());
+            }
+            if start.elapsed() >= HANDS_WAIT {
+                return Err(took_over());
+            }
+            std::thread::sleep(POLL_EVERY);
+        }
     }
 
     /// `Err(user_took_over)` when the cursor is not at `expected` (if the
@@ -244,6 +302,27 @@ mod tests {
         assert!(foreign_input(&[], true));
         // Escape belongs to the Esc watcher.
         assert!(!foreign_input(&[Keycode::Escape], false));
+    }
+
+    #[test]
+    fn hands_rest_after_a_quiet_moment_without_keys() {
+        let mut rest = HandsRest::default();
+        // Ctrl+Alt+Y still held: never rests, however long.
+        assert!(!rest.feed(ms(0), (10, 10), true));
+        assert!(!rest.feed(ms(500), (10, 10), true));
+        // Released: the quiet moment starts now.
+        assert!(!rest.feed(ms(600), (10, 10), false));
+        assert!(!rest.feed(ms(800), (12, 11), false), "a little drift is still resting");
+        assert!(rest.feed(ms(900), (12, 11), false));
+    }
+
+    #[test]
+    fn a_moving_cursor_restarts_the_quiet_moment() {
+        let mut rest = HandsRest::default();
+        assert!(!rest.feed(ms(0), (100, 100), false));
+        assert!(!rest.feed(ms(250), (180, 140), false), "the hand moved away from „Ja“");
+        assert!(!rest.feed(ms(500), (180, 140), false));
+        assert!(rest.feed(ms(550), (180, 140), false));
     }
 
     #[test]

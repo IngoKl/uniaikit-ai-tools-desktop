@@ -17,6 +17,7 @@ import {
 import {
   ArrowClockwiseRegular,
   ArrowResetRegular,
+  CursorClickRegular,
   EditRegular,
   SettingsRegular,
 } from "@fluentui/react-icons";
@@ -24,6 +25,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useTranslation } from "react-i18next";
 import type { AssistantTurnRequest, NibProfile } from "@/api/types";
 import { useServices } from "@/app/services";
+import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
@@ -152,6 +154,10 @@ export function NibChat({
   const transcript = useNibTranscript();
   const { messages, update } = transcript;
   const rewards = useRewardToasts();
+  const { api, bridge } = useServices();
+  const config = useClientConfig();
+  // Nibdive, the screen agent, starts from here too (as with its shortcut).
+  const nibdiveOffered = config.data?.features.computer_use === true;
   const [text, setText] = useState("");
   const [notices, setNotices] = useState<string[]>([]);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -211,7 +217,6 @@ export function NibChat({
     [update, rewards, t, name, focusComposer],
   );
 
-  const { api } = useServices();
   const turn = useAssistantTurn(
     (body: AssistantTurnRequest, signal: AbortSignal) =>
       postAssistantTurn(api, "nib", body, signal),
@@ -290,6 +295,16 @@ export function NibChat({
       lead={t("nib.lead")}
       actions={
         <div className={styles.actions}>
+          {nibdiveOffered && (
+            <Button
+              appearance="primary"
+              icon={<CursorClickRegular />}
+              title={t("nib.startNibdiveHint")}
+              onClick={() => void bridge.agentPill.open().catch(() => {})}
+            >
+              {t("nib.startNibdive")}
+            </Button>
+          )}
           <Button
             id={startOverId}
             icon={<ArrowResetRegular />}

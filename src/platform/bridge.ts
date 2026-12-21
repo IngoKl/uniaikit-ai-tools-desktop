@@ -312,7 +312,17 @@ export interface AgentPillMessages {
 
 /** The agent pill window's link to the core (its capability `agent-pill`). */
 export interface AgentPillBridge {
-  setState(state: AgentPillState): Promise<void>;
+  /**
+   * Switches the pill's size and focusability to `state`. `height` is how
+   * tall the pill's content is (CSS px); the window grows to it within the
+   * state's bounds, so nothing is cut off.
+   */
+  setState(state: AgentPillState, height?: number): Promise<void>;
+  /**
+   * Opens the pill for a new task, as the shortcut does (the main window's
+   * „Nibdive starten“). `false` when the platform does not offer Nibdive.
+   */
+  open(): Promise<boolean>;
   /** Hides the pill; a running turn is stopped and the ink goes. */
   hide(): Promise<void>;
   /** Drains the `say` texts; the event that asks for it carries no payload. */

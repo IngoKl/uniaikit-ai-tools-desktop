@@ -27,6 +27,10 @@ export interface FakeScreenAgent {
   /** Every `previewTargets` call, in order (`null` removes the preview). */
   readonly previews: (Record<string, unknown> | null)[];
   readonly hides: { count: number };
+  /** How often the main window opened the pill (`agentPill.open`). */
+  readonly opens: { count: number };
+  /** The content heights the pill reported with `setState`, in order. */
+  readonly heights: (number | undefined)[];
   /** The marks `agentInk.get` answers; `emitInkChanged` tells the ink window. */
   setInk(items: AgentInkItem[]): void;
   /** Queues what the agent said and tells the pill. */
@@ -80,6 +84,8 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
   const stops = { count: 0 };
   const previews: (Record<string, unknown> | null)[] = [];
   const hides = { count: 0 };
+  const opens = { count: 0 };
+  const heights: (number | undefined)[] = [];
   let ink: AgentInkItem[] = options.ink ?? (import.meta.env.MODE === "mock" ? demoInk() : []);
   let says: string[] = [];
   const changed = new Set<() => void>();
@@ -113,6 +119,8 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
     stops,
     previews,
     hides,
+    opens,
+    heights,
     screen: {
       execute: async (request) => {
         executed.push(request);
@@ -130,10 +138,17 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
       },
     },
     agentPill: {
-      setState: async (state) => {
+      setState: async (state, height) => {
         if (state !== pillState) confirmAnswer = null;
         pillState = state;
         states.push(state);
+        heights.push(height);
+      },
+      open: async () => {
+        opens.count += 1;
+        pillState = "input";
+        emit(shown);
+        return true;
       },
       hide: async () => {
         hides.count += 1;

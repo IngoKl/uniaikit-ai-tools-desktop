@@ -462,10 +462,19 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   shown on the buttons and announced assertively. The core records the
   pressed answer; its event `agent-pill:confirm-key` carries nothing, and
   the pill pulls the answer with `agent_pill_confirm_key` (only the pill
-  may), so a window that emits the event approves nothing. When the turn
+  may), so a window that emits the event approves nothing. Answering is
+  no takeover: a confirmed batch starts only once no key or button is
+  down and the cursor has rested for 300 ms (at most 4 s, else
+  `user_took_over`; `guard::HandsRest`). When the turn
   ends, the pill takes the focus and moves it to the outcome's first
   control, so Details, Neue Aufgabe, Schließen and the step log are
-  reachable by keyboard.
+  reachable by keyboard. The window's width and least height follow the
+  state; its height grows to the content the pill measures and reports
+  with `agent_pill_set_state` (at most 360 px; the details keep their size
+  and scroll), so a notice, question or failure is never cut off.
+- **Starting.** The shortcut, or „Nibdive starten“ in the Nib view
+  (`agent_pill_open`, main window only, shown while the platform offers
+  the agent; it opens the pill whether or not the shortcut is switched on).
 - **Ink** (`agent-ink.html`): the agent's points, frames, arrows and notes
   are drawn in a full-monitor window that is transparent, click-through,
   not focusable, excluded from capture and `aria-hidden`. The core keeps

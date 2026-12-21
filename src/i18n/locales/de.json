@@ -356,6 +356,8 @@
     "startHint": "Schreib einfach los.",
     "messagesLabel": "Unterhaltung",
     "saveFailed": "Der Verlauf konnte auf diesem Gerät nicht gespeichert werden. Der Chat geht trotzdem weiter.",
+    "startNibdive": "Nibdive starten",
+    "startNibdiveHint": "Öffnet Nibdive: Nibdive bedient deinen Bildschirm oder zeigt dir, wo etwas ist.",
     "startOver": "Neu beginnen",
     "startOverTitle": "Neu beginnen?",
     "startOverText": "Möchtest du diesen Chat wirklich löschen? Alle bisherigen Nachrichten gehen verloren.",

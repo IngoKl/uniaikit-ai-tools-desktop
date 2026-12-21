@@ -231,6 +231,7 @@ pub fn run() {
             commands::folder_read_text,
             commands::screen_execute,
             commands::screen_stop,
+            commands::agent_pill_open,
             commands::agent_pill_set_state,
             commands::agent_pill_hide,
             commands::agent_pill_messages,

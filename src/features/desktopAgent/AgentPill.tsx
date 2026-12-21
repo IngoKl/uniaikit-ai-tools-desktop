@@ -1,7 +1,9 @@
 /**
  * Nibdive's pill (its own window, `agent-pill.html`): the task field with
  * „Machen“/„Zeigen“, Nibdive working with Stopp, a confirmation with
- * Ja/Nein, and the outcome. The task field and the outcome take the
+ * Ja/Nein, and the outcome. The window's height follows the content (it
+ * reports its height with the state), so a long notice, question or
+ * failure is never cut off. The task field and the outcome take the
  * keyboard focus (focus moves to the outcome's first control when it
  * appears); while Nibdive works the window is not focusable (the core's
  * `agent_pill_set_state`), so Stopp is for the mouse (and Esc twice, which
@@ -25,7 +27,7 @@ import {
   ToggleButton,
   tokens,
 } from "@fluentui/react-components";
-import { ChatBubblesQuestionRegular, DismissRegular, StopRegular } from "@fluentui/react-icons";
+import { ChatBubblesQuestionRegular, StopRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,6 +46,12 @@ import { type AgentMode, useDesktopAgentTurn } from "./useDesktopAgentTurn";
  */
 export const FADE_AFTER_MS = 8000;
 export const FADE_MS = 300;
+/**
+ * The pill's frame around its content: the root's and the card's vertical
+ * padding (`spacingHorizontalXS`, `spacingVerticalXS`: 4 px each side) and
+ * the card's border (1 px each side), plus 2 px so rounding never clips.
+ */
+const FRAME_PX = 20;
 /** The summary read out with „Fertig.“ is cut to this many characters. */
 const ANNOUNCED_SUMMARY_CHARS = 300;
 
@@ -99,13 +107,35 @@ const useStyles = makeStyles({
   ellipsis: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   muted: { color: tokens.colorNeutralForeground3 },
   icon: { color: tokens.colorBrandForeground1, fontSize: "20px", flexShrink: 0 },
-  modes: { display: "flex", flexShrink: 0, border: "none", margin: 0, padding: 0 },
+  modes: {
+    display: "flex",
+    flexShrink: 0,
+    gap: tokens.spacingHorizontalXS,
+    border: "none",
+    margin: 0,
+    padding: 0,
+  },
+  // Measured for the window's height: its natural height, never squeezed.
+  content: {
+    display: "flex",
+    flexDirection: "column",
+    flexShrink: 0,
+    gap: tokens.spacingVerticalXS,
+  },
   notice: {
     display: "flex",
-    alignItems: "flex-start",
-    gap: tokens.spacingHorizontalS,
+    flexDirection: "column",
+    gap: tokens.spacingVerticalS,
     paddingTop: tokens.spacingVerticalXS,
     color: tokens.colorNeutralForeground2,
+  },
+  outcome: {
+    display: "-webkit-box",
+    WebkitLineClamp: 6,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+    paddingTop: tokens.spacingVerticalXS,
   },
   bubble: {
     alignSelf: "flex-start",
@@ -179,6 +209,7 @@ export function AgentPill() {
   const [engaged, setEngaged] = useState(false);
   const [fading, setFading] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const [contentHeight, setContentHeight] = useState<number | undefined>(undefined);
   const doneActions = useRef<HTMLDivElement>(null);
   const detailsLog = useRef<HTMLElement>(null);
   const ids = useId();
@@ -207,14 +238,34 @@ export function AgentPill() {
             ? "done_details"
             : "done";
 
+  // How tall the content is, for the window's height (not the details:
+  // their log scrolls in a window of fixed size). A callback ref: the
+  // content's element changes with the details.
+  const sizeWatch = useRef<ResizeObserver | null>(null);
+  const content = useCallback((element: HTMLDivElement | null) => {
+    sizeWatch.current?.disconnect();
+    sizeWatch.current = null;
+    if (element === null || typeof ResizeObserver === "undefined") {
+      setContentHeight(undefined);
+      return;
+    }
+    const measure = () => setContentHeight(Math.ceil(element.scrollHeight) + FRAME_PX);
+    measure();
+    sizeWatch.current = new ResizeObserver(measure);
+    sizeWatch.current.observe(element);
+  }, []);
+
   // The core sizes the window and lets it take the focus; then the outcome
   // gets it (the agent has finished, so this takes nothing from the app).
+  // Only a new state moves the focus; a new height only resizes.
+  const focusedFor = useRef<AgentPillState | null>(null);
   useEffect(() => {
     let current = true;
     void bridge.agentPill
-      .setState(pillState)
+      .setState(pillState, pillState === "done_details" ? undefined : contentHeight)
       .then(() => {
-        if (!current) return;
+        if (!current || focusedFor.current === pillState) return;
+        focusedFor.current = pillState;
         if (pillState === "done") doneActions.current?.querySelector("button")?.focus();
         else if (pillState === "done_details") detailsLog.current?.focus();
       })
@@ -222,7 +273,7 @@ export function AgentPill() {
     return () => {
       current = false;
     };
-  }, [bridge, pillState]);
+  }, [bridge, pillState, contentHeight]);
 
   const closePill = useCallback(() => {
     void bridge.agentPill.hide().catch(() => {});
@@ -344,139 +395,146 @@ export function AgentPill() {
         className={mergeClasses(styles.card, fading && styles.fading)}
         aria-label={t("desktopAgent.title")}
       >
-        {phase === "input" && (
-          <>
-            {showNotice && (
-              <div className={styles.notice}>
-                <Caption1 className={styles.grow}>
-                  {t("desktopAgent.notice", { host: instanceHost(appInfo.platformUrl ?? "") })}
-                </Caption1>
-                <Button
-                  size="small"
-                  appearance="primary"
-                  onClick={() => noticeSeen.mutation.mutate()}
-                >
-                  {t("desktopAgent.noticeRead")}
-                </Button>
-              </div>
+        {!(phase === "done" && details) && (
+          <div ref={content} className={styles.content}>
+            {phase === "input" && (
+              <>
+                {showNotice && (
+                  <div className={styles.notice}>
+                    <Caption1>
+                      {t("desktopAgent.notice", { host: instanceHost(appInfo.platformUrl ?? "") })}
+                    </Caption1>
+                    <div className={styles.footer}>
+                      <Button
+                        size="small"
+                        appearance="primary"
+                        onClick={() => noticeSeen.mutation.mutate()}
+                      >
+                        {t("desktopAgent.noticeRead")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                <form className={styles.row} onSubmit={submit}>
+                  <ChatBubblesQuestionRegular className={styles.icon} aria-hidden />
+                  <Input
+                    input={{ ref: field }}
+                    className={styles.grow}
+                    autoFocus
+                    value={task}
+                    maxLength={2000}
+                    placeholder={t("desktopAgent.taskPlaceholder")}
+                    aria-label={t("desktopAgent.task")}
+                    onChange={(_, data) => setTask(data.value)}
+                  />
+                  <fieldset className={styles.modes}>
+                    <legend className={styles.srOnly}>{t("desktopAgent.mode")}</legend>
+                    <span id={actHintId} className={styles.srOnly}>
+                      {t("desktopAgent.modeActHint")}
+                    </span>
+                    <span id={showHintId} className={styles.srOnly}>
+                      {t("desktopAgent.modeShowHint")}
+                    </span>
+                    <ToggleButton
+                      size="small"
+                      shape="rounded"
+                      checked={mode === "act"}
+                      title={t("desktopAgent.modeActHint")}
+                      aria-describedby={actHintId}
+                      onClick={() => setMode("act")}
+                    >
+                      {t("desktopAgent.modeAct")}
+                    </ToggleButton>
+                    <ToggleButton
+                      size="small"
+                      shape="rounded"
+                      checked={mode === "show"}
+                      title={t("desktopAgent.modeShowHint")}
+                      aria-describedby={showHintId}
+                      onClick={() => setMode("show")}
+                    >
+                      {t("desktopAgent.modeShow")}
+                    </ToggleButton>
+                  </fieldset>
+                  <Button
+                    type="submit"
+                    appearance="primary"
+                    size="small"
+                    disabled={task.trim() === ""}
+                  >
+                    {t("desktopAgent.start")}
+                  </Button>
+                </form>
+              </>
             )}
-            <form className={styles.row} onSubmit={submit}>
-              <ChatBubblesQuestionRegular className={styles.icon} aria-hidden />
-              <Input
-                input={{ ref: field }}
-                className={styles.grow}
-                autoFocus
-                value={task}
-                maxLength={2000}
-                placeholder={t("desktopAgent.taskPlaceholder")}
-                aria-label={t("desktopAgent.task")}
-                onChange={(_, data) => setTask(data.value)}
-              />
-              <fieldset className={styles.modes}>
-                <legend className={styles.srOnly}>{t("desktopAgent.mode")}</legend>
-                <span id={actHintId} className={styles.srOnly}>
-                  {t("desktopAgent.modeActHint")}
-                </span>
-                <span id={showHintId} className={styles.srOnly}>
-                  {t("desktopAgent.modeShowHint")}
-                </span>
-                <ToggleButton
-                  size="small"
-                  shape="rounded"
-                  checked={mode === "act"}
-                  title={t("desktopAgent.modeActHint")}
-                  aria-describedby={actHintId}
-                  onClick={() => setMode("act")}
-                >
-                  {t("desktopAgent.modeAct")}
-                </ToggleButton>
-                <ToggleButton
-                  size="small"
-                  shape="rounded"
-                  checked={mode === "show"}
-                  title={t("desktopAgent.modeShowHint")}
-                  aria-describedby={showHintId}
-                  onClick={() => setMode("show")}
-                >
-                  {t("desktopAgent.modeShow")}
-                </ToggleButton>
-              </fieldset>
-              <Button type="submit" appearance="primary" size="small" disabled={task.trim() === ""}>
-                {t("desktopAgent.start")}
-              </Button>
-            </form>
-          </>
-        )}
 
-        {phase === "working" && (
-          <>
-            {lastSay !== undefined && (
-              // Plain text: what Nibdive says is model output.
-              <Text className={styles.bubble}>{lastSay}</Text>
+            {phase === "working" && (
+              <>
+                {lastSay !== undefined && (
+                  // Plain text: what Nibdive says is model output.
+                  <Text className={styles.bubble}>{lastSay}</Text>
+                )}
+                <div className={styles.row}>
+                  <Spinner size="tiny" aria-hidden />
+                  <div className={mergeClasses(styles.column, styles.grow)}>
+                    <Text className={styles.ellipsis} title={workingLine}>
+                      {workingLine}
+                    </Text>
+                    {turn.steps > 0 && <Caption1 className={styles.muted}>{stepLabel}</Caption1>}
+                  </div>
+                  <span id={stopHintId} className={styles.srOnly}>
+                    {t("desktopAgent.stopHint")}
+                  </span>
+                  <Button
+                    appearance="primary"
+                    icon={<StopRegular />}
+                    aria-describedby={stopHintId}
+                    onClick={turn.stop}
+                  >
+                    {t("desktopAgent.stop")}
+                  </Button>
+                </div>
+              </>
             )}
-            <div className={styles.row}>
-              <Spinner size="tiny" aria-hidden />
-              <div className={mergeClasses(styles.column, styles.grow)}>
-                <Text className={styles.ellipsis} title={workingLine}>
-                  {workingLine}
-                </Text>
-                {turn.steps > 0 && <Caption1 className={styles.muted}>{stepLabel}</Caption1>}
-              </div>
-              <span id={stopHintId} className={styles.srOnly}>
-                {t("desktopAgent.stopHint")}
-              </span>
-              <Button
-                appearance="primary"
-                icon={<StopRegular />}
-                aria-describedby={stopHintId}
-                onClick={turn.stop}
-              >
-                {t("desktopAgent.stop")}
-              </Button>
-            </div>
-          </>
-        )}
 
-        {phase === "confirm" && (
-          <>
-            <Subtitle2>{t("desktopAgent.confirmTitle")}</Subtitle2>
-            <Text className={mergeClasses(styles.clamp, styles.grow)}>{confirmText}</Text>
-            <div className={styles.confirmButtons}>
-              <Button onClick={() => turn.answer(false)}>{t("desktopAgent.noKey")}</Button>
-              <Button appearance="primary" onClick={() => turn.answer(true)}>
-                {t("desktopAgent.yesKey")}
-              </Button>
-            </div>
-          </>
-        )}
+            {phase === "confirm" && (
+              <>
+                <Subtitle2>{t("desktopAgent.confirmTitle")}</Subtitle2>
+                <Text className={styles.clamp}>{confirmText}</Text>
+                <div className={styles.confirmButtons}>
+                  <Button onClick={() => turn.answer(false)}>{t("desktopAgent.noKey")}</Button>
+                  <Button appearance="primary" onClick={() => turn.answer(true)}>
+                    {t("desktopAgent.yesKey")}
+                  </Button>
+                </div>
+              </>
+            )}
 
-        {phase === "done" && !details && (
-          <div className={styles.row}>
-            <div className={mergeClasses(styles.clamp, styles.grow)}>
-              {turn.failure !== null ? (
-                <Text>{turn.failure}</Text>
-              ) : summary !== null ? (
-                <MarkdownView markdown={summary} />
-              ) : (
-                <Text>{t("desktopAgent.doneNoSummary")}</Text>
-              )}
-            </div>
-            <div ref={doneActions} className={styles.column}>
-              <Button size="small" onClick={() => setDetails(true)}>
-                {t("desktopAgent.details")}
-              </Button>
-              <Button size="small" appearance="primary" onClick={newTask}>
-                {t("desktopAgent.newTask")}
-              </Button>
-            </div>
-            <Button
-              size="small"
-              appearance="subtle"
-              icon={<DismissRegular />}
-              aria-label={t("desktopAgent.close")}
-              title={t("desktopAgent.close")}
-              onClick={closePill}
-            />
+            {phase === "done" && !details && (
+              <>
+                {/* What happened on its own row; the buttons on the next one. */}
+                <div className={styles.outcome}>
+                  {turn.failure !== null ? (
+                    <Text>{turn.failure}</Text>
+                  ) : summary !== null ? (
+                    <MarkdownView markdown={summary} />
+                  ) : (
+                    <Text>{t("desktopAgent.doneNoSummary")}</Text>
+                  )}
+                </div>
+                <div ref={doneActions} className={styles.footer}>
+                  <Button size="small" onClick={() => setDetails(true)}>
+                    {t("desktopAgent.details")}
+                  </Button>
+                  <Button size="small" onClick={closePill}>
+                    {t("desktopAgent.close")}
+                  </Button>
+                  <Button size="small" appearance="primary" onClick={newTask}>
+                    {t("desktopAgent.newTask")}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         )}
 

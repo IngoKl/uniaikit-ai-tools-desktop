@@ -55,6 +55,30 @@ async function sendMessage(user: ReturnType<typeof userEvent.setup>, text: strin
 }
 
 describe("Nib", () => {
+  it("starts Nibdive from its header when the platform offers it", async () => {
+    const user = userEvent.setup();
+    const { services } = await openWithWelcome();
+    const open = vi.spyOn(services.bridge.agentPill, "open");
+
+    await user.click(screen.getByRole("button", { name: "Nibdive starten" }));
+
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Nibdive button when the platform does not offer Nibdive", async () => {
+    mockServer.use(
+      http.get(`${base}/api/v1/client/config/`, () =>
+        HttpResponse.json({
+          ...clientConfig,
+          features: { ...clientConfig.features, computer_use: false },
+        }),
+      ),
+    );
+    await openWithWelcome();
+
+    expect(screen.queryByRole("button", { name: "Nibdive starten" })).not.toBeInTheDocument();
+  });
+
   it("greets on first open and keeps the transcript in the local store", async () => {
     const { services } = await openWithWelcome();
 

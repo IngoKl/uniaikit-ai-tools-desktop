@@ -487,11 +487,27 @@ pub async fn screen_stop(app: AppHandle, agent: State<'_, ScreenAgent>) -> AppRe
 
 // ---- The agent pill and its ink (`screen_agent/pill.rs`, `ink.rs`) ----------------
 
-/// Switches the pill to `state` (`input`, `working`, `confirm`, `done`,
-/// `done_details`): its size and whether it may take the focus.
+/// Opens Nibdive's pill for a new task, as the shortcut does (the Nib
+/// view's „Nibdive starten“). Main window only. `false` when the platform
+/// does not offer the agent; nothing opens then.
 #[tauri::command]
-pub async fn agent_pill_set_state(app: AppHandle, state: PillState) -> AppResult<()> {
-    pill::set_state(&app, state)
+pub async fn agent_pill_open(app: AppHandle) -> AppResult<bool> {
+    tauri::async_runtime::spawn_blocking(move || pill::open_for_task(&app))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// Switches the pill to `state` (`input`, `working`, `confirm`, `done`,
+/// `done_details`): its size and whether it may take the focus. `height` is
+/// how tall the pill's content is (logical px); the window grows to it
+/// within the state's bounds.
+#[tauri::command]
+pub async fn agent_pill_set_state(
+    app: AppHandle,
+    state: PillState,
+    height: Option<f64>,
+) -> AppResult<()> {
+    pill::set_state(&app, state, height)
 }
 
 /// Hides the pill. A run that is still going is stopped and the ink goes.

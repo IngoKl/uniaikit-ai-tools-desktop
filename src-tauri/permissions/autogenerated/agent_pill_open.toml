@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-pill-open"
+description = "Enables the agent_pill_open command without any pre-configured scope."
+commands.allow = ["agent_pill_open"]
+
+[[permission]]
+identifier = "deny-agent-pill-open"
+description = "Denies the agent_pill_open command without any pre-configured scope."
+commands.deny = ["agent_pill_open"]

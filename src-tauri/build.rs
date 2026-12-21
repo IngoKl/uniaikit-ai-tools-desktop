@@ -46,6 +46,7 @@ const COMMANDS: &[&str] = &[
     "folder_read_text",
     "screen_execute",
     "screen_stop",
+    "agent_pill_open",
     "agent_pill_set_state",
     "agent_pill_hide",
     "agent_pill_messages",

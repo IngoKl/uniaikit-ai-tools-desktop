@@ -356,6 +356,8 @@
     "startHint": "Just start writing.",
     "messagesLabel": "Conversation",
     "saveFailed": "The conversation could not be saved on this device. The chat still goes on.",
+    "startNibdive": "Start Nibdive",
+    "startNibdiveHint": "Opens Nibdive: it operates your screen or shows you where something is.",
     "startOver": "Start Over",
     "startOverTitle": "Start over?",
     "startOverText": "Do you really want to delete this chat? All messages so far will be lost.",

@@ -14,7 +14,10 @@
 //!    the platform asks for those, so a request without the yes comes from
 //!    a buggy or misled pill. This is a backstop; the platform's gate is
 //!    the authority (docs/architecture.md#security-notes).
-//! 4. On a blocking thread, [`run_batch`]: a sensitive foreground window
+//! 4. On a blocking thread, a batch the person just confirmed first waits
+//!    until their hands are off the mouse and keyboard
+//!    ([`guard::UserWatch::wait_for_rest`]): answering in the pill is no
+//!    takeover. Then [`run_batch`]: a sensitive foreground window
 //!    ends the call before anything is captured, and is looked for again
 //!    between actions and once more on the settled frame before it is
 //!    encoded; each action runs between two guard checks (stop, Esc Esc,
@@ -435,6 +438,7 @@ async fn run(
         Err(error) => return Ok(Err((error, ticket.cursor))),
     };
     let stop = agent.stop_flag();
+    let confirmed = request.confirmed;
     let (result, cursor) = tauri::async_runtime::spawn_blocking(move || {
         let mut clock = RealClock::start();
         let live = Driver::new(pointer, Arc::clone(&stop), Arc::new(AtomicBool::new(false)));
@@ -455,6 +459,13 @@ async fn run(
             ink,
             replaced: false,
         };
+        // The person just answered in the pill: their hand is still on the
+        // mouse or on Ctrl+Alt+Y. That is no takeover; wait until it is off.
+        if confirmed {
+            if let Err(error) = machine.watch.wait_for_rest(&machine.stop) {
+                return (Err(error), ticket.cursor);
+            }
+        }
         let result = run_batch(
             &mut machine,
             &mut clock,

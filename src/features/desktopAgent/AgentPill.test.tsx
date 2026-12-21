@@ -328,6 +328,54 @@ describe("Nibdive pill", () => {
     });
   });
 
+  it("puts a failure's words on their own row and its three buttons side by side below", async () => {
+    mockServer.use(
+      http.post(TURNS, () =>
+        HttpResponse.json(
+          { success: false, error: "turn_in_progress", detail: "" },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await renderAgentPill();
+    await startTask(user, "Aufgabe");
+
+    const words = await within(card()).findByText(/arbeitet schon an einer anderen Aufgabe/);
+    const details = within(card()).getByRole("button", { name: "Details" });
+    const row = details.parentElement as HTMLElement;
+    // One row holds every button and none of the words.
+    for (const name of ["Details", "Schließen", "Neue Aufgabe"]) {
+      expect(within(row).getByRole("button", { name })).toBeVisible();
+    }
+    expect(row).not.toContainElement(words);
+  });
+
+  it("tells the core how tall its content is, so nothing is cut off", async () => {
+    const observed: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observed.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(210);
+    try {
+      const { agent } = await renderAgentPill();
+      await screen.findByRole("textbox", { name: "Aufgabe" });
+      // The content (210 px) plus the pill's frame around it.
+      await waitFor(() => expect(agent.heights.at(-1)).toBe(230));
+      expect(observed.length).toBeGreaterThan(0);
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("goes on after a call answered app_changed: that is no failure of the turn", async () => {
     const user = userEvent.setup();
     const { agent } = await renderAgentPill({
