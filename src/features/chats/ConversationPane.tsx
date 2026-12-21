@@ -26,6 +26,7 @@ import { useServices } from "@/app/services";
 import { fonts } from "@/app/theme";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
+import { useOpenExternal } from "@/components/OpenLink";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { screenFiles } from "@/components/toolForm/dropRules";
 import { useRefusals } from "@/components/toolForm/FileRefusals";
@@ -118,6 +119,7 @@ export function ConversationPane({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { bridge } = useServices();
+  const openLink = useOpenExternal();
   const config = useClientConfig();
   const turn = useChatTurn(onCreated);
   const streaming = isRunActive(turn.state.phase);
@@ -346,7 +348,7 @@ export function ConversationPane({
             className={styles.noShrink}
             appearance="subtle"
             icon={<OpenRegular />}
-            onClick={() => void bridge.openExternal(webUrl).catch(() => {})}
+            onClick={() => openLink(webUrl)}
           >
             {t("chats.openInBrowser")}
           </Button>

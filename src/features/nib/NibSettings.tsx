@@ -33,10 +33,10 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { NibMemory, NibProfile, NibSettingsUpdate } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
-import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
+import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
 import { errorMessage, localStoreErrorMessage } from "@/lib/errorMessage";
@@ -506,7 +506,7 @@ function MemoriesSection({ profile, name }: { profile: NibProfile; name: string 
 export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: () => void }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
   const update = useUpdateNibSettings();
   const name = profile.display_name || "Nib";
   const change = (value: NibSettingsUpdate) => update.mutate(value);
@@ -613,7 +613,7 @@ export function NibSettings({ profile, onBack }: { profile: NibProfile; onBack: 
           className={styles.action}
           icon={<OpenRegular />}
           aria-describedby="nib-web-hint"
-          onClick={() => void bridge.openExternal(profile.web_url).catch(() => {})}
+          onClick={() => openLink(profile.web_url)}
         >
           {t("nib.settings.openInBrowser")}
         </Button>

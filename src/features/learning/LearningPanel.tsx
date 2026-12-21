@@ -24,8 +24,8 @@ import type {
   LearningProject,
   PlannedStudySession,
 } from "@/api/types";
-import { useServices } from "@/app/services";
 import { ErrorState } from "@/components/ErrorState";
+import { useOpenExternal } from "@/components/OpenLink";
 import { Surface } from "@/components/Surface";
 import type { StartTimer } from "@/platform/bridge";
 import { type LearningTimerControls, type SessionLogEntry, TimerCard } from "./timer";
@@ -148,7 +148,7 @@ function NowCard({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
   const now = overview.now;
   if (now === null) return null;
   let body: ReactNode = null;
@@ -205,10 +205,7 @@ function NowCard({
           <>
             <Body1>{t("learning.panel.onboarding")}</Body1>
             <div className={styles.actions}>
-              <Button
-                icon={<OpenRegular />}
-                onClick={() => void bridge.openExternal(url).catch(() => {})}
-              >
+              <Button icon={<OpenRegular />} onClick={() => openLink(url)}>
                 {t("learning.panel.onboardingOpen")}
               </Button>
             </div>

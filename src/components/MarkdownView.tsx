@@ -13,7 +13,7 @@ import type { ComponentProps } from "react";
 import Markdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { useServices } from "@/app/services";
+import { useOpenExternal } from "./OpenLink";
 
 const SAFE_LINK = /^(https?:|mailto:)/i;
 
@@ -38,7 +38,7 @@ const useStyles = makeStyles({
 
 export function MarkdownView({ markdown }: { markdown: string }) {
   const styles = useStyles();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
 
   const components: Components = {
     a: ({ href, children }: ComponentProps<"a">) => {
@@ -48,7 +48,7 @@ export function MarkdownView({ markdown }: { markdown: string }) {
           href={href}
           onClick={(event) => {
             event.preventDefault();
-            void bridge.openExternal(href).catch(() => {});
+            openLink(href);
           }}
         >
           {children}

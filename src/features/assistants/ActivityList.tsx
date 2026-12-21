@@ -8,6 +8,7 @@ import { ArrowUndoRegular, CheckmarkCircleRegular, OpenRegular } from "@fluentui
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
+import { useOpenExternal } from "@/components/OpenLink";
 import { type CardActivity, canUndo, instanceLink } from "./answer";
 import { afterUndo, useDecideProposal } from "./decisions";
 import { useCardStyles } from "./ProposalCard";
@@ -33,7 +34,8 @@ function ActivityItem({
 }) {
   const styles = useCardStyles();
   const { t } = useTranslation();
-  const { bridge, appInfo } = useServices();
+  const { appInfo } = useServices();
+  const openLink = useOpenExternal();
   const decide = useDecideProposal();
   const [undoing, setUndoing] = useState(false);
   const statusRef = useRef<HTMLDivElement>(null);
@@ -78,7 +80,7 @@ function ActivityItem({
               size="small"
               appearance="subtle"
               icon={<OpenRegular />}
-              onClick={() => void bridge.openExternal(link).catch(() => {})}
+              onClick={() => openLink(link)}
             >
               {t("assistants.proposal.open")}
             </Button>

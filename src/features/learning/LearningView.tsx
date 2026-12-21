@@ -24,8 +24,8 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isApiError } from "@/api/errors";
 import type { LearningAssistantState } from "@/api/types";
-import { useServices } from "@/app/services";
 import { ErrorState } from "@/components/ErrorState";
+import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
 import { LearningHome } from "./LearningHome";
@@ -58,7 +58,7 @@ function NotSetUp({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
   return (
     <Surface className={styles.setup} aria-label={t("learning.setup.title")}>
       <Body1>{t("learning.setup.body", { name: title })}</Body1>
@@ -66,7 +66,7 @@ function NotSetUp({
         <Button
           appearance="primary"
           icon={<OpenRegular />}
-          onClick={() => void bridge.openExternal(state.setup_url).catch(() => {})}
+          onClick={() => openLink(state.setup_url)}
         >
           {t("learning.setup.open")}
         </Button>

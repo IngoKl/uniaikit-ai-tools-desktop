@@ -10,6 +10,10 @@
     "title": "UniAiKit Can't Start",
     "text": "Something went wrong while starting. Try again. If that doesn't help, restart the app."
   },
+  "links": {
+    "openFailed": "The link could not be opened. Try again.",
+    "refused": "This link cannot be opened. The app only opens web addresses and email links."
+  },
   "nav": {
     "label": "Main navigation",
     "start": "Start",

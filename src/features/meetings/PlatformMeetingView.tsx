@@ -16,9 +16,9 @@ import {
 import { OpenRegular } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
-import { useServices } from "@/app/services";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
+import { useOpenExternal } from "@/components/OpenLink";
 import { formatDuration } from "./meetings";
 import { type MeetingSummary, usePlatformMeeting } from "./sync";
 
@@ -51,7 +51,7 @@ const useStyles = makeStyles({
 export function PlatformMeetingView({ summary }: { summary: MeetingSummary }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
   const meeting = usePlatformMeeting(summary.id);
   const when = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "full",
@@ -73,10 +73,7 @@ export function PlatformMeetingView({ summary }: { summary: MeetingSummary }) {
         </Caption1>
       </header>
       <div>
-        <Button
-          icon={<OpenRegular />}
-          onClick={() => void bridge.openExternal(summary.web_url).catch(() => {})}
-        >
+        <Button icon={<OpenRegular />} onClick={() => openLink(summary.web_url)}>
           {t("meetings.share.openWeb")}
         </Button>
       </div>

@@ -45,6 +45,12 @@ export function runErrorMessage(
   return t("errors.generic");
 }
 
+/** The sentence for a link that would not open (the core refuses anything but http, https, mailto). */
+export function openLinkErrorMessage(t: TFunction, error: unknown): string {
+  if (isBridgeError(error) && error.code === "invalid_argument") return t("links.refused");
+  return t("links.openFailed");
+}
+
 /** The sentence for a failed instance check or switch (native core codes). */
 export function instanceErrorMessage(t: TFunction, error: unknown, platformName?: string): string {
   if (!isBridgeError(error)) return t("errors.generic");

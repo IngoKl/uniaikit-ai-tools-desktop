@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useLocalSetting } from "@/app/appEvents";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
+import { useOpenExternal } from "@/components/OpenLink";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { STORE_KEYS } from "@/platform/bridge";
 import { useInboxList } from "./inbox";
@@ -51,7 +52,8 @@ export function webEmailSettingsUrl(webUrl: string): string {
 export function InboxNotificationSettings({ notificationsOn }: { notificationsOn: boolean }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { bridge, appInfo } = useServices();
+  const { appInfo } = useServices();
+  const openLink = useOpenExternal();
   const config = useClientConfig();
   const toasts = useLocalSetting(STORE_KEYS.inboxToasts, parseOn);
   const muted = useLocalSetting(STORE_KEYS.inboxMutedKinds, parseKinds);
@@ -113,7 +115,7 @@ export function InboxNotificationSettings({ notificationsOn }: { notificationsOn
             className={styles.action}
             icon={<GlobeRegular />}
             aria-describedby="inbox-email-hint"
-            onClick={() => void bridge.openExternal(webEmailSettingsUrl(webUrl)).catch(() => {})}
+            onClick={() => openLink(webEmailSettingsUrl(webUrl))}
           >
             {t("inbox.settings.email")}
           </Button>

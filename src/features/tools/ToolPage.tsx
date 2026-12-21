@@ -11,9 +11,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Run, Tool } from "@/api/types";
-import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
+import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
@@ -80,7 +80,7 @@ function ToolRunner({
 }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
   const navigate = useNavigate();
   const config = useClientConfig();
   const [draft, setDraft] = useState(() => initialDraft(tool, previous));
@@ -107,7 +107,7 @@ function ToolRunner({
             <Button
               appearance="subtle"
               icon={<OpenRegular />}
-              onClick={() => void bridge.openExternal(tool.web_url ?? "").catch(() => {})}
+              onClick={() => openLink(tool.web_url ?? "")}
             >
               {t("tools.openInBrowser")}
             </Button>

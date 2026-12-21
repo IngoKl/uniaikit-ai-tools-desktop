@@ -35,6 +35,7 @@ import { useTranslation } from "react-i18next";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useOpenExternal } from "@/components/OpenLink";
 import {
   type CardProposal,
   canUndo,
@@ -184,7 +185,8 @@ export function ProposalCard({
 }) {
   const styles = useCardStyles();
   const { t } = useTranslation();
-  const { bridge, appInfo } = useServices();
+  const { appInfo } = useServices();
+  const openLink = useOpenExternal();
   const decide = useDecideProposal();
   const titleId = useId();
   const outcomeRef = useRef<HTMLDivElement>(null);
@@ -276,7 +278,7 @@ export function ProposalCard({
                 size="small"
                 appearance="subtle"
                 icon={<OpenRegular />}
-                onClick={() => void bridge.openExternal(link).catch(() => {})}
+                onClick={() => openLink(link)}
               >
                 {t("assistants.proposal.open")}
               </Button>

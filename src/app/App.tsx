@@ -6,6 +6,7 @@ import { type ReactNode, useMemo } from "react";
 import { I18nextProvider } from "react-i18next";
 import { AuthGate } from "@/auth/AuthGate";
 import { useClientConfig } from "@/auth/session";
+import { LinkToaster } from "@/components/OpenLink";
 import { InstanceView } from "@/features/instance/InstanceView";
 import type { PlatformBridge } from "@/platform";
 import { useAtmosphereStyles } from "./atmosphere";
@@ -62,6 +63,7 @@ export function ThemeRoot({ children }: { children: ReactNode }) {
   return (
     <FluentProvider theme={themes[mode]} className={atmosphere[mode]}>
       {children}
+      <LinkToaster />
     </FluentProvider>
   );
 }

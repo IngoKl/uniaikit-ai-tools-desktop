@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useServices } from "@/app/services";
+import { useOpenExternal } from "@/components/OpenLink";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { useToolCatalog } from "@/features/tools/catalog";
 import { instancePageUrl, type Suggestion } from "./answer";
@@ -48,7 +49,8 @@ export function SuggestionCards({ suggestions }: { suggestions: readonly Suggest
   const styles = useStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { bridge, appInfo } = useServices();
+  const { appInfo } = useServices();
+  const openLink = useOpenExternal();
   const catalog = useToolCatalog();
   if (suggestions.length === 0) return null;
 
@@ -91,7 +93,7 @@ export function SuggestionCards({ suggestions }: { suggestions: readonly Suggest
                 size="small"
                 icon={<OpenRegular />}
                 aria-label={t("assistants.openToolWeb", { name: suggestion.name })}
-                onClick={() => webUrl !== null && void bridge.openExternal(webUrl).catch(() => {})}
+                onClick={() => webUrl !== null && openLink(webUrl)}
               >
                 {t("assistants.openWeb")}
               </Button>

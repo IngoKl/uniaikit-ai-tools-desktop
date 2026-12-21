@@ -27,7 +27,7 @@ import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 
 import { useTranslation } from "react-i18next";
 import type { WritingHelp } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
-import { useServices } from "@/app/services";
+import { useOpenExternal } from "@/components/OpenLink";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { creditCount, formatCredits } from "@/lib/format";
 import { isRunActive } from "@/runs/runState";
@@ -139,7 +139,7 @@ export function AiPanel({
 }: AiPanelProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
-  const { bridge } = useServices();
+  const openLink = useOpenExternal();
   const run = useToolRun();
   const { state, start, cancel, reset } = run;
   const tasks = useMemo(() => writingTasks(writingHelp.tool), [writingHelp.tool]);
@@ -530,8 +530,7 @@ export function AiPanel({
             <Link
               inline
               onClick={() => {
-                if (writingHelp.info_url)
-                  void bridge.openExternal(writingHelp.info_url).catch(() => {});
+                if (writingHelp.info_url) openLink(writingHelp.info_url);
               }}
             >
               {t("editor.ai.more", { name: toolName })}

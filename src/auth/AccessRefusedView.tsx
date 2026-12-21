@@ -9,6 +9,7 @@ import { ArrowDownloadRegular, SignOutRegular } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import type { ApiError } from "@/api/errors";
 import { useServices } from "@/app/services";
+import { useOpenExternal } from "@/components/OpenLink";
 import { errorMessage } from "@/lib/errorMessage";
 import { AuthPage } from "./AuthPage";
 import { useSignOut } from "./session";
@@ -38,7 +39,8 @@ export function downloadUrlOf(error: ApiError): string | null {
 export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { bridge, appInfo } = useServices();
+  const { appInfo } = useServices();
+  const openLink = useOpenExternal();
   const signOut = useSignOut();
   const outdated = error.isClientOutdated;
   const downloadUrl = outdated ? downloadUrlOf(error) : null;
@@ -57,7 +59,7 @@ export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry
           <Button
             appearance="primary"
             icon={<ArrowDownloadRegular />}
-            onClick={() => void bridge.openExternal(downloadUrl).catch(() => {})}
+            onClick={() => openLink(downloadUrl)}
           >
             {t("auth.refused.download")}
           </Button>
