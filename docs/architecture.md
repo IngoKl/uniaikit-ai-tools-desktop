@@ -482,6 +482,11 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   lays them out in its Details (`TurnDetails.tsx`): the outcome, a „Dauer“
   table and the numbered step log, where a line repeated in a row is one
   row with its count („Klickt auf „Neue Folie“ (7×)“, `stepLog.ts`).
+- **Optimized dev builds.** `src-tauri/Cargo.toml` optimizes dev builds
+  (the app crate at opt-level 1, dependencies at 2). Unoptimized, capture,
+  change fingerprint and JPEG encoding took about 3.8 s of PC time per step
+  on a 4K screen, which hid the real cost (about 0.25 s, as in release) and
+  made `npm run app:dev` look far slower than the installed app.
 - **Long tasks.** A turn may run for well over a hundred steps and about
   half an hour (the platform's limits, e.g. building a slide deck in
   PowerPoint or browsing a site). The client sets no step maximum and no

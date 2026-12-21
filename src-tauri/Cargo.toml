@@ -103,6 +103,17 @@ uiautomation = { version = "0.25", default-features = false, features = ["input"
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
+# Dev builds (`npm run app:dev`) are optimized too. Unoptimized, Nibdive's
+# screen capture, change fingerprint and JPEG encoding took about 3.8 s per
+# step on a 4K screen; at these levels about 0.25 s, as in release. The app
+# crate needs opt-level 1 itself: its pixel loops and the generic image code
+# are compiled there.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 codegen-units = 1
 lto = true
