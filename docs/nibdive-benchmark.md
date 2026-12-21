@@ -46,10 +46,11 @@ which part is missing) or **Failed** (nothing usable, or Nibdive stopped).
 - **Task:** „Please draw a simple house.“
 - **Completion:** the canvas shows a house: a body with a roof on top.
 
-| Run | Date       | Time    | Steps | Completion                                               | Notes                                                                                    |
-| --- | ---------- | ------- | ----- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | 2026-12-21 | ≈ 245 s | 36    | Failed: three loose rectangles, no roof                  | Fast model Claude Haiku 5.5 (6 of 36 steps); stopped as a takeover                       |
-| 2   | 2026-12-21 | 272 s   | 50    | Partial: body, window and roof, roof off-center, no door | Claude Sonnet 5.5, fast model Haiku 5.5 (20 of 50 steps); looped on saving, not asked to |
+| Run | Date       | Time    | Steps | Completion                                               | Notes                                                                                                                            |
+| --- | ---------- | ------- | ----- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 2026-12-21 | ≈ 245 s | 36    | Failed: three loose rectangles, no roof                  | Fast model Claude Haiku 5.5 (6 of 36 steps); stopped as a takeover                                                               |
+| 2   | 2026-12-21 | 272 s   | 50    | Partial: body, window and roof, roof off-center, no door | Claude Sonnet 5.5, fast model Haiku 5.5 (20 of 50 steps); looped on saving, not asked to                                         |
+| 3   | 2026-12-21 | 395 s   | 45    | Partial: body, roof and window; door unclear             | Claude Sonnet 5.5, fast model Haiku 5.5 (8 of 45 steps); redrew one roof line about 18 times and the door 6 times; saved unasked |
 
 ## Adding a Scenario
 
