@@ -114,17 +114,23 @@ impl QuickBar {
 }
 
 /// The platform's switch, from the poller. Registers or drops the shortcut.
+/// On a blocking thread: the tray, the shortcut and the window each wait for
+/// the main thread's event loop, which must not hold up an async worker.
 pub fn set_offered<R: Runtime>(app: &AppHandle<R>, offered: bool) {
     let Some(state) = app.try_state::<QuickBar>() else { return };
     if state.offered.swap(offered, Ordering::SeqCst) == offered {
         return;
     }
-    if let Err(error) = sync(app) {
-        log::info!("the quick bar's shortcut: {error}");
-    }
-    if !offered {
-        close(app);
-    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = sync(&app) {
+            log::info!("the quick bar's shortcut: {error}");
+        }
+        // The switch may have flipped again while this waited its turn.
+        if !app.try_state::<QuickBar>().is_some_and(|state| state.offered.load(Ordering::SeqCst)) {
+            close(&app);
+        }
+    });
 }
 
 /// Registers the shortcut the settings ask for, or none. Called when the

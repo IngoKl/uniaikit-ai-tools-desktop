@@ -124,7 +124,7 @@ impl AuthManager {
     /// Stores a new refresh token, trying [`SAVE_ATTEMPTS`] times. When the
     /// store keeps refusing, the token stays in memory for this session,
     /// the stored (dead) one is deleted and the person is told.
-    fn keep_refresh_token(&self, token: &str) {
+    async fn keep_refresh_token(&self, token: &str) {
         for attempt in 1..=SAVE_ATTEMPTS {
             match self.store.save(token) {
                 Ok(()) => {
@@ -134,7 +134,7 @@ impl AuthManager {
                 Err(error) => {
                     log::warn!("storing the refresh token failed (try {attempt}): {error}");
                     if attempt < SAVE_ATTEMPTS {
-                        std::thread::sleep(SAVE_RETRY_PAUSE);
+                        tokio::time::sleep(SAVE_RETRY_PAUSE).await;
                     }
                 }
             }
@@ -199,7 +199,7 @@ impl AuthManager {
             return Ok(None);
         };
         match self.oauth.refresh(&refresh_token).await {
-            Ok(tokens) => Ok(Some(self.accept(tokens))),
+            Ok(tokens) => Ok(Some(self.accept(tokens).await)),
             Err(TokenError::GrantRejected(code)) => {
                 log::info!("device grant rejected ({code}); signing out locally");
                 self.forget()?;
@@ -210,8 +210,8 @@ impl AuthManager {
     }
 
     /// Keeps the rotated refresh token first: the old one is already dead.
-    fn accept(&self, tokens: TokenResponse) -> String {
-        self.keep_refresh_token(&tokens.refresh_token);
+    async fn accept(&self, tokens: TokenResponse) -> String {
+        self.keep_refresh_token(&tokens.refresh_token).await;
         self.set_cached(Some(CachedToken::new(
             tokens.access_token.clone(),
             tokens.expires_in,
@@ -270,7 +270,7 @@ impl AuthManager {
         )?;
         let previous = {
             let _refresh = self.refresh_gate.lock().await;
-            self.accept_sign_in(tokens)
+            self.accept_sign_in(tokens).await
         };
         // The replaced grant would stay valid on the server; revoke it (best effort).
         if let Some(token) = previous {
@@ -284,7 +284,7 @@ impl AuthManager {
     /// session is forgotten first: the sign-out hook wipes the local store,
     /// stops the poller and clears the timer and dictation, so nothing of
     /// it carries over to the new one. Returns the replaced refresh token.
-    fn accept_sign_in(&self, tokens: TokenResponse) -> Option<String> {
+    async fn accept_sign_in(&self, tokens: TokenResponse) -> Option<String> {
         let previous = self.refresh_token().ok().flatten();
         if previous.is_some() {
             log::info!("signing in over a live session; forgetting the previous one");
@@ -294,7 +294,7 @@ impl AuthManager {
                 hook();
             }
         }
-        self.accept(tokens);
+        self.accept(tokens).await;
         previous
     }
 
@@ -445,8 +445,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn signing_in_over_a_live_session_forgets_it_first() -> AppResult<()> {
+    #[tokio::test]
+    async fn signing_in_over_a_live_session_forgets_it_first() -> AppResult<()> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
         let platform = Url::parse("http://127.0.0.1:9").unwrap_or_else(|_| unreachable!());
@@ -464,10 +464,10 @@ mod tests {
             expires_in: 900,
         };
         // A first sign-in: nothing to forget.
-        assert_eq!(manager.accept_sign_in(tokens("r1")), None);
+        assert_eq!(manager.accept_sign_in(tokens("r1")).await, None);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
         // Again while signed in: the hook runs before the new grant is kept.
-        assert_eq!(manager.accept_sign_in(tokens("r2")).as_deref(), Some("r1"));
+        assert_eq!(manager.accept_sign_in(tokens("r2")).await.as_deref(), Some("r1"));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(manager.store.load()?.as_deref(), Some("r2"));
         assert_eq!(manager.cached().map(|c| c.token).as_deref(), Some("access-r2"));
@@ -519,17 +519,17 @@ mod tests {
         AuthManager::new(platform, "desktop/0.0.0 (test; caps=)".into(), Box::new(store))
     }
 
-    #[test]
-    fn a_rotated_token_survives_a_passing_keyring_error() -> AppResult<()> {
+    #[tokio::test]
+    async fn a_rotated_token_survives_a_passing_keyring_error() -> AppResult<()> {
         let manager = manager_with(FlakyStore::failing(SAVE_ATTEMPTS - 1))?;
-        assert_eq!(manager.accept(tokens("r2")), "access-r2");
+        assert_eq!(manager.accept(tokens("r2")).await, "access-r2");
         assert_eq!(manager.store.load()?.as_deref(), Some("r2"));
         assert_eq!(manager.unsaved(), None);
         Ok(())
     }
 
-    #[test]
-    fn a_rotated_token_the_keyring_refuses_stays_in_memory() -> AppResult<()> {
+    #[tokio::test]
+    async fn a_rotated_token_the_keyring_refuses_stays_in_memory() -> AppResult<()> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
         let store = FlakyStore::failing(2 * SAVE_ATTEMPTS);
@@ -543,28 +543,28 @@ mod tests {
 
         // Still signed in, with the new token for the next refresh; the dead
         // stored one is gone, so a restart never replays it.
-        assert_eq!(manager.accept(tokens("r2")), "access-r2");
+        assert_eq!(manager.accept(tokens("r2")).await, "access-r2");
         assert!(manager.has_session()?);
         assert_eq!(manager.refresh_token()?.as_deref(), Some("r2"));
         assert_eq!(manager.store.load()?, None);
         assert_eq!(told.load(Ordering::SeqCst), 1);
 
         // Refused again: told once only.
-        manager.accept(tokens("r3"));
+        manager.accept(tokens("r3")).await;
         assert_eq!(manager.refresh_token()?.as_deref(), Some("r3"));
         assert_eq!(told.load(Ordering::SeqCst), 1);
 
         // The keyring works again: saved, and memory lets go.
-        manager.accept(tokens("r4"));
+        manager.accept(tokens("r4")).await;
         assert_eq!(manager.store.load()?.as_deref(), Some("r4"));
         assert_eq!(manager.unsaved(), None);
         Ok(())
     }
 
-    #[test]
-    fn signing_out_forgets_a_token_kept_in_memory() -> AppResult<()> {
+    #[tokio::test]
+    async fn signing_out_forgets_a_token_kept_in_memory() -> AppResult<()> {
         let manager = manager_with(FlakyStore::failing(SAVE_ATTEMPTS))?;
-        manager.accept(tokens("r2"));
+        manager.accept(tokens("r2")).await;
         assert!(manager.has_session()?);
         manager.forget()?;
         assert!(!manager.has_session()?);
