@@ -163,9 +163,20 @@ const coursesRoute = createRoute({
 const courseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/kurse/$courseId",
+  // `ansicht`: the views the author may switch on, „Lernende“ and „Mein Lernweg“.
+  validateSearch: (search: Record<string, unknown>): { ansicht?: "lernende" | "lernweg" } =>
+    search.ansicht === "lernende" || search.ansicht === "lernweg"
+      ? { ansicht: search.ansicht }
+      : {},
   component: function CourseRoute() {
     const { courseId } = courseRoute.useParams();
-    return <CoursesView courseId={courseId} />;
+    const { ansicht } = courseRoute.useSearch();
+    return (
+      <CoursesView
+        courseId={courseId}
+        view={ansicht === "lernende" ? "learners" : ansicht === "lernweg" ? "path" : "course"}
+      />
+    );
   },
 });
 const courseStepRoute = createRoute({

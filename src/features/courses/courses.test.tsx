@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,16 @@ function recordBodies(suffix: string) {
     }
   });
   return bodies;
+}
+
+/** Opens „Von vorn beginnen“ and presses one of its buttons, then confirms in the dialog that follows. */
+async function restartWith(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(await screen.findByRole("button", { name: "Von vorn beginnen" }));
+  // The panel is still opening: a plain click does not wait for its animation to end.
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  const dialog = await screen.findByRole("alertdialog", { name: label });
+  // The dialog is still opening: a plain click does not wait for its animation to end.
+  fireEvent.click(within(dialog).getByText(label, { selector: "button" }));
 }
 
 async function heading(name: string) {
@@ -239,10 +249,10 @@ describe("Kurse: a course", () => {
       `${MOCK_PLATFORM_URL}/user/courses/${MOCK_DONE_COURSE_ID}/certificate/`,
     );
 
-    await user.click(screen.getByRole("button", { name: "Kurs wiederholen" }));
+    await restartWith(user, "Erneut absolvieren");
     expect(await heading("Deine Daten, deine Rechte")).toBeVisible();
     expect(bodies).toEqual([{ retake: true }]);
-  });
+  }, 15000);
 
   it("opens the course on the web", async () => {
     const user = userEvent.setup();
@@ -479,7 +489,7 @@ describe("Kurse: quiz questions", () => {
       .closest("section") as HTMLElement;
     await user.click(within(multiple).getByRole("checkbox", { name: "Autor*in" }));
     await user.click(within(multiple).getByRole("button", { name: "Antwort prüfen" }));
-    await within(multiple).findByText(/Das stimmt noch nicht|Richtig/);
+    await within(multiple).findByText(/Teilweise richtig|Das stimmt noch nicht|Richtig/);
     expect(screen.getAllByText("Noch offen")).toHaveLength(1);
   });
 
@@ -506,7 +516,7 @@ describe("Kurse: quiz questions", () => {
       "Einleitung",
     );
     await user.click(within(cloze).getByRole("button", { name: "Antwort prüfen" }));
-    expect(await within(cloze).findByText("Das stimmt noch nicht.")).toBeVisible();
+    expect(await within(cloze).findByText("Teilweise richtig.")).toBeVisible();
     // Which gap was right is said in words too, not only by an icon.
     expect(within(cloze).getByText("Lücke 1: richtig")).toBeInTheDocument();
     expect(within(cloze).getByText("Lücke 2: falsch")).toBeInTheDocument();
@@ -727,7 +737,8 @@ describe("Kurse: finishing", () => {
         level: 2,
       }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Kurs wiederholen" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Von vorn beginnen" }));
+    expect(await screen.findByRole("button", { name: "Erneut absolvieren" })).toBeVisible();
   });
 
   it("walks the whole way through the course", async () => {
@@ -1183,11 +1194,12 @@ describe("Kurse: versions", () => {
     await renderApp({ path: `/kurse/${MOCK_DONE_COURSE_ID}` });
     expect(
       await screen.findByText(
-        "Version 2 ist verfügbar. Wenn du den Kurs wiederholst, startest du darauf.",
+        "Version 2 ist verfügbar. Wenn du den Kurs erneut absolvierst, startest du darauf.",
       ),
     ).toBeVisible();
     expect(screen.getByText("Version 1")).toBeVisible();
     expect(screen.queryByRole("button", { name: /wechseln/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Kurs wiederholen" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Von vorn beginnen" }));
+    expect(await screen.findByRole("button", { name: "Erneut absolvieren" })).toBeVisible();
   });
 });

@@ -17,10 +17,11 @@ import {
   Spinner,
   Subtitle1,
   Subtitle2,
+  Tab,
+  TabList,
   tokens,
 } from "@fluentui/react-components";
 import {
-  ArrowClockwiseRegular,
   ArrowLeftRegular,
   CheckmarkCircleRegular,
   CircleRegular,
@@ -36,16 +37,26 @@ import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useFlashcardsEnabled } from "@/features/flashcards/flashcards";
 import { OpenInBrowser } from "./BlockFrame";
+import { LanguageChip } from "./CourseChips";
+import { CourseLearners } from "./CourseLearners";
+import { CourseLearningPathView } from "./CourseLearningPath";
+import { CourseRestart } from "./CourseRestart";
 import { formatShare } from "./courseBlocks";
 import {
   courseLevel,
   isNothingToSwitch,
+  learnersAvailable,
+  learningPathAvailable,
   useCourse,
   useCourseResults,
   useStartCourse,
   useSwitchCourseVersion,
 } from "./courses";
+import { PeerNotice } from "./PeerNotice";
 import { formatPoints } from "./VerdictPanel";
+
+/** The views of a course: the course itself and the two the author may switch on. */
+export type CourseViewName = "course" | "learners" | "path";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
@@ -102,7 +113,13 @@ function resumeTarget(course: CourseView): string | null {
   return step === null || step === "" || step === "end" ? null : step;
 }
 
-export function CoursePage({ courseId }: { courseId: string }) {
+export function CoursePage({
+  courseId,
+  view = "course",
+}: {
+  courseId: string;
+  view?: CourseViewName | undefined;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -132,6 +149,21 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const data = course.data;
   const completed = data.enrollment?.status === "completed" || data.completion?.complete === true;
   const target = resumeTarget(data);
+  const showView = (next: CourseViewName) =>
+    void navigate({
+      to: "/kurse/$courseId",
+      params: { courseId },
+      search: next === "course" ? {} : { ansicht: next === "learners" ? "lernende" : "lernweg" },
+    });
+  const hasLearners = learnersAvailable(data);
+  const hasPath = learningPathAvailable(data);
+  // A view that is not open to the person (or was switched off) falls back to the course.
+  const active: CourseViewName =
+    view === "learners" && hasLearners
+      ? "learners"
+      : view === "path" && hasPath
+        ? "path"
+        : "course";
   const begin = (retake: boolean) =>
     start.mutate(retake, {
       onSuccess: (started) => {
@@ -167,23 +199,11 @@ export function CoursePage({ courseId }: { courseId: string }) {
                 {start.isPending ? t("courses.starting") : t("courses.begin")}
               </Button>
             ) : completed ? (
-              <>
-                {target !== null && (
-                  <Button appearance="secondary" onClick={() => toStep(target)}>
-                    {t("courses.review")}
-                  </Button>
-                )}
-                {data.may_retake && (
-                  <Button
-                    appearance="primary"
-                    icon={<ArrowClockwiseRegular />}
-                    disabledFocusable={start.isPending}
-                    onClick={() => begin(true)}
-                  >
-                    {start.isPending ? t("courses.starting") : t("courses.retake")}
-                  </Button>
-                )}
-              </>
+              target !== null && (
+                <Button appearance="primary" onClick={() => toStep(target)}>
+                  {t("courses.review")}
+                </Button>
+              )
             ) : target !== null ? (
               <Button
                 appearance="primary"
@@ -204,6 +224,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
             {level}
           </Badge>
         )}
+        <LanguageChip code={data.language} />
         {data.version !== null && (
           <Caption1 className={styles.muted}>
             {t("courses.version.yours", { version: data.version })}
@@ -216,34 +237,90 @@ export function CoursePage({ courseId }: { courseId: string }) {
         )}
         <OpenInBrowser url={data.web_url} label={t("courses.openWeb")} />
       </div>
-      {enrollment !== null && !completed && enrollment.steps_total > 0 && (
-        <div>
-          <ProgressBar
-            value={Math.min(enrollment.steps_seen, enrollment.steps_total)}
-            max={enrollment.steps_total}
-            aria-label={t("courses.progressOf", {
-              seen: enrollment.steps_seen,
-              total: enrollment.steps_total,
-            })}
-          />
-          <Caption1 className={styles.muted}>
-            {t("courses.progressOf", {
-              seen: enrollment.steps_seen,
-              total: enrollment.steps_total,
-            })}
-          </Caption1>
-        </div>
+      {/* Opening „Lernende“ tells the person already (the platform marks the notice seen). */}
+      {data.learners_notice_due === true && active !== "learners" && (
+        <PeerNotice courseId={courseId} />
       )}
-      <NewVersion course={data} />
-      {data.reviewing && (
-        <Body1 role="status" className={styles.note}>
-          {t("courses.reviewing")}
-        </Body1>
+      {(hasLearners || hasPath) && (
+        <TabList
+          selectedValue={active}
+          onTabSelect={(_, tab) =>
+            showView(tab.value === "learners" || tab.value === "path" ? tab.value : "course")
+          }
+          aria-label={t("courses.views.label", { title: data.title })}
+        >
+          <Tab
+            value="course"
+            id="course-tab-course"
+            {...(active === "course" && { "aria-controls": "course-panel" })}
+          >
+            {t("courses.views.course")}
+          </Tab>
+          {hasLearners && (
+            <Tab
+              value="learners"
+              id="course-tab-learners"
+              {...(active === "learners" && { "aria-controls": "course-panel" })}
+            >
+              {t("courses.views.learners")}
+            </Tab>
+          )}
+          {hasPath && (
+            <Tab
+              value="path"
+              id="course-tab-path"
+              {...(active === "path" && { "aria-controls": "course-panel" })}
+            >
+              {t("courses.views.path")}
+            </Tab>
+          )}
+        </TabList>
       )}
-      <Completion course={data} completed={completed} />
-      <Outline course={data} onOpen={toStep} />
-      <Decks decks={data.decks} />
-      {data.results_page && <Results courseId={courseId} />}
+      <div
+        id="course-panel"
+        className={styles.root}
+        {...(hasLearners || hasPath
+          ? { role: "tabpanel", "aria-labelledby": `course-tab-${active}` }
+          : {})}
+      >
+        {active === "learners" ? (
+          <CourseLearners courseId={courseId} title={data.title} />
+        ) : active === "path" ? (
+          <CourseLearningPathView courseId={courseId} resumeStep={target} onOpenStep={toStep} />
+        ) : (
+          <>
+            {enrollment !== null && !completed && enrollment.steps_total > 0 && (
+              <div>
+                <ProgressBar
+                  value={Math.min(enrollment.steps_seen, enrollment.steps_total)}
+                  max={enrollment.steps_total}
+                  aria-label={t("courses.progressOf", {
+                    seen: enrollment.steps_seen,
+                    total: enrollment.steps_total,
+                  })}
+                />
+                <Caption1 className={styles.muted}>
+                  {t("courses.progressOf", {
+                    seen: enrollment.steps_seen,
+                    total: enrollment.steps_total,
+                  })}
+                </Caption1>
+              </div>
+            )}
+            <NewVersion course={data} />
+            {data.reviewing && (
+              <Body1 role="status" className={styles.note}>
+                {t("courses.reviewing")}
+              </Body1>
+            )}
+            <Completion course={data} completed={completed} />
+            <Outline course={data} onOpen={toStep} />
+            <Decks decks={data.decks} />
+            {data.results_page && <Results courseId={courseId} />}
+            <CourseRestart course={data} onBegin={() => begin(true)} beginning={start.isPending} />
+          </>
+        )}
+      </div>
     </div>
   );
 }

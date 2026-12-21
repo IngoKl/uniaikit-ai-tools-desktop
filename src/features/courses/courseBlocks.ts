@@ -220,6 +220,8 @@ export interface VerdictView {
   solution: string[];
   /** Feedback per picked option, by option id. */
   optionFeedback: Record<string, string>;
+  /** A partly right multiple-choice answer: for each picked option, whether it belongs to the answer. */
+  optionMarks: Record<string, boolean>;
   /** A cloze: which gaps were right, by gap id. */
   gaps: Record<string, boolean>;
   attempts: number | null;
@@ -244,6 +246,10 @@ export function readVerdict(verdict: CourseVerdict): VerdictView {
     for (const [key, value] of Object.entries(loose.option_feedback)) {
       if (typeof value === "string" && value.trim() !== "") optionFeedback[key] = value;
     }
+  }
+  const optionMarks: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(verdict.option_marks ?? {})) {
+    if (typeof value === "boolean") optionMarks[key] = value;
   }
   const gaps: Record<string, boolean> = {};
   if (isLoose(loose.gaps)) {
@@ -275,6 +281,7 @@ export function readVerdict(verdict: CourseVerdict): VerdictView {
       ? loose.solution.filter((each): each is string => typeof each === "string")
       : [],
     optionFeedback,
+    optionMarks,
     gaps,
     attempts: numberOrNull(loose.attempts),
     attemptsLeft: numberOrNull(loose.attempts_left),
@@ -307,4 +314,28 @@ export function formatShare(share: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(
     share,
   );
+}
+
+/**
+ * Whether a quiz answer is partly right, as the web player words it: not
+ * right, but some points. A partly right multiple-choice answer also says
+ * which picked options belong (`optionMarks`).
+ */
+export function isPartlyRight(verdict: VerdictView): boolean {
+  return verdict.correct !== true && verdict.score !== null && verdict.score > 0;
+}
+
+/** The picked options that belong to the answer and those that do not, in the quiz's own order. */
+export function splitOptionMarks(
+  options: readonly Entry[],
+  marks: Readonly<Record<string, boolean>>,
+): { right: string[]; wrong: string[] } {
+  const right: string[] = [];
+  const wrong: string[] = [];
+  for (const option of options) {
+    const belongs = marks[option.id];
+    if (belongs === undefined) continue;
+    (belongs ? right : wrong).push(option.text);
+  }
+  return { right, wrong };
 }

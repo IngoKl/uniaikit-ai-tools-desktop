@@ -75,13 +75,12 @@ function markOf(pending: PendingBlocks | null, id: string): BlockMark {
   return "pending";
 }
 
-/** The pick stored with a choice block, where the person made one before. */
+/** The pick stored with a choice block (`picked`), where the person made one before. */
 function storedPicks(blocks: CourseBlock[]): Record<string, string> {
   const picks: Record<string, string> = {};
   for (const block of blocks) {
-    const answer = block.state?.answer;
-    if (isBlockKind(block, "choice") && typeof answer === "string" && answer !== "") {
-      picks[block.id] = answer;
+    if (isBlockKind(block, "choice") && typeof block.picked === "string" && block.picked !== "") {
+      picks[block.id] = block.picked;
     }
   }
   return picks;
@@ -180,12 +179,15 @@ function Player({
   };
 
   const held = isApiError(advance.error) && advance.error.code === "course_step_pending";
+  // A finished course is read again: nothing is recorded and nothing holds „Weiter“ back.
+  const reviewing = step.reviewing === true;
   const shared = <B extends CourseBlock>(block: B): BlockProps<B> => ({
     block,
     courseId,
     stepId: step.id,
     webUrl: step.web_url,
     mark: markOf(pending, block.id),
+    reviewing,
   });
 
   // Narrowed by kind, so each view reads its own schema's `data`. The deck is
@@ -232,6 +234,11 @@ function Player({
             : t("courses.stepOf", { position: step.position, total: step.total })
         }
       />
+      {reviewing && (
+        <MessageBar intent="info" layout="multiline" role="status">
+          <MessageBarBody>{t("courses.reviewing")}</MessageBarBody>
+        </MessageBar>
+      )}
       <ProgressBar
         value={step.position}
         max={Math.max(step.total, step.position)}

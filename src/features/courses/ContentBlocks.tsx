@@ -204,7 +204,7 @@ export function ChoiceBlock({
   pick: string | undefined;
   onPick: (optionId: string) => void;
 }) {
-  const { block, mark } = props;
+  const { block, mark, reviewing } = props;
   const styles = useStyles();
   const choice = block.data;
   const promptId = useId();
@@ -220,6 +220,7 @@ export function ChoiceBlock({
       )}
       <RadioGroup
         value={pick ?? ""}
+        disabled={reviewing}
         aria-labelledby={choice.prompt !== "" ? promptId : undefined}
         onChange={(_, data) => onPick(data.value)}
       >

@@ -33,9 +33,11 @@ import { visuallyHidden } from "@/components/visuallyHidden";
 import { BlockFrame, type BlockProps, BrowserBlock } from "./BlockFrame";
 import {
   hasAnswer,
+  isPartlyRight,
   parseQuiz,
   type QuizModel,
   readVerdict,
+  splitOptionMarks,
   storedQuizAnswer,
   type VerdictView,
 } from "./courseBlocks";
@@ -81,6 +83,8 @@ const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
   verdicts: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalS },
   feedback: { margin: 0, paddingInlineStart: tokens.spacingHorizontalXL },
+  partly: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS },
+  partlyLine: { margin: 0 },
 });
 
 export function QuizBlock(
@@ -105,6 +109,7 @@ function Quiz({
   courseId,
   stepId,
   mark,
+  reviewing,
   model,
   onAnswered,
 }: BlockProps<CourseQuizBlock> & { model: QuizModel; onAnswered: (blockId: string) => void }) {
@@ -120,7 +125,8 @@ function Quiz({
     stored === null ? null : readVerdict(stored.verdict),
   );
   // Another try is the platform's to allow; once right or out of attempts the answer rests.
-  const done = verdict !== null && (verdict.correct === true || verdict.attemptsLeft === 0);
+  const done =
+    reviewing || (verdict !== null && (verdict.correct === true || verdict.attemptsLeft === 0));
   const change = (next: CourseAnswer) => {
     setValue(next);
   };
@@ -171,12 +177,41 @@ function Quiz({
       <div role="status" aria-live="polite" className={styles.verdicts}>
         {verdict !== null && (
           <>
-            <VerdictPanel verdict={verdict} kind="quiz" locale={i18n.language} />
+            <VerdictPanel verdict={verdict} kind="quiz" locale={i18n.language}>
+              <PartlyRight model={model} verdict={verdict} />
+            </VerdictPanel>
             <OptionFeedback model={model} verdict={verdict} />
           </>
         )}
       </div>
     </BlockFrame>
+  );
+}
+
+/**
+ * A partly right multiple-choice answer: which of the picked options belong to
+ * the answer and which do not (`option_marks`), worded as the web player
+ * words it. Without a wrong pick the answer lacks one.
+ */
+function PartlyRight({ model, verdict }: { model: QuizModel; verdict: VerdictView }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  if (model.subtype !== "multiple" || !isPartlyRight(verdict)) return null;
+  const { right, wrong } = splitOptionMarks(model.options, verdict.optionMarks);
+  if (right.length === 0 && wrong.length === 0) return null;
+  return (
+    <div className={styles.partly}>
+      {right.length > 0 && (
+        <Body1 as="p" className={styles.partlyLine}>
+          {t("courses.quiz.partlyRight", { options: right.join(", ") })}
+        </Body1>
+      )}
+      <Body1 as="p" className={styles.partlyLine}>
+        {wrong.length > 0
+          ? t("courses.quiz.partlyWrong", { options: wrong.join(", ") })
+          : t("courses.quiz.partlyMissing")}
+      </Body1>
+    </div>
   );
 }
 

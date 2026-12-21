@@ -370,7 +370,30 @@ person; they are made and edited on the web.
   `switchCourseVersion`; `409 course_nothing_to_switch` (the run changed
   elsewhere) reads the course again and says there is nothing to switch.
   With `newer_version` but no `switch` (a completed run) the page only names
-  the newer version: the existing „Kurs wiederholen“ (`retake`) starts on it.
+  the newer version: „Erneut absolvieren“ (`retake`) starts on it.
+- **Views.** `CourseView` says which views the person has: `learners_available`
+  („Lernende“: the other learners' names and initials, nothing else, with
+  `hidden` to leave the list; `getCourseLearners`,
+  `setCourseLearnersVisibility`) and `learning_path_available` („Mein
+  Lernweg“: the person's own steps and assessments, `getCourseLearningPath`).
+  They show as tabs beside „Kurs“ only while open (`?ansicht=lernende|lernweg`
+  in the route); a platform that predates the flags is read as having none.
+  While `learners_notice_due` the course page tells the person once that
+  others see their name (`answerCourseLearnersNotice`: „Verstanden“ or „Mich
+  ausblenden“); opening the list ends it as well.
+- **Reading a finished course again.** `reviewing` (course and step) marks a
+  completed run read again: `resume_step` is the first step of the person's
+  own way, the steps open, answers stay locked as stored (`picked` for a
+  choice, `state` for the rest) and „Weiter“ walks on without recording
+  anything.
+- **Von vorn beginnen.** `may_reset` offers „Fortschritt zurücksetzen …“: the
+  platform counts what goes and what stays (`getCourseReset`, including what
+  happens to the final exam's attempts, which the author decides) and the app
+  asks once more before `resetCourseProgress`. „Erneut absolvieren“ sits in
+  the same place.
+- **Partly right.** A quiz verdict with points but not `correct` reads
+  „Teilweise richtig.“; for multiple choice `option_marks` say which picked
+  options were right.
 - **Untrusted text.** Prompts, feedback and explanations render through
   `MarkdownView`; a cloze text outside its gaps and an ordering's entries
   are plain text. A block that lets the model read shows its `notice` lines

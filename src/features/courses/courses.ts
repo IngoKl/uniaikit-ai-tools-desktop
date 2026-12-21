@@ -15,6 +15,7 @@ import type {
   CourseAdvance,
   CourseAnswer,
   CourseDetail,
+  CourseLearners,
   CourseStep,
   CourseVerdict,
 } from "@/api/types";
@@ -250,4 +251,157 @@ export function useCourseResults(courseId: string, enabled: boolean) {
       ),
     staleTime: 0,
   });
+}
+
+/** Whether the course offers the „Lernende“ view to this person now (`learners_available`). */
+export function learnersAvailable(course: CourseDetail): boolean {
+  return course.learners_available === true;
+}
+
+/** Whether the course offers „Mein Lernweg“ to this person now (`learning_path_available`). */
+export function learningPathAvailable(course: CourseDetail): boolean {
+  return course.learning_path_available === true;
+}
+
+/**
+ * The other learners of the course (`getCourseLearners`). Opening the list
+ * counts as having read the notice that others see the person's name, so the
+ * course is read again afterwards.
+ */
+export function useCourseLearners(courseId: string, enabled: boolean) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.courseLearners(courseId),
+    queryFn: async () => {
+      const learners = await unwrap(
+        api.GET("/api/v1/courses/{course_id}/learners/", {
+          params: { path: { course_id: courseId } },
+        }),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.course(courseId) });
+      return learners;
+    },
+    staleTime: 0,
+  });
+}
+
+/** „Mich ausblenden“ and „Wieder anzeigen“: the platform answers the list as the person sees it now. */
+export function useSetLearnersVisibility(courseId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (hidden: boolean): Promise<CourseLearners> =>
+      unwrap(
+        api.POST("/api/v1/courses/{course_id}/learners/visibility/", {
+          params: { path: { course_id: courseId } },
+          body: { hidden },
+        }),
+      ),
+    onSuccess: (learners) => {
+      queryClient.setQueryData(queryKeys.courseLearners(courseId), learners);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.course(courseId) });
+    },
+  });
+}
+
+/** The notice that others see the person's name: „Verstanden“ (`hide` false) or „Mich ausblenden“. */
+export function useAnswerLearnersNotice(courseId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (hide: boolean): Promise<CourseDetail> =>
+      unwrap(
+        api.POST("/api/v1/courses/{course_id}/learners/notice/", {
+          params: { path: { course_id: courseId } },
+          body: { hide },
+        }),
+      ),
+    onSuccess: (course, hide) => {
+      queryClient.setQueryData(queryKeys.course(courseId), course);
+      if (hide)
+        void queryClient.invalidateQueries({ queryKey: queryKeys.courseLearners(courseId) });
+    },
+  });
+}
+
+/** „Mein Lernweg“ (`getCourseLearningPath`): read each time the view opens. */
+export function useCourseLearningPath(courseId: string, enabled: boolean) {
+  const { api } = useServices();
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.courseLearningPath(courseId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/courses/{course_id}/learning-path/", {
+          params: { path: { course_id: courseId } },
+        }),
+      ),
+    staleTime: 0,
+  });
+}
+
+/** What „Fortschritt zurücksetzen“ removes and keeps (`getCourseReset`), read when the person asks. */
+export function useCourseResetReach(courseId: string, enabled: boolean) {
+  const { api } = useServices();
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.courseReset(courseId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/courses/{course_id}/reset/", {
+          params: { path: { course_id: courseId } },
+        }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Begin the course again, clearing the person's progress (`resetCourseProgress`). */
+export function useResetCourseProgress(courseId: string) {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (): Promise<CourseDetail> =>
+      unwrap(
+        api.POST("/api/v1/courses/{course_id}/reset/", {
+          params: { path: { course_id: courseId } },
+        }),
+      ),
+    onSuccess: (course) => {
+      queryClient.setQueryData(queryKeys.course(courseId), course);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.courseList });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.courseResults(courseId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.courseLearningPath(courseId) });
+    },
+    onError: (error) => {
+      // Nothing under way any more (it changed elsewhere): read how the run stands.
+      if (isNothingToReset(error)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.course(courseId) });
+      }
+    },
+  });
+}
+
+/** Whether an error is `409 course_nothing_to_reset`: no run is under way any more. */
+export function isNothingToReset(error: unknown): boolean {
+  return isApiError(error) && error.code === "course_nothing_to_reset";
+}
+
+/**
+ * A language code as its own name in that language („de“ → „Deutsch“), the
+ * way the web's chip words it; null for no code or one the runtime does not
+ * know.
+ */
+export function languageName(code: string): string | null {
+  if (code.trim() === "") return null;
+  try {
+    const name = new Intl.DisplayNames([code], { type: "language" }).of(code);
+    if (name === undefined || name === code) return null;
+    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+  } catch {
+    return null;
+  }
 }

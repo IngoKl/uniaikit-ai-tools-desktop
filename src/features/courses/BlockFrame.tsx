@@ -44,6 +44,8 @@ export interface BlockProps<B extends CourseBlock = CourseBlock> {
   /** The step's page on the web, for what the app does not show. */
   webUrl: string;
   mark: BlockMark;
+  /** A finished course read again: answers and picks show as stored and stay locked. */
+  reviewing: boolean;
 }
 
 export function BlockFrame({

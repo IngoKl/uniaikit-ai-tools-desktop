@@ -41,6 +41,7 @@ export function EssayBlock({
   courseId,
   stepId,
   mark,
+  reviewing,
   onAnswered,
 }: BlockProps<CourseEssayBlock> & { onAnswered: (blockId: string) => void }) {
   const styles = useStyles();
@@ -56,7 +57,8 @@ export function EssayBlock({
     stored === null ? null : readVerdict(stored.verdict),
   );
   // A passed essay or one waiting for Lehrende rests; any other may be handed in again.
-  const resting = verdict !== null && (verdict.passed === true || verdict.status === "pending");
+  const resting =
+    reviewing || (verdict !== null && (verdict.passed === true || verdict.status === "pending"));
   const words = wordCount(text);
   const limits = [
     essay.min_words > 0 ? t("courses.essay.min", { count: essay.min_words }) : null,

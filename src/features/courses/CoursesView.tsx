@@ -28,7 +28,8 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
-import { CoursePage } from "./CoursePage";
+import { LanguageChip } from "./CourseChips";
+import { CoursePage, type CourseViewName } from "./CoursePage";
 import { courseLevel, isCoursesDisabled, useCourseMediaUrl, useCourses } from "./courses";
 import { StepPlayer } from "./StepPlayer";
 
@@ -72,9 +73,12 @@ const useStyles = makeStyles({
 export function CoursesView({
   courseId,
   stepId,
+  view,
 }: {
   courseId?: string | undefined;
   stepId?: string | undefined;
+  /** Which view of the course page shows: the course itself, „Lernende“ or „Mein Lernweg“. */
+  view?: CourseViewName | undefined;
 }) {
   const { t } = useTranslation();
   const config = useClientConfig();
@@ -90,7 +94,9 @@ export function CoursesView({
   if (courseId !== undefined && stepId !== undefined) {
     return <StepPlayer key={`${courseId}/${stepId}`} courseId={courseId} stepId={stepId} />;
   }
-  if (courseId !== undefined) return <CoursePage key={courseId} courseId={courseId} />;
+  if (courseId !== undefined) {
+    return <CoursePage key={courseId} courseId={courseId} view={view} />;
+  }
   return <CourseList />;
 }
 
@@ -120,6 +126,7 @@ function CourseCard({ course, onOpen }: { course: CourseSummary; onOpen: () => v
               {level}
             </Badge>
           )}
+          <LanguageChip code={course.language} />
           {course.duration_minutes !== null && (
             <Caption1 className={styles.muted}>
               {t("courses.duration", { minutes: course.duration_minutes })}

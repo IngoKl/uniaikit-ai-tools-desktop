@@ -7,7 +7,8 @@
  * course) and a block the app opens in the browser. The payloads follow the
  * contract's per-kind `data` schemas. Errors as the contract names them:
  * `course_not_found`, `course_not_started`, `course_step_unavailable`,
- * `course_step_not_found`, `course_step_pending` (with `pending`, `failed`,
+ * `course_step_not_found`, `course_view_unavailable`, `course_nothing_to_reset`,
+ * `course_step_pending` (with `pending`, `failed`,
  * `waiting`), `course_nothing_to_switch`, `course_block_in_browser`, `attempts_used`, `validation_error`.
  * Spread into `createHandlers` (`handlers.ts`); `resetCourses` restores the runs.
  */
@@ -15,7 +16,9 @@ import { HttpResponse, http } from "msw";
 import type {
   CourseCompletion,
   CourseEnrollment,
+  CourseLearningPath,
   CourseLesson,
+  CoursePathLine,
   CourseResultRow,
   CourseSwitch,
   CourseView,
@@ -423,8 +426,20 @@ function newRun(): Run {
 
 let runs: Record<string, Run> = {};
 
+/** The person's choices about the others in the course: left out of their list, told about it. */
+const peers = { hidden: false, noticeSeen: false };
+
+/** The other learners „Lernende“ lists; the person is not among them. */
+const OTHER_LEARNERS = [
+  { name: "Anna Beispiel", initials: "AB" },
+  { name: "Ben Muster", initials: "BM" },
+  { name: "Carla", initials: "C" },
+];
+
 /** Restores every run to its start, for tests that take the course again. */
 export function resetCourses() {
+  peers.hidden = false;
+  peers.noticeSeen = false;
   runs = {
     [MOCK_COURSE_ID]: newRun(),
     [MOCK_SHORT_COURSE_ID]: newRun(),
@@ -451,6 +466,38 @@ export function seedCourseRun(courseId: string, current: string, seen: string[] 
   runs[courseId] = run;
 }
 
+/**
+ * Puts the person's run at its end, finished, with one stored quiz answer, as a
+ * run is that the person reads again (`reviewing`).
+ */
+export function seedCompletedRun(courseId: string) {
+  const run = newRun();
+  run.started = true;
+  run.current = "end";
+  run.completedAt = "2026-12-20T10:00:00Z";
+  run.seen = new Set(["s-start", "s-quiz", "s-cloze", "s-way", "s-a", "s-essay", "s-final"]);
+  run.picks["b-choice"] = "c-a";
+  run.answers.set(blockKey("s-quiz", "b-single"), {
+    answer: "o2",
+    attempts: 1,
+    verdict: {
+      block: "b-single",
+      correct: true,
+      passed: true,
+      score: 1,
+      max_score: 1,
+      feedback: "Genau.",
+      explanation: "",
+      solution: [],
+      option_feedback: {},
+      gaps: {},
+      attempts: 1,
+      attempts_left: 1,
+    },
+  });
+  runs[courseId] = run;
+}
+
 const COURSES = [
   {
     id: MOCK_COURSE_ID,
@@ -461,6 +508,8 @@ const COURSES = [
     cover_url: mediaUrl(MOCK_COURSE_ID, IMAGE_ASSET),
     role: "learner",
     deckIds: [MOCK_COURSE_DECK_ID],
+    showsLearners: true,
+    showsPath: true,
     lessons,
   },
   {
@@ -472,6 +521,8 @@ const COURSES = [
     cover_url: null,
     role: "learner",
     deckIds: [] as string[],
+    showsLearners: false,
+    showsPath: true,
     lessons: () => SHORT_LESSONS,
   },
   {
@@ -483,6 +534,8 @@ const COURSES = [
     cover_url: null,
     role: null,
     deckIds: [] as string[],
+    showsLearners: false,
+    showsPath: false,
     lessons: () => SHORT_LESSONS,
   },
 ];
@@ -576,6 +629,23 @@ function isDone(course: MockCourse): boolean {
   return course.id === MOCK_DONE_COURSE_ID && runs[course.id]?.started !== true;
 }
 
+/** A finished course, or a run that finished, is read again: steps open on the person's own way, answers locked. */
+function isReviewing(course: MockCourse): boolean {
+  return isDone(course) || runs[course.id]?.completedAt != null;
+}
+
+/** Whether the person has progress under way to clear (a finished course has none). */
+function mayReset(course: MockCourse): boolean {
+  const run = runs[course.id];
+  return (
+    !isDone(course) &&
+    run !== undefined &&
+    run.started &&
+    run.completedAt === null &&
+    (run.seen.size > 0 || run.answers.size > 0)
+  );
+}
+
 function summaryOf(course: MockCourse) {
   const done = isDone(course);
   const run = runs[course.id];
@@ -637,12 +707,22 @@ function viewOf(course: MockCourse): CourseView {
   return {
     ...summaryOf(course),
     started: done || run?.started === true,
-    reviewing: false,
-    resume_step: done ? "s-kurz" : run?.started === true ? run.current : null,
+    reviewing: isReviewing(course),
+    resume_step: isReviewing(course)
+      ? (path[0] ?? null)
+      : run?.started === true
+        ? run.current
+        : null,
     lessons: outline,
     completion,
     results_page: course.id === MOCK_COURSE_ID && run?.started === true,
     may_retake: done || run?.completedAt != null,
+    may_reset: mayReset(course),
+    learners_visible: course.showsLearners,
+    learners_available: course.showsLearners && (done || run?.started === true),
+    learners_notice_due: course.showsLearners && !peers.noticeSeen && !peers.hidden,
+    learning_path_visible: course.showsPath,
+    learning_path_available: course.showsPath && (done || run?.started === true),
     certificate_url: done ? `${MOCK_PLATFORM_URL}/user/courses/${course.id}/certificate/` : null,
     badge_url: null,
     // A finished run offers the newer version without a switch: it starts again.
@@ -662,17 +742,10 @@ const notFound = () =>
   refusal(404, "course_not_found", "Diesen Kurs gibt es nicht oder du darfst ihn nicht öffnen.");
 
 /** What the web player gets of a block: never the key. */
-function blockPayload(course: MockCourse, stepId: string, block: MockBlock, run: Run) {
-  const answer = run.answers.get(blockKey(stepId, block.id));
+function blockPayload(course: MockCourse, stepId: string, block: MockBlock, run: Run | null) {
+  const answer = run?.answers.get(blockKey(stepId, block.id));
   const state =
-    answer !== undefined
-      ? { answer: answer.answer, verdict: answer.verdict as never }
-      : block.kind === "choice" && run.picks[block.id] !== undefined
-        ? {
-            answer: run.picks[block.id],
-            verdict: { score: null, max_score: null, passed: null, feedback: "" },
-          }
-        : null;
+    answer !== undefined ? { answer: answer.answer, verdict: answer.verdict as never } : null;
   return {
     id: block.id,
     kind: block.kind,
@@ -688,6 +761,7 @@ function blockPayload(course: MockCourse, stepId: string, block: MockBlock, run:
     policy: block.kind === "essay" ? "auto" : null,
     notice: block.notice ?? null,
     state,
+    ...(block.kind === "choice" ? { picked: run?.picks[block.id] ?? null } : {}),
   };
 }
 
@@ -716,7 +790,11 @@ function gradeQuiz(block: MockBlock, answer: unknown): { fraction: number; extra
         return "Wähle mindestens eine der Antworten.";
       const right = key.correct as string[];
       const same = right.length === answer.length && right.every((id) => answer.includes(id));
-      return { fraction: same ? 1 : 0, extra: {} };
+      // Partly right: each right pick counts, each wrong one takes one off; the marks say which.
+      const hits = answer.filter((id) => right.includes(id)).length;
+      const fraction = same ? 1 : Math.max(0, (hits - (answer.length - hits)) / right.length);
+      const marks = Object.fromEntries(answer.map((id) => [id, right.includes(id)]));
+      return { fraction, extra: fraction > 0 && !same ? { option_marks: marks } : {} };
     }
     case "true_false":
       if (typeof answer !== "boolean") return "Wähle „Richtig“ oder „Falsch“.";
@@ -748,6 +826,106 @@ function gradeQuiz(block: MockBlock, answer: unknown): { fraction: number; extra
     default:
       return "Diese Frage kann nicht bewertet werden.";
   }
+}
+
+const nothingToReset = () =>
+  refusal(
+    409,
+    "course_nothing_to_reset",
+    "Du hast in diesem Kurs keinen Fortschritt zurückzusetzen.",
+  );
+
+const viewUnavailable = () =>
+  refusal(404, "course_view_unavailable", "Diese Ansicht gibt es in diesem Kurs für dich nicht.");
+
+/** „Mein Lernweg“ as the platform builds it from the person's run: the way, and the assessments on it. */
+function learningPathOf(course: MockCourse): CourseLearningPath {
+  const done = isDone(course);
+  const run = done ? undefined : runs[course.id];
+  const way = run === undefined ? pathOf(course, newRun()) : pathOf(course, run);
+  const stateOf = (id: string) =>
+    done || run?.seen.has(id) === true
+      ? "done"
+      : run?.current === id
+        ? "current"
+        : way.includes(id)
+          ? "open"
+          : "skipped";
+  const lessons = course.lessons();
+  const groups = lessons.flatMap((lesson) => {
+    const lines: CoursePathLine[] = lesson.steps
+      .filter((step) => way.includes(step.id))
+      .flatMap((step) =>
+        step.blocks
+          .filter((block) => block.kind === "quiz" || block.kind === "essay")
+          .map((block) => {
+            const answer = run?.answers.get(blockKey(step.id, block.id));
+            const verdict = answer?.verdict;
+            return {
+              block_id: block.id,
+              step_id: step.id,
+              step_title: step.title,
+              kind_label: block.label,
+              task: String(block.data.prompt ?? "").replaceAll("**", ""),
+              answered: answer !== undefined,
+              score: typeof verdict?.score === "number" ? verdict.score : null,
+              max_score: typeof verdict?.max_score === "number" ? verdict.max_score : null,
+              passed: typeof verdict?.passed === "boolean" ? verdict.passed : null,
+              counts: block.required === true,
+              status: null,
+              status_label: "",
+              waiting: false,
+              attempts: answer?.attempts ?? 0,
+              attempts_limit: block.maxAttempts ?? 0,
+            };
+          }),
+      );
+    return lines.length === 0 ? [] : [{ key: lesson.id, title: lesson.title, lines }];
+  });
+  const steps = lessons.flatMap((lesson) => lesson.steps);
+  return {
+    success: true,
+    completed: done || run?.completedAt != null,
+    steps_done: steps.filter((step) => stateOf(step.id) === "done").length,
+    steps_total: way.length,
+    waiting: 0,
+    summative_minimum: 0.5,
+    completion: viewOf(course).completion,
+    lessons: lessons.map((lesson) => ({
+      title: lesson.title,
+      summative: lesson.summative === true,
+      steps: lesson.steps.map((step) => ({
+        id: step.id,
+        title: step.title,
+        state: stateOf(step.id),
+        readable: done || stateOf(step.id) === "done" || stateOf(step.id) === "current",
+      })),
+    })),
+    groups,
+  };
+}
+
+const learnersOf = () => ({
+  success: true,
+  learners: OTHER_LEARNERS,
+  hidden: peers.hidden,
+});
+
+/** What a reset would clear, as the platform counts it for the run under way. */
+function resetReachOf(course: MockCourse) {
+  const run = runs[course.id];
+  return {
+    runs: 1,
+    answers: run?.answers.size ?? 0,
+    waiting: 0,
+    languages: [] as string[],
+    exam_quizzes: 1,
+    exam_used: run?.answers.has(blockKey("s-final", "b-final")) === true ? 1 : 0,
+    exam_returns: true,
+    completions: 0,
+    credentials: 0,
+    evaluations: 0,
+  };
 }
 
 export function courseHandlers(
@@ -813,6 +991,31 @@ export function courseHandlers(
       if (found === null) {
         return refusal(404, "course_step_not_found", "Diesen Schritt gibt es in dem Kurs nicht.");
       }
+      if (isReviewing(course)) {
+        const own = run === undefined || isDone(course) ? null : run;
+        const way = own === null ? pathOf(course, newRun()) : pathOf(course, own);
+        const at = way.indexOf(found.step.id);
+        if (at < 0) {
+          return refusal(
+            409,
+            "course_step_unavailable",
+            "Dieser Schritt liegt nicht auf deinem Weg.",
+          );
+        }
+        return HttpResponse.json({
+          success: true,
+          id: found.step.id,
+          title: found.step.title,
+          lesson_title: found.lesson.title,
+          summative: found.lesson.summative === true,
+          position: at + 1,
+          total: way.length,
+          previous_step: way[at - 1] ?? null,
+          reviewing: true,
+          blocks: found.step.blocks.map((block) => blockPayload(course, found.step.id, block, own)),
+          web_url: `${MOCK_PLATFORM_URL}/user/content/courses/${course.id}/steps/${found.step.id}/`,
+        });
+      }
       if (run === undefined || !run.started) {
         return refusal(
           409,
@@ -838,6 +1041,7 @@ export function courseHandlers(
         position: index + 1,
         total: path.length,
         previous_step: path[index - 1] ?? null,
+        reviewing: false,
         blocks: found.step.blocks.map((block) => blockPayload(course, found.step.id, block, run)),
         web_url: `${MOCK_PLATFORM_URL}/user/content/courses/${course.id}/steps/${found.step.id}/`,
       });
@@ -850,6 +1054,13 @@ export function courseHandlers(
         const course = find(params.courseId);
         if (course === undefined) return notFound();
         const run = runs[course.id];
+        if (isReviewing(course)) {
+          return refusal(
+            409,
+            "course_step_unavailable",
+            "Du siehst diesen Kurs noch einmal an; deine Antworten bleiben, wie sie sind.",
+          );
+        }
         if (run === undefined || !run.started) {
           return refusal(409, "course_not_started", "Beginne den Kurs, bevor du antwortest.");
         }
@@ -942,6 +1153,14 @@ export function courseHandlers(
         if (found === null) {
           return refusal(404, "course_step_not_found", "Diesen Schritt gibt es in dem Kurs nicht.");
         }
+        if (isReviewing(course)) {
+          const way = pathOf(course, run === undefined || isDone(course) ? newRun() : run);
+          return HttpResponse.json({
+            success: true,
+            target: way[way.indexOf(stepId) + 1] ?? "end",
+            course: viewOf(course),
+          });
+        }
         if (run === undefined || !run.started) {
           return refusal(409, "course_not_started", "Beginne den Kurs, bevor du weitergehst.");
         }
@@ -1028,6 +1247,78 @@ export function courseHandlers(
         summative: [],
         completion: viewOf(course).completion,
       });
+    }),
+
+    http.get(`${base}/api/v1/courses/:courseId/learners/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const course = find(params.courseId);
+      if (course === undefined) return notFound();
+      if (!course.showsLearners) return viewUnavailable();
+      // Opening the list is what tells the person: the platform marks the notice seen.
+      peers.noticeSeen = true;
+      return HttpResponse.json(learnersOf());
+    }),
+
+    http.post(
+      `${base}/api/v1/courses/:courseId/learners/visibility/`,
+      async ({ request, params }) => {
+        if (!isAuthorized(request)) return unauthorized();
+        const course = find(params.courseId);
+        if (course === undefined) return notFound();
+        if (!course.showsLearners) return viewUnavailable();
+        const body = (await request.json().catch(() => ({}))) as { hidden?: unknown };
+        if (typeof body.hidden !== "boolean") {
+          return refusal(400, "validation_error", "Gib an, ob du ausgeblendet sein möchtest.");
+        }
+        peers.hidden = body.hidden;
+        return HttpResponse.json(learnersOf());
+      },
+    ),
+
+    http.post(`${base}/api/v1/courses/:courseId/learners/notice/`, async ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const course = find(params.courseId);
+      if (course === undefined) return notFound();
+      if (!course.showsLearners) return viewUnavailable();
+      const body = (await request.json().catch(() => ({}))) as { hide?: unknown };
+      peers.noticeSeen = true;
+      if (body.hide === true) peers.hidden = true;
+      return HttpResponse.json({ success: true, ...viewOf(course) });
+    }),
+
+    http.get(`${base}/api/v1/courses/:courseId/learning-path/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const course = find(params.courseId);
+      if (course === undefined) return notFound();
+      if (!course.showsPath) return viewUnavailable();
+      if (!isDone(course) && runs[course.id]?.started !== true) {
+        return refusal(
+          409,
+          "course_not_started",
+          "Beginne den Kurs, bevor du deinen Lernweg siehst.",
+        );
+      }
+      return HttpResponse.json(learningPathOf(course));
+    }),
+
+    http.get(`${base}/api/v1/courses/:courseId/reset/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const course = find(params.courseId);
+      if (course === undefined) return notFound();
+      if (!mayReset(course)) return nothingToReset();
+      return HttpResponse.json({ success: true, reach: resetReachOf(course) });
+    }),
+
+    http.post(`${base}/api/v1/courses/:courseId/reset/`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const course = find(params.courseId);
+      if (course === undefined) return notFound();
+      if (!mayReset(course)) return nothingToReset();
+      const fresh = newRun();
+      fresh.started = true;
+      fresh.current = pathOf(course, fresh)[0] ?? "end";
+      runs[course.id] = fresh;
+      return HttpResponse.json({ success: true, ...viewOf(course) });
     }),
 
     http.get(`${base}/api/v1/courses/:courseId/media/:assetId`, ({ request, params }) => {

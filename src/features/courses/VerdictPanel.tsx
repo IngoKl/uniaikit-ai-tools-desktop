@@ -15,10 +15,16 @@ import {
   Subtitle2,
   tokens,
 } from "@fluentui/react-components";
-import { CheckmarkCircleRegular, ClockRegular, DismissCircleRegular } from "@fluentui/react-icons";
+import {
+  CheckmarkCircleRegular,
+  ClockRegular,
+  DismissCircleRegular,
+  ErrorCircleRegular,
+} from "@fluentui/react-icons";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { MarkdownView } from "@/components/MarkdownView";
-import type { VerdictView } from "./courseBlocks";
+import { isPartlyRight, type VerdictView } from "./courseBlocks";
 
 const useStyles = makeStyles({
   panel: {
@@ -55,14 +61,18 @@ export function VerdictPanel({
   verdict,
   kind,
   locale,
+  children,
 }: {
   verdict: VerdictView;
   kind: "quiz" | "essay";
   locale: string;
+  /** What the kind adds right under the headline (which options of a partly right answer belong). */
+  children?: ReactNode;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const waiting = verdict.status === "pending";
+  const partly = kind === "quiz" && isPartlyRight(verdict);
   const right = kind === "quiz" ? (verdict.correct ?? verdict.passed) : verdict.passed;
   const points =
     verdict.score !== null && verdict.maxScore !== null
@@ -78,6 +88,8 @@ export function VerdictPanel({
           <ClockRegular className={styles.wait} aria-hidden />
         ) : right === true ? (
           <CheckmarkCircleRegular className={styles.good} aria-hidden />
+        ) : partly ? (
+          <ErrorCircleRegular className={styles.bad} aria-hidden />
         ) : right === false ? (
           <DismissCircleRegular className={styles.bad} aria-hidden />
         ) : null}
@@ -87,7 +99,9 @@ export function VerdictPanel({
             : kind === "quiz"
               ? right === true
                 ? t("courses.verdict.right")
-                : t("courses.verdict.wrong")
+                : partly
+                  ? t("courses.verdict.partly")
+                  : t("courses.verdict.wrong")
               : right === true
                 ? t("courses.verdict.passed")
                 : right === false
@@ -99,6 +113,7 @@ export function VerdictPanel({
           <Badge appearance="outline">{verdict.statusLabel}</Badge>
         )}
       </div>
+      {children}
       {verdict.feedback.trim() !== "" && <MarkdownView markdown={verdict.feedback} />}
       {verdict.criteria.length > 0 && (
         <ul className={styles.criteria} aria-label={t("courses.verdict.criteria")}>

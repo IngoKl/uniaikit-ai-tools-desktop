@@ -86,6 +86,9 @@ export const queryKeys = {
   course: (courseId: string) => ["courses", "detail", courseId] as const,
   courseStep: (courseId: string, stepId: string) => ["courses", "step", courseId, stepId] as const,
   courseResults: (courseId: string) => ["courses", "results", courseId] as const,
+  courseLearners: (courseId: string) => ["courses", "learners", courseId] as const,
+  courseLearningPath: (courseId: string) => ["courses", "path", courseId] as const,
+  courseReset: (courseId: string) => ["courses", "reset", courseId] as const,
   courseMedia: (courseId: string, assetId: string) =>
     ["courses", "media", courseId, assetId] as const,
   /** The meeting recorder's tools and limits (`getMeetingRecorder`). */
