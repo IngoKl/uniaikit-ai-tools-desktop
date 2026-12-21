@@ -253,6 +253,11 @@ export interface paths {
      *     Order: `status`* → (`notice` | `reasoning` | `delta` | `activity` |
      *     `tool_request`)* → `approval_request`? → (`result` | `error`) →
      *     `done`. `done` is always last.
+     *
+     *     A `desktop_agent_turn` sends `status` → (`activity` | `tool_request`)*
+     *     → (`result` | `error`) → `done`: one `activity` line per executed
+     *     action, `tool_request`s of the tool `screen_act`, `result.markdown`
+     *     the model's summary.
      */
     get: operations["streamRunEvents"];
     put?: never;
@@ -299,7 +304,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Answer one `tool_request` of a running `chat_turn`.
+     * Answer one `tool_request` of a running `chat_turn` or `desktop_agent_turn`.
      * @description Only the run's own person and device answer, once per `call_id`,
      *     while the call waits; a second answer to the same call is `409`.
      *     `read_file` sends the raw file as `file`; the server extracts its
@@ -1747,6 +1752,53 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/desktop-agent/turns/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * One task of Nibdive; answers 202 with a `desktop_agent_turn` run.
+     * @description The model looks at the person's screen and operates mouse and
+     *     keyboard until the task is done. The loop runs on the platform: it
+     *     sends `tool_request`s of the tool `screen_act` on the run's stream, the
+     *     client executes each batch of actions on the PC and answers with
+     *     `postToolResult` (a screenshot only when the screen changed). The
+     *     platform keeps a frame only in the pending call, until the loop reads
+     *     it, and clears it at once when the loop reads it and when the turn ends
+     *     (a server process that died leaves it to the hourly sweep); a frame never
+     *     reaches events, history or logs, and goes to the model's provider.
+     *     Off by default: `ClientConfig.features.computer_use`.
+     *
+     *     Refused before a run exists, in the error envelope: the switch
+     *     (`403 computer_use_disabled`; also an account that may not use it),
+     *     the body (`400 validation_error`), a client that did not declare
+     *     `computer_use`, or no vision-capable model configured
+     *     (`409 computer_use_unavailable`), another turn of this person
+     *     (`409 turn_in_progress`), the device's run-start limit (`429`), the
+     *     wallet (`402`) and a full chat pool (`503 chat_stream_busy`).
+     *
+     *     Stream: `status` → (`activity` | `tool_request`)* → (`result` |
+     *     `error`) → `done`. An `activity` is one short line per executed action,
+     *     `result.markdown` the model's summary of what it did. A turn ends
+     *     `failed` with a code of the loop (`user_took_over`, `stopped`,
+     *     `sensitive_window`, `capture_failed`, `device_error`, `step_limit`,
+     *     `time_limit`, `no_progress`, `device_unanswered`, `mode_violation`,
+     *     `no_response`, or one of the model's errors). With `mode: show` the
+     *     agent only writes on the screen (ink, `say`, `wait`).
+     *     `cancelRun` stops it at its next step; what it used stays charged.
+     */
+    post: operations["startDesktopAgentTurn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/proposals/{proposal_id}/": {
     parameters: {
       query?: never;
@@ -2016,6 +2068,8 @@ export interface components {
         calendar_reminders?: boolean;
         /** @description Whether the platform collects anonymous usage reports (`reportTelemetry`); the app asks the person only while it is on. */
         telemetry?: boolean;
+        /** @description Whether the desktop app may offer Nibdive (`startDesktopAgentTurn`). Missing = off. */
+        computer_use?: boolean;
       } & {
         [key: string]: boolean;
       };
@@ -2162,11 +2216,14 @@ export interface components {
     /**
      * @description Open set. `tool`: a utility run from the run ledger. `chat_turn`: one
      *     answer in a stored conversation. `assistant_turn`: one turn of Nib or
-     *     the Lernbegleitung (`startAssistantTurn`, `startCheckin`). v2 adds
+     *     the Lernbegleitung (`startAssistantTurn`, `startCheckin`).
+     *     `desktop_agent_turn`: one task of Nibdive
+     *     (`startDesktopAgentTurn`); it can be canceled. v2 adds
      *     `agent` (an `AgentRun`).
      * @example tool
      * @example chat_turn
      * @example assistant_turn
+     * @example desktop_agent_turn
      */
     RunKind: string;
     /**
@@ -2398,6 +2455,67 @@ export interface components {
      *     would replace an existing file; a new file runs unasked). Declined,
      *     the client changes nothing and answers `outcome: error`, code
      *     `not_confirmed`. Absent: run the call as sent.
+     *
+     *     **`screen_act`** (a `desktop_agent_turn`, `grant` is the literal
+     *     `"screen"`): operate the screen. `args`:
+     *     `{actions: [Action, at most 5], capture: {max_edge: integer (default 1280), quality: integer 1..100 (default 70)}, mode: "act" | "show", expect_app?: string}`.
+     *     `expect_app` (optional, same form as `result.app`) comes with a batch
+     *     that starts while that editor is in front and types, presses keys or
+     *     passed without a confirmation only because of the editor. The client
+     *     runs such a batch only while `expect_app` is the foreground app: it
+     *     checks at the batch's start and before each `key` and `type` action
+     *     up to the batch's first `click` or `drag`, and otherwise runs nothing
+     *     further (actions before the failed check have run) and answers
+     *     `outcome: error`, code `app_changed`. The server then takes a fresh capture and goes on.
+     *     In `show` mode a client may refuse any action but ink, `say` and
+     *     `wait`, answering `outcome: error`, code `bad_arguments`.
+     *     An `Action` (open set by `type`; coordinates are pixels of the last
+     *     frame the server received):
+     *
+     *     - `click` `{x, y, button?: left|right|middle, count?: 1|2}`
+     *     - `move` `{x, y}`
+     *     - `drag` `{x1, y1, x2, y2}`
+     *     - `scroll` `{x, y, dx, dy}` (wheel notches)
+     *     - `type` `{text}` (at most 2000 characters): typed literally, so no
+     *       SendKeys-style syntax (`~`, `{ENTER}`, `+^%`) has a meaning; it never
+     *       contains line breaks or control characters (a tab is allowed)
+     *     - `key` `{keys}` (`+`-joined, lower case, e.g. `ctrl+s`); a single
+     *       printable key without ctrl or alt is refused, text goes through `type`
+     *     - `wait` `{ms}` (at most 3000): wait until the screen changes, at most `ms`
+     *
+     *     **Ink** lets the agent talk to the person on the screen. It changes
+     *     nothing, so it never carries `confirm`. Its text is model output:
+     *     show it as plain text only, never as Markdown, HTML or a link.
+     *
+     *     - `point` `{x, y, label?}`: a pulsing marker
+     *     - `box` `{x, y, w, h, label?}`: a frame around an area
+     *     - `arrow` `{x1, y1, x2, y2, label?}`: an arrow pointing at `x2`/`y2`
+     *     - `note` `{x, y, text}`: a short sticky note
+     *     - `say` `{text}`: a message in the app's pill, not on the screen
+     *     - `clear` `{}`: remove all ink
+     *
+     *     A `label` has at most 120 characters, a `text` at most 400, and at
+     *     most 5 ink items stay on screen. A `screen_act` that contains ink
+     *     replaces the earlier ink; it goes away when the turn ends, when the
+     *     person stops it and when the person takes over. The screenshot never
+     *     shows it. In `show` mode only ink, `say` and `wait` are sent.
+     *
+     *     An empty `actions` list is a capture only (the turn's first call).
+     *     The client executes the actions in order, waits for the screen to
+     *     settle and answers with `result: {done, changed, frame?: {width, height}, app?}`
+     *     (see `ToolResultForm`). `app` (optional) is the foreground app after
+     *     the batch ran and the screen settled: the lower-case base name of its
+     *     executable (e.g. `powerpnt.exe`, pattern `^[a-z0-9._+-]{1,64}$`),
+     *     sent with `changed: false` too. The server drops an `app` that does
+     *     not match the pattern and treats the foreground app as unknown; it
+     *     uses `app` only to gate the next step (typing in an editor such as
+     *     PowerPoint or Word needs no confirmation). `confirm_label` is sent
+     *     with `confirm: always`: a sentence of what will happen, for the
+     *     person's confirmation. It quotes the model's own words, so the client
+     *     marks the action's target on the screen while it asks. A
+     *     confirmation may also come for a drag, for Enter or a click after
+     *     typed or pasted input and for key combinations with a modifier,
+     *     among them ctrl+d and alt with any key but tab and the arrows.
      */
     RunEventToolRequest: {
       /**
@@ -2415,14 +2533,15 @@ export interface components {
        * @example copy_files
        * @example make_folders
        * @example delete_files
+       * @example screen_act
        */
       tool: string;
-      /** @description The `LocalFolder.grant` the call works in. */
+      /** @description The `LocalFolder.grant` the call works in; the literal `screen` for `screen_act`. */
       grant: string;
       args: {
         [key: string]: unknown;
       };
-      /** @description How long the turn waits for `postToolResult`. */
+      /** @description How long the turn waits for `postToolResult`. For a `screen_act` it can be longer than for a folder tool: the call may wait for the person's confirmation or for a `wait`. */
       timeout_seconds: number;
       /**
        * @description Open set: `always`, `if_replacing`. Absent when the call needs no confirmation on the PC.
@@ -2430,6 +2549,8 @@ export interface components {
        * @example if_replacing
        */
       confirm?: string;
+      /** @description Sent with `confirm: always` on a `screen_act`: a sentence (German or English) of what will happen, shown to the person. */
+      confirm_label?: string;
     };
     /** @description The change the turn proposes; the turn's `result` follows. */
     RunEventApprovalRequest: {
@@ -2490,13 +2611,13 @@ export interface components {
       result?: {
         [key: string]: unknown;
       };
-      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). */
+      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). A `screen_act` adds `user_took_over` (the person moved the mouse or typed; the turn stops), `stopped` (the person pressed Stopp or Esc twice), `sensitive_window` (a password manager or the like is in front; nothing was captured), `capture_failed`, `device_error` (the PC could not carry out the actions) and `app_changed` (another app than `expect_app` was in front; nothing further ran, the turn goes on). The turn's own `error` event adds `device_unanswered` (the app did not answer in time), `no_progress`, `step_limit`, `time_limit`, `no_response` and `mode_violation` (the model asked for an action `show` mode forbids; nothing ran). */
       error_code?: string;
       /** @description For logs and the model; not shown as is. */
       error_message?: string;
       /**
        * Format: binary
-       * @description `read_file` only: the raw file.
+       * @description `read_file`: the raw file. `screen_act`: the frame as `image/jpeg` or `image/png`, at most 1.5 MB and 4096 px per side, sent if and only if `result.changed` is true; the turn's first call always sends one. `changed: false` before any frame was sent in the turn, or `changed: true` without a valid image, is refused `400 invalid_tool_result`.
        */
       file?: string;
     };
@@ -2550,6 +2671,24 @@ export interface components {
          */
         state: string;
       };
+    };
+    DesktopAgentTurnRequest: {
+      /** @description What the person wants done on the PC, in their words. */
+      task: string;
+      /** @description The monitor the agent works on: physical pixels and its DPI scale. */
+      screen: {
+        width: number;
+        height: number;
+        scale: number;
+      };
+      /**
+       * @description Default `act`; not an open set. `act`: the agent may operate mouse and keyboard and write on the screen. `show` („Zeigen“): the agent only points, frames, draws arrows and writes notes on the screen (ink), speaks (`say`) and waits (`wait`); the server sends no other action and nothing is clicked or typed. An unknown value is refused `400 validation_error` with `fields.mode`.
+       * @example act
+       * @example show
+       */
+      mode?: string;
+      /** @description Summaries of the person's previous tasks in this pill session, oldest first. Plain text, untrusted. */
+      history?: string[];
     };
     /**
      * @description The answer of an `assistant_turn` with the field names of the web's
@@ -6949,6 +7088,70 @@ export interface operations {
       503: {
         headers: {
           /** @description Seconds until the client may retry; sent with `chat_stream_busy`. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  startDesktopAgentTurn: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DesktopAgentTurnRequest"];
+      };
+    };
+    responses: {
+      /** @description The turn was accepted. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunEnvelope"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      402: components["responses"]["PaymentRequired"];
+      403: components["responses"]["Forbidden"];
+      /** @description The client did not declare `computer_use`, or no vision-capable model is configured (`computer_use_unavailable`); another turn of this person is running (`turn_in_progress`); or a request with this `Idempotency-Key` is still being worked on (`idempotency_in_progress`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      /** @description All chat-stream slots are taken, the instance runs as many Nibdive turns as it admits (half the chat pool by default), or a start lock cannot be taken (all `chat_stream_busy`, with `Retry-After`); retry later. */
+      503: {
+        headers: {
+          /** @description Seconds until the client may retry. */
           "Retry-After"?: number;
           [name: string]: unknown;
         };

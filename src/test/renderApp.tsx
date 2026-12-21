@@ -11,13 +11,25 @@ import { App, InstanceSetupApp } from "@/app/App";
 import { createQueryClient } from "@/app/queryClient";
 import { createAppRouter } from "@/app/router";
 import { createServices } from "@/app/services";
+import { AgentInk } from "@/features/desktopAgent/AgentInk";
+import { AgentPillApp } from "@/features/desktopAgent/AgentPillApp";
 import { QuickBarApp } from "@/features/quickBar/QuickBarApp";
 import { createI18n } from "@/i18n";
 import { createHandlers } from "@/mocks/handlers";
 import { type SaveFormat, STORE_KEYS, type UpdatesBridge } from "@/platform/bridge";
-import { createBrowserBridge, MOCK_PLATFORM_URL, storeBrowserInstance } from "@/platform/browser";
-import { createBrowserAppEvents } from "@/platform/browserLocal";
+import {
+  createBrowserBridge,
+  MOCK_PLATFORM_URL,
+  postScreenAnswer,
+  storeBrowserInstance,
+} from "@/platform/browser";
+import { createBrowserAppEvents, createBrowserStore } from "@/platform/browserLocal";
 import type { DictationBridge } from "@/platform/dictation";
+import {
+  createFakeScreenAgent,
+  type FakeScreenAgent,
+  type FakeScreenAgentOptions,
+} from "@/platform/fakeScreenAgent";
 import type { MeetingsBridge } from "@/platform/meetings";
 
 export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
@@ -142,4 +154,49 @@ export async function renderQuickBar({
     clipboardNow = text;
   };
   return { ...result, services, hide: quickBarWindow.hide, show, setClipboard };
+}
+
+/**
+ * The agent pill window against the mock platform. `agent` is the core's
+ * stand-in: it records `screen_execute`, `screen_stop`, the pill's states and
+ * previews, and lets a test emit the core's events. The first-use notice is
+ * marked as read unless `noticeSeen` is `false`.
+ */
+export async function renderAgentPill({
+  signedIn = true,
+  noticeSeen = true,
+  agent: agentOptions = {},
+}: {
+  signedIn?: boolean;
+  noticeSeen?: boolean;
+  agent?: FakeScreenAgentOptions;
+} = {}) {
+  window.sessionStorage.clear();
+  storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
+  const fetchImpl = (request: Request) => globalThis.fetch(request);
+  const agent: FakeScreenAgent = createFakeScreenAgent({
+    executeMs: 0,
+    post: postScreenAnswer(fetchImpl),
+    noticeStore: createBrowserStore(window.sessionStorage),
+    ...agentOptions,
+  });
+  const bridge = createBrowserBridge({
+    storage: window.sessionStorage,
+    fetch: fetchImpl,
+    restart: vi.fn(),
+    saveFile: vi.fn(),
+    screenAgent: agent,
+  });
+  if (signedIn) await bridge.auth.signIn();
+  await bridge.store.set(STORE_KEYS.desktopAgentNoticeSeen, noticeSeen);
+  const services = await createServices(bridge, await createI18n("de"));
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const result = render(<AgentPillApp services={services} queryClient={queryClient} />);
+  return { ...result, services, agent };
+}
+
+/** The ink window around a fake core's marks. */
+export function renderAgentInk(agent: FakeScreenAgent) {
+  return render(<AgentInk bridge={agent.agentInk} />);
 }

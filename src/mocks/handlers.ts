@@ -71,6 +71,7 @@ function liveFrames(
   frameDelayMs: number,
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
+  let closed = false;
   return new ReadableStream({
     async start(controller) {
       controller.enqueue(encoder.encode(": keepalive\n\n"));
@@ -78,6 +79,8 @@ function liveFrames(
       const send: Send = async (type, data) => {
         id += 1;
         if (frameDelayMs > 0) await delay(frameDelayMs);
+        // The reader may have gone (a view left, a test ended).
+        if (closed) return;
         controller.enqueue(
           encoder.encode(
             `id: ${id}\nevent: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`,
@@ -85,7 +88,10 @@ function liveFrames(
         );
       };
       await produce(send);
-      controller.close();
+      if (!closed) controller.close();
+    },
+    cancel() {
+      closed = true;
     },
   });
 }
@@ -110,6 +116,8 @@ const SORT_MOVES = [
   { from: "Scan_002.pdf", to: "Rechnungen/2026-04 Stadtwerke.pdf" },
   { from: "Antrag.docx", to: "Anträge/Antrag Dienstreise.docx" },
 ];
+/** Steps of the mock's long Nibdive turn: the platform allows up to 150. */
+export const LONG_TURN_STEPS = 150;
 /** Stand-in bytes of the Word overview the server renders. */
 const OVERVIEW_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x0a, 0x00, 0x00, 0x00]);
 
@@ -248,6 +256,117 @@ export function createHandlers(options: MockOptions = {}) {
         timeout_seconds: 10,
       });
     });
+
+  // Nibdive turns (`desktop_agent_turn`): their mode, and the call each waits for.
+  const agentTurns = new Map<string, { mode: string; long: boolean }>();
+  const agentWaiting = new Map<string, () => void>();
+  const agentKeys = new Map<string, string>();
+  const askScreen = (
+    send: Send,
+    runId: string,
+    callId: string,
+    args: Record<string, unknown>,
+    confirmLabel?: string,
+  ) =>
+    new Promise<FormData | null>((resolve) => {
+      const timer = setTimeout(() => {
+        toolAnswers.delete(toolKey(runId, callId));
+        resolve(null);
+      }, 120_000);
+      const done = (form: FormData | null) => {
+        clearTimeout(timer);
+        agentWaiting.delete(runId);
+        resolve(form);
+      };
+      toolAnswers.set(toolKey(runId, callId), done);
+      agentWaiting.set(runId, () => {
+        toolAnswers.delete(toolKey(runId, callId));
+        done(null);
+      });
+      void send("tool_request", {
+        call_id: callId,
+        tool: "screen_act",
+        grant: "screen",
+        args,
+        timeout_seconds: 120,
+        ...(confirmLabel !== undefined && { confirm: "always", confirm_label: confirmLabel }),
+      });
+    });
+
+  /**
+   * The scripted turn: look, act, ask once before it saves, then report (or
+   * only show). A long one (a task about a „Foliensatz“) logs
+   * `LONG_TURN_STEPS` steps, as a slide deck built in PowerPoint would.
+   */
+  const agentTurnStream = (run: Run, { mode, long }: { mode: string; long: boolean }) =>
+    liveFrames(async (send) => {
+      const capture = { max_edge: 1280, quality: 70 };
+      const canceled = () => findRun(run.id)?.status === "canceled";
+      const finish = async (markdown: string) => {
+        const result = { markdown, files: [] };
+        updateRun(run.id, {
+          status: "succeeded",
+          finished_at: new Date().toISOString(),
+          credits_charged: "2.00",
+          result,
+        });
+        await send("result", { result });
+        await send("done", {
+          status: "succeeded",
+          credits_charged: "2.00",
+          credit_balance: "117.00",
+        });
+      };
+      const stopped = async () => {
+        await send("error", { code: "stopped", message: "" });
+        await send("done", { status: "canceled" });
+      };
+      await send("status", { status: "running", phase: "looking", filename: null });
+      await askScreen(send, run.id, "s-look", { actions: [], capture });
+      if (canceled()) return stopped();
+      if (long) {
+        await send("status", { status: "running", phase: "acting", filename: null });
+        for (let step = 1; step <= LONG_TURN_STEPS; step += 1) {
+          await send("activity", { text: `Folie bearbeiten, Schritt ${step}` });
+        }
+        if (canceled()) return stopped();
+        return finish("Der Foliensatz hat jetzt **5 Folien**.");
+      }
+      if (mode === "show") {
+        await send("activity", { text: "Zeigt auf „Seitenränder“" });
+        await askScreen(send, run.id, "s-show", {
+          actions: [
+            { type: "point", x: 220, y: 160, label: "Seitenränder" },
+            { type: "say", text: "Hier stellst du die Seitenränder ein." },
+          ],
+          capture,
+        });
+        if (canceled()) return stopped();
+        return finish("Ich habe dir gezeigt, wo du die Seitenränder einstellst.");
+      }
+      await send("status", { status: "running", phase: "acting", filename: null });
+      await send("activity", { text: "Klickt auf „Datei“" });
+      await askScreen(send, run.id, "s-click", {
+        actions: [{ type: "click", x: 40, y: 24 }],
+        capture,
+      });
+      if (canceled()) return stopped();
+      await send("activity", { text: "Notiz: Speichern mit Strg+S" });
+      const answer = await askScreen(
+        send,
+        run.id,
+        "s-save",
+        { actions: [{ type: "key", keys: "ctrl+s" }], capture },
+        "Das Dokument „Bericht.docx“ speichern.",
+      );
+      if (canceled()) return stopped();
+      const declined = answer?.get("error_code") === "not_confirmed";
+      return finish(
+        declined
+          ? "Ich habe nichts gespeichert, weil du es nicht bestätigt hast."
+          : "Erledigt: Ich habe „Bericht.docx“ gespeichert.",
+      );
+    }, frameDelayMs);
 
   /** Adds a turn's question and its answer being written, as `sendMessage` stores them. */
   const storeTurn = (
@@ -512,6 +631,7 @@ export function createHandlers(options: MockOptions = {}) {
       if (!isAuthorized(request)) return unauthorized();
       const run = findRun(String(params.runId));
       const folderTurn = folderTurns.get(String(params.runId));
+      const agentTurn = agentTurns.get(String(params.runId));
       const writing = writingRuns.get(String(params.runId));
       if (run !== undefined && writing !== undefined) {
         writingRuns.delete(run.id);
@@ -524,6 +644,15 @@ export function createHandlers(options: MockOptions = {}) {
           result: result ?? null,
         });
         return new HttpResponse(sseFrames(frames, frameDelayMs), {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache",
+          },
+        });
+      }
+      if (run !== undefined && agentTurn !== undefined) {
+        agentTurns.delete(run.id);
+        return new HttpResponse(agentTurnStream(run, agentTurn), {
           headers: {
             "Content-Type": "text/event-stream; charset=utf-8",
             "Cache-Control": "no-cache",
@@ -714,6 +843,53 @@ export function createHandlers(options: MockOptions = {}) {
       },
     ),
 
+    http.post(`${base}/api/v1/desktop-agent/turns/`, async ({ request }) => {
+      if (!isAuthorized(request)) return unauthorized();
+      const failure = (status: number, error: string, detail: string) =>
+        HttpResponse.json({ success: false, error, detail }, { status });
+      const caps = request.headers.get("X-UniAiKit-Client") ?? "";
+      if (!/caps=[^)]*\bcomputer_use\b/.test(caps)) {
+        return failure(409, "computer_use_unavailable", "Diese App meldet Nibdive nicht an.");
+      }
+      if (!clientConfig.features.computer_use) {
+        return failure(
+          403,
+          "computer_use_disabled",
+          "Nibdive ist auf dieser Plattform nicht freigeschaltet.",
+        );
+      }
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const task = typeof body?.task === "string" ? body.task.trim() : "";
+      const screen = body?.screen as Record<string, unknown> | undefined;
+      const mode = body?.mode ?? "act";
+      if (task === "" || task.length > 2000 || typeof screen?.width !== "number") {
+        return failure(400, "validation_error", "Beschreibe die Aufgabe und den Bildschirm.");
+      }
+      if (mode !== "act" && mode !== "show") {
+        return failure(400, "validation_error", "Dieser Modus ist unbekannt.");
+      }
+      const key = request.headers.get("Idempotency-Key") ?? "";
+      const fingerprint = JSON.stringify(body);
+      if (key !== "" && agentKeys.has(key) && agentKeys.get(key) !== fingerprint) {
+        return failure(
+          422,
+          "idempotency_key_reused",
+          "Dieser Schlüssel gehörte zu einer anderen Anfrage.",
+        );
+      }
+      if (key !== "") agentKeys.set(key, fingerprint);
+      const run: Run = {
+        ...sampleRun(`agent-run-${nextRunId++}`, ""),
+        kind: "desktop_agent_turn",
+      };
+      runs.unshift(run);
+      agentTurns.set(run.id, { mode: String(mode), long: task.includes("Foliensatz") });
+      return HttpResponse.json(
+        { success: true, run },
+        { status: 202, headers: { Location: `/api/v1/runs/${run.id}/` } },
+      );
+    }),
+
     http.post(`${base}/api/v1/runs/:runId/tool-results/`, async ({ request, params }) => {
       if (!isAuthorized(request)) return unauthorized();
       const form = await request.formData();
@@ -812,6 +988,8 @@ export function createHandlers(options: MockOptions = {}) {
         );
       }
       updateRun(id, { status: "canceled", result: null, credits_charged: null });
+      // A turn waiting for the PC's answer ends with the stop.
+      agentWaiting.get(id)?.();
       return HttpResponse.json({
         success: true,
         run: findRun(id) ?? { ...sampleRun(id, "summary-v1"), status: "canceled" },

@@ -52,12 +52,28 @@ pub async fn post_result(
     call_id: &str,
     answer: &Answer,
 ) -> Result<(), UploadCode> {
+    post_result_as(client, base, run_id, call_id, answer, OCTET_STREAM).await
+}
+
+/// The content type of a folder tool's file.
+const OCTET_STREAM: &str = "application/octet-stream";
+
+/// [`post_result`] with the content type of the answer's file (the
+/// Nibdive's frame is `image/jpeg`).
+pub async fn post_result_as(
+    client: &Authorized<'_>,
+    base: &Url,
+    run_id: &str,
+    call_id: &str,
+    answer: &Answer,
+    file_type: &str,
+) -> Result<(), UploadCode> {
     if !is_plain_id(run_id) || !is_plain_id(call_id) {
         return Err(ToolCode::BadArguments.as_str().to_owned());
     }
     let url = config::endpoint(base, &format!("api/v1/runs/{run_id}/tool-results/"))
         .ok_or_else(|| UPLOAD_FAILED.to_owned())?;
-    let body = multipart_body(call_id, answer);
+    let body = multipart_body_as(call_id, answer, file_type);
     let response = client
         .send(Method::POST, &url, Some(&body))
         .await
@@ -133,13 +149,19 @@ pub fn same_instance_url(base: &Url, content_url: &str) -> Option<Url> {
 }
 
 /// The `ToolResultForm` as a `multipart/form-data` body.
+#[cfg(test)]
 pub fn multipart_body(call_id: &str, answer: &Answer) -> Body {
+    multipart_body_as(call_id, answer, OCTET_STREAM)
+}
+
+/// [`multipart_body`] with the content type of the file part.
+pub fn multipart_body_as(call_id: &str, answer: &Answer, file_type: &str) -> Body {
     let form = Form::default().text("call_id", call_id);
     let form = match answer {
         Answer::Ok(output) => {
             let form = form.text("outcome", "ok").json("result", &output.result);
             match &output.file {
-                Some((name, bytes)) => form.file("file", name, "application/octet-stream", bytes),
+                Some((name, bytes)) => form.file("file", name, file_type, bytes),
                 None => form,
             }
         }
@@ -191,6 +213,24 @@ mod tests {
         let body = multipart_body("c", &Answer::Error(ToolError::read_only()));
         let text = String::from_utf8_lossy(&body.bytes);
         assert!(text.contains("name=\"error_code\"\r\n\r\nread_only\r\n"));
+    }
+
+    #[test]
+    fn the_file_part_may_be_a_jpeg() {
+        let output = ToolOutput {
+            result: json!({"done": 1}),
+            file: Some(("screen.jpg".into(), vec![0xFF, 0xD8])),
+            path: None,
+        };
+        let body = multipart_body_as("c", &Answer::Ok(output), "image/jpeg");
+        let text = String::from_utf8_lossy(&body.bytes);
+        assert!(text.contains("filename=\"screen.jpg\"\r\nContent-Type: image/jpeg\r\n"));
+        let plain =
+            ToolOutput { result: json!({}), file: Some(("a.bin".into(), vec![1])), path: None };
+        let body = multipart_body("c", &Answer::Ok(plain));
+        assert!(
+            String::from_utf8_lossy(&body.bytes).contains("Content-Type: application/octet-stream")
+        );
     }
 
     #[test]

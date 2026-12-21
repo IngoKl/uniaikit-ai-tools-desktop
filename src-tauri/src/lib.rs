@@ -27,6 +27,7 @@ mod notify;
 mod poller;
 mod quick_bar;
 mod reminders;
+mod screen_agent;
 mod store;
 mod timer;
 mod tray;
@@ -36,7 +37,7 @@ use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, WindowEvent};
 use url::Url;
 
-/// Lets the web views of the main window and the quick bar reach exactly
+/// Lets the web views of the main window, the quick bar and the agent pill reach exactly
 /// the chosen instance through the HTTP plugin. Added at startup; switching
 /// instance restarts the app, so the scope never covers two instances.
 fn platform_http_capability(platform: &Url) -> CapabilityBuilder {
@@ -44,6 +45,7 @@ fn platform_http_capability(platform: &Url) -> CapabilityBuilder {
     CapabilityBuilder::new("platform-http")
         .window(tray::MAIN_WINDOW)
         .window(quick_bar::QUICK_BAR_WINDOW)
+        .window(screen_agent::pill::PILL_WINDOW)
         .permission_scoped(
             "http:default",
             vec![serde_json::json!({ "url": format!("{base}/*") })],
@@ -66,7 +68,12 @@ pub fn run() {
         // position and visibility put it in odd places and showed it at start.
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&[dictation::overlay::OVERLAY_WINDOW, nib_pet::PET_WINDOW])
+                .with_denylist(&[
+                    dictation::overlay::OVERLAY_WINDOW,
+                    nib_pet::PET_WINDOW,
+                    screen_agent::pill::PILL_WINDOW,
+                    screen_agent::ink::INK_WINDOW,
+                ])
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
@@ -162,6 +169,11 @@ pub fn run() {
             notify::init(app.handle())?;
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
+            // Nibdive's run state (`screen_agent/`); the pill's own capability comes with its window.
+            app.manage(screen_agent::ScreenAgent::default());
+            // Its pill (shortcut follows `features.computer_use` and `settings.desktop_agent`) and its ink.
+            app.manage(screen_agent::pill::AgentPill::default());
+            app.manage(screen_agent::ink::Ink::default());
             app.manage(updater::Updates::default());
             app.manage(documents::Documents::default());
             // Dictation (docs/architecture.md#dictation): models are shared by every instance on this PC.
@@ -184,7 +196,9 @@ pub fn run() {
             // Closing the main window keeps the app in the tray („Beenden“ in the
             // tray quits); closing the quick bar hides it, so a run keeps going.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if [tray::MAIN_WINDOW, quick_bar::QUICK_BAR_WINDOW].contains(&window.label()) {
+                if [tray::MAIN_WINDOW, quick_bar::QUICK_BAR_WINDOW, screen_agent::pill::PILL_WINDOW]
+                    .contains(&window.label())
+                {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -215,6 +229,17 @@ pub fn run() {
             commands::folder_remove,
             commands::folder_execute,
             commands::folder_read_text,
+            commands::screen_execute,
+            commands::screen_stop,
+            commands::agent_pill_set_state,
+            commands::agent_pill_hide,
+            commands::agent_pill_messages,
+            commands::agent_pill_confirm_key,
+            commands::agent_pill_notice_seen,
+            commands::agent_pill_mark_notice_seen,
+            commands::agent_ink_get,
+            commands::agent_ink_clear,
+            commands::agent_ink_preview,
             commands::store_get,
             commands::store_set,
             commands::inbox_unread_count,

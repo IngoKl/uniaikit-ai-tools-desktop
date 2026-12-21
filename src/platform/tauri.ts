@@ -13,6 +13,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type {
+  AgentInkItem,
+  AgentPillMessages,
   AppInfo,
   InstanceCandidate,
   LearningTimer,
@@ -27,7 +29,7 @@ import type {
   UpdateInfo,
   UpdateProgress,
 } from "./bridge";
-import { createTauriDictation, MAIN_WINDOW } from "./tauriDictation";
+import { createTauriDictation, MAIN_WINDOW, subscribeEvent } from "./tauriDictation";
 import { createTauriMeetings } from "./tauriMeetings";
 
 /**
@@ -74,6 +76,19 @@ export const COMMANDS = {
   inboxSetUnread: "inbox_set_unread",
   /** The quick bar's window only (`capabilities/quick-bar.json`, `src/platform/quickBar.ts`). */
   quickBarClipboard: "quick_bar_clipboard",
+  /** Nibdive (`src-tauri/src/screen_agent/`); granted to the agent pill (`agent-pill.json`). */
+  screenExecute: "screen_execute",
+  screenStop: "screen_stop",
+  agentPillSetState: "agent_pill_set_state",
+  agentPillHide: "agent_pill_hide",
+  agentPillMessages: "agent_pill_messages",
+  agentPillConfirmKey: "agent_pill_confirm_key",
+  agentPillNoticeSeen: "agent_pill_notice_seen",
+  agentPillMarkNoticeSeen: "agent_pill_mark_notice_seen",
+  agentInkClear: "agent_ink_clear",
+  agentInkPreview: "agent_ink_preview",
+  /** The agent ink window only (`capabilities/agent-ink.json`). */
+  agentInkGet: "agent_ink_get",
   /** Nib's desktop window only (`capabilities/nib-pet.json`, `src/platform/nibPet.ts`). */
   nibPetIdleSeconds: "nib_pet_idle_seconds",
   nibPetStatus: "nib_pet_status",
@@ -101,7 +116,17 @@ export const EVENTS = {
   /** `AVAILABLE_EVENT` / `PROGRESS_EVENT` in `src-tauri/src/updater.rs`. */
   updateAvailable: "update://available",
   updateProgress: "update://progress",
+  /** `CHANGED_EVENT`, `SHOWN_EVENT`, `CONFIRM_KEY_EVENT` in `screen_agent/pill.rs`; to the pill only. */
+  agentPillChanged: "agent-pill:changed",
+  agentPillShown: "agent-pill:shown",
+  agentPillConfirmKey: "agent-pill:confirm-key",
+  /** `INK_EVENT` in `screen_agent/ink.rs`; to the ink window only. */
+  agentInkChanged: "agent-ink:changed",
 } as const;
+
+/** Window labels: `PILL_WINDOW` and `INK_WINDOW` in `src-tauri/src/screen_agent/`. */
+const PILL_WINDOW = "agent-pill";
+const INK_WINDOW = "agent-ink";
 
 /**
  * `listen` is async; this hands back a plain unsubscribe that also works
@@ -181,6 +206,43 @@ export function createTauriBridge(): PlatformBridge {
       remove: (grant) => invoke<void>(COMMANDS.folderRemove, { grant }),
       execute: (request) => invoke<LocalToolOutcome>(COMMANDS.folderExecute, { request }),
       readText: (grant, path) => invoke<string | null>(COMMANDS.folderReadText, { grant, path }),
+    },
+    // The core executes a `screen_act` and answers the platform itself; no frame reaches the web view.
+    screen: {
+      execute: (request) => invoke<LocalToolOutcome>(COMMANDS.screenExecute, { request }),
+      stop: () => invoke<void>(COMMANDS.screenStop),
+    },
+    agentPill: {
+      setState: (state) => invoke<void>(COMMANDS.agentPillSetState, { state }),
+      hide: () => invoke<void>(COMMANDS.agentPillHide),
+      messages: () => invoke<AgentPillMessages>(COMMANDS.agentPillMessages),
+      noticeSeen: () => invoke<boolean>(COMMANDS.agentPillNoticeSeen),
+      markNoticeSeen: () => invoke<void>(COMMANDS.agentPillMarkNoticeSeen),
+      clearInk: () => invoke<void>(COMMANDS.agentInkClear),
+      previewTargets: (args) => invoke<void>(COMMANDS.agentInkPreview, { args }),
+      onChanged: (listener) =>
+        subscribeEvent<unknown>(EVENTS.agentPillChanged, () => listener(), PILL_WINDOW),
+      onShown: (listener) =>
+        subscribeEvent<unknown>(EVENTS.agentPillShown, () => listener(), PILL_WINDOW),
+      // The event only says "look": the answer comes from the core, which
+      // recorded the key press, so an emitted event alone approves nothing.
+      onConfirmKey: (listener) =>
+        subscribeEvent<unknown>(
+          EVENTS.agentPillConfirmKey,
+          () => {
+            void invoke<boolean | null>(COMMANDS.agentPillConfirmKey)
+              .then((answer) => {
+                if (typeof answer === "boolean") listener(answer);
+              })
+              .catch(() => {});
+          },
+          PILL_WINDOW,
+        ),
+    },
+    agentInk: {
+      get: () => invoke<{ items: AgentInkItem[] }>(COMMANDS.agentInkGet),
+      onChanged: (listener) =>
+        subscribeEvent<unknown>(EVENTS.agentInkChanged, () => listener(), INK_WINDOW),
     },
     // The core owns the timer: it keeps counting with the window closed.
     dictation: createTauriDictation(),

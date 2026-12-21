@@ -9,6 +9,8 @@
 // Tauri hands commands owned arguments (`AppHandle`, `State`, `String`).
 #![allow(clippy::needless_pass_by_value)]
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -35,6 +37,9 @@ use crate::meetings::{
     SaveAnalysis, StartMeeting, TranscribeMeeting,
 };
 use crate::poller::{self, Poller};
+use crate::screen_agent::ink::{self, AppInk, Ink, InkSet, Messages};
+use crate::screen_agent::pill::{self, AgentPill, PillState, PILL_WINDOW};
+use crate::screen_agent::{self, ScreenAgent, ScreenRequest};
 use crate::store::{self, AppStore};
 use crate::timer::{TimerSnapshot, Timers};
 use crate::tray;
@@ -431,6 +436,148 @@ pub async fn folder_read_text(
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 
+/// Runs one `screen_act` request (actions, then a frame only if the screen
+/// changed) and posts the answer to the platform. The web view gets `{ok,
+/// code}` only, never a frame. The monitor to work on is the one under the
+/// pill (or under the cursor before the pill exists). The cursor is placed
+/// through the pill window, which is on screen while the agent works (the
+/// main window is often hidden in the tray); only without a pill the main
+/// window serves.
+#[tauri::command]
+pub async fn screen_execute(
+    app: AppHandle,
+    session: State<'_, Session>,
+    folders: State<'_, Folders>,
+    agent: State<'_, ScreenAgent>,
+    request: ScreenRequest,
+) -> AppResult<LocalToolOutcome> {
+    let folders = folders.get()?;
+    let header = client_header(&app);
+    let client = Authorized { http: &folders.http, auth: session.auth()?, client_header: &header };
+    let window = app
+        .get_webview_window(PILL_WINDOW)
+        .or_else(|| app.get_webview_window(tray::MAIN_WINDOW))
+        .ok_or_else(|| AppError::Internal("the pill and the main window are gone".into()))?;
+    let anchor_app = app.clone();
+    let anchor = move || {
+        anchor_app
+            .get_webview_window(PILL_WINDOW)
+            .and_then(|pill| {
+                let at = pill.outer_position().ok()?;
+                let size = pill.outer_size().ok()?;
+                let half = |side: u32| i32::try_from(side / 2).unwrap_or(0);
+                Some((at.x + half(size.width), at.y + half(size.height)))
+            })
+            .unwrap_or_else(screen_agent::guard_cursor)
+    };
+    let pointer = Box::new(screen_agent::input::WindowPointer(window));
+    let ink = Arc::new(AppInk { app: app.clone() });
+    screen_agent::execute(&agent, &client, &folders.base, anchor, pointer, ink, request).await
+}
+
+/// Stops Nibdive: the running batch ends at its next action
+/// boundary and lets go of every key and button it holds. The agent's ink
+/// is removed from the screen.
+#[tauri::command]
+pub async fn screen_stop(app: AppHandle, agent: State<'_, ScreenAgent>) -> AppResult<()> {
+    agent.stop();
+    ink::clear_all(&app);
+    Ok(())
+}
+
+// ---- The agent pill and its ink (`screen_agent/pill.rs`, `ink.rs`) ----------------
+
+/// Switches the pill to `state` (`input`, `working`, `confirm`, `done`,
+/// `done_details`): its size and whether it may take the focus.
+#[tauri::command]
+pub async fn agent_pill_set_state(app: AppHandle, state: PillState) -> AppResult<()> {
+    pill::set_state(&app, state)
+}
+
+/// Hides the pill. A run that is still going is stopped and the ink goes.
+#[tauri::command]
+pub async fn agent_pill_hide(app: AppHandle) -> AppResult<()> {
+    pill::hide(&app)
+}
+
+/// What the agent said since the last call (`says`, drained) and the texts
+/// of the marks standing now (`ink`, for the live region). The pill pulls
+/// this when `agent-pill:changed` arrives; nothing travels in the event.
+#[tauri::command]
+pub async fn agent_pill_messages(ink: State<'_, Ink>) -> AppResult<Messages> {
+    Ok(ink.messages())
+}
+
+/// The answer the person gave with Ctrl+Alt+Y / Ctrl+Alt+N (`true` = Ja),
+/// cleared on the way out; `None` when there is none or no confirmation is
+/// pending. The pill pulls it when the payload-less `agent-pill:confirm-key`
+/// arrives: the event decides nothing, only this answer does.
+#[tauri::command]
+pub async fn agent_pill_confirm_key(pill: State<'_, AgentPill>) -> AppResult<Option<bool>> {
+    Ok(pill.take_answer())
+}
+
+/// Whether the person read Nibdive's first-use notice. The pill's only
+/// window into the local store (it gets no `store_get`).
+#[tauri::command]
+pub async fn agent_pill_notice_seen(app: AppHandle) -> AppResult<bool> {
+    let store = poller::ensure_account(&app).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        store.get::<bool>(store::keys::DESKTOP_AGENT_NOTICE_SEEN).map(|seen| seen == Some(true))
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// Remembers that the person read the first-use notice. The pill's only
+/// write to the local store (it gets no `store_set`).
+#[tauri::command]
+pub async fn agent_pill_mark_notice_seen(app: AppHandle) -> AppResult<()> {
+    let store = poller::ensure_account(&app).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        store.set(store::keys::DESKTOP_AGENT_NOTICE_SEEN, &true)
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// The marks to draw, in the ink window's CSS pixels. Only the ink window
+/// may call this (it pulls when `agent-ink:changed` arrives).
+#[tauri::command]
+pub async fn agent_ink_get(ink: State<'_, Ink>) -> AppResult<InkSet> {
+    Ok(ink.set())
+}
+
+/// Removes all ink and hides the ink window (the pill calls it when the
+/// done state fades).
+#[tauri::command]
+pub async fn agent_ink_clear(app: AppHandle) -> AppResult<()> {
+    ink::clear_all(&app);
+    Ok(())
+}
+
+/// Marks where the call waiting for the person's yes would act (numbered
+/// crosshairs in the ink window), so the person sees the real targets and
+/// not only the model's words. `None` removes the preview. Only the pill
+/// may call this; it takes the call's arguments and draws nothing from text.
+#[tauri::command]
+pub async fn agent_ink_preview(
+    app: AppHandle,
+    agent: State<'_, ScreenAgent>,
+    args: Option<serde_json::Map<String, serde_json::Value>>,
+) -> AppResult<()> {
+    let geometry = agent.last_geometry();
+    // A call that does not plan is refused when it runs; there is nothing to mark.
+    let steps = match (&args, &geometry) {
+        (Some(args), Some(geometry)) => screen_agent::actions::ScreenArgs::parse(args)
+            .and_then(|parsed| parsed.plan(Some(geometry)))
+            .ok(),
+        _ => None,
+    };
+    ink::show_preview(&app, geometry.as_ref(), steps.as_deref());
+    Ok(())
+}
+
 // ---- The Lerneinheit timer (`timer.rs`) ----------------------------------------
 // `async` and on a blocking thread: the timer writes the local store and
 // waits for the tray, which runs on the main thread.
@@ -512,6 +659,11 @@ pub async fn store_set(app: AppHandle, key: String, value: serde_json::Value) ->
         // reported (`shortcut_taken`), the setting stays saved.
         if [crate::quick_bar::ENABLED_KEY, crate::quick_bar::SHORTCUT_KEY].contains(&key.as_str()) {
             crate::quick_bar::sync(&app)?;
+        }
+        // And Nibdive's shortcut (`screen_agent/pill.rs`).
+        if [store::keys::DESKTOP_AGENT, store::keys::DESKTOP_AGENT_SHORTCUT].contains(&key.as_str())
+        {
+            pill::sync(&app)?;
         }
         Ok(())
     })

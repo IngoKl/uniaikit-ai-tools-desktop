@@ -17,6 +17,7 @@ import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fileExtension } from "@/components/toolForm/model";
 import type { LocalFolderGrant } from "@/platform/bridge";
+import { refuseTool, SCREEN_ACT, SCREEN_GRANT } from "@/runs/refuseTool";
 import { useStreamedRun } from "@/runs/useStreamedRun";
 import { activityLine, asLocalFolders, type FolderMode, KI_CHAT_ID } from "./localFolders";
 
@@ -218,6 +219,13 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
   }, []);
   const onToolRequest = useCallback(
     async (request: RunEventToolRequest, runId: string, note: (text: string) => void) => {
+      // Only a folder grant of this turn reaches the folder tools. A `screen`
+      // grant or `screen_act` belongs to Nibdive's own turn
+      // (`useDesktopAgentTurn`), never to a chat: answer it as unknown.
+      if (request.tool === SCREEN_ACT || request.grant === SCREEN_GRANT) {
+        await refuseTool(api, runId, request.call_id);
+        return;
+      }
       const outcome = await bridge.folders.execute({
         runId,
         callId: request.call_id,
@@ -229,7 +237,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
       // The turn waits for this answer: without it the run cannot go on.
       if (outcome.code === "upload_failed") throw new Error("tool result not delivered");
     },
-    [bridge, t],
+    [api, bridge, t],
   );
   // No `cancel`: a chat turn cannot be stopped in v1 (contract: `cancelRun`).
   const { start, state } = useStreamedRun({ onSettled: refresh, onToolRequest });

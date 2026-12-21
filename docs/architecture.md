@@ -121,7 +121,8 @@ that the model processes them there.
 Besides the main window there are small windows, each with its own HTML
 entry and its own narrow capability: the quick bar (`quick-bar.html`), the
 dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
-(`mini-timer.html`) and Nib on the desktop (`nib-pet.html`).
+(`mini-timer.html`), Nib on the desktop (`nib-pet.html`) and the
+Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
 
 ## Native Core (`src-tauri/`)
 
@@ -140,6 +141,7 @@ dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
 | `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                  |
 | `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                       |
 | `nib_pet.rs`, `nib_timer.rs`, `reminders.rs` | [Nib on the desktop](#nib-on-the-desktop): window, speech bubble, timer, reminders    |
+| `screen_agent/`                              | [Nibdive](#nibdive): pill, ink, capture, input, guards                                |
 | `dictation/`                                 | [Dictation](#dictation)                                                               |
 | `meetings/`                                  | [Meeting recorder](#meeting-recorder)                                                 |
 
@@ -421,6 +423,78 @@ A toy: it decides nothing and reaches the platform not at all.
   PC that wakes from sleep catches up within a minute; the next read of
   the appointments follows the poller's interval (there is no resume hook).
 
+### Nibdive
+
+Nibdive is the screen agent (code: `screen_agent/`, `desktopAgent`); it is
+not Nib, the assistant on the desktop ([Nib on the Desktop](#nib-on-the-desktop),
+store namespace `nib`), and copy keeps the two apart. The name is a product
+name without an article („Nibdive arbeitet …“).
+
+A floating pill (`agent-pill.html`, `screen_agent/pill.rs`) lets a vision
+model operate the PC through screenshots, mouse and keyboard, or only point
+at things („Zeigen“). Off by default: the platform's switch
+`features.computer_use` and the person's `settings.desktop_agent` must both
+be on; the pill's shortcut is then registered. The **loop runs on the
+platform** (`startDesktopAgentTurn`, run kind `desktop_agent_turn`); the PC
+executes each `screen_act` batch and answers with a frame only when the
+screen changed (`useDesktopAgentTurn`, `screen_execute`).
+
+- **Frames never reach the web view.** The core captures, downsizes,
+  encodes and posts the frame itself and tells the UI `{ok, code}` only.
+  Frames live in memory and in the provider request; nothing is stored.
+- **Long tasks.** A turn may run for well over a hundred steps and about
+  half an hour (the platform's limits, e.g. building a slide deck in
+  PowerPoint or browsing a site). The client sets no step maximum and no
+  turn timeout: the pill shows „Schritt 37“, the stream reader resumes the
+  server's ~120 s connections, and what the pill keeps is bounded (the last
+  five `say` texts, ten history entries, at most `MAX_ACTIVITY` activity
+  lines in `runState.ts`). Each `screen_act` result also names the
+  foreground program after the batch settled (`app`, the executable's
+  lower-case file name such as `powerpnt.exe`, matching
+  `^[a-z0-9._+-]{1,64}$`; left out when unknown), so the platform knows
+  where a long task is; never a path or a window title.
+- **The pill is not focusable while the agent works** (only the task field
+  and the finished states are), so a click on its buttons never takes the
+  focus from the app being operated, and it is excluded from capture
+  (`content_protected`), so the model does not see it. A confirmation can
+  therefore be answered from the keyboard through two shortcuts that exist
+  only while it is pending: Ctrl+Alt+Y (Ja) and Ctrl+Alt+N (Nein); they are
+  shown on the buttons and announced assertively. The core records the
+  pressed answer; its event `agent-pill:confirm-key` carries nothing, and
+  the pill pulls the answer with `agent_pill_confirm_key` (only the pill
+  may), so a window that emits the event approves nothing. When the turn
+  ends, the pill takes the focus and moves it to the outcome's first
+  control, so Details, Neue Aufgabe, Schließen and the step log are
+  reachable by keyboard.
+- **Ink** (`agent-ink.html`): the agent's points, frames, arrows and notes
+  are drawn in a full-monitor window that is transparent, click-through,
+  not focusable, excluded from capture and `aria-hidden`. The core keeps
+  the marks and emits payload-less events; the ink window **pulls** them
+  (`agent_ink_get`, the only command its capability grants), because Tauri
+  events are not isolated between windows. Every text is model output and
+  is drawn as plain text; screen readers get it through the pill's live
+  region (`agent_pill_messages`). While a confirmation is pending the pill
+  asks the core to mark where the call would act (`agent_ink_preview`:
+  numbered red crosshairs), so the person sees the real targets, not only
+  the model's `confirm_label`.
+- **Guards in the core** (`screen_agent/guard.rs`, `actions.rs`): a deny
+  list of windows (password managers and the like: nothing is captured), a
+  takeover check (the person moves the mouse or types: the turn stops),
+  strict argument limits, no typed line breaks or control characters, and in
+  `show` mode only ink, `say` and `wait` run (the server enforces it too).
+  A chat never runs a `screen_act`: the chat view answers one `unknown_tool`.
+- **Stopping:** Stopp in the pill (`screen_stop` and `cancelRun`), Esc twice
+  anywhere (the core listens), and a takeover. Each releases held keys and
+  removes the ink. A successful outcome fades after about 8 s unless the
+  pointer is on it or it has the focus, then the ink goes and the pill
+  hides; a failed one stays until it is closed.
+- **First use:** a notice (AI Act and privacy: a language model drives it,
+  it sees the screen while it works, the images go to the instance's model
+  and are not stored) shows once (`ui.desktop_agent_notice_seen`); the
+  settings keep a line that a language model drives Nibdive. The pill has
+  no store access: it reads and sets only this flag
+  (`agent_pill_notice_seen`, `agent_pill_mark_notice_seen`).
+
 ### Updates
 
 The app updates itself from the GitHub releases of this repository with
@@ -538,6 +612,26 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   BUG-0351): the web view could be wrong or misled, and it cannot answer
   that dialog. Without a yes the call is answered `not_confirmed`, and a
   write refuses to replace a file that appeared after the check.
+- Nibdive (`screen_act`): the platform's confirmation gate is
+  authoritative. The core trusts the pill's `confirmed` only as far as it
+  must: a batch with a risky key combo (`keys::risky`, mirroring the
+  platform's list: Delete, Ctrl/Alt+F4, Ctrl+W/Q/D, Ctrl+Esc, Enter with
+  Ctrl or Alt, Alt with anything but Tab and the arrows) runs only with
+  `confirmed: true`, else `not_confirmed`; letters and digits need Ctrl or
+  Alt (text goes through `type`). Otherwise this check only guards against
+  a buggy pill, not a compromised one. Longer term the core should fetch
+  the pending call's arguments and confirmation from the platform instead
+  of taking them from the web view. The sensitive-window check runs before
+  the batch, between actions and on the settled frame before it is encoded.
+  When the platform relaxes its confirmation inside a document editor, it
+  names that program in the call (`expect_app`); the core checks the
+  foreground program at the batch's start and before every `key` and
+  `type` up to the first click, and on a mismatch (or an unknown
+  foreground) runs nothing more and answers `app_changed` (the turn goes
+  on: the platform looks again). Residual risk: `foreground_app()` sees
+  only the top-level process, not a dialog or a web pane inside it (a
+  browser frame inside PowerPoint, an add-in's pane). Checking the focused
+  element through UI Automation needs a new crate and is a later step.
 - Dictation and meeting audio never reach the web view or a log.
 - Updates install only when signed with the release key; locked builds
   never take the public installer ([Updates](#updates)).

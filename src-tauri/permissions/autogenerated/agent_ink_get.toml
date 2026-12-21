@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-ink-get"
+description = "Enables the agent_ink_get command without any pre-configured scope."
+commands.allow = ["agent_ink_get"]
+
+[[permission]]
+identifier = "deny-agent-ink-get"
+description = "Denies the agent_ink_get command without any pre-configured scope."
+commands.deny = ["agent_ink_get"]

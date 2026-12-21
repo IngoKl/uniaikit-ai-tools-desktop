@@ -57,6 +57,17 @@ pub mod keys {
     /// `Vec<String>`: inbox kinds (`InboxMessage.kind`) whose new messages
     /// raise no toast. A kind not listed toasts, so new kinds start on.
     pub const INBOX_MUTED_KINDS: &str = "settings.inbox_muted_kinds";
+    /// `bool`: Nibdive's pill and shortcut on, or off (default).
+    /// Written by the settings view; only while `features.computer_use` is on.
+    pub const DESKTOP_AGENT: &str = "settings.desktop_agent";
+    /// `String`: one of `screen_agent::pill::SHORTCUTS` (default the first).
+    pub const DESKTOP_AGENT_SHORTCUT: &str = "settings.desktop_agent_shortcut";
+    /// `String`: where the pill sits, a dictation overlay position
+    /// (`bottom_center` by default).
+    pub const DESKTOP_AGENT_POSITION: &str = "settings.desktop_agent_position";
+    /// `bool`: the person read Nibdive's first-use notice. The pill reaches
+    /// it only through `agent_pill_notice_seen` / `agent_pill_mark_notice_seen`.
+    pub const DESKTOP_AGENT_NOTICE_SEEN: &str = "ui.desktop_agent_notice_seen";
 }
 
 /// The account the store currently writes for.

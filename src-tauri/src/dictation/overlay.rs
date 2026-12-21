@@ -97,7 +97,7 @@ pub fn prepare<R: Runtime>(app: &AppHandle<R>) {
 /// The top-left corner for a `width` × `height` window (physical pixels)
 /// in the work area at `area_pos` of `area_size`, at `scale`.
 #[allow(clippy::cast_possible_truncation)]
-fn corner(
+pub(crate) fn corner(
     position: OverlayPosition,
     area_pos: (i32, i32),
     area_size: (u32, u32),

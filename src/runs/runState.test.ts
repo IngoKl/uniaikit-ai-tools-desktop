@@ -5,6 +5,7 @@ import { historyRuns } from "@/mocks/fixtures";
 import {
   initialRunState,
   isRunActive,
+  MAX_ACTIVITY,
   phaseOfStatus,
   type RunAction,
   type RunState,
@@ -74,6 +75,21 @@ describe("runReducer", () => {
     expect(state.notices).toEqual(["Hinweis"]);
     expect(state.reasoning).toBe("Erst überlegen");
     expect(state.activity).toEqual(["Suche im Ordner"]);
+  });
+
+  it("keeps every line of a long turn and only the newest beyond the cap", () => {
+    const lines = (n: number): RunAction[] =>
+      Array.from({ length: n }, (_, i) => ev({ type: "activity", text: `Schritt ${i + 1}` }));
+    const long = fold([{ type: "start" }, ...lines(300)]);
+    expect(long.activity).toHaveLength(300);
+    const capped = fold([
+      { type: "start" },
+      ...lines(MAX_ACTIVITY),
+      { type: "localActivity", text: "danach" },
+    ]);
+    expect(capped.activity).toHaveLength(MAX_ACTIVITY);
+    expect(capped.activity[0]).toBe("Schritt 2");
+    expect(capped.activity.at(-1)).toBe("danach");
   });
 
   it("shows an unknown non-final status as running (open set)", () => {

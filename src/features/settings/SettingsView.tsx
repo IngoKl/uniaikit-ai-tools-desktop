@@ -21,6 +21,7 @@ import { useServices } from "@/app/services";
 import { useClientConfig, useMe, useSignOut } from "@/auth/session";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
+import { DesktopAgentSettings } from "@/features/desktopAgent/DesktopAgentSettings";
 import { InboxNotificationSettings } from "@/features/inbox/InboxNotificationSettings";
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
 import { NibSettingsLink } from "@/features/nib/NibSettingsLink";
@@ -103,6 +104,7 @@ export function SettingsView() {
         )}
       </Surface>
       <QuickBarSettings />
+      <DesktopAgentSettings />
       <Surface compact aria-labelledby="settings-dictation">
         <Subtitle2 id="settings-dictation">{t("dictation.title")}</Subtitle2>
         <Caption1 id="settings-dictation-hint" className={styles.muted}>

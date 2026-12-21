@@ -40,6 +40,17 @@ export interface RunState {
   creditBalance: string | null;
 }
 
+/**
+ * Activity lines a run keeps, the newest. Far above what a turn sends (a
+ * long Nibdive turn has a few hundred), so it only bounds memory.
+ */
+export const MAX_ACTIVITY = 1000;
+
+const withActivity = (activity: string[], text: string): string[] =>
+  activity.length >= MAX_ACTIVITY
+    ? [...activity.slice(1 - MAX_ACTIVITY), text]
+    : [...activity, text];
+
 export const initialRunState: RunState = {
   phase: "idle",
   runId: null,
@@ -123,7 +134,7 @@ function applyEvent(state: RunState, event: RunEvent): RunState {
     case "delta":
       return { ...state, phase: "running", text: state.text + event.text };
     case "activity":
-      return { ...state, activity: [...state.activity, event.text] };
+      return { ...state, activity: withActivity(state.activity, event.text) };
     case "result":
       return { ...state, result: event.result, text: event.result.markdown };
     case "error":
@@ -161,7 +172,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     case "event":
       return applyEvent(state, action.event);
     case "localActivity":
-      return { ...state, activity: [...state.activity, action.text] };
+      return { ...state, activity: withActivity(state.activity, action.text) };
     case "failed":
       return { ...state, phase: "failed", progress: null, error: action.error };
     case "reset":

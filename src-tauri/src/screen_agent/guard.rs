@@ -1,0 +1,332 @@
+//! Keeping the person in charge.
+//!
+//! Three things watch over a batch:
+//!
+//! - **Takeover.** Before and after every action (and before the next call)
+//!   the real cursor is compared with where the agent put it, and the
+//!   keyboard and mouse buttons are looked at: the agent holds no key or
+//!   button between actions, so one that is down is the person's. Either
+//!   ends the run with `user_took_over`.
+//! - **Esc Esc.** A thread polls Escape every 15 ms while a batch executes
+//!   ([`EscWatcher`]); two presses within one second set the stop flag. The
+//!   agent's own Escape (`key: "esc"`) is masked by a flag the input
+//!   driver raises. Only whether Escape is down is looked at; no other key
+//!   is read, kept or logged by this thread.
+//! - **Sensitive windows.** The foreground process is matched against a deny
+//!   list ([`is_sensitive`]); when one is in front nothing is captured and
+//!   nothing is sent (`sensitive_window`).
+//!
+//! The decisions are pure functions and a small state machine, tested below;
+//! the polling around them is thin.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use device_query::{DeviceQuery, DeviceState, Keycode};
+
+use crate::folders::{ToolCode, ToolError};
+
+/// How far the real cursor may be from where the agent put it. Windows
+/// rounds absolute moves and DPI scaling shifts them by a pixel or two.
+pub const CURSOR_TOLERANCE_PX: i32 = 6;
+/// Two Escape presses within this long stop the agent.
+pub const ESC_WINDOW: Duration = Duration::from_secs(1);
+/// How often the Esc watcher looks, like the dictation hotkey poller.
+const POLL_EVERY: Duration = Duration::from_millis(15);
+
+/// Whether the cursor is somewhere the agent did not put it.
+pub fn cursor_moved(expected: (i32, i32), actual: (i32, i32)) -> bool {
+    (expected.0 - actual.0).abs() > CURSOR_TOLERANCE_PX
+        || (expected.1 - actual.1).abs() > CURSOR_TOLERANCE_PX
+}
+
+/// Whether the keys or buttons that are down are not the agent's. The agent
+/// holds nothing between actions. Escape is left to the Esc watcher.
+pub fn foreign_input(keys_down: &[Keycode], button_down: bool) -> bool {
+    button_down || keys_down.iter().any(|key| *key != Keycode::Escape)
+}
+
+/// The two-press Escape detector, fed one sample per poll.
+#[derive(Debug, Default)]
+pub struct EscDetector {
+    was_down: bool,
+    last_press: Option<Duration>,
+}
+
+impl EscDetector {
+    /// `true` on the second press (the transition to down) within
+    /// [`ESC_WINDOW`] of the first. `now` is time since some fixed start.
+    pub fn feed(&mut self, esc_down: bool, now: Duration) -> bool {
+        let pressed = esc_down && !self.was_down;
+        self.was_down = esc_down;
+        if !pressed {
+            return false;
+        }
+        match self.last_press {
+            Some(before) if now.saturating_sub(before) <= ESC_WINDOW => {
+                self.last_press = None;
+                true
+            }
+            _ => {
+                self.last_press = Some(now);
+                false
+            }
+        }
+    }
+}
+
+/// Process names (without `.exe`) that match when they contain the entry.
+const SENSITIVE_CONTAINS: &[&str] = &[
+    "keepass",
+    "keepassxc",
+    "bitwarden",
+    "1password",
+    "lastpass",
+    "dashlane",
+    "enpass",
+    "credentialuibroker",
+    "windows security",
+    "windowssecurity",
+];
+/// Process names that must match exactly (short names would over-match).
+const SENSITIVE_EXACT: &[&str] = &["consent", "logonui", "securityhealthui"];
+
+/// Whether a window of this process / app name is one the agent must not
+/// look at: password managers, credential and UAC prompts, Windows Security.
+/// Case-insensitive; `.exe` is ignored.
+pub fn is_sensitive(process: &str, app_name: &str) -> bool {
+    [process, app_name].iter().any(|name| {
+        let name = name.trim().to_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
+        SENSITIVE_EXACT.contains(&name)
+            || SENSITIVE_CONTAINS.iter().any(|entry| name.contains(entry))
+    })
+}
+
+/// Whether the foreground window is sensitive. An unknown foreground
+/// (nothing in front, the query failed) is not.
+pub fn foreground_is_sensitive() -> bool {
+    match active_win_pos_rs::get_active_window() {
+        Ok(window) => {
+            let process = window
+                .process_path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            is_sensitive(&process, &window.app_name)
+        }
+        Err(()) => false,
+    }
+}
+
+/// The executable's file name as the platform takes it (`app` of a
+/// `screen_act` result): lower case, `^[a-z0-9._+-]{1,64}$`, else `None`.
+pub fn app_name(file_name: &str) -> Option<String> {
+    let name = file_name.trim().to_lowercase();
+    let fits = (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-_+".contains(&b));
+    fits.then_some(name)
+}
+
+/// The foreground window's executable (`powerpnt.exe`), `None` when
+/// nothing is in front, the query failed or the name does not fit
+/// [`app_name`]. Only the file name: never the path or the window title.
+pub fn foreground_app() -> Option<String> {
+    let window = active_win_pos_rs::get_active_window().ok()?;
+    let file_name = window.process_path.file_name()?.to_string_lossy().into_owned();
+    app_name(&file_name)
+}
+
+/// The cursor now, in physical desktop pixels.
+pub fn cursor() -> (i32, i32) {
+    DeviceState::new().get_mouse().coords
+}
+
+/// Looks for the person's hands on the mouse and keyboard.
+pub struct UserWatch {
+    state: DeviceState,
+}
+
+impl UserWatch {
+    pub fn new() -> Self {
+        Self { state: DeviceState::new() }
+    }
+
+    /// `Err(user_took_over)` when the cursor is not at `expected` (if the
+    /// agent put it anywhere yet) or a key or button is down.
+    pub fn check(&self, expected: Option<(i32, i32)>) -> Result<(), ToolError> {
+        let mouse = self.state.get_mouse();
+        let button_down = mouse.button_pressed.iter().skip(1).any(|down| *down);
+        let moved = expected.is_some_and(|at| cursor_moved(at, mouse.coords));
+        if moved || foreign_input(&self.state.get_keys(), button_down) {
+            return Err(took_over());
+        }
+        Ok(())
+    }
+}
+
+pub fn took_over() -> ToolError {
+    ToolError::new(ToolCode::UserTookOver, "the person used the mouse or keyboard")
+}
+
+pub fn stopped() -> ToolError {
+    ToolError::new(ToolCode::Stopped, "the person stopped the agent")
+}
+
+/// The Esc Esc watcher thread; lives while a batch executes.
+pub struct EscWatcher {
+    done: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl EscWatcher {
+    /// Sets `stop` on two Escape presses within a second. `own_escape` is
+    /// raised by the input driver while the agent itself presses Escape.
+    pub fn start(stop: Arc<AtomicBool>, own_escape: Arc<AtomicBool>) -> Self {
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&done);
+        let handle = std::thread::Builder::new()
+            .name("screen-agent-esc".into())
+            .spawn(move || {
+                let state = DeviceState::new();
+                let start = Instant::now();
+                let mut detector = EscDetector::default();
+                while !flag.load(Ordering::Relaxed) {
+                    let down = !own_escape.load(Ordering::Relaxed)
+                        && state.get_keys().contains(&Keycode::Escape);
+                    if detector.feed(down, start.elapsed()) {
+                        stop.store(true, Ordering::SeqCst);
+                    }
+                    std::thread::sleep(POLL_EVERY);
+                }
+            })
+            .ok();
+        Self { done, handle }
+    }
+}
+
+impl Drop for EscWatcher {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn small_cursor_drift_is_ours_a_jump_is_not() {
+        assert!(!cursor_moved((100, 100), (100, 100)));
+        assert!(!cursor_moved((100, 100), (103, 98)));
+        assert!(!cursor_moved((100, 100), (106, 94)));
+        assert!(cursor_moved((100, 100), (107, 100)));
+        assert!(cursor_moved((100, 100), (100, 80)));
+        assert!(cursor_moved((-1900, 5), (400, 5)));
+    }
+
+    #[test]
+    fn any_key_or_button_the_agent_did_not_send_is_foreign() {
+        assert!(!foreign_input(&[], false));
+        assert!(foreign_input(&[Keycode::A], false));
+        assert!(foreign_input(&[Keycode::LShift], false));
+        assert!(foreign_input(&[], true));
+        // Escape belongs to the Esc watcher.
+        assert!(!foreign_input(&[Keycode::Escape], false));
+    }
+
+    #[test]
+    fn two_escapes_within_a_second_stop() {
+        let mut d = EscDetector::default();
+        assert!(!d.feed(true, ms(0)));
+        assert!(!d.feed(true, ms(15)), "holding is one press");
+        assert!(!d.feed(false, ms(100)));
+        assert!(d.feed(true, ms(400)));
+    }
+
+    #[test]
+    fn two_escapes_far_apart_do_not() {
+        let mut d = EscDetector::default();
+        assert!(!d.feed(true, ms(0)));
+        assert!(!d.feed(false, ms(50)));
+        assert!(!d.feed(true, ms(1500)), "the second press starts a new pair");
+        assert!(!d.feed(false, ms(1550)));
+        assert!(d.feed(true, ms(2200)));
+    }
+
+    #[test]
+    fn the_pair_is_spent_after_it_fires() {
+        let mut d = EscDetector::default();
+        assert!(!d.feed(true, ms(0)));
+        d.feed(false, ms(10));
+        assert!(d.feed(true, ms(100)));
+        d.feed(false, ms(110));
+        assert!(!d.feed(true, ms(200)), "a third press is a first press");
+    }
+
+    #[test]
+    fn a_held_key_that_never_releases_counts_once() {
+        let mut d = EscDetector::default();
+        for t in 0..100 {
+            assert!(!d.feed(true, ms(t * 15)), "t={t}");
+        }
+    }
+
+    #[test]
+    fn the_deny_list_matches_case_insensitively() {
+        for (process, app) in [
+            ("KeePass", ""),
+            ("KeePassXC", "KeePassXC"),
+            ("Bitwarden", ""),
+            ("1Password", ""),
+            ("lastpass", ""),
+            ("Dashlane", ""),
+            ("Enpass", ""),
+            ("CredentialUIBroker", ""),
+            ("consent", ""),
+            ("Consent.exe", ""),
+            ("", "Windows Security"),
+            ("LogonUI", ""),
+        ] {
+            assert!(is_sensitive(process, app), "{process:?} {app:?}");
+        }
+    }
+
+    #[test]
+    fn the_app_name_is_a_lower_case_file_name_or_nothing() {
+        assert_eq!(app_name("POWERPNT.EXE").as_deref(), Some("powerpnt.exe"));
+        assert_eq!(app_name("msedge.exe").as_deref(), Some("msedge.exe"));
+        assert_eq!(app_name("notepad++.exe").as_deref(), Some("notepad++.exe"));
+        assert_eq!(app_name("my_app-2.exe").as_deref(), Some("my_app-2.exe"));
+        assert_eq!(app_name(&"a".repeat(64)).map(|n| n.len()), Some(64));
+        for bad in ["", "   ", "Microsoft Edge.exe", "tool\\x.exe", "c:", "ä.exe", "x/y"] {
+            assert_eq!(app_name(bad), None, "{bad:?}");
+        }
+        assert_eq!(app_name(&"a".repeat(65)), None);
+    }
+
+    #[test]
+    fn ordinary_windows_are_fine() {
+        for (process, app) in [
+            ("chrome", "Google Chrome"),
+            ("notepad", "Notepad"),
+            ("explorer", "File Explorer"),
+            ("WINWORD", "Word"),
+            ("consenter", ""),
+            ("", ""),
+        ] {
+            assert!(!is_sensitive(process, app), "{process:?} {app:?}");
+        }
+    }
+}

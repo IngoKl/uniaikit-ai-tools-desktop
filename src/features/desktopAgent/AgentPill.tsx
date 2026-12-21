@@ -1,0 +1,518 @@
+/**
+ * Nibdive's pill (its own window, `agent-pill.html`): the task field with
+ * „Machen“/„Zeigen“, Nibdive working with Stopp, a confirmation with
+ * Ja/Nein, and the outcome. The task field and the outcome take the
+ * keyboard focus (focus moves to the outcome's first control when it
+ * appears); while Nibdive works the window is not focusable (the core's
+ * `agent_pill_set_state`), so Stopp is for the mouse (and Esc twice, which
+ * the core listens for) and a confirmation can also be answered with
+ * Ctrl+Alt+Y / Ctrl+Alt+N. Everything Nibdive says is plain text; the
+ * summary and the step log go through `MarkdownView`. Screen readers get
+ * the phase, the newest thing Nibdive said or marked and the outcome
+ * through a polite live region, a pending confirmation through an
+ * assertive one.
+ */
+import {
+  Button,
+  Caption1,
+  Input,
+  makeStyles,
+  mergeClasses,
+  Spinner,
+  Subtitle2,
+  shorthands,
+  Text,
+  ToggleButton,
+  tokens,
+} from "@fluentui/react-components";
+import { ChatBubblesQuestionRegular, DismissRegular, StopRegular } from "@fluentui/react-icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { REDUCED_MOTION } from "@/app/motion";
+import { queryKeys } from "@/app/queryClient";
+import { useServices } from "@/app/services";
+import { MarkdownView } from "@/components/MarkdownView";
+import { visuallyHidden } from "@/components/visuallyHidden";
+import { type AgentPillState, STORE_KEYS } from "@/platform/bridge";
+import { instanceHost } from "@/platform/instanceAddress";
+import { type AgentMode, useDesktopAgentTurn } from "./useDesktopAgentTurn";
+
+/**
+ * A successful outcome fades after this long, unless the pointer is on it,
+ * it has the focus or it was clicked. A failed one stays until it is closed.
+ */
+export const FADE_AFTER_MS = 8000;
+export const FADE_MS = 300;
+/** The summary read out with „Fertig.“ is cut to this many characters. */
+const ANNOUNCED_SUMMARY_CHARS = 300;
+
+/** Markdown as a screen reader should hear it: no markup characters, one line, short. */
+export function plainSummary(markdown: string): string {
+  const flat = markdown
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>~|]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > ANNOUNCED_SUMMARY_CHARS
+    ? `${flat.slice(0, ANNOUNCED_SUMMARY_CHARS - 1)}…`
+    : flat;
+}
+
+/** A confirmation's label without its closing punctuation (the sentence goes on). */
+const openEnded = (label: string) => label.trim().replace(/[.!?…:;]+$/u, "");
+
+const useStyles = makeStyles({
+  root: {
+    boxSizing: "border-box",
+    height: "100%",
+    padding: tokens.spacingHorizontalXS,
+    fontFamily: tokens.fontFamilyBase,
+    fontSize: tokens.fontSizeBase300,
+    color: tokens.colorNeutralForeground1,
+    userSelect: "none",
+  },
+  card: {
+    boxSizing: "border-box",
+    height: "100%",
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalXS,
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    backgroundColor: tokens.colorNeutralBackground1,
+    boxShadow: tokens.shadow16,
+    overflow: "hidden",
+    ...shorthands.border(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+    transitionProperty: "opacity",
+    transitionDuration: `${FADE_MS}ms`,
+    [REDUCED_MOTION]: { transitionDuration: "0s" },
+  },
+  fading: { opacity: 0 },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    minHeight: "40px",
+  },
+  grow: { flexGrow: 1, minWidth: 0 },
+  ellipsis: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  muted: { color: tokens.colorNeutralForeground3 },
+  icon: { color: tokens.colorBrandForeground1, fontSize: "20px", flexShrink: 0 },
+  modes: { display: "flex", flexShrink: 0, border: "none", margin: 0, padding: 0 },
+  notice: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+    paddingTop: tokens.spacingVerticalXS,
+    color: tokens.colorNeutralForeground2,
+  },
+  bubble: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+    borderRadius: tokens.borderRadiusLarge,
+    backgroundColor: tokens.colorBrandBackground2,
+    color: tokens.colorNeutralForeground1,
+    display: "-webkit-box",
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+    userSelect: "text",
+  },
+  clamp: {
+    display: "-webkit-box",
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+  },
+  column: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
+  confirmButtons: { display: "flex", gap: tokens.spacingHorizontalS, justifyContent: "flex-end" },
+  details: {
+    flexGrow: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    userSelect: "text",
+    paddingRight: tokens.spacingHorizontalXS,
+    borderRadius: tokens.borderRadiusMedium,
+    ":focus-visible": {
+      outlineWidth: tokens.strokeWidthThick,
+      outlineStyle: "solid",
+      outlineColor: tokens.colorStrokeFocus2,
+    },
+  },
+  footer: { display: "flex", gap: tokens.spacingHorizontalS, justifyContent: "flex-end" },
+  srOnly: visuallyHidden,
+});
+
+/** Whether the first-use notice was read; only through the pill's own two commands. */
+function useNoticeSeen() {
+  const { bridge } = useServices();
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.localStore(STORE_KEYS.desktopAgentNoticeSeen);
+  const query = useQuery({
+    queryKey,
+    queryFn: () => bridge.agentPill.noticeSeen(),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const mutation = useMutation({
+    mutationFn: () => bridge.agentPill.markNoticeSeen(),
+    onSuccess: () => queryClient.setQueryData(queryKey, true),
+  });
+  return { query, mutation };
+}
+
+export function AgentPill() {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { bridge, appInfo } = useServices();
+  const turn = useDesktopAgentTurn();
+  const noticeSeen = useNoticeSeen();
+  const [task, setTask] = useState("");
+  const [mode, setMode] = useState<AgentMode>("act");
+  const [details, setDetails] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [engaged, setEngaged] = useState(false);
+  const [fading, setFading] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const doneActions = useRef<HTMLDivElement>(null);
+  const detailsLog = useRef<HTMLElement>(null);
+  const ids = useId();
+  const actHintId = `${ids}-act`;
+  const showHintId = `${ids}-show`;
+  const stopHintId = `${ids}-stop`;
+  const logTitleId = `${ids}-log`;
+
+  const { phase } = turn;
+  const lastSay = turn.says.at(-1);
+  const failed = turn.failure !== null;
+  // Unknown while loading counts as read: no flash of the notice.
+  const showNotice = noticeSeen.query.data === false;
+  const pillState: AgentPillState =
+    phase === "input"
+      ? showNotice
+        ? "notice"
+        : "input"
+      : phase === "working"
+        ? lastSay === undefined
+          ? "working"
+          : "working_say"
+        : phase === "confirm"
+          ? "confirm"
+          : details
+            ? "done_details"
+            : "done";
+
+  // The core sizes the window and lets it take the focus; then the outcome
+  // gets it (the agent has finished, so this takes nothing from the app).
+  useEffect(() => {
+    let current = true;
+    void bridge.agentPill
+      .setState(pillState)
+      .then(() => {
+        if (!current) return;
+        if (pillState === "done") doneActions.current?.querySelector("button")?.focus();
+        else if (pillState === "done_details") detailsLog.current?.focus();
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [bridge, pillState]);
+
+  const closePill = useCallback(() => {
+    void bridge.agentPill.hide().catch(() => {});
+    turn.endSession();
+    setTask("");
+    setDetails(false);
+    setFading(false);
+  }, [bridge, turn.endSession]);
+
+  const newTask = useCallback(() => {
+    turn.newTask();
+    setDetails(false);
+    setFading(false);
+    setTimeout(() => field.current?.focus(), 0);
+  }, [turn.newTask]);
+
+  // The shortcut brings the pill up again: a finished task makes room for a new one.
+  useEffect(
+    () =>
+      bridge.agentPill.onShown(() => {
+        if (phase === "done") newTask();
+        else if (phase === "input") field.current?.focus();
+      }),
+    [bridge, phase, newTask],
+  );
+  // Ctrl+Alt+Y / Ctrl+Alt+N: the pill cannot take the focus while it asks.
+  useEffect(() => bridge.agentPill.onConfirmKey((yes) => turn.answer(yes)), [bridge, turn.answer]);
+
+  // A successful outcome fades after a while, then the ink goes and the pill
+  // hides. Never while it is pointed at, focused or was clicked, and never
+  // after a failure: that stays until the person closes it.
+  useEffect(() => {
+    if (phase !== "done" || failed || details || hovered || focused || engaged) return;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const fade = setTimeout(() => {
+      setFading(true);
+      hide = setTimeout(() => {
+        void bridge.agentPill.clearInk().catch(() => {});
+        closePill();
+      }, FADE_MS);
+    }, FADE_AFTER_MS);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(hide);
+      setFading(false);
+    };
+  }, [phase, failed, details, hovered, focused, engaged, bridge, closePill]);
+  useEffect(() => {
+    if (phase !== "done") {
+      setEngaged(false);
+      setHovered(false);
+    }
+  }, [phase]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = task.trim();
+    if (text === "") return;
+    if (showNotice) noticeSeen.mutation.mutate();
+    setTask("");
+    void turn.start(text, mode);
+  };
+
+  const { summary, latest } = turn;
+  const confirmText = turn.confirmLabel || t("desktopAgent.confirmFallback");
+  const announcement =
+    phase === "confirm"
+      ? ""
+      : phase === "done"
+        ? (turn.failure ??
+          (summary === null
+            ? t("desktopAgent.done")
+            : t("desktopAgent.doneWith", { text: plainSummary(summary) })))
+        : phase === "working"
+          ? latest === null
+            ? t("desktopAgent.workingAnnounce")
+            : latest.kind === "say"
+              ? t("desktopAgent.says", { text: latest.text })
+              : t("desktopAgent.inkAnnounce", { text: latest.text })
+          : "";
+  const urgent =
+    phase === "confirm" ? t("desktopAgent.confirmAnnounce", { label: openEnded(confirmText) }) : "";
+
+  // The step log of a long turn (up to a few hundred lines) is built once per change.
+  const logMarkdown = useMemo(
+    () => turn.log.map((line, i) => `${i + 1}. ${line}`).join("\n"),
+    [turn.log],
+  );
+  const stepLabel = t("desktopAgent.step", { count: turn.steps });
+  const workingLine =
+    turn.action ??
+    (turn.progress === "looking" || turn.progress === "acting"
+      ? t(`desktopAgent.phase.${turn.progress}`)
+      : t("desktopAgent.working"));
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc closes the task field; the pointer and focus handlers only pause the fade.
+    <div
+      className={styles.root}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && phase === "input") closePill();
+      }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onPointerDown={() => setEngaged(true)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node && event.currentTarget.contains(next))) setFocused(false);
+      }}
+    >
+      <div className={styles.srOnly} role="status" aria-live="polite">
+        {announcement}
+      </div>
+      <div className={styles.srOnly} role="alert" aria-live="assertive">
+        {urgent}
+      </div>
+      <section
+        className={mergeClasses(styles.card, fading && styles.fading)}
+        aria-label={t("desktopAgent.title")}
+      >
+        {phase === "input" && (
+          <>
+            {showNotice && (
+              <div className={styles.notice}>
+                <Caption1 className={styles.grow}>
+                  {t("desktopAgent.notice", { host: instanceHost(appInfo.platformUrl ?? "") })}
+                </Caption1>
+                <Button
+                  size="small"
+                  appearance="primary"
+                  onClick={() => noticeSeen.mutation.mutate()}
+                >
+                  {t("desktopAgent.noticeRead")}
+                </Button>
+              </div>
+            )}
+            <form className={styles.row} onSubmit={submit}>
+              <ChatBubblesQuestionRegular className={styles.icon} aria-hidden />
+              <Input
+                input={{ ref: field }}
+                className={styles.grow}
+                autoFocus
+                value={task}
+                maxLength={2000}
+                placeholder={t("desktopAgent.taskPlaceholder")}
+                aria-label={t("desktopAgent.task")}
+                onChange={(_, data) => setTask(data.value)}
+              />
+              <fieldset className={styles.modes}>
+                <legend className={styles.srOnly}>{t("desktopAgent.mode")}</legend>
+                <span id={actHintId} className={styles.srOnly}>
+                  {t("desktopAgent.modeActHint")}
+                </span>
+                <span id={showHintId} className={styles.srOnly}>
+                  {t("desktopAgent.modeShowHint")}
+                </span>
+                <ToggleButton
+                  size="small"
+                  shape="rounded"
+                  checked={mode === "act"}
+                  title={t("desktopAgent.modeActHint")}
+                  aria-describedby={actHintId}
+                  onClick={() => setMode("act")}
+                >
+                  {t("desktopAgent.modeAct")}
+                </ToggleButton>
+                <ToggleButton
+                  size="small"
+                  shape="rounded"
+                  checked={mode === "show"}
+                  title={t("desktopAgent.modeShowHint")}
+                  aria-describedby={showHintId}
+                  onClick={() => setMode("show")}
+                >
+                  {t("desktopAgent.modeShow")}
+                </ToggleButton>
+              </fieldset>
+              <Button type="submit" appearance="primary" size="small" disabled={task.trim() === ""}>
+                {t("desktopAgent.start")}
+              </Button>
+            </form>
+          </>
+        )}
+
+        {phase === "working" && (
+          <>
+            {lastSay !== undefined && (
+              // Plain text: what Nibdive says is model output.
+              <Text className={styles.bubble}>{lastSay}</Text>
+            )}
+            <div className={styles.row}>
+              <Spinner size="tiny" aria-hidden />
+              <div className={mergeClasses(styles.column, styles.grow)}>
+                <Text className={styles.ellipsis} title={workingLine}>
+                  {workingLine}
+                </Text>
+                {turn.steps > 0 && <Caption1 className={styles.muted}>{stepLabel}</Caption1>}
+              </div>
+              <span id={stopHintId} className={styles.srOnly}>
+                {t("desktopAgent.stopHint")}
+              </span>
+              <Button
+                appearance="primary"
+                icon={<StopRegular />}
+                aria-describedby={stopHintId}
+                onClick={turn.stop}
+              >
+                {t("desktopAgent.stop")}
+              </Button>
+            </div>
+          </>
+        )}
+
+        {phase === "confirm" && (
+          <>
+            <Subtitle2>{t("desktopAgent.confirmTitle")}</Subtitle2>
+            <Text className={mergeClasses(styles.clamp, styles.grow)}>{confirmText}</Text>
+            <div className={styles.confirmButtons}>
+              <Button onClick={() => turn.answer(false)}>{t("desktopAgent.noKey")}</Button>
+              <Button appearance="primary" onClick={() => turn.answer(true)}>
+                {t("desktopAgent.yesKey")}
+              </Button>
+            </div>
+          </>
+        )}
+
+        {phase === "done" && !details && (
+          <div className={styles.row}>
+            <div className={mergeClasses(styles.clamp, styles.grow)}>
+              {turn.failure !== null ? (
+                <Text>{turn.failure}</Text>
+              ) : summary !== null ? (
+                <MarkdownView markdown={summary} />
+              ) : (
+                <Text>{t("desktopAgent.doneNoSummary")}</Text>
+              )}
+            </div>
+            <div ref={doneActions} className={styles.column}>
+              <Button size="small" onClick={() => setDetails(true)}>
+                {t("desktopAgent.details")}
+              </Button>
+              <Button size="small" appearance="primary" onClick={newTask}>
+                {t("desktopAgent.newTask")}
+              </Button>
+            </div>
+            <Button
+              size="small"
+              appearance="subtle"
+              icon={<DismissRegular />}
+              aria-label={t("desktopAgent.close")}
+              title={t("desktopAgent.close")}
+              onClick={closePill}
+            />
+          </div>
+        )}
+
+        {phase === "done" && details && (
+          <>
+            {/* Focusable so the log of a long turn scrolls with the keyboard. */}
+            <section
+              ref={detailsLog}
+              className={styles.details}
+              aria-labelledby={logTitleId}
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard.
+              tabIndex={0}
+            >
+              {turn.failure !== null ? (
+                <Text>{turn.failure}</Text>
+              ) : (
+                summary !== null && <MarkdownView markdown={summary} />
+              )}
+              <Subtitle2 id={logTitleId}>{t("desktopAgent.detailsTitle")}</Subtitle2>
+              {turn.log.length > 0 ? (
+                <MarkdownView markdown={logMarkdown} />
+              ) : (
+                <Caption1 className={styles.muted}>{t("desktopAgent.noSteps")}</Caption1>
+              )}
+            </section>
+            <div className={styles.footer}>
+              <Button size="small" onClick={closePill}>
+                {t("desktopAgent.close")}
+              </Button>
+              <Button size="small" appearance="primary" onClick={newTask}>
+                {t("desktopAgent.newTask")}
+              </Button>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

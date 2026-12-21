@@ -267,6 +267,100 @@ export interface FoldersBridge {
   readText(grant: string, path: string): Promise<string | null>;
 }
 
+/** One `screen_act` `tool_request` of a desktop-agent turn, as the pill hands it on. */
+export interface ScreenToolRequest extends LocalToolRequest {
+  /** The event's `confirm` (`always`); absent when no yes is needed. */
+  confirm?: string;
+  /** The person said yes in the pill (always `false` without `confirm`). */
+  confirmed: boolean;
+}
+
+/**
+ * Nibdive's hands (docs/architecture.md#nibdive): the
+ * core executes a `screen_act` batch, posts the answer (and a frame, only
+ * when the screen changed) to the platform itself and tells the web view
+ * `{ok, code}` only. Frames never enter the web view.
+ */
+export interface ScreenBridge {
+  /** Never rejects for a refused or failed batch: that is `{ok: false, code}`, already answered. */
+  execute(request: ScreenToolRequest): Promise<LocalToolOutcome>;
+  /** Stops the running batch, lets go of held keys and removes the ink. */
+  stop(): Promise<void>;
+}
+
+/** What the pill window shows; decides its size and focusability (`PillState` in the core). */
+export type AgentPillState =
+  | "input"
+  | "notice"
+  | "working"
+  | "working_say"
+  | "confirm"
+  | "done"
+  | "done_details";
+
+/** A mark's text for the live region (`InkLine` in the core). */
+export interface AgentInkLine {
+  kind: "point" | "box" | "arrow" | "note";
+  text: string;
+}
+
+/** What the agent said since the last pull and the texts of the marks standing now. */
+export interface AgentPillMessages {
+  says: string[];
+  ink: AgentInkLine[];
+}
+
+/** The agent pill window's link to the core (its capability `agent-pill`). */
+export interface AgentPillBridge {
+  setState(state: AgentPillState): Promise<void>;
+  /** Hides the pill; a running turn is stopped and the ink goes. */
+  hide(): Promise<void>;
+  /** Drains the `say` texts; the event that asks for it carries no payload. */
+  messages(): Promise<AgentPillMessages>;
+  /** Whether the first-use notice was read (the pill's only read of the local store). */
+  noticeSeen(): Promise<boolean>;
+  /** Remembers that the first-use notice was read (the pill's only write). */
+  markNoticeSeen(): Promise<void>;
+  /** Removes the ink and its window (the done state faded). */
+  clearInk(): Promise<void>;
+  /**
+   * Marks, in the ink window, where the call waiting for the person's yes
+   * would act (`args` of the `screen_act`): numbered crosshairs, so the
+   * person sees the real targets and not only the model's words. `null`
+   * removes the preview.
+   */
+  previewTargets(args: Record<string, unknown> | null): Promise<void>;
+  /** The messages changed (`agent-pill:changed`). Returns the unsubscribe. */
+  onChanged(listener: () => void): () => void;
+  /** The shortcut brought the pill up again (`agent-pill:shown`). Returns the unsubscribe. */
+  onShown(listener: () => void): () => void;
+  /**
+   * Ctrl+Alt+Y / Ctrl+Alt+N while a confirmation is pending. The core keeps
+   * the answer; its event (`agent-pill:confirm-key`) carries nothing, and the
+   * bridge pulls the answer (`agent_pill_confirm_key`) before it calls
+   * `listener`, so an event another window emits approves nothing. Returns
+   * the unsubscribe.
+   */
+  onConfirmKey(listener: (yes: boolean) => void): () => void;
+}
+
+/** One mark in the ink window's CSS pixels (`InkItem` in the core). Texts are plain text. */
+export type AgentInkItem =
+  | { kind: "point"; x: number; y: number; label?: string }
+  | { kind: "box"; x: number; y: number; w: number; h: number; label?: string }
+  | { kind: "arrow"; x1: number; y1: number; x2: number; y2: number; label?: string }
+  | { kind: "note"; x: number; y: number; text: string }
+  /** A confirmation's preview: where action `n` would act. Not model text. */
+  | { kind: "target"; x: number; y: number; n: number }
+  | { kind: "target_arrow"; x1: number; y1: number; x2: number; y2: number; n: number };
+
+/** The ink window's link to the core: it pulls the marks when told they changed. */
+export interface AgentInkBridge {
+  get(): Promise<{ items: AgentInkItem[] }>;
+  /** The marks changed (`agent-ink:changed`, no payload). Returns the unsubscribe. */
+  onChanged(listener: () => void): () => void;
+}
+
 /** Open set on the wire (`timer.state` of a turn); the core sends these three. */
 export type LearningTimerState = "running" | "paused" | "done";
 
@@ -357,6 +451,17 @@ export const STORE_KEYS = {
   telemetryId: "settings.telemetry_id",
   /** `number`, Unix milliseconds: when the last usage report went out. */
   telemetryLastSent: "settings.telemetry_last_sent",
+  /** `boolean`, default off: Nibdive's shortcut (`pill::enabled`, `keys::DESKTOP_AGENT`). */
+  desktopAgent: "settings.desktop_agent",
+  /** `string`, one of `AGENT_SHORTCUTS` (`pill::SHORTCUTS`). */
+  desktopAgentShortcut: "settings.desktop_agent_shortcut",
+  /** `string`, an `OverlayPosition` (`keys::DESKTOP_AGENT_POSITION`). */
+  desktopAgentPosition: "settings.desktop_agent_position",
+  /**
+   * `boolean`: the person read Nibdive's first-use notice. The pill reaches
+   * it only through `agentPill.noticeSeen` / `markNoticeSeen` (it has no store access).
+   */
+  desktopAgentNoticeSeen: "ui.desktop_agent_notice_seen",
 } as const;
 
 /** What the core's background poller and toasts tell the UI. */
@@ -386,6 +491,12 @@ export interface PlatformBridge {
   /** Text files the editor opens and saves back. */
   readonly documents: DocumentsBridge;
   readonly folders: FoldersBridge;
+  /** Nibdive's hands (`computer_use`). */
+  readonly screen: ScreenBridge;
+  /** The agent pill window's link to the core. */
+  readonly agentPill: AgentPillBridge;
+  /** The agent ink window's link to the core. */
+  readonly agentInk: AgentInkBridge;
   /** The Lerneinheit timer of the Lernbegleitung. */
   readonly timer: TimerBridge;
   /** Push-to-talk dictation (docs/architecture.md#dictation). */

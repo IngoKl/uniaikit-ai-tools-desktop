@@ -46,6 +46,9 @@ export default defineConfig(({ mode }) => ({
         quickBar: fileURLToPath(new URL("./quick-bar.html", import.meta.url)),
         // Nib on the desktop: the optional pet window.
         nibPet: fileURLToPath(new URL("./nib-pet.html", import.meta.url)),
+        // Nibdive: its pill and the full-monitor ink window.
+        agentPill: fileURLToPath(new URL("./agent-pill.html", import.meta.url)),
+        agentInk: fileURLToPath(new URL("./agent-ink.html", import.meta.url)),
       },
     },
   },

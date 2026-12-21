@@ -87,6 +87,19 @@ pub enum ToolCode {
     UnknownTool,
     BadArguments,
     IoError,
+    /// Nibdive (`screen_agent/`): the person moved the mouse or
+    /// pressed keys while the agent worked; the turn should stop.
+    UserTookOver,
+    /// Nibdive: the person pressed Stopp or Esc Esc.
+    Stopped,
+    /// Nibdive: a password manager or a credential prompt is in
+    /// front; nothing was captured.
+    SensitiveWindow,
+    /// Nibdive: the screen could not be captured.
+    CaptureFailed,
+    /// Nibdive: the program in front is not the `expect_app` of the call;
+    /// nothing more ran. Not the turn's end: the platform takes a fresh look.
+    AppChanged,
 }
 
 impl ToolCode {
@@ -104,6 +117,11 @@ impl ToolCode {
             Self::UnknownTool => "unknown_tool",
             Self::BadArguments => "bad_arguments",
             Self::IoError => "io_error",
+            Self::UserTookOver => "user_took_over",
+            Self::Stopped => "stopped",
+            Self::SensitiveWindow => "sensitive_window",
+            Self::CaptureFailed => "capture_failed",
+            Self::AppChanged => "app_changed",
         }
     }
 }

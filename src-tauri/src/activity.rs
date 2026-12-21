@@ -15,6 +15,9 @@
 //!   never toast: their answer shows where they were asked.
 //! - [`QuickBarTarget`] (`features.quick_bar`): asks nothing; the switch alone
 //!   registers or drops the quick bar's shortcut (`quick_bar.rs`).
+//! - [`ComputerUseTarget`] (`features.computer_use`): asks nothing; the switch
+//!   alone registers or drops Nibdive's shortcut
+//!   (`screen_agent/pill.rs`).
 //! - [`NibPetTarget`] (`features.nib`): the switch lets Nib's desktop
 //!   window show (`nib_pet.rs`); while the person has that window on, it
 //!   also reads Nib's profile (`GET /api/v1/assistants/nib/`) for the
@@ -279,6 +282,30 @@ impl PollTarget for QuickBarTarget {
 
     fn disabled(&self, sink: &dyn Sink) {
         sink.quick_bar(false);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Nibdive's switch.
+
+/// Reports `features.computer_use`; the agent's shortcut follows it
+/// (`screen_agent/pill.rs`).
+pub struct ComputerUseTarget;
+
+impl PollTarget for ComputerUseTarget {
+    fn feature(&self) -> &'static str {
+        "computer_use"
+    }
+
+    fn poll<'a>(&'a self, ctx: &'a Ctx<'a>) -> BoxFuture<'a, Result<Outcome, PollError>> {
+        Box::pin(async move {
+            ctx.sink.computer_use(true);
+            Ok(Outcome::Again(Some(CONFIG_TTL)))
+        })
+    }
+
+    fn disabled(&self, sink: &dyn Sink) {
+        sink.computer_use(false);
     }
 }
 

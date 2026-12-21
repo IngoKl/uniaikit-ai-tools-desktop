@@ -10,6 +10,7 @@ import type {
   InstanceCandidate,
   PlatformBridge,
   SaveFormat,
+  ScreenToolRequest,
   TimerBridge,
   UpdatesBridge,
 } from "./bridge";
@@ -25,6 +26,7 @@ import { createFakeDictation } from "./fakeDictation";
 import { createFakeDocuments, type FakeDocumentsOptions } from "./fakeDocuments";
 import { createFakeFolders, type FakeFolder } from "./fakeFolders";
 import { createFakeMeetings } from "./fakeMeetings";
+import { createFakeScreenAgent, type FakeScreenAgent } from "./fakeScreenAgent";
 import { createFakeTimer } from "./fakeTimer";
 import { createFakeUpdates } from "./fakeUpdates";
 import { parseInstanceAddress } from "./instanceAddress";
@@ -67,6 +69,8 @@ export interface BrowserBridgeOptions {
   events?: BrowserAppEvents;
   /** Stands in for the updater; defaults to `createFakeUpdates` (up to date). */
   updates?: UpdatesBridge;
+  /** Stands in for Nibdive's core side; defaults to `createFakeScreenAgent()`. */
+  screenAgent?: FakeScreenAgent;
 }
 
 /** Saves through the browser's download, the closest a web page gets to a file. */
@@ -102,8 +106,40 @@ function bridgeError(code: string, message = ""): BridgeError {
 
 const folderHeaders = {
   Authorization: `Bearer ${MOCK_TOKEN}`,
-  "X-UniAiKit-Client": "desktop/0.0.0 (browser; caps=local_folders)",
+  "X-UniAiKit-Client": "desktop/0.0.0 (browser; caps=local_folders,computer_use)",
 };
+
+/**
+ * Posts a `screen_act` answer the way the core does, without a frame: the
+ * stand-in captures nothing, so it always answers `changed: false`.
+ */
+export function postScreenAnswer(
+  fetchImpl: (request: Request) => Promise<Response>,
+  platformUrl: () => string | null = () => MOCK_PLATFORM_URL,
+) {
+  return async (
+    request: ScreenToolRequest,
+    outcome: { ok: boolean; code?: string },
+  ): Promise<void> => {
+    const form = new FormData();
+    form.set("call_id", request.callId);
+    form.set("outcome", outcome.ok ? "ok" : "error");
+    if (outcome.ok) {
+      const actions = (request.args.actions as unknown[] | undefined)?.length ?? 0;
+      form.set("result", JSON.stringify({ done: actions, changed: false }));
+    } else {
+      form.set("error_code", outcome.code ?? "device_error");
+    }
+    const base = platformUrl() ?? MOCK_PLATFORM_URL;
+    await fetchImpl(
+      new Request(`${base}/api/v1/runs/${request.runId}/tool-results/`, {
+        method: "POST",
+        body: form,
+        headers: folderHeaders,
+      }),
+    );
+  };
+}
 
 export function createBrowserBridge(options: BrowserBridgeOptions = {}): PlatformBridge {
   const storage = options.storage ?? window.sessionStorage;
@@ -116,6 +152,12 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const signedIn = () => storage.getItem(SESSION_KEY) === "1";
   const store = createBrowserStore(storage);
   const events = options.events ?? createBrowserAppEvents();
+  const screenAgent =
+    options.screenAgent ??
+    createFakeScreenAgent({
+      post: postScreenAnswer(fetchImpl, currentInstance),
+      noticeStore: store,
+    });
   const useRealFolders =
     options.realFolders ??
     (options.chooseFolder === undefined && import.meta.env.MODE !== "test" && canPickFolders());
@@ -227,6 +269,9 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
           ...folderTransport,
           ...(options.chooseFolder && { chooseFolder: options.chooseFolder }),
         }),
+    screen: screenAgent.screen,
+    agentPill: screenAgent.agentPill,
+    agentInk: screenAgent.agentInk,
     timer: options.timer ?? createFakeTimer({ storage }),
     dictation: options.dictation ?? createFakeDictation(),
     meetings: options.meetings ?? createFakeMeetings(),

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "agent-ink",
+  "description": "Nibdive's ink window (src-tauri/src/screen_agent/ink.rs): a transparent, click-through, capture-excluded window over the run's monitor that draws the agent's marks. It listens to the payload-less agent-ink:changed event (emitted to this window by name; events are not isolated between windows, so the ink never travels in one) and pulls the marks, in its own CSS pixels, with agent_ink_get, the one command only this window may call. Nothing else: no HTTP, no session, no store, no window control, no other command.",
+  "windows": ["agent-ink"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-agent-ink-get"]
+}

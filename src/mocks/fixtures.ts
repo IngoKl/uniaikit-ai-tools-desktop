@@ -39,6 +39,7 @@ export const clientConfig: ClientConfig = {
     dictation_cleanup: true,
     editor: true,
     meeting_recorder: true,
+    computer_use: true,
     telemetry: true,
   },
   upload: { max_file_bytes: 25 * 1024 * 1024, max_files_per_run: 5 },

@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "agent-pill",
+  "description": "Nibdive's pill window (src-tauri/src/screen_agent/pill.rs): the person types a task, the pill starts the platform's turn and reads its stream (session and token like the quick bar, HTTP scope for the instance added at runtime with the main window's, src-tauri/src/lib.rs), hands each screen_act request to the core (screen_execute: the core executes it, posts the answer itself and returns only ok and a code, never a frame), stops the agent (screen_stop), switches its own size and focusability (agent_pill_set_state), hides itself (agent_pill_hide, which also stops a running turn), pulls what the agent said and the marks' texts (agent_pill_messages) when its payload-less agent-pill events arrive, pulls the answer of a Ctrl+Alt+Y / Ctrl+Alt+N press that the core recorded (agent_pill_confirm_key; the agent-pill:confirm-key event carries no answer, so another window that emits it approves nothing), removes the ink when the done state fades (agent_ink_clear) and marks where a call waiting for the person's yes would act (agent_ink_preview: the targets only, never model text). Like every listening window it could also hear events emitted to main, which carry nothing sensitive (.claude/rules/rust-core.md). It reads and sets only the flag that the first-use notice was read (agent_pill_notice_seen, agent_pill_mark_notice_seen); no store_get or store_set, so no other local data. Nothing else: no ink content (only the ink window reads it), no sign-in or sign-out, no instance change, no local folders, no timer, no dictation.",
+  "windows": ["agent-pill"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-app-info",
+    "allow-auth-access-token",
+    "allow-auth-refresh",
+    "allow-auth-has-session",
+    "allow-screen-execute",
+    "allow-screen-stop",
+    "allow-agent-pill-set-state",
+    "allow-agent-pill-hide",
+    "allow-agent-pill-messages",
+    "allow-agent-pill-confirm-key",
+    "allow-agent-pill-notice-seen",
+    "allow-agent-pill-mark-notice-seen",
+    "allow-agent-ink-clear",
+    "allow-agent-ink-preview"
+  ]
+}

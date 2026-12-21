@@ -122,6 +122,8 @@ pub trait Sink: Send + Sync {
     }
     /// The platform's quick bar switch for the person.
     fn quick_bar(&self, _offered: bool) {}
+    /// The platform's Nibdive switch (`features.computer_use`).
+    fn computer_use(&self, _offered: bool) {}
     /// The platform's Nib switch for the person, for Nib's desktop window.
     fn nib_pet(&self, _offered: bool) {}
     /// Nib's equipped skin (`equipped_outfit`), for Nib's desktop window.
@@ -192,6 +194,7 @@ pub fn targets() -> Vec<Box<dyn PollTarget>> {
         Box::new(crate::activity::CreditsTarget::default()),
         Box::new(crate::activity::RunsTarget::default()),
         Box::new(crate::activity::QuickBarTarget),
+        Box::new(crate::activity::ComputerUseTarget),
         Box::new(crate::activity::NibPetTarget),
         Box::new(crate::reminders::CalendarTarget::default()),
     ]
@@ -723,6 +726,7 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     tray::set_credits(app, None);
     tray::set_running(app, None);
     crate::quick_bar::shutdown(app);
+    crate::screen_agent::pill::shutdown(app);
     crate::nib_pet::shutdown(app);
     crate::reminders::shutdown(app);
 }
@@ -797,6 +801,10 @@ impl Sink for CoreSink {
 
     fn quick_bar(&self, offered: bool) {
         crate::quick_bar::set_offered(&self.app, offered);
+    }
+
+    fn computer_use(&self, offered: bool) {
+        crate::screen_agent::pill::set_offered(&self.app, offered);
     }
 
     fn nib_pet(&self, offered: bool) {

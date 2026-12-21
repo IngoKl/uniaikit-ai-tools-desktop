@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-pill-messages"
+description = "Enables the agent_pill_messages command without any pre-configured scope."
+commands.allow = ["agent_pill_messages"]
+
+[[permission]]
+identifier = "deny-agent-pill-messages"
+description = "Denies the agent_pill_messages command without any pre-configured scope."
+commands.deny = ["agent_pill_messages"]

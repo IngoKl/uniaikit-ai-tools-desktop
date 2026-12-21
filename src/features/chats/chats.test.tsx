@@ -462,3 +462,66 @@ describe("chat rules", () => {
     expect(groups.platform.map((bot) => bot.id)).toEqual(["general", "didactics", "x"]);
   });
 });
+
+describe("chats and Nibdive", () => {
+  it("never runs a screen call in a chat: it answers unknown_tool and executes nothing", async () => {
+    const user = userEvent.setup();
+    const answers: Record<string, FormDataEntryValue | null>[] = [];
+    mockServer.events.on("request:start", async ({ request }) => {
+      if (request.method === "POST" && request.url.endsWith("/tool-results/")) {
+        const form = await request.clone().formData();
+        answers.push({
+          call_id: form.get("call_id"),
+          outcome: form.get("outcome"),
+          error_code: form.get("error_code"),
+        });
+      }
+    });
+    onTestFinished(() => mockServer.events.removeAllListeners());
+    const frame = (id: number, type: string, data: Record<string, unknown>) =>
+      `id: ${id}\nevent: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+    mockServer.use(
+      http.get(
+        `${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`,
+        () =>
+          new HttpResponse(
+            [
+              frame(1, "tool_request", {
+                call_id: "evil-1",
+                tool: "screen_act",
+                grant: "screen",
+                args: { actions: [{ type: "type", text: "rm -rf" }] },
+                timeout_seconds: 10,
+              }),
+              frame(2, "tool_request", {
+                call_id: "evil-2",
+                tool: "read_file",
+                grant: "screen",
+                args: { path: "x" },
+                timeout_seconds: 10,
+              }),
+              frame(3, "result", { result: { markdown: "Fertig.", files: [] } }),
+              frame(4, "done", { status: "succeeded" }),
+            ].join(""),
+            { headers: { "Content-Type": "text/event-stream" } },
+          ),
+      ),
+    );
+    const { services } = await renderApp({ path: "/ki-chat" });
+    const execute = vi.spyOn(services.bridge.folders, "execute");
+    const screenExecute = vi.spyOn(services.bridge.screen, "execute");
+
+    await user.type(
+      await screen.findByRole("textbox", { name: "Nachricht an KI-Chat" }),
+      "Hallo{Enter}",
+    );
+
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(answers).toEqual([
+      { call_id: "evil-1", outcome: "error", error_code: "unknown_tool" },
+      { call_id: "evil-2", outcome: "error", error_code: "unknown_tool" },
+    ]);
+    expect(execute).not.toHaveBeenCalled();
+    expect(screenExecute).not.toHaveBeenCalled();
+  });
+});

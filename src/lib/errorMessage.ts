@@ -203,3 +203,40 @@ export function updateErrorMessage(t: TFunction, error: unknown): string {
       return t("updates.failed");
   }
 }
+
+/** Codes of a Nibdive turn (open set) that have their own sentence. */
+const DESKTOP_AGENT_CODES = [
+  "user_took_over",
+  "sensitive_window",
+  "capture_failed",
+  // A tool answer, not the turn's end; worded in case a turn error carries it.
+  "app_changed",
+  "device_unanswered",
+  "device_error",
+  "no_response",
+  "no_progress",
+  "step_limit",
+  "time_limit",
+  "mode_violation",
+  "computer_use_disabled",
+  "computer_use_unavailable",
+  "turn_in_progress",
+  "insufficient_credits",
+] as const;
+
+/**
+ * Why a Nibdive turn ended without a result: the server's own
+ * words when it sent any (they are already in the person's language), else
+ * a sentence for the code.
+ */
+export function desktopAgentErrorMessage(
+  t: TFunction,
+  error: { code: string; message: string } | null,
+): string {
+  if (error === null) return t("errors.generic");
+  if (error.message !== "") return error.message;
+  // Stopp, Esc Esc and a canceled run read the same.
+  if (error.code === "stopped" || error.code === "canceled") return t("desktopAgent.stopped");
+  const code = DESKTOP_AGENT_CODES.find((known) => known === error.code);
+  return code === undefined ? runErrorMessage(t, error) : t(`desktopAgent.errors.${code}`);
+}

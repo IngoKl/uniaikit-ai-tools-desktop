@@ -28,9 +28,10 @@ export interface Services {
 
 /**
  * Capabilities this build announces in `X-UniAiKit-Client`. `local_folders`:
- * it runs the folder tools of a `tool_request`.
+ * it runs the folder tools of a `tool_request`; `computer_use`: it runs the
+ * `screen_act` calls of Nibdive (`CAPABILITIES` in `http.rs`).
  */
-const CAPABILITIES: readonly string[] = ["local_folders"];
+const CAPABILITIES: readonly string[] = ["local_folders", "computer_use"];
 
 export async function createServices(
   bridge: PlatformBridge,

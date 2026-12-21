@@ -31,7 +31,7 @@ pub const CLIENT_HEADER: &str = "X-UniAiKit-Client";
 
 /// What this build can do, for `caps=` in [`CLIENT_HEADER`].
 /// Keep in step with `CAPABILITIES` in `src/app/services.tsx`.
-pub const CAPABILITIES: &str = "local_folders";
+pub const CAPABILITIES: &str = "local_folders,computer_use";
 
 /// The OS part of [`CLIENT_HEADER`].
 pub fn os_description() -> String {
@@ -267,7 +267,10 @@ mod tests {
     #[test]
     fn client_header_names_version_os_and_capabilities() {
         let header = client_header(&"1.2.3");
-        assert_eq!(header, format!("desktop/1.2.3 ({}; caps=local_folders)", os_description()));
+        assert_eq!(
+            header,
+            format!("desktop/1.2.3 ({}; caps=local_folders,computer_use)", os_description())
+        );
     }
 
     #[test]
