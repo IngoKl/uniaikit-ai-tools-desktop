@@ -643,7 +643,8 @@ impl Meetings {
         Ok(view(&dir, &meeting))
     }
 
-    /// Moves the recording's folder to the Recycle Bin.
+    /// Deletes the recording's folder for good (audio parts, transcript,
+    /// analyses, meeting document); nothing goes to the Recycle Bin.
     pub fn delete(&self, app: &AppHandle, root: &Path, id: &str) -> Result<(), MeetingCode> {
         let dir = Self::dir(root, id)?;
         if self.active_id().as_deref() == Some(id) {
@@ -652,8 +653,8 @@ impl Meetings {
         if self.job_running(id) {
             return Err(MeetingCode::TranscriptionRunning);
         }
-        trash::delete(&dir).map_err(|error| {
-            log::warn!("a recording could not be moved to the Recycle Bin: {error}");
+        storage::delete_recording(&dir).map_err(|error| {
+            log::warn!("a recording could not be deleted: {:?}", error.kind());
             MeetingCode::FileWriteFailed
         })?;
         changed(app, id, None);

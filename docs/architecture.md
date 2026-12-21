@@ -227,7 +227,7 @@ only while it is unchanged on disk (`file_changed` otherwise), and only text
 Records the microphone and optionally the PC's sound, written to disk as it
 arrives. Recordings are kept per instance and account under
 `<instance>\meetings\<account>\` and, unlike the store, **survive
-sign-out**; only the person deletes them (to the Recycle Bin), except the
+sign-out**; only the person deletes them (for good, not to the Recycle Bin), except the
 audio, which the core deletes 30 days after the recording began (a sweep at
 startup; the transcript and analyses stay and the recording keeps its length).
 Nib's transcript likewise drops messages older than 30 days. Transcription runs on the platform

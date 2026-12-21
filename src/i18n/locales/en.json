@@ -1434,7 +1434,7 @@
       "reveal": "Show in Explorer",
       "delete": "Delete",
       "deleteTitle": "Delete recording?",
-      "deleteText": "“{{title}}” is moved to the Recycle Bin with its transcript and analyses.",
+      "deleteText": "“{{title}}” is deleted for good with its audio, transcript and analyses. This cannot be undone.",
       "interrupted": "This recording ended unexpectedly, for example because the PC crashed. Everything up to the last save is kept.",
       "stillRecording": "This recording is still running. Stop it to transcribe it."
     },

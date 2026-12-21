@@ -312,6 +312,17 @@ pub fn sweep_audio(base: &Path, max_age: Duration, now_ms: u64) {
     }
 }
 
+/// Deletes a recording for good: its folder with the audio parts, the
+/// transcript and its pieces, the analyses and the meeting document. Not
+/// the Recycle Bin: nothing of the recording stays recoverable there. A
+/// folder that is already gone counts as deleted.
+pub fn delete_recording(dir: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(dir) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// The recordings' folders under an account's root (those with a `meeting.json`).
 pub fn meeting_dirs(root: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(root) else { return Vec::new() };
@@ -441,6 +452,31 @@ mod tests {
         assert!(read_meeting(&old).is_ok_and(|m| m.state == State::Saved));
         assert_eq!(audio_parts(&young).len(), 1);
         assert_eq!(audio_parts(&live).len(), 1, "a recording in progress is never swept");
+    }
+
+    #[test]
+    fn a_deleted_recording_is_gone_with_every_file() {
+        let base = TempDir::new();
+        let dir = base.0.as_path().join("account").join("gone");
+        fs::create_dir_all(dir.join(TRANSCRIPT_DIR)).unwrap_or_default();
+        fs::create_dir_all(dir.join(ANALYSES_DIR)).unwrap_or_default();
+        let meeting = MeetingFile::new("gone".into(), "T".into(), 1, Sources::default());
+        write_meeting(&dir, &meeting).unwrap_or_default();
+        fs::write(dir.join(audio_name(1)), wav::header(0)).unwrap_or_default();
+        fs::write(dir.join(audio_name(2)), wav::header(0)).unwrap_or_default();
+        fs::write(dir.join(TRANSCRIPT_FILE), "Hallo").unwrap_or_default();
+        fs::write(dir.join(TRANSCRIPT_DIR).join("piece-0001.md"), "Hallo").unwrap_or_default();
+        fs::write(dir.join(ANALYSES_DIR).join("a.md"), "Notiz").unwrap_or_default();
+        fs::write(dir.join("recording.meeting.json"), "{}").unwrap_or_default();
+        let keep = base.0.as_path().join("account").join("keep");
+        fs::create_dir_all(&keep).unwrap_or_default();
+        fs::write(keep.join(MEETING_FILE), "{}").unwrap_or_default();
+
+        assert!(delete_recording(&dir).is_ok());
+
+        assert!(!dir.exists(), "the whole folder is gone");
+        assert!(keep.join(MEETING_FILE).is_file(), "other recordings stay");
+        assert!(delete_recording(&dir).is_ok(), "a second delete is not an error");
     }
 
     #[test]

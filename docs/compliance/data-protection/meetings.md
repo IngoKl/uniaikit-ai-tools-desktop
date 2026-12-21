@@ -18,12 +18,12 @@ transcript is [Meetings](../../../../uniaikit-ai-tools/docs/compliance/data-prot
 
 ## What Is Recorded and Kept
 
-| Data                                                                                                                     | Where                                                                                   | Kept                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The microphone and, if chosen, the PC's sound (WASAPI loopback), mixed to 16 kHz mono WAV, written to disk as it arrives | `%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\meetings\<account key>\<recording>\` | 30 days from the start of the recording (deleted at app start), or earlier by the person deleting the recording (to the Recycle Bin); it survives sign-out |
-| The recording's title, state, sources and the transcription plan                                                         | `meeting.json` in the same folder                                                       | With the recording                                                                                                                                         |
-| The transcript, as parts and joined, and the saved analyses (minutes, action items, summaries)                           | Files in the same folder                                                                | With the recording                                                                                                                                         |
-| For a shared recording: the platform's id, the revision of the last sync and a hash of the content                       | `meeting.json`, `recording.meeting.json`                                                | With the recording                                                                                                                                         |
+| Data                                                                                                                     | Where                                                                                   | Kept                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The microphone and, if chosen, the PC's sound (WASAPI loopback), mixed to 16 kHz mono WAV, written to disk as it arrives | `%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\meetings\<account key>\<recording>\` | 30 days from the start of the recording (deleted at app start), or earlier by the person deleting the recording (deleted for good, not to the Recycle Bin: `storage::delete_recording`); it survives sign-out |
+| The recording's title, state, sources and the transcription plan                                                         | `meeting.json` in the same folder                                                       | With the recording                                                                                                                                                                                            |
+| The transcript, as parts and joined, and the saved analyses (minutes, action items, summaries)                           | Files in the same folder                                                                | With the recording                                                                                                                                                                                            |
+| For a shared recording: the platform's id, the revision of the last sync and a hash of the content                       | `meeting.json`, `recording.meeting.json`                                                | With the recording                                                                                                                                                                                            |
 
 The recorder runs at most 8 hours and stops before the disk is full. A recording
 found unfinished at the next start comes back as interrupted. The account key
@@ -66,8 +66,9 @@ diesem PC.“ and, locally, „Das Audio bleibt auf diesem PC“).
   transcript and analyses stay until the person deletes the recording, and the
   window is not a setting (`src-tauri/src/meetings/storage.rs`,
   [Retention](retention.md)).
-- A deleted recording goes to the Recycle Bin, so the audio stays recoverable
-  there until it is emptied (`src-tauri/src/meetings/mod.rs`).
+- A deleted recording is removed with the file system's ordinary delete, not
+  overwritten: the freed disk blocks can be recovered with forensic tools until
+  they are reused (`src-tauri/src/meetings/storage.rs`).
 - The audio is not encrypted by the app.
 - The app collects no consent and records no attendee list.
 

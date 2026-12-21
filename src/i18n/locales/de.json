@@ -1434,7 +1434,7 @@
       "reveal": "Im Explorer zeigen",
       "delete": "Löschen",
       "deleteTitle": "Aufnahme löschen?",
-      "deleteText": "„{{title}}“ wird mit Transkript und Auswertungen in den Papierkorb verschoben.",
+      "deleteText": "„{{title}}“ wird mit Audio, Transkript und Auswertungen endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
       "interrupted": "Diese Aufnahme wurde unerwartet beendet, etwa weil der PC abgestürzt ist. Alles bis zum letzten Speichern ist erhalten.",
       "stillRecording": "Diese Aufnahme läuft noch. Beende sie, um sie zu verschriftlichen."
     },
