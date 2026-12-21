@@ -3957,6 +3957,8 @@ export interface components {
       missing_assessments: number;
       /** @description Required tasks whose grade waits for Lehrende. */
       pending_assessments: number;
+      /** @description Flashcards blocks on the way whose number of learned cards the person has not reached yet; while any is open the course does not complete. `deck_ids` names the decks. */
+      unmet_goals: number;
       unseen_steps: number;
     };
     CourseDetail: components["schemas"]["Success"] & components["schemas"]["CourseView"];

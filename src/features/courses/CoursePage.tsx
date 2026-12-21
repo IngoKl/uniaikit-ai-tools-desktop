@@ -338,6 +338,9 @@ function Completion({ course, completed }: { course: CourseView; completed: bool
     completion.pending_assessments > 0
       ? t("courses.completion.pending", { count: completion.pending_assessments })
       : null,
+    completion.unmet_goals > 0
+      ? t("courses.completion.goals", { count: completion.unmet_goals })
+      : null,
     completion.unseen_steps > 0
       ? t("courses.completion.unseen", { count: completion.unseen_steps })
       : null,

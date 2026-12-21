@@ -743,6 +743,8 @@
       "missing_other": "{{count}} tasks are still open",
       "pending_one": "{{count}} task is waiting to be graded by instructors",
       "pending_other": "{{count}} tasks are waiting to be graded by instructors",
+      "goals_one": "You have not reached {{count}} flashcard goal yet",
+      "goals_other": "You have not reached {{count}} flashcard goals yet",
       "unseen_one": "You have not seen {{count}} step yet",
       "unseen_other": "You have not seen {{count}} steps yet",
       "certificate": "Open Certificate in Browser",

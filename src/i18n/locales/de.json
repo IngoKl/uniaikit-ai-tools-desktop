@@ -743,6 +743,8 @@
       "missing_other": "{{count}} Aufgaben sind noch offen",
       "pending_one": "{{count}} Aufgabe wartet auf die Bewertung durch Lehrende",
       "pending_other": "{{count}} Aufgaben warten auf die Bewertung durch Lehrende",
+      "goals_one": "{{count}} Lernkarten-Ziel hast du noch nicht erreicht",
+      "goals_other": "{{count}} Lernkarten-Ziele hast du noch nicht erreicht",
       "unseen_one": "{{count}} Schritt hast du noch nicht gesehen",
       "unseen_other": "{{count}} Schritte hast du noch nicht gesehen",
       "certificate": "Zertifikat im Browser öffnen",

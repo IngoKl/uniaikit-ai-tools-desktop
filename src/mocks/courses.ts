@@ -594,6 +594,7 @@ function completionOf(course: MockCourse, run: Run, path: string[]): CourseCompl
     summative_met: true,
     missing_assessments: missing.length,
     pending_assessments: 0,
+    unmet_goals: 0,
     unseen_steps: unseen,
   };
 }
@@ -699,6 +700,7 @@ function viewOf(course: MockCourse): CourseView {
         summative_met: true,
         missing_assessments: 0,
         pending_assessments: 0,
+        unmet_goals: 0,
         unseen_steps: 0,
       }
     : run?.started === true

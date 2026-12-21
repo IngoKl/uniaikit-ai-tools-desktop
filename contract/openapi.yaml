@@ -5445,7 +5445,7 @@ components:
           items: { $ref: "#/components/schemas/CourseOutlineStep" }
     CourseCompletion:
       type: object
-      required: [complete, finished, share, summative_share, summative_met, missing_assessments, pending_assessments, unseen_steps]
+      required: [complete, finished, share, summative_share, summative_met, missing_assessments, pending_assessments, unmet_goals, unseen_steps]
       properties:
         complete: { type: boolean }
         finished: { type: boolean, description: Whether the person went past the last step. }
@@ -5454,6 +5454,7 @@ components:
         summative_met: { type: boolean }
         missing_assessments: { type: integer, minimum: 0 }
         pending_assessments: { type: integer, minimum: 0, description: Required tasks whose grade waits for Lehrende. }
+        unmet_goals: { type: integer, minimum: 0, description: "Flashcards blocks on the way whose number of learned cards the person has not reached yet; while any is open the course does not complete. `deck_ids` names the decks." }
         unseen_steps: { type: integer, minimum: 0 }
     CourseDetail:
       allOf:
