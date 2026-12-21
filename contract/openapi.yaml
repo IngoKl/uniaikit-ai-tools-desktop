@@ -3752,8 +3752,11 @@ components:
         (see `ToolResultForm`). `app` (optional) is the foreground app after
         the batch ran and the screen settled: the lower-case base name of its
         executable (e.g. `powerpnt.exe`, pattern `^[a-z0-9._+-]{1,64}$`),
-        sent with `changed: false` too. The server drops an `app` that does
-        not match the pattern and treats the foreground app as unknown; it
+        sent with `changed: false` too. A client that sees the focus in web
+        content inside that app (an add-in or assistant pane) may send
+        `web-pane` instead, so the server does not treat it as the editor.
+        The server drops an `app` that does not match the pattern and treats
+        the foreground app as unknown; it
         uses `app` only to gate the next step (typing in an editor such as
         PowerPoint or Word needs no confirmation). `confirm_label` is sent
         with `confirm: always`: a sentence of what will happen, for the
