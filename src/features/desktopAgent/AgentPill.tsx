@@ -1,6 +1,6 @@
 /**
  * Nibdive's pill (its own window, `agent-pill.html`): the task field with
- * its two start buttons „Machen lassen“/„Nur zeigen“, Nibdive working with
+ * its two start buttons „Machen“/„Zeigen“, Nibdive working with
  * Stopp, a confirmation with Ja/Nein, and the outcome. The window's height
  * follows the content (it reports its height with the state), so a long
  * notice, question or failure is never cut off. The task field and the
@@ -302,7 +302,7 @@ export function AgentPill() {
   const cancelListening = useCallback(() => {
     void bridge.agentPill.cancelListening().catch(() => {});
   }, [bridge]);
-  // Enter and a spoken task run as „Machen lassen“; „Nur zeigen“ is its own button.
+  // Enter and a spoken task run as „Machen“; „Zeigen“ is its own button.
   const startTask = useCallback(
     (text: string, mode: AgentMode = "act") => {
       if (showNotice) noticeSeen.mutation.mutate();

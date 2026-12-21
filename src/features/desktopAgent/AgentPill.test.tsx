@@ -23,7 +23,7 @@ const card = () => screen.getByRole("region", { name: "Nibdive" });
 
 async function startTask(user: ReturnType<typeof userEvent.setup>, task: string) {
   await user.type(await screen.findByRole("textbox", { name: "Aufgabe" }), task);
-  await user.click(screen.getByRole("button", { name: "Machen lassen" }));
+  await user.click(screen.getByRole("button", { name: "Machen" }));
 }
 
 /** The bodies of the turn requests the pill sent. */
@@ -286,13 +286,13 @@ describe("Nibdive pill", () => {
     });
   });
 
-  it("sends mode show from „Nur zeigen“ and shows the agent's words as plain text", async () => {
+  it("sends mode show from „Zeigen“ and shows the agent's words as plain text", async () => {
     const user = userEvent.setup();
     const turns = recordTurns();
     const { agent } = await renderAgentPill({ agent: { executeMs: 1000 } });
 
     const field = await screen.findByRole("textbox", { name: "Aufgabe" });
-    const showButton = screen.getByRole("button", { name: "Nur zeigen" });
+    const showButton = screen.getByRole("button", { name: "Zeigen" });
     expect(showButton).toBeDisabled();
     await user.type(field, "Zeig mir die Seitenränder");
     await user.click(showButton);
@@ -399,10 +399,10 @@ describe("Nibdive pill", () => {
   it("describes both start buttons to screen readers, not only in a tooltip", async () => {
     await renderAgentPill();
 
-    expect(
-      await screen.findByRole("button", { name: "Machen lassen" }),
-    ).toHaveAccessibleDescription("Startet die Aufgabe: Nibdive klickt und tippt für dich.");
-    expect(screen.getByRole("button", { name: "Nur zeigen" })).toHaveAccessibleDescription(
+    expect(await screen.findByRole("button", { name: "Machen" })).toHaveAccessibleDescription(
+      "Startet die Aufgabe: Nibdive klickt und tippt für dich.",
+    );
+    expect(screen.getByRole("button", { name: "Zeigen" })).toHaveAccessibleDescription(
       "Startet die Aufgabe: Nibdive zeigt dir auf dem Bildschirm, wo es langgeht; du klickst selbst.",
     );
   });
