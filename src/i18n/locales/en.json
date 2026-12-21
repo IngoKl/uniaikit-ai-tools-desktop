@@ -508,6 +508,12 @@
     "askTitle": "Help Improve the App?",
     "askText": "Once a day, the app can send pseudonymous usage data to your UniAiKit: app version, Windows version, language and a random ID of this installation. Your name, files and content are never included. Pseudonymous means: a random ID stands in for your name, but your institution’s logs can still link it to a sign-in. This shows the operators which versions are still in use.",
     "askChange": "You can change your answer at any time under “Settings”.",
+    "consent": {
+      "agreed": "Agreed on {{date}}",
+      "declined": "Declined on {{date}}",
+      "withdrawn": "Withdrawn on {{date}}",
+      "version": "Version {{version}} of the consent text"
+    },
     "agree": "Yes, Send",
     "decline": "No, Thanks"
   },

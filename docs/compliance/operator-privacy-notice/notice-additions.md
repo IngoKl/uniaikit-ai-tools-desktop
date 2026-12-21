@@ -25,10 +25,13 @@ cover what happens on the PC and what the platform's text does not say.
 
 ## What the App Does Not Provide
 
-The app provides no privacy notice, imprint or consent record of its own; it
-shows the first-use notice of Nibdive and the consent question of usage
-reports and keeps both answers on the PC; neither is sent to the platform as a
-consent record (a usage report that arrives is the only trace of the answer). The legal basis,
+The app provides no privacy notice or imprint of its own. It shows the
+first-use notice of Nibdive (kept as a flag) and the consent question of usage
+reports. For the question it keeps a record on the PC: the answer (agreed,
+declined or withdrawn), its time and the version of the consent text the person
+saw (`settings.telemetry_consent`, `src/features/telemetry/telemetry.ts`),
+shown under „Einstellungen → Nutzungsdaten“. The record is not sent to the
+platform. The legal basis,
 the controller's identity, the data subject's rights and the records of
 processing stay with the platform's operator.
 
@@ -36,9 +39,11 @@ processing stay with the platform's operator.
 
 ### Open Items
 
-- The app provides no consent record: the answer to the usage-report question
-  stays on the PC (`src/features/telemetry/telemetry.ts`); only a report that
-  arrives at the platform is a trace of it.
+- The consent record of the usage-report question lives in the local store and
+  goes with the sign-out wipe (`src/features/telemetry/telemetry.ts`); the
+  platform sees only the reports that arrive and keeps no record of the answer.
+- The Nibdive notice is kept as a flag without a time or a text version
+  (`ui.desktop_agent_notice_seen`).
 
 ### Operator Checks
 

@@ -508,6 +508,12 @@
     "askTitle": "Hilfst du, die App zu verbessern?",
     "askText": "Die App kann einmal am Tag pseudonyme Nutzungsdaten an deine UniAiKit schicken: App-Version, Windows-Version, Sprache und eine zufällige Kennung dieser Installation. Dein Name, deine Dateien und deine Inhalte sind nie dabei. Pseudonym heißt: Statt deines Namens steht eine zufällige Kennung dabei, die sich über die Protokolle deiner Einrichtung aber einer Anmeldung zuordnen lassen kann. So sehen die Betreiber*innen, welche Versionen noch verwendet werden.",
     "askChange": "Du kannst deine Antwort jederzeit unter „Einstellungen“ ändern.",
+    "consent": {
+      "agreed": "Zugestimmt am {{date}}",
+      "declined": "Abgelehnt am {{date}}",
+      "withdrawn": "Widerrufen am {{date}}",
+      "version": "Fassung {{version}} des Einwilligungstextes"
+    },
     "agree": "Ja, senden",
     "decline": "Nein, danke"
   },

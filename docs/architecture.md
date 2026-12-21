@@ -685,6 +685,10 @@ agrees, and „Einstellungen → Nutzungsdaten“ changes the answer.
   is sent, never the person, files or content.
 - Withdrawing stores the answer first, then asks the platform to delete
   the report (`deleteTelemetry`, best effort) and forgets the id.
+- Every answer is also kept as a consent record (`settings.telemetry_consent`:
+  agreed, declined or withdrawn, the time and `CONSENT_TEXT_VERSION`, the
+  version of the consent text; a test ties the version to the text), shown
+  under „Einstellungen → Nutzungsdaten“ and wiped with the store.
 - The platform counts what it receives under „Desktop-App → Nutzung“.
 
 ### Look and Feel

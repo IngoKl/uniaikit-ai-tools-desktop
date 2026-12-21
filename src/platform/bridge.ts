@@ -478,6 +478,11 @@ export const STORE_KEYS = {
   meetingShare: "settings.meeting_share",
   /** `boolean`; unset until asked: whether pseudonymous usage reports may be sent. */
   telemetry: "settings.telemetry",
+  /**
+   * `{answer, at, text_version}`: when the person agreed, declined or withdrew,
+   * and which version of the consent text they saw (`ConsentRecord`).
+   */
+  telemetryConsent: "settings.telemetry_consent",
   /** `string`: the random installation id of the usage reports, while agreed. */
   telemetryId: "settings.telemetry_id",
   /** `number`, Unix milliseconds: when the last usage report went out. */
