@@ -5,8 +5,9 @@
 //! - **Takeover.** Before and after every action (and before the next call)
 //!   the real cursor is compared with where the agent put it, and the
 //!   keyboard and mouse buttons are looked at: the agent holds no key or
-//!   button between actions, so one that is down is the person's. Either
-//!   ends the run with `user_took_over`.
+//!   button between actions, so one that is still down after
+//!   [`RELEASE_GRACE`] is the person's. Either ends the run with
+//!   `user_took_over`.
 //! - **Hands off after a yes.** A batch the person just confirmed starts
 //!   only once their hands are off: no key or button down (Ctrl+Alt+Y may
 //!   still be held, the click on „Ja“ just released) and the cursor resting
@@ -44,6 +45,11 @@ pub const HANDS_REST: Duration = Duration::from_millis(300);
 pub const HANDS_WAIT: Duration = Duration::from_secs(4);
 /// Two Escape presses within this long stop the agent.
 pub const ESC_WINDOW: Duration = Duration::from_secs(1);
+/// How long a key or button that reads as down right after an action may
+/// take to come up before it counts as the person's. Windows applies
+/// injected input asynchronously, so a key the agent has just released
+/// (Ctrl of Ctrl+Z) can still read as down for a moment.
+pub const RELEASE_GRACE: Duration = Duration::from_millis(250);
 /// How often the Esc watcher looks, like the dictation hotkey poller.
 const POLL_EVERY: Duration = Duration::from_millis(15);
 
@@ -57,6 +63,26 @@ pub fn cursor_moved(expected: (i32, i32), actual: (i32, i32)) -> bool {
 /// holds nothing between actions. Escape is left to the Esc watcher.
 pub fn foreign_input(keys_down: &[Keycode], button_down: bool) -> bool {
     button_down || keys_down.iter().any(|key| *key != Keycode::Escape)
+}
+
+/// Whether `busy` (a key or button down) turns false within `grace`,
+/// sampled every [`POLL_EVERY`]. `sleep` and `elapsed` are the clock, so
+/// tests need no real time.
+pub fn clears_within(
+    grace: Duration,
+    mut busy: impl FnMut() -> bool,
+    mut sleep: impl FnMut(Duration),
+    mut elapsed: impl FnMut() -> Duration,
+) -> bool {
+    loop {
+        if !busy() {
+            return true;
+        }
+        if elapsed() >= grace {
+            return false;
+        }
+        sleep(POLL_EVERY);
+    }
 }
 
 /// The two-press Escape detector, fed one sample per poll.
@@ -215,12 +241,20 @@ impl UserWatch {
     }
 
     /// `Err(user_took_over)` when the cursor is not at `expected` (if the
-    /// agent put it anywhere yet) or a key or button is down.
+    /// agent put it anywhere yet) or a key or button is still down after
+    /// [`RELEASE_GRACE`].
     pub fn check(&self, expected: Option<(i32, i32)>) -> Result<(), ToolError> {
         let mouse = self.state.get_mouse();
-        let button_down = mouse.button_pressed.iter().skip(1).any(|down| *down);
-        let moved = expected.is_some_and(|at| cursor_moved(at, mouse.coords));
-        if moved || foreign_input(&self.state.get_keys(), button_down) {
+        if expected.is_some_and(|at| cursor_moved(at, mouse.coords)) {
+            return Err(took_over());
+        }
+        let busy = || {
+            let button_down =
+                self.state.get_mouse().button_pressed.iter().skip(1).any(|down| *down);
+            foreign_input(&self.state.get_keys(), button_down)
+        };
+        let start = Instant::now();
+        if !clears_within(RELEASE_GRACE, busy, std::thread::sleep, || start.elapsed()) {
             return Err(took_over());
         }
         Ok(())
@@ -302,6 +336,27 @@ mod tests {
         assert!(foreign_input(&[], true));
         // Escape belongs to the Esc watcher.
         assert!(!foreign_input(&[Keycode::Escape], false));
+    }
+
+    #[test]
+    fn a_key_that_comes_up_within_the_grace_is_ours() {
+        use std::cell::Cell;
+        let now = Cell::new(Duration::ZERO);
+        let sleep = |d: Duration| now.set(now.get() + d);
+        // Our Ctrl reads as down for 45 ms after its release was sent.
+        let busy = || now.get() < ms(45);
+        assert!(clears_within(RELEASE_GRACE, busy, sleep, || now.get()));
+        assert!(now.get() < RELEASE_GRACE);
+    }
+
+    #[test]
+    fn a_key_held_past_the_grace_is_the_persons() {
+        use std::cell::Cell;
+        let now = Cell::new(Duration::ZERO);
+        let sleep = |d: Duration| now.set(now.get() + d);
+        assert!(!clears_within(RELEASE_GRACE, || true, sleep, || now.get()));
+        assert!(now.get() >= RELEASE_GRACE);
+        assert!(now.get() < RELEASE_GRACE + ms(20), "it gives up soon after the grace");
     }
 
     #[test]

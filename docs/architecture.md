@@ -536,7 +536,10 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   the model's `confirm_label`.
 - **Guards in the core** (`screen_agent/guard.rs`, `actions.rs`): a deny
   list of windows (password managers and the like: nothing is captured), a
-  takeover check (the person moves the mouse or types: the turn stops),
+  takeover check (the person moves the mouse or types: the turn stops; a
+  key or button that reads as down right after the agent's own action
+  counts only if it stays down for `RELEASE_GRACE`, 250 ms, since Windows
+  applies injected input asynchronously),
   strict argument limits, no typed line breaks or control characters, and in
   `show` mode only ink, `say` and `wait` run (the server enforces it too).
   A chat never runs a `screen_act`: the chat view answers one `unknown_tool`.
