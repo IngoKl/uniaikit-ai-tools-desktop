@@ -398,6 +398,10 @@
   --atm-icon-chip-bg:      rgba(var(--pico-primary-rgb, 13, 110, 253), 0.10);
   --atm-pattern-opacity:   0.10;
   --atm-surface-tint:      rgba(var(--pico-primary-rgb, 13, 110, 253), 0.04);
+  /* A home stat tile: the primary's fill and edge as alphas over the card.
+     Cream needs a stronger one to keep a pale-blue read (light tier). */
+  --stat-tile-fill:        0.07;
+  --stat-tile-edge:        0.16;
   /* Paper-grain hue rotation — overridden per active primary in
      color_utils.py. Fallback 0deg keeps the original amber when the
      override pipeline is bypassed (e.g. management commands). */
@@ -468,24 +472,29 @@
 /* ============================================================================
    Light theme
    ----------------------------------------------------------------------------
-   A faint warm page under white cards, so a card reads as a surface rather
-   than as the page itself. Pico's own light values sit at (0,2,0) on
+   A warm parchment page under cream cards, so a card reads as a surface
+   rather than as the page itself. Pico's own light values sit at (0,2,0) on
    :root:not([data-theme=dark]); this block matches that and wins by loading
-   later. Ratios (WCAG): text 10.0 page / 11.1 card, muted 5.6 / 6.2, control
-   border 3.4 / 3.8, card border 1.55 / 1.71.
+   later. Ratios (WCAG): text 9.5 page / 10.6 card, muted 6.4 / 7.0, control
+   border 3.3 / 3.6, card border 1.65 / 1.81; the default azure link 4.5 on the
+   page, 5.0 on a card.
    ============================================================================ */
 
 :root[data-theme="light"] {
-  --pico-background-color: #F6F3EE;
-  --pico-card-background-color: #FFFFFF;
-  --pico-card-sectioning-background-color: #FAF8F5;
+  --pico-background-color: #F4EEE2;
+  --pico-card-background-color: #FCF9F1;
+  --pico-card-sectioning-background-color: #F6EFE2;
   --pico-color: #373C44;
-  --pico-muted-color: #5B616E;
-  --pico-card-border-color: #CCC5B9;
-  --pico-muted-border-color: #CCC5B9;
+  /* Muted text is darkened so that it holds 4.5:1 on the inset under the
+     grain's densest speck. */
+  --pico-muted-color: #50565F;
+  --pico-card-border-color: #C6BBA3;
+  --pico-muted-border-color: #C6BBA3;
   --pico-form-element-background-color: #FFFFFF;
   --pico-form-element-active-background-color: #FFFFFF;
   --pico-form-element-border-color: #7D838E;
+  --stat-tile-fill: 0.10;
+  --stat-tile-edge: 0.22;
   --pico-form-element-color: #23262C;
   --pico-form-element-placeholder-color: #5B616E;
   /* Pico grays an open <summary> (muted color), which reads as disabled. */

@@ -38,39 +38,40 @@ const shape: Partial<Theme> = {
   borderRadiusXLarge: "12px",
 };
 
-const PAGE_LIGHT = "#F6F3EE";
+const PAGE_LIGHT = "#F4EEE2";
+const CARD_LIGHT = "#FCF9F1";
 const CARD_DARK = "#2B2520";
 
 /** Neutral surfaces, text and borders of the light theme. */
 const lightNeutrals: Partial<Theme> = {
-  // Surfaces: a warm page under white cards.
-  colorNeutralBackground1: "#FFFFFF",
-  colorNeutralBackground1Hover: "#FAF8F5",
-  colorNeutralBackground1Pressed: "#F2EEE8",
-  colorNeutralBackground1Selected: "#F6F3EE",
-  colorNeutralBackground2: "#F6F3EE",
-  colorNeutralBackground2Hover: "#F0ECE5",
-  colorNeutralBackground2Pressed: "#EAE5DD",
-  colorNeutralBackground2Selected: "#F0ECE5",
-  colorNeutralBackground3: "#FAF8F5",
-  colorSubtleBackgroundHover: "#F2EEE8",
-  colorSubtleBackgroundPressed: "#EAE5DD",
-  colorSubtleBackgroundSelected: "#EFEAE3",
-  // Text: body 11:1 on a card, muted above 4.5:1 on page and card.
+  // Surfaces: a parchment page under cream cards.
+  colorNeutralBackground1: "#FCF9F1",
+  colorNeutralBackground1Hover: "#F8F3E8",
+  colorNeutralBackground1Pressed: "#F1EADA",
+  colorNeutralBackground1Selected: "#F4EEE2",
+  colorNeutralBackground2: "#F4EEE2",
+  colorNeutralBackground2Hover: "#ECE4D3",
+  colorNeutralBackground2Pressed: "#E5DCC9",
+  colorNeutralBackground2Selected: "#ECE4D3",
+  colorNeutralBackground3: "#F6EFE2",
+  colorSubtleBackgroundHover: "#EFE7D6",
+  colorSubtleBackgroundPressed: "#E8DFCC",
+  colorSubtleBackgroundSelected: "#ECE4D2",
+  // Text: body 10.6:1 on a card, muted above 5.9:1 on page and card.
   colorNeutralForeground1: "#373C44",
   colorNeutralForeground1Hover: "#23262C",
   colorNeutralForeground1Pressed: "#23262C",
   colorNeutralForeground1Selected: "#23262C",
   colorNeutralForeground2: "#4A505A",
-  colorNeutralForeground3: "#5B616E",
-  colorNeutralForeground4: "#5B616E",
+  colorNeutralForeground3: "#50565F",
+  colorNeutralForeground4: "#50565F",
   // Borders: controls at 3:1 (WCAG 1.4.11), surface edges decorative.
   colorNeutralStroke1: "#7D838E",
   colorNeutralStroke1Hover: "#6B7180",
-  colorNeutralStroke1Pressed: "#5B616E",
-  colorNeutralStroke2: "#CCC5B9",
-  colorNeutralStroke3: "#E3DDD3",
-  colorNeutralStrokeAccessible: "#5B616E",
+  colorNeutralStroke1Pressed: "#50565F",
+  colorNeutralStroke2: "#C6BBA3",
+  colorNeutralStroke3: "#DDD3BF",
+  colorNeutralStrokeAccessible: "#50565F",
 };
 
 /** Neutral surfaces, text and borders of the dark theme. */
@@ -243,7 +244,7 @@ export function createThemes(primary: string | null | undefined): Themes {
 
   const lightText = withContrast(base, PAGE_LIGHT, 4.5, "darker");
   const lightTextStrong = withContrast(base, PAGE_LIGHT, 7, "darker");
-  const lightEdge = withContrast(base, "#FFFFFF", 3, "darker");
+  const lightEdge = withContrast(base, CARD_LIGHT, 3, "darker");
   const light: Theme = {
     ...createLightTheme(ramp),
     ...shape,
