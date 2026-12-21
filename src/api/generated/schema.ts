@@ -2697,6 +2697,12 @@ export interface components {
        * @example show
        */
       mode?: string;
+      /**
+       * @description Default `all`; not an open set. `all`: every step the server judges risky waits for the person's yes (`confirm` on the `screen_act`). `risky` („Ohne Rückfrage“, only with `mode: act`): the person is asked only before the big risks the server keeps (the model calls the step high-risk; it sends, deletes, pays or closes; a key combo that can close, delete or send; input that can reach out, such as an address, URL or path, being submitted). The server decides what counts as a big risk; the client only chooses. The client's hard stops stay: the person's own mouse or keyboard ends the turn, Esc Esc stops it, sensitive windows are not captured. Ignored with `mode: show`. An unknown value is refused `400 validation_error` with `fields.confirmations`.
+       * @example all
+       * @example risky
+       */
+      confirmations?: string;
       /** @description Summaries of the person's previous tasks in this pill session, oldest first. Plain text, untrusted. */
       history?: string[];
     };

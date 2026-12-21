@@ -135,7 +135,11 @@ export function useDesktopAgentTurn() {
   const { state, start, cancel, reset } = useStreamedRun({ onToolRequest });
 
   const begin = useCallback(
-    async (task: string, mode: AgentMode) => {
+    /**
+     * `bigRisksOnly` („Ohne Rückfrage“, `act` only): the platform asks only
+     * before the big risks it keeps; it decides what they are.
+     */
+    async (task: string, mode: AgentMode, bigRisksOnly = false) => {
       taskRef.current = task;
       recordedRef.current = false;
       setStopped(false);
@@ -154,6 +158,7 @@ export function useDesktopAgentTurn() {
                   task,
                   screen: currentScreenSize(),
                   mode,
+                  ...(mode === "act" && bigRisksOnly && { confirmations: "risky" as const }),
                   ...(history.length > 0 && { history }),
                 },
                 signal,

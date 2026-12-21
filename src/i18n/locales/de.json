@@ -1489,6 +1489,8 @@
     "modeShow": "Zeigen",
     "modeActHint": "Nibdive darf klicken und tippen.",
     "modeShowHint": "Nibdive zeigt nur auf dem Bildschirm; nichts wird geklickt oder getippt.",
+    "noAsk": "Ohne Rückfrage",
+    "noAskHint": "Nibdive fragt nur vor großen Risiken wie Senden, Löschen oder Bezahlen. Maus oder Tastatur benutzen stoppt Nibdive weiterhin.",
     "close": "Schließen",
     "stop": "Stopp",
     "stopHint": "Zweimal Esc stoppt ebenfalls.",

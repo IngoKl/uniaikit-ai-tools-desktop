@@ -629,6 +629,13 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   BUG-0351): the web view could be wrong or misled, and it cannot answer
   that dialog. Without a yes the call is answered `not_confirmed`, and a
   write refuses to replace a file that appeared after the check.
+- Nibdive „Ohne Rückfrage“: the pill's switch (only with Machen, off
+  again when the pill closes) sends `confirmations: "risky"` with the turn;
+  the platform then asks only before the big risks it keeps
+  (`policy.BIG_RISKS`). The app chooses, never decides what counts as a big
+  risk. The core's backstop is unchanged: a batch with a risky key combo
+  still needs `confirmed: true`, and the takeover, Esc Esc and
+  sensitive-window stops apply as in every turn.
 - Nibdive (`screen_act`): the platform's confirmation gate is
   authoritative. The core trusts the pill's `confirmed` only as far as it
   must: a batch with a risky key combo (`keys::risky`, mirroring the

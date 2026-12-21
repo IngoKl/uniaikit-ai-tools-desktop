@@ -1489,6 +1489,8 @@
     "modeShow": "Show Me",
     "modeActHint": "Nibdive may click and type.",
     "modeShowHint": "Nibdive only shows things on screen; nothing is clicked or typed.",
+    "noAsk": "Without asking",
+    "noAskHint": "Nibdive asks only before big risks such as sending, deleting or paying. Using the mouse or keyboard still stops Nibdive.",
     "close": "Close",
     "stop": "Stop",
     "stopHint": "Pressing Esc twice also stops it.",

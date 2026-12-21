@@ -22,6 +22,7 @@ import {
   mergeClasses,
   Spinner,
   Subtitle2,
+  Switch,
   shorthands,
   Text,
   ToggleButton,
@@ -115,6 +116,13 @@ const useStyles = makeStyles({
     margin: 0,
     padding: 0,
   },
+  option: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    paddingLeft: "28px",
+    paddingBottom: tokens.spacingVerticalXS,
+  },
   // Measured for the window's height: its natural height, never squeezed.
   content: {
     display: "flex",
@@ -203,6 +211,8 @@ export function AgentPill() {
   const noticeSeen = useNoticeSeen();
   const [task, setTask] = useState("");
   const [mode, setMode] = useState<AgentMode>("act");
+  // „Ohne Rückfrage“: kept for the next task until the pill closes.
+  const [bigRisksOnly, setBigRisksOnly] = useState(false);
   const [details, setDetails] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -215,6 +225,7 @@ export function AgentPill() {
   const ids = useId();
   const actHintId = `${ids}-act`;
   const showHintId = `${ids}-show`;
+  const noAskHintId = `${ids}-no-ask`;
   const stopHintId = `${ids}-stop`;
   const logTitleId = `${ids}-log`;
 
@@ -279,6 +290,7 @@ export function AgentPill() {
     void bridge.agentPill.hide().catch(() => {});
     turn.endSession();
     setTask("");
+    setBigRisksOnly(false);
     setDetails(false);
     setFading(false);
   }, [bridge, turn.endSession]);
@@ -334,7 +346,7 @@ export function AgentPill() {
     if (text === "") return;
     if (showNotice) noticeSeen.mutation.mutate();
     setTask("");
-    void turn.start(text, mode);
+    void turn.start(text, mode, bigRisksOnly);
   };
 
   const { summary, latest } = turn;
@@ -465,6 +477,23 @@ export function AgentPill() {
                     {t("desktopAgent.start")}
                   </Button>
                 </form>
+                {mode === "act" && (
+                  // A choice of its own row, under the task (not a control in the task row).
+                  <div className={styles.option}>
+                    <span id={noAskHintId} className={styles.srOnly}>
+                      {t("desktopAgent.noAskHint")}
+                    </span>
+                    <Switch
+                      checked={bigRisksOnly}
+                      label={t("desktopAgent.noAsk")}
+                      aria-describedby={noAskHintId}
+                      onChange={(_, data) => setBigRisksOnly(data.checked)}
+                    />
+                    <Caption1 className={styles.muted} aria-hidden>
+                      {t("desktopAgent.noAskHint")}
+                    </Caption1>
+                  </div>
+                )}
               </>
             )}
 

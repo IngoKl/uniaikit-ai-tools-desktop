@@ -131,6 +131,35 @@ describe("Nibdive pill", () => {
     expect(await within(card()).findByText(/nichts gespeichert/)).toBeVisible();
   });
 
+  it("asks only before big risks when „Ohne Rückfrage“ is on, and only with Machen", async () => {
+    const user = userEvent.setup();
+    const turns = recordTurns();
+    await renderAgentPill();
+
+    const noAsk = await screen.findByRole("switch", { name: "Ohne Rückfrage" });
+    expect(noAsk).toHaveAccessibleDescription(/fragt nur vor großen Risiken/);
+    expect(noAsk).not.toBeChecked();
+    await user.click(noAsk);
+    // Zeigen clicks nothing: the switch is not offered there.
+    await user.click(screen.getByRole("button", { name: "Zeigen" }));
+    expect(screen.queryByRole("switch", { name: "Ohne Rückfrage" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Machen" }));
+    expect(screen.getByRole("switch", { name: "Ohne Rückfrage" })).toBeChecked();
+
+    await startTask(user, "Räum den Desktop auf");
+    await waitFor(() => expect(turns).toHaveLength(1));
+    expect(turns[0]).toMatchObject({ mode: "act", confirmations: "risky" });
+  });
+
+  it("sends no confirmations field unless „Ohne Rückfrage“ is on", async () => {
+    const user = userEvent.setup();
+    const turns = recordTurns();
+    await renderAgentPill();
+    await startTask(user, "Räum den Desktop auf");
+    await waitFor(() => expect(turns).toHaveLength(1));
+    expect(turns[0]).not.toHaveProperty("confirmations");
+  });
+
   it("sends mode show after the toggle and shows the agent's words as plain text", async () => {
     const user = userEvent.setup();
     const turns = recordTurns();
