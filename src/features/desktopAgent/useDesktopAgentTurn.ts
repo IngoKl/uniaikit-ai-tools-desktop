@@ -258,6 +258,8 @@ export function useDesktopAgentTurn() {
     progress: state.progress?.label ?? null,
     steps: state.activity.length,
     log: state.activity,
+    /** Where a finished turn's time went (the `timing` event); `null` until it comes. */
+    timing: state.timing,
     confirmLabel: pending?.label ?? "",
     summary,
     /** The sentence for a turn that ended without a result; `null` after success. */

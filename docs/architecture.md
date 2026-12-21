@@ -464,8 +464,12 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   app is asked.
 - **Timing.** Every `screen_act` result carries `timing`
   (`capture_ms`, `act_ms`, `settle_ms`): how long the call took on the PC,
-  no content. The platform adds it up into one activity line at the end of
-  a turn (where the time went: model, PC, transfer).
+  no content. The platform adds it up into one `timing` run event at the
+  end of a turn (numbers only: total time, waiting for the person, steps,
+  fast-model steps, per-step model, PC and transfer). The pill words and
+  lays them out in its Details (`TurnDetails.tsx`): the outcome, a „Dauer“
+  table and the numbered step log, where a line repeated in a row is one
+  row with its count („Klickt auf „Neue Folie“ (7×)“, `stepLog.ts`).
 - **Long tasks.** A turn may run for well over a hundred steps and about
   half an hour (the platform's limits, e.g. building a slide deck in
   PowerPoint or browsing a site). The client sets no step maximum and no

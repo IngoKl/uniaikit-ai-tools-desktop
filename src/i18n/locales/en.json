@@ -1529,6 +1529,21 @@
     "details": "Details",
     "detailsTitle": "What Nibdive did",
     "noSteps": "Nibdive did not run any steps.",
+    "detailsRegion": "Task details",
+    "outcomeTitle": "Result",
+    "timingTitle": "Time",
+    "repeated": "({{times}}×)",
+    "timing": {
+      "total": "Total time",
+      "steps": "Steps",
+      "stepsFast": "{{steps}}, {{fast}} of them on the fast model",
+      "perStep": "Average per step",
+      "model": "Model",
+      "pc": "PC",
+      "transfer": "Transfer",
+      "pcAndTransfer": "PC and transfer",
+      "waiting": "Waiting for you"
+    },
     "newTask": "New Task",
     "errors": {
       "user_took_over": "You used the mouse or keyboard, so Nibdive stopped.",

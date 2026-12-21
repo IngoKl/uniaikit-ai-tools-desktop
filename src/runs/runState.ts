@@ -4,7 +4,7 @@
  * Pure and framework-free so it is easy to test; tool pages, the quick bar
  * and chat turns all render from this one shape.
  */
-import type { ProposalCard, Run, RunEvent, RunResult } from "@/api/types";
+import type { ProposalCard, Run, RunEvent, RunEventTiming, RunResult } from "@/api/types";
 
 export type RunPhase =
   | "idle"
@@ -38,6 +38,8 @@ export interface RunState {
   error: RunError | null;
   creditsCharged: string | null;
   creditBalance: string | null;
+  /** Where a Nibdive turn's time went (`timing`, numbers only); `null` for other runs. */
+  timing: Omit<RunEventTiming, "type"> | null;
 }
 
 /**
@@ -64,6 +66,7 @@ export const initialRunState: RunState = {
   error: null,
   creditsCharged: null,
   creditBalance: null,
+  timing: null,
 };
 
 export type RunAction =
@@ -144,6 +147,10 @@ function applyEvent(state: RunState, event: RunEvent): RunState {
       return state;
     case "approval_request":
       return { ...state, pendingApproval: event.proposal };
+    case "timing": {
+      const { type: _type, ...timing } = event;
+      return { ...state, timing };
+    }
     case "done":
       return {
         ...state,

@@ -6,7 +6,14 @@
  * `done`.
  */
 import { delay, HttpResponse, http } from "msw";
-import type { LocalFolder, Message, ProposalCard, Run, UpcomingAppointments } from "@/api/types";
+import type {
+  LocalFolder,
+  Message,
+  ProposalCard,
+  Run,
+  RunEventTiming,
+  UpcomingAppointments,
+} from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { appsHandlers } from "./apps";
 import { courseHandlers } from "./courses";
@@ -118,6 +125,20 @@ const SORT_MOVES = [
 ];
 /** Steps of the mock's long Nibdive turn: the platform allows up to 150. */
 export const LONG_TURN_STEPS = 150;
+/** The long turn first adds this many slides, one line each, in a row. */
+export const LONG_TURN_REPEATS = 7;
+/** Where the scripted Nibdive turn's time went (`timing`, before its result). */
+export const AGENT_TURN_TIMING = {
+  total_ms: 253_400,
+  confirm_ms: 12_000,
+  steps: 13,
+  fast_steps: 3,
+  model_ms: 16_000,
+  device_ms: 3_500,
+  pc_ms: 2_100,
+  settle_ms: 800,
+  transfer_ms: 1_400,
+} satisfies Omit<RunEventTiming, "type">;
 /** Stand-in bytes of the Word overview the server renders. */
 const OVERVIEW_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x0a, 0x00, 0x00, 0x00]);
 
@@ -310,6 +331,7 @@ export function createHandlers(options: MockOptions = {}) {
           credits_charged: "2.00",
           result,
         });
+        await send("timing", AGENT_TURN_TIMING);
         await send("result", { result });
         await send("done", {
           status: "succeeded",
@@ -326,6 +348,10 @@ export function createHandlers(options: MockOptions = {}) {
       if (canceled()) return stopped();
       if (long) {
         await send("status", { status: "running", phase: "acting", filename: null });
+        // Lines repeated in a row, as a batch that adds slides sends them.
+        for (let slide = 1; slide <= LONG_TURN_REPEATS; slide += 1) {
+          await send("activity", { text: "Klickt auf „Neue Folie“" });
+        }
         for (let step = 1; step <= LONG_TURN_STEPS; step += 1) {
           await send("activity", { text: `Folie bearbeiten, Schritt ${step}` });
         }

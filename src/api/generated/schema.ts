@@ -2327,7 +2327,8 @@ export interface components {
       | components["schemas"]["RunEventError"]
       | components["schemas"]["RunEventDone"]
       | components["schemas"]["RunEventToolRequest"]
-      | components["schemas"]["RunEventApprovalRequest"];
+      | components["schemas"]["RunEventApprovalRequest"]
+      | components["schemas"]["RunEventTiming"];
     RunEventStatus: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -2411,6 +2412,32 @@ export interface components {
       credit_balance?: components["schemas"]["Decimal"] | null;
       input_tokens?: number | null;
       output_tokens?: number | null;
+    };
+    /** @description Where the time of a Nibdive turn went (`POST /desktop/agent/turns/` only), once before `done` when at least one step ran; not on a cancel. Numbers only, for display. Averages are per step, in milliseconds. `pc_ms`, `settle_ms` and `transfer_ms` are null when the app did not report its own timing for every step. */
+    RunEventTiming: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "timing";
+      /** @description Wall time of the whole turn, waiting for the person included. */
+      total_ms: number;
+      /** @description Time spent waiting for the person to confirm a step. */
+      confirm_ms?: number;
+      /** @description Model steps taken. */
+      steps: number;
+      /** @description Steps that went to the instance's fast model. */
+      fast_steps?: number;
+      /** @description Average model time per step. */
+      model_ms?: number;
+      /** @description Average round trip to the app per step, without confirmation waits. */
+      device_ms?: number;
+      /** @description Average time the app spent on the PC per step. */
+      pc_ms?: number | null;
+      /** @description Average part of `pc_ms` spent waiting for the screen to settle. */
+      settle_ms?: number | null;
+      /** @description Average `device_ms` minus `pc_ms`: network and queueing. */
+      transfer_ms?: number | null;
     };
     /**
      * @description Run one folder tool on the PC. `tool` is an open set; a client

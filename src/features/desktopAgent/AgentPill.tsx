@@ -14,7 +14,7 @@
  * the core recognizes the speech on this PC and the words start the task.
  * While it listens a row says so with a meter; Esc or typing cancels it.
  * Everything Nibdive says is plain text; the
- * summary and the step log go through `MarkdownView`. Screen readers get
+ * summary goes through `MarkdownView`; the Details are `TurnDetails`. Screen readers get
  * the phase, the newest thing Nibdive said or marked and the outcome
  * through a polite live region, a pending confirmation through an
  * assertive one.
@@ -42,7 +42,7 @@ import {
   StopRegular,
 } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { REDUCED_MOTION } from "@/app/motion";
 import { queryKeys } from "@/app/queryClient";
@@ -51,6 +51,7 @@ import { MarkdownView } from "@/components/MarkdownView";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { type AgentPillState, type AgentVoiceHeard, STORE_KEYS } from "@/platform/bridge";
 import { instanceHost } from "@/platform/instanceAddress";
+import { TurnDetails } from "./TurnDetails";
 import { type AgentMode, useDesktopAgentTurn } from "./useDesktopAgentTurn";
 
 /**
@@ -191,20 +192,6 @@ const useStyles = makeStyles({
   },
   column: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
   confirmButtons: { display: "flex", gap: tokens.spacingHorizontalS, justifyContent: "flex-end" },
-  details: {
-    flexGrow: 1,
-    minHeight: 0,
-    overflowY: "auto",
-    overscrollBehavior: "contain",
-    userSelect: "text",
-    paddingRight: tokens.spacingHorizontalXS,
-    borderRadius: tokens.borderRadiusMedium,
-    ":focus-visible": {
-      outlineWidth: tokens.strokeWidthThick,
-      outlineStyle: "solid",
-      outlineColor: tokens.colorStrokeFocus2,
-    },
-  },
   footer: { display: "flex", gap: tokens.spacingHorizontalS, justifyContent: "flex-end" },
   srOnly: visuallyHidden,
 });
@@ -250,7 +237,6 @@ export function AgentPill() {
   const showHintId = `${ids}-show`;
   const noAskHintId = `${ids}-no-ask`;
   const stopHintId = `${ids}-stop`;
-  const logTitleId = `${ids}-log`;
 
   const { phase } = turn;
   const lastSay = turn.says.at(-1);
@@ -458,11 +444,6 @@ export function AgentPill() {
   const urgent =
     phase === "confirm" ? t("desktopAgent.confirmAnnounce", { label: openEnded(confirmText) }) : "";
 
-  // The step log of a long turn (up to a few hundred lines) is built once per change.
-  const logMarkdown = useMemo(
-    () => turn.log.map((line, i) => `${i + 1}. ${line}`).join("\n"),
-    [turn.log],
-  );
   const stepLabel = t("desktopAgent.step", { count: turn.steps });
   const workingLine =
     turn.action ??
@@ -713,26 +694,13 @@ export function AgentPill() {
 
         {phase === "done" && details && (
           <>
-            {/* Focusable so the log of a long turn scrolls with the keyboard. */}
-            <section
+            <TurnDetails
               ref={detailsLog}
-              className={styles.details}
-              aria-labelledby={logTitleId}
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard.
-              tabIndex={0}
-            >
-              {turn.failure !== null ? (
-                <Text>{turn.failure}</Text>
-              ) : (
-                summary !== null && <MarkdownView markdown={summary} />
-              )}
-              <Subtitle2 id={logTitleId}>{t("desktopAgent.detailsTitle")}</Subtitle2>
-              {turn.log.length > 0 ? (
-                <MarkdownView markdown={logMarkdown} />
-              ) : (
-                <Caption1 className={styles.muted}>{t("desktopAgent.noSteps")}</Caption1>
-              )}
-            </section>
+              failure={turn.failure}
+              summary={summary}
+              log={turn.log}
+              timing={turn.timing}
+            />
             <div className={styles.footer}>
               <Button size="small" onClick={closePill}>
                 {t("desktopAgent.close")}

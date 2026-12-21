@@ -1529,6 +1529,21 @@
     "details": "Details",
     "detailsTitle": "Was Nibdive getan hat",
     "noSteps": "Nibdive hat nichts ausgeführt.",
+    "detailsRegion": "Details zur Aufgabe",
+    "outcomeTitle": "Ergebnis",
+    "timingTitle": "Dauer",
+    "repeated": "({{times}}×)",
+    "timing": {
+      "total": "Gesamtdauer",
+      "steps": "Schritte",
+      "stepsFast": "{{steps}}, davon {{fast}} mit dem schnellen Modell",
+      "perStep": "Im Schnitt pro Schritt",
+      "model": "Modell",
+      "pc": "PC",
+      "transfer": "Übertragung",
+      "pcAndTransfer": "PC und Übertragung",
+      "waiting": "Warten auf dich"
+    },
     "newTask": "Neue Aufgabe",
     "errors": {
       "user_took_over": "Du hast Maus oder Tastatur benutzt, deshalb hat Nibdive aufgehört.",

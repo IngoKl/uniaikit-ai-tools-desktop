@@ -65,6 +65,7 @@ const GUARDS: Record<RunEventType, Guard> = {
     isString(d.proposal.summary) &&
     isString(d.proposal.tool) &&
     isObject(d.proposal.params),
+  timing: (d) => Number.isFinite(d.total_ms) && Number.isFinite(d.steps),
 };
 
 function isKnownType(type: string): type is RunEventType {

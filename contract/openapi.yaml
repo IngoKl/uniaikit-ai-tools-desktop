@@ -3581,6 +3581,7 @@ components:
         - $ref: "#/components/schemas/RunEventDone"
         - $ref: "#/components/schemas/RunEventToolRequest"
         - $ref: "#/components/schemas/RunEventApprovalRequest"
+        - $ref: "#/components/schemas/RunEventTiming"
       discriminator:
         propertyName: type
         mapping:
@@ -3594,6 +3595,7 @@ components:
           done: "#/components/schemas/RunEventDone"
           tool_request: "#/components/schemas/RunEventToolRequest"
           approval_request: "#/components/schemas/RunEventApprovalRequest"
+          timing: "#/components/schemas/RunEventTiming"
     RunEventStatus:
       type: object
       required: [type, status]
@@ -3656,6 +3658,26 @@ components:
         credit_balance: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }] }
         input_tokens: { type: [integer, "null"] }
         output_tokens: { type: [integer, "null"] }
+    RunEventTiming:
+      type: object
+      description: >-
+        Where the time of a Nibdive turn went (`POST /desktop/agent/turns/`
+        only), once before `done` when at least one step ran; not on a
+        cancel. Numbers only, for display. Averages are per step, in
+        milliseconds. `pc_ms`, `settle_ms` and `transfer_ms` are null when
+        the app did not report its own timing for every step.
+      required: [type, total_ms, steps]
+      properties:
+        type: { type: string, const: timing }
+        total_ms: { type: integer, description: "Wall time of the whole turn, waiting for the person included." }
+        confirm_ms: { type: integer, description: "Time spent waiting for the person to confirm a step." }
+        steps: { type: integer, description: Model steps taken. }
+        fast_steps: { type: integer, description: "Steps that went to the instance's fast model." }
+        model_ms: { type: integer, description: Average model time per step. }
+        device_ms: { type: integer, description: "Average round trip to the app per step, without confirmation waits." }
+        pc_ms: { type: [integer, "null"], description: "Average time the app spent on the PC per step." }
+        settle_ms: { type: [integer, "null"], description: "Average part of `pc_ms` spent waiting for the screen to settle." }
+        transfer_ms: { type: [integer, "null"], description: "Average `device_ms` minus `pc_ms`: network and queueing." }
     RunEventToolRequest:
       type: object
       description: |

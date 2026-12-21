@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createI18n } from "@/i18n";
 import { desktopAgentErrorMessage } from "@/lib/errorMessage";
-import { LONG_TURN_STEPS } from "@/mocks/handlers";
+import { LONG_TURN_REPEATS, LONG_TURN_STEPS } from "@/mocks/handlers";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderAgentPill } from "@/test/renderApp";
 import { FADE_AFTER_MS, FADE_MS, plainSummary } from "./AgentPill";
@@ -76,13 +76,30 @@ describe("Nibdive pill", () => {
       screen: { scale: expect.any(Number) },
     });
 
-    // Details: the step log; Neue Aufgabe: back to an empty task field.
+    // Details: the outcome, where the time went, the step log; Neue Aufgabe:
+    // back to an empty task field.
     await user.keyboard("{Enter}");
     expect(await screen.findByText("Klickt auf „Datei“")).toBeVisible();
     expect(agent.states.at(-1)).toBe("done_details");
-    await waitFor(() =>
-      expect(screen.getByRole("region", { name: "Was Nibdive getan hat" })).toHaveFocus(),
-    );
+    const details = screen.getByRole("region", { name: "Details zur Aufgabe" });
+    await waitFor(() => expect(details).toHaveFocus());
+    const outcome = within(details).getByRole("region", { name: "Ergebnis" });
+    expect(within(outcome).getByText(/Ich habe „Bericht.docx“ gespeichert/)).toBeVisible();
+    const time = within(details).getByRole("region", { name: "Dauer" });
+    const stat = (label: string) => within(time).getByText(label).closest("div")?.textContent;
+    expect(stat("Gesamtdauer")).toBe("Gesamtdauer4 min 13 s");
+    expect(stat("Schritte")).toBe("Schritte13, davon 3 mit dem schnellen Modell");
+    expect(stat("Im Schnitt pro Schritt")).toBe("Im Schnitt pro Schritt19,5 s");
+    expect(stat("Modell")).toBe("Modell16,0 s");
+    expect(stat("PC")).toBe("PC2,1 s");
+    expect(stat("Übertragung")).toBe("Übertragung1,4 s");
+    expect(stat("Warten auf dich")).toBe("Warten auf dich12,0 s");
+    const log = within(details).getByRole("region", { name: "Was Nibdive getan hat" });
+    expect(
+      within(log)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Klickt auf „Datei“", "Notiz: Speichern mit Strg+S"]);
     await user.click(screen.getByRole("button", { name: "Neue Aufgabe" }));
     expect(await screen.findByRole("textbox", { name: "Aufgabe" })).toHaveValue("");
   });
@@ -399,9 +416,13 @@ describe("Nibdive pill", () => {
     await startTask(user, "Baue einen Foliensatz in PowerPoint");
     await user.click(await screen.findByRole("button", { name: "Details" }));
 
-    const log = await screen.findByRole("region", { name: "Was Nibdive getan hat" });
-    expect(log).toHaveAttribute("tabindex", "0");
-    expect(within(log).getAllByRole("listitem")).toHaveLength(LONG_TURN_STEPS);
+    const details = await screen.findByRole("region", { name: "Details zur Aufgabe" });
+    expect(details).toHaveAttribute("tabindex", "0");
+    const log = within(details).getByRole("region", { name: "Was Nibdive getan hat" });
+    // The slides added in a row are one line with their count.
+    const items = within(log).getAllByRole("listitem");
+    expect(items).toHaveLength(LONG_TURN_STEPS + 1);
+    expect(items[0]).toHaveTextContent(`Klickt auf „Neue Folie“ (${LONG_TURN_REPEATS}×)`);
     expect(within(log).getByText(`Folie bearbeiten, Schritt ${LONG_TURN_STEPS}`)).toBeVisible();
   });
 

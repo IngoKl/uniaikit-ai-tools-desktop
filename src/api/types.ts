@@ -48,6 +48,7 @@ export type RunEventError = Schemas["RunEventError"];
 export type RunEventDone = Schemas["RunEventDone"];
 export type RunEventToolRequest = Schemas["RunEventToolRequest"];
 export type RunEventApprovalRequest = Schemas["RunEventApprovalRequest"];
+export type RunEventTiming = Schemas["RunEventTiming"];
 export type ProposalCard = Schemas["ProposalCard"];
 export type LocalFolder = Schemas["LocalFolder"];
 
@@ -62,7 +63,8 @@ export type RunEvent =
   | RunEventError
   | RunEventDone
   | RunEventToolRequest
-  | RunEventApprovalRequest;
+  | RunEventApprovalRequest
+  | RunEventTiming;
 
 export type RunEventType = RunEvent["type"];
 
