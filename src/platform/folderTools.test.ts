@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { MemoryTree } from "./fakeFolders";
+import { describe, expect, it, vi } from "vitest";
+import { createFakeFolders, MemoryTree } from "./fakeFolders";
 import { runTool, ToolRefusal } from "./folderTools";
 
 const noDownload = async () => new Uint8Array([1, 2, 3]);
@@ -124,5 +124,55 @@ describe("folder tools on a tree", () => {
       failed: [{ path: "a.txt", code: "trash_unavailable" }],
     });
     expect(await noTrash.stat("a.txt")).not.toBeNull();
+  });
+});
+
+describe("answering a tool request", () => {
+  async function executeWith(
+    post: (url: string, body: FormData) => Promise<void>,
+    platformUrl: string | null = "https://platform.test",
+  ) {
+    const folders = createFakeFolders({
+      post,
+      download: noDownload,
+      platformUrl: () => platformUrl,
+      chooseFolder: () => ({ label: "Test", files: { "a.txt": "Hallo\n" } }),
+    });
+    const grant = await folders.add(false);
+    if (grant === null) throw new Error("no grant");
+    return folders.execute({
+      runId: "run 1",
+      callId: "call-1",
+      tool: "read_file",
+      grant: grant.grant,
+      args: { path: "a.txt" },
+    });
+  }
+
+  it("posts the result to the run and reports the call", async () => {
+    const post = vi.fn(async () => {});
+    const outcome = await executeWith(post);
+
+    expect(outcome).toMatchObject({ ok: true, path: "a.txt" });
+    expect(post).toHaveBeenCalledWith(
+      "https://platform.test/api/v1/runs/run%201/tool-results/",
+      expect.any(FormData),
+    );
+  });
+
+  it("reports upload_failed when the answer could not be posted", async () => {
+    const outcome = await executeWith(async () => {
+      throw new Error("offline");
+    });
+
+    expect(outcome).toMatchObject({ ok: false, code: "upload_failed", path: "a.txt" });
+  });
+
+  it("reports upload_failed when no instance is known to post to", async () => {
+    const post = vi.fn(async () => {});
+    const outcome = await executeWith(post, null);
+
+    expect(outcome).toMatchObject({ ok: false, code: "upload_failed" });
+    expect(post).not.toHaveBeenCalled();
   });
 });

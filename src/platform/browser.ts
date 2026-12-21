@@ -123,7 +123,10 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const folderTransport = {
     platformUrl: currentInstance,
     post: async (url: string, body: FormData) => {
-      await fetchImpl(new Request(url, { method: "POST", body, headers: folderHeaders }));
+      const response = await fetchImpl(
+        new Request(url, { method: "POST", body, headers: folderHeaders }),
+      );
+      if (!response.ok) throw bridgeError("upload_failed", `status ${response.status}`);
     },
     download: async (url: string) => {
       const response = await fetchImpl(new Request(url, { headers: folderHeaders }));

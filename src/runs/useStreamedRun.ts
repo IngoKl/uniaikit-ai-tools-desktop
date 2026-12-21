@@ -21,6 +21,9 @@ import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { initialRunState, type RunError, runReducer } from "./runState";
 
+/** The run error code for a local tool call whose answer could not be delivered. */
+export const TOOL_RESULT_FAILED = "tool_result_failed";
+
 export function toRunError(error: unknown): RunError {
   if (isApiError(error)) return { code: error.code, message: error.detail };
   return { code: "unknown", message: "" };
@@ -81,6 +84,7 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       };
       let accepted = false;
+      const tool = { failed: false };
 
       try {
         const run = await begin(beginController.signal);
@@ -96,15 +100,37 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
         dispatch({ type: "accepted", runId: run.id });
 
         const url = new URL(run.events_url, `${appInfo.platformUrl}/`).toString();
-        const note = (text: string) => dispatch({ type: "localActivity", text });
-        for await (const event of readRunEvents({ http, url, signal: controller.signal })) {
-          dispatch({ type: "event", event });
-          if (event.type === "tool_request") {
-            // Leaving the view does not stop a call already running: the turn waits for it.
-            void onToolRequestRef.current?.(event, run.id, note).catch(() => {});
+        // A call can outlive its turn (it runs while the stream is read, and
+        // leaving the view does not stop it): its note belongs to this start
+        // only, never to the next turn's activity.
+        const note = (text: string) => {
+          if (attemptRef.current === attempt) dispatch({ type: "localActivity", text });
+        };
+        // The turn waits for a tool call's answer: when running the call fails
+        // outright, nothing will ever come, so stop following the run.
+        let reading = true;
+        const onToolFailed = () => {
+          if (!reading || attemptRef.current !== attempt || controller.signal.aborted) return;
+          tool.failed = true;
+          controller.abort();
+        };
+        try {
+          for await (const event of readRunEvents({ http, url, signal: controller.signal })) {
+            dispatch({ type: "event", event });
+            if (event.type === "tool_request") {
+              void onToolRequestRef.current?.(event, run.id, note).catch(onToolFailed);
+            }
           }
+        } finally {
+          reading = false;
         }
       } catch (error) {
+        if (tool.failed && attemptRef.current === attempt) {
+          dispatch({ type: "failed", error: { code: TOOL_RESULT_FAILED, message: "" } });
+          invalidateRunQueries();
+          onSettledRef.current?.(runIdRef.current);
+          return;
+        }
         if (attempt.cancelWanted || isAbort(error, controller.signal)) {
           // Leaving the view stops only the reading: a run the server accepted
           // goes on and is charged, so balance and run list still go stale.
@@ -139,6 +165,8 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
 
   const reset = useCallback(() => {
     controllerRef.current?.abort();
+    controllerRef.current = null;
+    attemptRef.current = null;
     runIdRef.current = null;
     dispatch({ type: "reset" });
   }, []);

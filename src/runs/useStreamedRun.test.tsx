@@ -5,15 +5,16 @@ import { describe, expect, it, vi } from "vitest";
 import type { Run } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { type Services, ServicesProvider } from "@/app/services";
-import { useStreamedRun } from "./useStreamedRun";
+import { type StreamedRunOptions, useStreamedRun } from "./useStreamedRun";
 
 const PLATFORM = "https://platform.test";
 
-/** A stream that stays open until the request is aborted, like a long run. */
-function hangingHttp(): Services["http"] {
+/** A stream that sends `frames`, then stays open until the request is aborted, like a long run. */
+function hangingHttp(frames = ""): Services["http"] {
   return async (request) => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
+        controller.enqueue(new TextEncoder().encode(frames));
         request.signal.addEventListener("abort", () => controller.error(request.signal.reason));
       },
     });
@@ -21,7 +22,10 @@ function hangingHttp(): Services["http"] {
   };
 }
 
-function setup() {
+const TOOL_REQUEST_FRAME =
+  'id: 1\nevent: tool_request\ndata: {"call_id":"c1","tool":"list_files","grant":"g1","args":{}}\n\n';
+
+function setup(options: StreamedRunOptions = {}, frames = "") {
   const queryClient = new QueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const post = vi.fn(async (_path: string, _init: unknown) => ({
@@ -29,7 +33,7 @@ function setup() {
     response: new Response(null, { status: 200 }),
   }));
   const services = {
-    http: hangingHttp(),
+    http: hangingHttp(frames),
     api: { POST: post },
     appInfo: { platformUrl: PLATFORM },
   } as unknown as Services;
@@ -38,7 +42,7 @@ function setup() {
       <ServicesProvider services={services}>{children}</ServicesProvider>
     </QueryClientProvider>
   );
-  return { invalidate, post, ...renderHook(() => useStreamedRun(), { wrapper }) };
+  return { invalidate, post, ...renderHook(() => useStreamedRun(options), { wrapper }) };
 }
 
 const run = { id: "r1", events_url: "/api/v1/runs/r1/events/" } as Run;
@@ -105,5 +109,59 @@ describe("useStreamedRun", () => {
     expect(post).toHaveBeenCalledWith("/api/v1/runs/{run_id}/cancel/", {
       params: { path: { run_id: "r1" } },
     });
+  });
+
+  it("ends the run with an error when a tool call cannot be answered", async () => {
+    const onSettled = vi.fn();
+    const { result } = setup(
+      {
+        onSettled,
+        onToolRequest: async () => {
+          throw new Error("the answer was not delivered");
+        },
+      },
+      TOOL_REQUEST_FRAME,
+    );
+
+    await act(() => result.current.start(async () => run));
+
+    expect(result.current.state.phase).toBe("failed");
+    expect(result.current.state.error).toEqual({ code: "tool_result_failed", message: "" });
+    expect(onSettled).toHaveBeenCalledWith("r1");
+  });
+
+  it("keeps a late note of an earlier turn out of the next turn", async () => {
+    const notes: ((text: string) => void)[] = [];
+    const { result } = setup(
+      {
+        onToolRequest: async (_request, _runId, note) => {
+          notes.push(note);
+        },
+      },
+      TOOL_REQUEST_FRAME,
+    );
+
+    let first: Promise<void> | undefined;
+    act(() => {
+      first = result.current.start(async () => run);
+    });
+    await waitFor(() => expect(notes).toHaveLength(1));
+    let second: Promise<void> | undefined;
+    act(() => {
+      second = result.current.start(async () => run);
+    });
+    await waitFor(() => expect(notes).toHaveLength(2));
+    await first;
+
+    act(() => notes[0]?.("A: Datei geschrieben"));
+    expect(result.current.state.activity).toEqual([]);
+
+    act(() => notes[1]?.("B: Datei gelesen"));
+    expect(result.current.state.activity).toEqual(["B: Datei gelesen"]);
+
+    act(() => result.current.reset());
+    await second;
+    act(() => notes[1]?.("B: noch eine Zeile"));
+    expect(result.current.state.activity).toEqual([]);
   });
 });

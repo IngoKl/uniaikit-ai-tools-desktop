@@ -454,10 +454,15 @@ export function createFolderBridge(options: FolderBridgeOptions): FoldersBridge 
         const path = typeof request.args.path === "string" ? request.args.path : undefined;
         outcome = { ok: false, code, ...(path !== undefined && { path }) };
       }
+      // The turn waits for this answer: when it did not arrive, say so (as the
+      // native core does) instead of letting the turn stall unexplained.
       const base = options.platformUrl();
-      if (base !== null) {
-        const url = `${base}/api/v1/runs/${encodeURIComponent(request.runId)}/tool-results/`;
-        await options.post(url, form).catch(() => {});
+      if (base === null) return { ...outcome, ok: false, code: "upload_failed" };
+      const url = `${base}/api/v1/runs/${encodeURIComponent(request.runId)}/tool-results/`;
+      try {
+        await options.post(url, form);
+      } catch {
+        return { ...outcome, ok: false, code: "upload_failed" };
       }
       return outcome;
     },

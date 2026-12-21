@@ -226,6 +226,8 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
         args: request.args,
       });
       note(activityLine(t, request, outcome, labelsRef.current.get(request.grant) ?? ""));
+      // The turn waits for this answer: without it the run cannot go on.
+      if (outcome.code === "upload_failed") throw new Error("tool result not delivered");
     },
     [bridge, t],
   );

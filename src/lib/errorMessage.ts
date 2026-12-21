@@ -41,6 +41,7 @@ export function runErrorMessage(
   if (error.code === "unauthorized") return t("errors.unauthorized");
   if (error.code === "rate_limited") return t("errors.rateLimitedShort");
   if (error.code === "client_outdated") return t("errors.clientOutdated");
+  if (error.code === "tool_result_failed") return t("errors.toolResultFailed");
   return t("errors.generic");
 }
 

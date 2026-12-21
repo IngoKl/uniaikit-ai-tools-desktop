@@ -296,6 +296,7 @@
     "clientOutdated": "This version of the app is no longer supported. Please update it.",
     "generic": "Unexpected error. Please try again.",
     "retry": "Try again",
+    "toolResultFailed": "The answer from your folder could not be sent to UniAiKit. Try again.",
     "desktopNotAllowed": "Your account may not use the desktop app. Contact the people who run your UniAiKit.",
     "accountDeactivated": "Your account is deactivated. Contact the people who run your UniAiKit.",
     "credentialStore": "Your sign-in can't be stored or read securely on this PC. Restart the app and sign in again."

@@ -296,6 +296,7 @@
     "clientOutdated": "Diese Version der App wird nicht mehr unterstützt. Bitte aktualisiere sie.",
     "generic": "Unerwarteter Fehler. Bitte versuche es erneut.",
     "retry": "Erneut versuchen",
+    "toolResultFailed": "Die Antwort deines Ordners ließ sich nicht an UniAiKit senden. Versuche es noch einmal.",
     "desktopNotAllowed": "Dein Konto darf die Desktop-App nicht nutzen. Wende dich an die Betreiber*innen deiner UniAiKit.",
     "accountDeactivated": "Dein Konto ist deaktiviert. Wende dich an die Betreiber*innen deiner UniAiKit.",
     "credentialStore": "Deine Anmeldung lässt sich auf diesem PC nicht sicher speichern oder lesen. Starte die App neu und melde dich erneut an."
