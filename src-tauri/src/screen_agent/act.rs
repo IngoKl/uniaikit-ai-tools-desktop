@@ -39,9 +39,9 @@
 //! With `expect_app` in the arguments (the platform sends it with a batch
 //! that starts in a document editor and types or presses keys there, since
 //! it judges that typing as editing), the foreground program must
-//! still be that one at the batch's start and before every `key` and `type`
-//! up to the batch's first click ([`app_checks`]); otherwise nothing more
-//! runs and the answer is `app_changed`, posted like every refusal. An
+//! still be that one at the batch's start, before every `key` and `type`
+//! up to the batch's first click and before every `drag` ([`app_checks`]);
+//! otherwise nothing more runs and the answer is `app_changed`, posted like every refusal. An
 //! unknown foreground is a mismatch. A web pane inside the editor (an add-in,
 //! Copilot) does not count as the editor either: [`pane::refine_app`] names
 //! it `web-pane`, in this check and in the result's `app`.
@@ -269,15 +269,19 @@ fn batch(
 
 /// For each step, whether the foreground program is checked before it
 /// (with `expect_app`): every `key` and `type` up to the batch's first
-/// click. After a click the program may legitimately change (a link, a
-/// dialog), and the platform judges the next batch anew.
+/// click, and every `drag` wherever it stands. After a click the program
+/// may legitimately change (a link, a dialog), and the platform judges the
+/// next batch anew; but a drag that the platform let pass in a drawing app
+/// must not land in whatever a click in the same batch brought to the
+/// front (a taskbar button, then a drag in the Explorer).
 fn app_checks(steps: &[Step]) -> Vec<bool> {
     let mut clicked = false;
     steps
         .iter()
         .map(|step| {
             clicked |= matches!(step, Step::Click { .. });
-            !clicked && matches!(step, Step::Keys(_) | Step::Type(_))
+            matches!(step, Step::Drag { .. })
+                || (!clicked && matches!(step, Step::Keys(_) | Step::Type(_)))
         })
         .collect()
 }
@@ -589,6 +593,8 @@ mod tests {
         app: Option<String>,
         /// The foreground program once a `Type` step ran.
         app_after_type: Option<String>,
+        /// The foreground program once a `Click` step ran.
+        app_after_click: Option<String>,
         dialog_open: bool,
         log: RefCell<Vec<String>>,
         /// `check_user` fails on this call (1-based).
@@ -605,6 +611,7 @@ mod tests {
                 sensitive_calls: std::cell::Cell::new(0),
                 app: Some("powerpnt.exe".into()),
                 app_after_type: None,
+                app_after_click: None,
                 dialog_open: false,
                 log: RefCell::default(),
                 user_leaves_at: None,
@@ -658,6 +665,9 @@ mod tests {
             self.log.borrow_mut().push(format!("{step:?}"));
             if matches!(step, Step::Click { .. }) {
                 self.dialog_open = true;
+                if let Some(app) = self.app_after_click.take() {
+                    self.app = Some(app);
+                }
             }
             if matches!(step, Step::Type(_)) {
                 if let Some(app) = self.app_after_type.take() {
@@ -870,6 +880,44 @@ mod tests {
         assert_eq!(app_checks(&steps), [true, false, true, false, false, false, false]);
         assert_eq!(app_checks(&[click(), keys_step()]), [false, false]);
         assert!(app_checks(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_drag_is_checked_even_after_a_click() {
+        let drag = || Step::Drag { from: (1, 1), to: (5, 5) };
+        assert_eq!(app_checks(&[drag(), click(), drag()]), [true, false, true]);
+    }
+
+    #[test]
+    fn a_drag_after_a_click_that_changed_the_program_does_not_run() {
+        let drag = || Step::Drag { from: (1, 1), to: (5, 5) };
+        let mut fake = Fake::new();
+        fake.app = Some("mspaint.exe".into());
+        fake.app_after_click = Some("explorer.exe".into());
+        let last = sent_of(&fake);
+        let reply = run_batch(
+            &mut fake,
+            &mut FakeClock::default(),
+            &[click(), drag()],
+            70,
+            Some(&last),
+            Some("mspaint.exe"),
+        );
+        assert_eq!(reply.err().map(|e| e.code), Some(ToolCode::AppChanged));
+        assert!(!fake.log().iter().any(|line| line.starts_with("Drag")), "{:?}", fake.log());
+        // Still in the drawing app, the same batch runs.
+        let mut paint = Fake::new();
+        paint.app = Some("mspaint.exe".into());
+        let reply = run_batch(
+            &mut paint,
+            &mut FakeClock::default(),
+            &[click(), drag()],
+            70,
+            Some(&last),
+            Some("mspaint.exe"),
+        );
+        assert!(reply.is_ok());
+        assert!(paint.log().iter().any(|line| line.starts_with("Drag")));
     }
 
     #[test]

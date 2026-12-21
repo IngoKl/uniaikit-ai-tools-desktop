@@ -713,7 +713,9 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   When the platform relaxes its confirmation inside a document editor, it
   names that program in the call (`expect_app`); the core checks the
   foreground program at the batch's start and before every `key` and
-  `type` up to the first click, and on a mismatch (or an unknown
+  `type` up to the first click and before every `drag` (in a drawing app the
+  platform lets a drag pass after a click, which must not land in a program
+  that click brought to the front), and on a mismatch (or an unknown
   foreground) runs nothing more and answers `app_changed` (the turn goes
   on: the platform looks again). A web pane inside the program (a task-pane
   add-in, the Copilot pane) is told apart from the document through UI
