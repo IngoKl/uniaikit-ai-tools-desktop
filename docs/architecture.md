@@ -499,8 +499,17 @@ A toy: it decides nothing and reaches the platform not at all.
   „Heute lernen“ (`/karteikarten?today=1`); the time is kept as
   `reminders.flashcards_last` (a core namespace). The calendar's flashcard
   and course sources are all-day records `calendar/upcoming` leaves out,
-  and the contract has no course deadline route yet, so there is no course
-  reminder.
+  so the reminders read their own routes.
+- **Course-deadline reminder** (`course_deadline_reminder.rs`): the poller's
+  `CourseDeadlineTarget` reads `GET /api/v1/courses/deadlines/?days=1`
+  (`listCourseDeadlines`: the person's own deadlines, with `days_left`
+  counted by the platform in its local days) every 30 minutes, only while
+  `features.courses` is on and `settings.nib_pet_reminders` is on, so it
+  shares Nib's reminders switch. A deadline that is tomorrow and one that
+  is today each toast once („Kursfrist morgen: Statistik I“, at most three
+  per poll); a click opens `/kurse/<id>`. What was told is kept as
+  `reminders.course_deadlines` (`<course>|<date>|<days_left>`, core
+  namespace, pruned to what the platform still lists).
 
 ### Nibdive
 

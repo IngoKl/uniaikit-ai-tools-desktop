@@ -11,6 +11,7 @@ mod activity;
 mod auth;
 mod commands;
 mod config;
+mod course_deadline_reminder;
 mod dictation;
 mod documents;
 mod error;

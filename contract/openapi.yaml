@@ -1583,6 +1583,38 @@ paths:
         "426": { $ref: "#/components/responses/ClientOutdated" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/courses/deadlines/:
+    get:
+      tags: [courses]
+      operationId: listCourseDeadlines
+      summary: The person's own course deadlines in the next days.
+      description: |
+        The deadlines a room sets for a course the person has not finished
+        (the dates the calendar's `courses` source and the „Heute“ cards
+        name), from today to `days` local days ahead, the earliest first. An
+        overdue deadline is left out, a course shows once, in the language
+        the person reads, and only the person's own rows are read. The app
+        uses it for Nib's course-deadline reminder. Nothing is stored.
+        Answers `403 courses_disabled` while `ClientConfig.features.courses`
+        is off, as every `courses` operation does.
+      parameters:
+        - $ref: "#/components/parameters/ClientHeader"
+        - name: days
+          in: query
+          description: "How many days ahead to list, counted in the platform's local days (`400 validation_error` outside the range)."
+          schema: { type: integer, minimum: 0, maximum: 14, default: 3 }
+      responses:
+        "200":
+          description: The deadlines.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseDeadlines" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { $ref: "#/components/responses/ClientOutdated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/courses/{course_id}/:
     get:
       tags: [courses]
@@ -5505,6 +5537,27 @@ components:
             - $ref: "#/components/schemas/CourseEnrollment"
             - type: "null"
         web_url: { type: string, format: uri, description: The course's page on the web. }
+    CourseDeadline:
+      type: object
+      required: [course_id, course_title, date, days_left, due_at, label, web_url]
+      properties:
+        course_id: { type: string, description: "The course's id (`getCourse`)." }
+        course_title: { type: string }
+        date: { type: string, format: date, description: "The platform's local calendar day of the deadline." }
+        days_left: { type: integer, minimum: 0, description: "Local days from today to `date`; 0 is today, 1 tomorrow." }
+        due_at: { type: string, format: date-time, description: "The instant the deadline falls." }
+        label: { type: string, description: "„Frist heute“, „Frist morgen“ or „Frist in n Tagen“, in the request's language." }
+        web_url: { type: string, format: uri, description: "The course's page on the web." }
+    CourseDeadlines:
+      allOf:
+        - $ref: "#/components/schemas/Success"
+        - type: object
+          required: [deadlines]
+          properties:
+            deadlines:
+              type: array
+              description: The earliest first.
+              items: { $ref: "#/components/schemas/CourseDeadline" }
     CourseList:
       allOf:
         - $ref: "#/components/schemas/Success"

@@ -1026,6 +1026,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/courses/deadlines/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The person's own course deadlines in the next days.
+     * @description The deadlines a room sets for a course the person has not finished
+     *     (the dates the calendar's `courses` source and the „Heute“ cards
+     *     name), from today to `days` local days ahead, the earliest first. An
+     *     overdue deadline is left out, a course shows once, in the language
+     *     the person reads, and only the person's own rows are read. The app
+     *     uses it for Nib's course-deadline reminder. Nothing is stored.
+     *     Answers `403 courses_disabled` while `ClientConfig.features.courses`
+     *     is off, as every `courses` operation does.
+     */
+    get: operations["listCourseDeadlines"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/courses/{course_id}/": {
     parameters: {
       query?: never;
@@ -3993,6 +4020,34 @@ export interface components {
        */
       web_url: string;
     };
+    CourseDeadline: {
+      /** @description The course's id (`getCourse`). */
+      course_id: string;
+      course_title: string;
+      /**
+       * Format: date
+       * @description The platform's local calendar day of the deadline.
+       */
+      date: string;
+      /** @description Local days from today to `date`; 0 is today, 1 tomorrow. */
+      days_left: number;
+      /**
+       * Format: date-time
+       * @description The instant the deadline falls.
+       */
+      due_at: string;
+      /** @description „Frist heute“, „Frist morgen“ or „Frist in n Tagen“, in the request's language. */
+      label: string;
+      /**
+       * Format: uri
+       * @description The course's page on the web.
+       */
+      web_url: string;
+    };
+    CourseDeadlines: components["schemas"]["Success"] & {
+      /** @description The earliest first. */
+      deadlines: components["schemas"]["CourseDeadline"][];
+    };
     CourseList: components["schemas"]["Success"] & {
       courses: components["schemas"]["CourseSummary"][];
     };
@@ -6304,6 +6359,37 @@ export interface operations {
           "application/json": components["schemas"]["CourseList"];
         };
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      426: components["responses"]["ClientOutdated"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  listCourseDeadlines: {
+    parameters: {
+      query?: {
+        /** @description How many days ahead to list, counted in the platform's local days (`400 validation_error` outside the range). */
+        days?: number;
+      };
+      header?: {
+        /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
+        "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The deadlines. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CourseDeadlines"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       426: components["responses"]["ClientOutdated"];
