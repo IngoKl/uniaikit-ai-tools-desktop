@@ -26,6 +26,7 @@
     "allow-document-close",
     "allow-folder-add",
     "allow-folder-list",
+    "allow-folder-grants-reset",
     "allow-folder-remove",
     "allow-folder-execute",
     "allow-folder-read-text",

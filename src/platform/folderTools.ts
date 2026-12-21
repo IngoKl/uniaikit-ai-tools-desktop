@@ -403,6 +403,8 @@ export function createFolderBridge(options: FolderBridgeOptions): FoldersBridge 
         writable,
       }));
     },
+    // The browser stand-in keeps its grants in memory or in the browser: nothing to reset.
+    grantsWereReset: async () => false,
     remove: async (grant) => {
       await ready();
       granted.delete(grant);

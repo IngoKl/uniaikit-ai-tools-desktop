@@ -40,6 +40,7 @@ const COMMANDS: &[&str] = &[
     "document_close",
     "folder_add",
     "folder_list",
+    "folder_grants_reset",
     "folder_remove",
     "folder_execute",
     "folder_read_text",

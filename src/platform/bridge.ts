@@ -246,6 +246,11 @@ export interface FoldersBridge {
   add(writable: boolean): Promise<LocalFolderGrant | null>;
   /** The grants kept for this instance. */
   list(): Promise<LocalFolderGrant[]>;
+  /**
+   * `true` once after `list` found the saved grants damaged and set them
+   * aside (the person has to grant their folders again); `false` otherwise.
+   */
+  grantsWereReset(): Promise<boolean>;
   /** Forgets a grant; later calls naming it are refused (`grant_missing`). */
   remove(grant: string): Promise<void>;
   /**

@@ -209,6 +209,8 @@
     },
     "folders": {
       "barLabel": "Ordner auf diesem PC",
+      "grantsReset": "Deine freigegebenen Ordner mussten zurückgesetzt werden, weil die gespeicherte Liste beschädigt war. Gib die Ordner bitte noch einmal frei.",
+      "grantsResetDismiss": "Verstanden",
       "add": "Ordner hinzufügen",
       "addReadOnly": "Neuer Ordner – nur lesen …",
       "addWritable": "Neuer Ordner – lesen und ändern …",

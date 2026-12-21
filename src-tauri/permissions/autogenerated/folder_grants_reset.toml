@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-folder-grants-reset"
+description = "Enables the folder_grants_reset command without any pre-configured scope."
+commands.allow = ["folder_grants_reset"]
+
+[[permission]]
+identifier = "deny-folder-grants-reset"
+description = "Denies the folder_grants_reset command without any pre-configured scope."
+commands.deny = ["folder_grants_reset"]

@@ -363,6 +363,14 @@ pub async fn folder_list(folders: State<'_, Folders>) -> AppResult<Vec<LocalFold
     Ok(folders.get()?.grants.list())
 }
 
+/// Whether the grants were lost to a damaged `grants.json` since this was
+/// last asked: `true` once, so the folder bar can tell the person. Call it
+/// after `folder_list`, which is what finds the damage.
+#[tauri::command]
+pub async fn folder_grants_reset(folders: State<'_, Folders>) -> AppResult<bool> {
+    Ok(folders.get()?.grants.take_reset())
+}
+
 #[tauri::command]
 pub async fn folder_remove(folders: State<'_, Folders>, grant: String) -> AppResult<()> {
     folders.get()?.grants.remove(&grant)

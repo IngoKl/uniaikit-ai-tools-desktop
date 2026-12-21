@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createI18n } from "@/i18n";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { activityLine, lineDiff } from "./localFolders";
@@ -10,6 +10,18 @@ afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
 describe("KI-Chat on local folders", () => {
+  it("tells the person once when their saved folders had to be reset", async () => {
+    const user = userEvent.setup();
+    const { services, router } = await renderApp({ path: "/" });
+    vi.spyOn(services.bridge.folders, "grantsWereReset").mockResolvedValueOnce(true);
+
+    await router.navigate({ to: "/ki-chat" });
+
+    expect(await screen.findByText(/mussten zurückgesetzt werden/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Verstanden" }));
+    expect(screen.queryByText(/mussten zurückgesetzt werden/)).not.toBeInTheDocument();
+  });
+
   it("lists and reads a folder, asks before moving files, then moves them and writes the overview", async () => {
     const user = userEvent.setup();
     const { services } = await renderApp({ path: "/ki-chat" });

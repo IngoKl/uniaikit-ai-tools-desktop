@@ -9,6 +9,7 @@ import {
   Button,
   Caption1,
   MessageBar,
+  MessageBarActions,
   MessageBarBody,
   makeStyles,
   Spinner,
@@ -138,6 +139,7 @@ export function ConversationPane({
   const [activeFolders, setActiveFolders] = useState<LocalFolderGrant[]>([]);
   const [folderMode, setFolderMode] = useState<FolderMode>("ask");
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [grantsReset, setGrantsReset] = useState(false);
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
   const [deciding, setDeciding] = useState(false);
   const [decideFailed, setDecideFailed] = useState<string | null>(null);
@@ -175,7 +177,12 @@ export function ConversationPane({
   const offersFolders = config.data?.features.local_folders === true && botId === KI_CHAT_ID;
   const grants = useQuery({
     queryKey: queryKeys.localFolders,
-    queryFn: () => bridge.folders.list(),
+    queryFn: async () => {
+      const list = await bridge.folders.list();
+      // The core found its saved grants damaged: say so once.
+      if (await bridge.folders.grantsWereReset().catch(() => false)) setGrantsReset(true);
+      return list;
+    },
     enabled: offersFolders,
   });
   const folderChoice = offersFolders ? { folders: activeFolders, mode: folderMode } : undefined;
@@ -421,6 +428,16 @@ export function ConversationPane({
           onModeChange={setFolderMode}
           sampleOnly={bridge.kind === "browser" && bridge.folders.pickerAvailable === false}
         />
+      )}
+      {grantsReset && (
+        <MessageBar intent="warning" role="status">
+          <MessageBarBody>{t("chats.folders.grantsReset")}</MessageBarBody>
+          <MessageBarActions>
+            <Button onClick={() => setGrantsReset(false)}>
+              {t("chats.folders.grantsResetDismiss")}
+            </Button>
+          </MessageBarActions>
+        </MessageBar>
       )}
       {folderError !== null && (
         <MessageBar intent="error" role="alert">

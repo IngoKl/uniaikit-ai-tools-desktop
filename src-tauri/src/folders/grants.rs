@@ -7,6 +7,7 @@
 //! this app's own data).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
@@ -89,11 +90,17 @@ impl DenyList {
 pub struct Grants {
     file: PathBuf,
     lock: Mutex<()>,
+    /// Set when a damaged `grants.json` was set aside; read once by [`Grants::take_reset`].
+    reset: AtomicBool,
 }
 
 impl Grants {
     pub fn new(instance_dir: &Path) -> Self {
-        Self { file: instance_dir.join(GRANTS_FILE), lock: Mutex::new(()) }
+        Self {
+            file: instance_dir.join(GRANTS_FILE),
+            lock: Mutex::new(()),
+            reset: AtomicBool::new(false),
+        }
     }
 
     /// One reader or writer of `grants.json` at a time. A panic while the
@@ -103,11 +110,32 @@ impl Grants {
         self.lock.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the grants were lost to a damaged file since this was last
+    /// asked: `true` once, so the person is told once.
+    pub fn take_reset(&self) -> bool {
+        self.reset.swap(false, Ordering::SeqCst)
+    }
+
+    /// Where a damaged file goes: `grants.json.damaged`, or a numbered name
+    /// when an earlier one is there, so a second damage never overwrites the
+    /// first copy.
+    fn aside_name(&self) -> PathBuf {
+        let first = self.file.with_extension("json.damaged");
+        if !first.exists() {
+            return first;
+        }
+        (2..1000)
+            .map(|n| self.file.with_extension(format!("json.damaged-{n}")))
+            .find(|candidate| !candidate.exists())
+            .unwrap_or(first)
+    }
+
     /// The grants on disk. No file is no grants. A file that cannot be read
     /// is an error, so the next `add` never overwrites grants that are only
     /// out of reach for a moment. A file that is not valid JSON is moved
-    /// aside (`grants.json.damaged`) and counts as empty: the person grants
-    /// the folders again, and the damaged copy stays for a manual rescue.
+    /// aside (`grants.json.damaged`, numbered when one is there already) and
+    /// counts as empty: the person grants the folders again, and the damaged
+    /// copy stays for a manual rescue. [`Grants::take_reset`] lets the UI tell them.
     fn load(&self) -> AppResult<Vec<StoredGrant>> {
         let bytes = match std::fs::read(&self.file) {
             Ok(bytes) => bytes,
@@ -115,10 +143,11 @@ impl Grants {
             Err(e) => return Err(AppError::FileReadFailed(e.to_string())),
         };
         serde_json::from_slice(&bytes).or_else(|e| {
-            let aside = self.file.with_extension("json.damaged");
+            let aside = self.aside_name();
             log::error!("{GRANTS_FILE} is damaged ({e}); keeping it as {}", aside.display());
             std::fs::rename(&self.file, &aside)
                 .map_err(|e| AppError::FileWriteFailed(e.to_string()))?;
+            self.reset.store(true, Ordering::SeqCst);
             Ok(Vec::new())
         })
     }
@@ -249,6 +278,40 @@ mod tests {
         let Ok(added) = grants.add(&folder.0, true, &no_denials()) else { panic!("add failed") };
         assert_eq!(grants.list(), vec![added]);
         assert!(aside.exists());
+    }
+
+    #[test]
+    fn a_second_damaged_file_does_not_overwrite_the_first_copy() {
+        let data = TempDir::new();
+        let grants = Grants::new(&data.0);
+        let file = data.0.join(GRANTS_FILE);
+        std::fs::write(&file, b"first").unwrap_or_default();
+        assert!(grants.list().is_empty());
+        std::fs::write(&file, b"second").unwrap_or_default();
+        assert!(grants.list().is_empty());
+        std::fs::write(&file, b"third").unwrap_or_default();
+        assert!(grants.list().is_empty());
+
+        let read = |name: &str| std::fs::read(data.0.join(name)).ok();
+        assert_eq!(read("grants.json.damaged").as_deref(), Some(&b"first"[..]));
+        assert_eq!(read("grants.json.damaged-2").as_deref(), Some(&b"second"[..]));
+        assert_eq!(read("grants.json.damaged-3").as_deref(), Some(&b"third"[..]));
+    }
+
+    #[test]
+    fn the_person_is_told_once_that_the_grants_were_reset() {
+        let data = TempDir::new();
+        let grants = Grants::new(&data.0);
+        assert!(!grants.take_reset());
+
+        std::fs::write(data.0.join(GRANTS_FILE), b"{").unwrap_or_default();
+        assert!(grants.list().is_empty());
+        assert!(grants.take_reset());
+        assert!(!grants.take_reset());
+
+        // A missing file is not damage.
+        assert!(grants.list().is_empty());
+        assert!(!grants.take_reset());
     }
 
     #[test]

@@ -209,6 +209,8 @@
     },
     "folders": {
       "barLabel": "Folders on this PC",
+      "grantsReset": "Your granted folders had to be reset because the saved list was damaged. Please grant the folders again.",
+      "grantsResetDismiss": "Got it",
       "add": "Add Folder",
       "addReadOnly": "New folder – read only …",
       "addWritable": "New folder – read and change …",

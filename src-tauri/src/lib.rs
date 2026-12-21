@@ -211,6 +211,7 @@ pub fn run() {
             commands::document_close,
             commands::folder_add,
             commands::folder_list,
+            commands::folder_grants_reset,
             commands::folder_remove,
             commands::folder_execute,
             commands::folder_read_text,

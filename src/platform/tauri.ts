@@ -59,6 +59,7 @@ export const COMMANDS = {
   documentClose: "document_close",
   folderAdd: "folder_add",
   folderList: "folder_list",
+  folderGrantsReset: "folder_grants_reset",
   folderRemove: "folder_remove",
   folderExecute: "folder_execute",
   folderReadText: "folder_read_text",
@@ -176,6 +177,7 @@ export function createTauriBridge(): PlatformBridge {
     folders: {
       add: (writable) => invoke<LocalFolderGrant | null>(COMMANDS.folderAdd, { writable }),
       list: () => invoke<LocalFolderGrant[]>(COMMANDS.folderList),
+      grantsWereReset: () => invoke<boolean>(COMMANDS.folderGrantsReset),
       remove: (grant) => invoke<void>(COMMANDS.folderRemove, { grant }),
       execute: (request) => invoke<LocalToolOutcome>(COMMANDS.folderExecute, { request }),
       readText: (grant, path) => invoke<string | null>(COMMANDS.folderReadText, { grant, path }),
