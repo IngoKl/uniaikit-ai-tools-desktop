@@ -429,6 +429,8 @@ Nibdive is the screen agent (code: `screen_agent/`, `desktopAgent`); it is
 not Nib, the assistant on the desktop ([Nib on the Desktop](#nib-on-the-desktop),
 store namespace `nib`), and copy keeps the two apart. The name is a product
 name without an article („Nibdive arbeitet …“).
+Whether it finishes real tasks, and how fast, is measured by hand with
+the [Nibdive benchmark](nibdive-benchmark.md).
 
 A floating pill (`agent-pill.html`, `screen_agent/pill.rs`) lets a vision
 model operate the PC through screenshots, mouse and keyboard, or only point
