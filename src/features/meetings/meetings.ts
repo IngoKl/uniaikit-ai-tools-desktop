@@ -132,6 +132,8 @@ export function canTranscribe(recording: MeetingRecording): boolean {
     recording.state !== "recording" &&
     recording.state !== "paused" &&
     recording.durationSeconds > 0 &&
+    // The audio itself: after the age sweep a recording keeps its length but not its sound.
+    recording.bytes > 0 &&
     recording.transcript.status !== "running"
   );
 }

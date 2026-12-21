@@ -17,6 +17,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rand::RngCore;
@@ -32,6 +33,10 @@ pub const ANALYSES_DIR: &str = "analyses";
 pub const MAX_TITLE_CHARS: usize = 200;
 const MAX_ID_CHARS: usize = 64;
 const FORMAT_VERSION: u32 = 1;
+/// How long a recording's audio is kept (the same 30 days as the earlier
+/// versions of replaced files, `folders::KEEP_VERSIONS`). The transcript,
+/// the analyses and the title stay until the person deletes the recording.
+pub const KEEP_AUDIO: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// Whether `id` may name a recording or an analysis: `^[A-Za-z0-9_-]{1,64}$`.
 pub fn valid_id(id: &str) -> bool {
@@ -197,6 +202,10 @@ pub struct MeetingFile {
     pub analyses: Vec<SavedAnalysis>,
     #[serde(default)]
     pub share: Share,
+    /// Samples of audio the age sweep ([`sweep_audio`]) deleted, so the
+    /// recording keeps its length; `None` while its audio is whole.
+    #[serde(default)]
+    pub audio_removed_samples: Option<u64>,
 }
 
 impl MeetingFile {
@@ -211,6 +220,7 @@ impl MeetingFile {
             transcript: TranscriptFile::default(),
             analyses: Vec::new(),
             share: Share::default(),
+            audio_removed_samples: None,
         }
     }
 }
@@ -267,6 +277,37 @@ pub fn repair_audio(dir: &Path) {
     for part in audio_parts(dir) {
         if let Err(error) = wav::repair(&part) {
             log::warn!("a recording's part could not be repaired: {:?}", error.kind());
+        }
+    }
+}
+
+/// Deletes the audio of every recording older than `max_age` under `base`
+/// (`<instance>/meetings`, one folder per account) and notes the length it
+/// had. A recording that is still being made, and its transcript, analyses
+/// and title, stay. Best effort: a part that cannot be deleted is tried
+/// again at the next start.
+pub fn sweep_audio(base: &Path, max_age: Duration, now_ms: u64) {
+    let Ok(accounts) = fs::read_dir(base) else { return };
+    let limit = u64::try_from(max_age.as_millis()).unwrap_or(u64::MAX);
+    for account in accounts.filter_map(Result::ok).map(|entry| entry.path()) {
+        for dir in meeting_dirs(&account) {
+            let Ok(mut meeting) = read_meeting(&dir) else { continue };
+            let live = matches!(meeting.state, State::Recording | State::Paused);
+            if live || now_ms.saturating_sub(meeting.created_at_ms) <= limit {
+                continue;
+            }
+            let (_, samples) = audio_size(&dir);
+            let mut all_gone = true;
+            for part in audio_parts(&dir) {
+                all_gone &= fs::remove_file(part).is_ok();
+            }
+            if samples > 0 && all_gone {
+                meeting.audio_removed_samples =
+                    Some(meeting.audio_removed_samples.unwrap_or(0) + samples);
+                if write_meeting(&dir, &meeting).is_err() {
+                    log::warn!("a swept recording's length could not be noted");
+                }
+            }
         }
     }
 }
@@ -371,5 +412,56 @@ mod tests {
             .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             .collect();
         assert_eq!(names, vec!["audio-0001.wav", "audio-0002.wav"]);
+    }
+
+    #[test]
+    fn the_sweep_deletes_old_audio_and_keeps_the_rest() {
+        let base = TempDir::new();
+        let account = base.0.as_path().join("account");
+        let make = |id: &str, created: u64, state: State| {
+            let dir = account.join(id);
+            fs::create_dir_all(&dir).unwrap_or_default();
+            let mut meeting = MeetingFile::new(id.into(), "T".into(), created, Sources::default());
+            meeting.state = state;
+            write_meeting(&dir, &meeting).unwrap_or_default();
+            fs::write(dir.join(TRANSCRIPT_FILE), "Hallo").unwrap_or_default();
+            fs::write(dir.join(audio_name(1)), wav::header(0)).unwrap_or_default();
+            dir
+        };
+        let day = 24 * 3600 * 1000;
+        let now = 100 * day;
+        let old = make("old", now - 31 * day, State::Saved);
+        let young = make("young", now - 29 * day, State::Saved);
+        let live = make("live", now - 40 * day, State::Recording);
+
+        sweep_audio(base.0.as_path(), KEEP_AUDIO, now);
+
+        assert!(audio_parts(&old).is_empty(), "old audio is gone");
+        assert_eq!(read_transcript(&old).ok().flatten().as_deref(), Some("Hallo"));
+        assert!(read_meeting(&old).is_ok_and(|m| m.state == State::Saved));
+        assert_eq!(audio_parts(&young).len(), 1);
+        assert_eq!(audio_parts(&live).len(), 1, "a recording in progress is never swept");
+    }
+
+    #[test]
+    fn the_sweep_notes_the_length_it_removed() {
+        let base = TempDir::new();
+        let dir = base.0.as_path().join("account").join("old");
+        fs::create_dir_all(&dir).unwrap_or_default();
+        let mut meeting = MeetingFile::new("old".into(), "T".into(), 0, Sources::default());
+        meeting.state = State::Saved;
+        write_meeting(&dir, &meeting).unwrap_or_default();
+        let mut audio = wav::header(2 * 16_000 * 2).to_vec();
+        audio.extend(vec![0_u8; 2 * 16_000 * 2]);
+        fs::write(dir.join(audio_name(1)), audio).unwrap_or_default();
+        let (_, samples) = audio_size(&dir);
+        assert!(samples > 0);
+
+        sweep_audio(base.0.as_path(), KEEP_AUDIO, 40 * 24 * 3600 * 1000);
+        sweep_audio(base.0.as_path(), KEEP_AUDIO, 40 * 24 * 3600 * 1000);
+
+        let after = read_meeting(&dir).unwrap_or_else(|_| unreachable!());
+        assert_eq!(after.audio_removed_samples, Some(samples), "noted once");
+        assert_eq!(audio_size(&dir), (0, 0));
     }
 }

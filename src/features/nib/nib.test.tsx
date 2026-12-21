@@ -222,6 +222,29 @@ describe("Nib", () => {
     });
   });
 
+  it("deletes messages older than 30 days when the transcript is read", async () => {
+    const { services, router } = await renderApp({ path: "/" });
+    const message = (content: string, at: string) => ({ id: content, role: "user", content, at });
+    await services.bridge.store.set(TRANSCRIPT_KEY, {
+      version: 1,
+      messages: [
+        message("Alte Frage", new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString()),
+        message("Frische Frage", new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
+      ],
+    });
+
+    await router.navigate({ to: "/nib" });
+
+    expect(await screen.findByText("Frische Frage")).toBeVisible();
+    expect(screen.queryByText("Alte Frage")).not.toBeInTheDocument();
+    await waitFor(async () => {
+      const stored = (await services.bridge.store.get(TRANSCRIPT_KEY)) as {
+        messages: { content: string }[];
+      };
+      expect(stored.messages.map((m) => m.content)).not.toContain("Alte Frage");
+    });
+  });
+
   it("keeps a refused message as unsent with the server's reason, and sends it again", async () => {
     const user = userEvent.setup();
     await openWithWelcome();

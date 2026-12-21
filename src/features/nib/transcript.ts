@@ -9,7 +9,10 @@
  * screened like the person's own text. A message the server never answered
  * stays as `unsent` so it can be sent or edited again, but is never part of
  * the history. Cards ride on the answer they came with, so their state
- * survives a restart.
+ * survives a restart. Messages older than `TRANSCRIPT_KEEP_DAYS` are dropped
+ * when the transcript is read and again with every change
+ * (`pruneTranscript`): the same 30 days the core keeps the earlier versions
+ * of replaced files.
  */
 import type { AssistantTurnRequest } from "@/api/types";
 import {
@@ -24,6 +27,8 @@ import {
 } from "@/features/assistants/answer";
 
 export const TRANSCRIPT_KEY = "nib.transcript";
+/** How long a message stays in the transcript. */
+export const TRANSCRIPT_KEEP_DAYS = 30;
 const VERSION = 1;
 
 export interface NibQuestion {
@@ -88,6 +93,21 @@ function readMessage(raw: unknown): NibMessage | null {
 export function readTranscript(raw: unknown): NibMessage[] {
   if (!isObject(raw) || !Array.isArray(raw.messages)) return [];
   return raw.messages.map(readMessage).filter((message): message is NibMessage => message !== null);
+}
+
+/**
+ * The messages that are not older than `TRANSCRIPT_KEEP_DAYS`. A message
+ * whose time cannot be read stays (its age is unknown, not over the limit).
+ */
+export function pruneTranscript(
+  messages: readonly NibMessage[],
+  now: number = Date.now(),
+): NibMessage[] {
+  const oldest = now - TRANSCRIPT_KEEP_DAYS * 24 * 60 * 60 * 1000;
+  return messages.filter((message) => {
+    const at = Date.parse(message.at);
+    return Number.isNaN(at) || at >= oldest;
+  });
 }
 
 export function storedTranscript(messages: readonly NibMessage[]): Json | null {

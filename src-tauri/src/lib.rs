@@ -121,10 +121,12 @@ pub fn run() {
             // Nib's own timer (local to this PC), kept in the store as well.
             let nib_timer = nib_timer::NibTimer::for_app(app.handle(), &store);
             // The meeting recorder (docs/architecture.md#meeting-recorder): its recordings outlive sign-out.
-            app.manage(meetings::Meetings::new(
+            let recordings = meetings::Meetings::new(
                 &path.app_local_data_dir()?,
                 chosen.as_ref().map(|instance| &instance.url),
-            ));
+            );
+            recordings.sweep_old_audio();
+            app.manage(recordings);
             if let Some(auth) = &auth {
                 // A rotated refresh token the Credential Manager refused lives
                 // in memory only: say so, once, before the next start signs out.

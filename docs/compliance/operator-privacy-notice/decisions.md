@@ -91,8 +91,9 @@ decides none of them.
   consent and records nothing; decide the institution's rule and the legal
   basis for transcripts that name other people
   ([Meetings](../../../../uniaikit-ai-tools/docs/compliance/data-protection/meetings.md#legal-basis)).
-- **How long recordings stay on the PC.** There is no age limit; decide whether
-  to require deletion and who checks
+- **How long recordings stay on the PC.** The app deletes a recording's audio
+  after 30 days; the transcript and analyses stay until the person deletes the
+  recording. Decide whether to require deletion of those too and who checks
   ([Retention](../data-protection/retention.md)).
 
 ## Local Folders

@@ -5,9 +5,10 @@ Status: Current implementation
 Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/auth/mod.rs`, `src-tauri/src/folders/mod.rs`, `src-tauri/src/folders/tools/write.rs`, `src-tauri/src/meetings/`, `src-tauri/src/dictation/models.rs`, `src-tauri/tauri.conf.json`
 Last verified: 2026-12-21
 
-How long the app keeps each local item and what deletes it. The app has no
-retention windows or sweep jobs of its own beyond the one below: an item stays
-until the person or a sign-out removes it. The platform's windows for what was
+How long the app keeps each local item and what deletes it. The app's own
+age limits are three: 30 days for the earlier versions of replaced files, 30
+days for a recording's audio and 30 days for the messages in Nib's transcript;
+every other item stays until the person or a sign-out removes it. The platform's windows for what was
 sent are in
 [Retention and Deletion](../../../../uniaikit-ai-tools/docs/compliance/data-protection/retention.md)
 and [Retention Windows](../../../../uniaikit-ai-tools/docs/compliance/data-protection/retention-windows.md),
@@ -15,18 +16,19 @@ which the operator configures.
 
 ## Local Retention
 
-| Item                                                                                                                                        | Kept                                                                            | Deleted by                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Frames, control names, typed text, audio, Nibdive's task history                                                                            | Until the call or task ends; memory only                                        | The process: nothing is written                                                    |
-| The access token                                                                                                                            | Until it expires or the app closes                                              | The process                                                                        |
-| The refresh token                                                                                                                           | Until sign-out or the platform rejects it                                       | Sign-out; the platform's revocation; „Einstellungen → Geräte“ on the platform      |
-| The store: settings, Nib's transcript, timers, reminders fired, dictation settings, the usage-report id and answer, the Nibdive notice flag | Until sign-out or an instance switch; the store has a size cap and no age limit | Sign-out, instance switch, a platform rejection of the sign-in (all call the wipe) |
-| Meeting recordings, transcripts, analyses                                                                                                   | Until the person deletes the recording                                          | The person, in the app (to the Recycle Bin); survives sign-out                     |
-| Folder grants (`grants.json`)                                                                                                               | Until the person removes the grant                                              | The person, in the app; survives sign-out                                          |
-| Earlier versions of files a chat replaced (`versions\`)                                                                                     | 30 days                                                                         | The sweep at startup                                                               |
-| Speech models                                                                                                                               | Until the person deletes the model                                              | The person, in the settings; they survive sign-out                                 |
-| The instance address (`instance.json`)                                                                                                      | Until the person switches instance                                              | An instance switch                                                                 |
-| Toast text in Windows' notification history                                                                                                 | Windows decides                                                                 | The person, in Windows                                                             |
+| Item                                                                                                                                        | Kept                                                                                                            | Deleted by                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Frames, control names, typed text, audio, Nibdive's task history                                                                            | Until the call or task ends; memory only                                                                        | The process: nothing is written                                                    |
+| The access token                                                                                                                            | Until it expires or the app closes                                                                              | The process                                                                        |
+| The refresh token                                                                                                                           | Until sign-out or the platform rejects it                                                                       | Sign-out; the platform's revocation; „Einstellungen → Geräte“ on the platform      |
+| The store: settings, Nib's transcript, timers, reminders fired, dictation settings, the usage-report id and answer, the Nibdive notice flag | Until sign-out or an instance switch; the store has a size cap. Nib's transcript keeps its messages for 30 days | Sign-out, instance switch, a platform rejection of the sign-in (all call the wipe) |
+| Meeting recordings: the audio (WAV)                                                                                                         | 30 days from the start of the recording                                                                         | The sweep at startup (`storage::sweep_audio`); the person, in the app, earlier     |
+| Meeting transcripts, analyses and titles                                                                                                    | Until the person deletes the recording                                                                          | The person, in the app (to the Recycle Bin); survives sign-out                     |
+| Folder grants (`grants.json`)                                                                                                               | Until the person removes the grant                                                                              | The person, in the app; survives sign-out                                          |
+| Earlier versions of files a chat replaced (`versions\`)                                                                                     | 30 days                                                                                                         | The sweep at startup                                                               |
+| Speech models                                                                                                                               | Until the person deletes the model                                                                              | The person, in the settings; they survive sign-out                                 |
+| The instance address (`instance.json`)                                                                                                      | Until the person switches instance                                                                              | An instance switch                                                                 |
+| Toast text in Windows' notification history                                                                                                 | Windows decides                                                                                                 | The person, in Windows                                                             |
 
 ## Deleting Local Data
 
@@ -50,5 +52,12 @@ the steps above: account deletion on the platform does not reach files on the PC
 - Recordings, grants and the web view's profile outlive a sign-out. The files
   are plain files under the Windows user's profile: anyone who uses that Windows
   account can read them, whatever the account key in the folder name.
-- An operator who wants an age limit for recordings or Nib's transcript finds
-  none in the app; that is an [operator decision](../operator-privacy-notice/decisions.md#local-data).
+- The 30 days are constants in the app, not a setting; an operator who wants
+  other windows has none to set. A recording's audio is deleted, its
+  transcript and analyses stay, and the recording keeps its length. Nib's
+  transcript is pruned when the Nib view reads it (`pruneTranscript`), so a
+  transcript Nib never opens again is removed by sign-out only. This is an
+  [operator decision](../operator-privacy-notice/decisions.md#local-data).
+- The sweep runs at startup for every account of the instance, not at the 30th
+  day: audio can outlive the window by as long as the app stays closed or
+  running without a restart.

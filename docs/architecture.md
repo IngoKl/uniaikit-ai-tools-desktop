@@ -101,7 +101,7 @@ state) live in one store in the core (`store.rs`):
 - Never stored here: tokens, file contents, anything the platform already
   keeps (messages, runs, chats).
 - Exceptions outside the store: speech models (shared, public data) and
-  [meeting recordings](#meeting-recorder) (kept until the person deletes them).
+  [meeting recordings](#meeting-recorder) (the audio 30 days, the rest until the person deletes them).
 
 ## UI (`src/`)
 
@@ -203,7 +203,10 @@ only while it is unchanged on disk (`file_changed` otherwise), and only text
 Records the microphone and optionally the PC's sound, written to disk as it
 arrives. Recordings are kept per instance and account under
 `<instance>\meetings\<account>\` and, unlike the store, **survive
-sign-out**; only the person deletes them (to the Recycle Bin). Transcription runs on the platform
+sign-out**; only the person deletes them (to the Recycle Bin), except the
+audio, which the core deletes 30 days after the recording began (a sweep at
+startup; the transcript and analyses stay and the recording keeps its length).
+Nib's transcript likewise drops messages older than 30 days. Transcription runs on the platform
 or, with a dictation model installed, on this PC; either way the core
 handles the audio, so it never enters the web view.
 

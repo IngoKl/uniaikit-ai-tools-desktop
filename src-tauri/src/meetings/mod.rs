@@ -4,7 +4,8 @@
 //! (WASAPI loopback), mixes both to 16 kHz mono and writes them to disk as
 //! they arrive (`recorder.rs`, `wav.rs`), so a crash loses seconds at most.
 //! Recordings are kept per instance and account (`storage.rs`) and are not
-//! wiped on sign-out; only the person deletes one, to the Recycle Bin.
+//! wiped on sign-out; only the person deletes one, to the Recycle Bin. The
+//! audio alone is deleted after 30 days (`storage::sweep_audio`, at startup).
 //!
 //! Transcription goes through the platform part by part (`transcribe.rs`);
 //! the core uploads the audio itself, so it never enters the web view. The
@@ -264,7 +265,9 @@ fn view(dir: &Path, meeting: &MeetingFile) -> MeetingRecording {
         id: meeting.id.clone(),
         title: meeting.title.clone(),
         created_at_ms: meeting.created_at_ms,
-        duration_seconds: samples / u64::from(wav::RATE),
+        // A swept recording keeps its length, though its audio is gone.
+        duration_seconds: (samples + meeting.audio_removed_samples.unwrap_or(0))
+            / u64::from(wav::RATE),
         bytes,
         sources: meeting.sources,
         state: meeting.state.as_str(),
@@ -360,6 +363,14 @@ impl Meetings {
             jobs: Mutex::new(HashMap::new()),
             files: Mutex::new(()),
         }))
+    }
+
+    /// Deletes the audio of recordings older than [`storage::KEEP_AUDIO`],
+    /// for every account of the instance; transcripts and analyses stay.
+    /// Runs on its own thread at startup, so it never waits for a sign-in.
+    pub fn sweep_old_audio(&self) {
+        let Some(base) = self.0.base.clone() else { return };
+        std::thread::spawn(move || storage::sweep_audio(&base, storage::KEEP_AUDIO, now_ms()));
     }
 
     /// The signed-in account's folder of recordings.
@@ -962,7 +973,8 @@ impl Meetings {
             transcript_file.engine.as_deref().unwrap_or("platform")
         };
         #[allow(clippy::cast_precision_loss)]
-        let duration = (samples > 0).then(|| samples as f64 / f64::from(wav::RATE));
+        let length = samples + meeting.audio_removed_samples.unwrap_or(0);
+        let duration = (length > 0).then(|| length as f64 / f64::from(wav::RATE));
         let local = document::Local {
             uuid,
             revision: meeting.share.revision.unwrap_or(1),

@@ -5,6 +5,7 @@ import {
   historyOf,
   lastQuickReplies,
   type NibMessage,
+  pruneTranscript,
   readTranscript,
   storedTranscript,
 } from "./transcript";
@@ -18,6 +19,25 @@ const question = (content: string, unsent = false): NibMessage => ({
 });
 
 describe("Nib transcript", () => {
+  it("drops what is older than 30 days and keeps what it cannot date", () => {
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    const at = (iso: string): NibMessage => ({ ...question(iso), at: iso });
+    const kept = pruneTranscript(
+      [
+        at("2026-11-20T12:00:00Z"),
+        at("2026-11-21T12:00:01Z"),
+        at("2026-12-20T12:00:00Z"),
+        question("undated"),
+      ],
+      now,
+    );
+    expect(kept.map((message) => message.content)).toEqual([
+      "2026-11-21T12:00:01Z",
+      "2026-12-20T12:00:00Z",
+      "undated",
+    ]);
+  });
+
   it("sends every sent message, answers with their signature, never an unsent question", () => {
     const answered = answerMessage(
       readAnswer({ response: "Hallo!", signature: "sig-1", quick_replies: ["Ja"] }, ""),

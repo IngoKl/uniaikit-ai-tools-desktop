@@ -9,7 +9,13 @@ import { unwrap } from "@/api/client";
 import type { NibMemoryList, NibProfile, NibSettingsUpdate } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
-import { type NibMessage, readTranscript, storedTranscript, TRANSCRIPT_KEY } from "./transcript";
+import {
+  type NibMessage,
+  pruneTranscript,
+  readTranscript,
+  storedTranscript,
+  TRANSCRIPT_KEY,
+} from "./transcript";
 
 /** `SETTING_KEY` in `src-tauri/src/nib_pet.rs`: Nib on the desktop, off unless turned on. */
 export const NIB_PET_KEY = "settings.nib_pet";
@@ -96,7 +102,15 @@ export function useNibTranscript() {
   const { bridge } = useServices();
   const stored = useQuery({
     queryKey: queryKeys.localStore(TRANSCRIPT_KEY),
-    queryFn: async () => readTranscript(await bridge.store.get(TRANSCRIPT_KEY)),
+    queryFn: async () => {
+      const read = readTranscript(await bridge.store.get(TRANSCRIPT_KEY));
+      const kept = pruneTranscript(read);
+      // What aged out is deleted now, not only hidden; failing to write it is no reason to fail the read.
+      if (kept.length < read.length) {
+        await bridge.store.set(TRANSCRIPT_KEY, storedTranscript(kept)).catch(() => {});
+      }
+      return kept;
+    },
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
@@ -117,7 +131,7 @@ export function useNibTranscript() {
   const update = useCallback(
     (change: (current: NibMessage[]) => NibMessage[]) => {
       if (!loaded.current) return;
-      const next = change(latest.current);
+      const next = pruneTranscript(change(latest.current));
       latest.current = next;
       setMessages(next);
       bridge.store.set(TRANSCRIPT_KEY, storedTranscript(next)).then(

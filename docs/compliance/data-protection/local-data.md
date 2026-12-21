@@ -20,7 +20,7 @@ address or e-mail becomes a folder name.
 | `%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\store\<account key>\<key>.json` | The store: settings, Nib's transcript, timer state, reminders already fired, the last seen inbox message id, dictation settings, the usage-report answer and id, the Nibdive notice flag | Yes: Nib's transcript holds what the person wrote to Nib and what Nib answered | Yes                             |
 | `...\<instance key>\grants.json`                                                   | The granted folders, with their paths                                                                                                                                                    | Paths can name the person                                                      | No                              |
 | `...\<instance key>\versions\`                                                     | The previous content of files a chat replaced in a granted folder                                                                                                                        | Yes: file content                                                              | No; swept after 30 days         |
-| `...\<instance key>\meetings\<account key>\`                                       | Meeting recordings, transcripts and analyses                                                                                                                                             | Yes: voices, what was said                                                     | No                              |
+| `...\<instance key>\meetings\<account key>\`                                       | Meeting recordings, transcripts and analyses; the audio is deleted after 30 days, the rest stays until the person deletes the recording                                                  | Yes: voices, what was said                                                     | No                              |
 | `...\speech-models\<sha256>\`                                                      | Downloaded dictation models, shared by all accounts and instances                                                                                                                        | No                                                                             | No                              |
 | Windows Credential Manager, „UniAiKit Desktop“                                     | The refresh token, one entry per instance                                                                                                                                                | A credential                                                                   | Yes (deleted)                   |
 | The window state                                                                   | Size and position of the main window (`tauri-plugin-window-state`)                                                                                                                       | No                                                                             | No                              |
@@ -30,7 +30,8 @@ The store's keys are `namespace.name`; the web view may use only `settings.*`,
 (4 MiB per value, 32 MiB and 512 keys per account). Tokens, file contents from
 local folders and anything the platform already keeps (messages, runs, chats)
 are never stored here. Nib's transcript is the one store value that holds
-conversation text; the app sets no age limit on it, only the size cap.
+conversation text; its messages are dropped after 30 days (when the Nib view
+reads it) and the size cap applies as well.
 
 ## What Is Only in Memory
 
