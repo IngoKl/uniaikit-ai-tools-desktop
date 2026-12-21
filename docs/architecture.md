@@ -619,8 +619,9 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   pointer is on it or it has the focus, then the ink goes and the pill
   hides; a failed one stays until it is closed.
 - **First use:** a notice (AI Act and privacy: a language model drives it,
-  it sees the screen while it works, the images go to the instance's model
-  and are not stored) shows once (`ui.desktop_agent_notice_seen`); the
+  it sees the screen while it works, the images go to the language model the
+  institution approved, through the instance's host, and are not stored; the
+  platform names no model or provider to the client, so the notice cannot) shows once (`ui.desktop_agent_notice_seen`); the
   settings keep a line that a language model drives Nibdive. The pill has
   no store access: it reads and sets only this flag
   (`agent_pill_notice_seen`, `agent_pill_mark_notice_seen`).

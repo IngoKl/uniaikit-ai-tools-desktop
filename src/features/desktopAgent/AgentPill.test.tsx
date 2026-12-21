@@ -383,7 +383,9 @@ describe("Nibdive pill", () => {
 
     expect(
       await screen.findByText(/Nibdive wird von einem Sprachmodell gesteuert/),
-    ).toHaveTextContent("die Bilder gehen an platform.mock");
+    ).toHaveTextContent(
+      "die Bilder gehen an das von deiner Einrichtung freigegebene Sprachmodell über platform.mock",
+    );
     await waitFor(() => expect(agent.states).toContain("notice"));
     await user.click(screen.getByRole("button", { name: "Verstanden" }));
 

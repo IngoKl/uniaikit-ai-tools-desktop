@@ -89,8 +89,9 @@ Nibdive is offered only when the platform's switch `features.computer_use` and
 the person's `settings.desktop_agent` are both on (both off by default); the
 person can also open it from the Nib view. The first time the pill opens, a
 notice says that a language model drives Nibdive, that it sees the screen
-while it works and that the images go to the instance's host and the model
-chosen there and are not stored (`desktopAgent.notice`); „Verstanden“ is kept
+while it works and that the images go to „das von deiner Einrichtung
+freigegebene Sprachmodell über“ the instance's host and are not stored
+(`desktopAgent.notice`); „Verstanden“ is kept
 as `ui.desktop_agent_notice_seen`, which the sign-out wipe clears, so the
 notice returns after the next sign-in. The settings repeat that a language
 model drives Nibdive.
@@ -114,8 +115,11 @@ written anywhere.
   (`src-tauri/src/screen_agent/guard.rs`).
 - The sensitive-window list looks at the foreground window only; a password
   manager, a mail window or a document visible but not in front is in the frame.
-- The first-use notice names the instance's host, not the model provider or its
-  country (`desktopAgent.notice` in `src/i18n/locales/de.json`).
+- The first-use notice names the language model only as the one the institution
+  approved and gives the instance's host, not the model provider or its country:
+  the contract carries no model or provider name for Nibdive
+  (`desktopAgent.notice` in `src/i18n/locales/de.json`; `contract/openapi.yaml`,
+  `startDesktopAgentTurn`, `ClientConfig`).
 - Everything on the screen reaches the provider of the run while the task
   runs, including other people's messages, documents and personal data.
 
