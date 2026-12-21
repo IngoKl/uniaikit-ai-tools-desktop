@@ -34,10 +34,11 @@ which part is missing) or **Failed** (nothing usable, or Nibdive stopped).
 - **Completion:** the presentation has four slides: the title slide and
   three new ones whose titles are „Folie A“, „Folie B“ and „Folie C“.
 
-| Run | Date       | Time    | Steps | Completion                       | Notes                                       |
-| --- | ---------- | ------- | ----- | -------------------------------- | ------------------------------------------- |
-| 1   | 2026-12-21 | ≈ 254 s | 13    | Partial: last slide without text | Main model only                             |
-| 2   | 2026-12-21 | ≈ 101 s | 11    | Full                             | Fast model Claude Haiku 5.5 (8 of 11 steps) |
+| Run | Date       | Time    | Steps | Completion                       | Notes                                                    |
+| --- | ---------- | ------- | ----- | -------------------------------- | -------------------------------------------------------- |
+| 1   | 2026-12-21 | ≈ 254 s | 13    | Partial: last slide without text | Main model only                                          |
+| 2   | 2026-12-21 | ≈ 101 s | 11    | Full                             | Fast model Claude Haiku 5.5 (8 of 11 steps)              |
+| 3   | 2026-12-21 | 96 s    | 16    | Full                             | Claude Sonnet 5.5, fast model Haiku 5.5 (13 of 16 steps) |
 
 ### Simple House in Paint
 
