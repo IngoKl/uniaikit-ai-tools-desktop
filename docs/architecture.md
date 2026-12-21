@@ -58,7 +58,10 @@ how it may change are in [AGENTS.md](../AGENTS.md#rules).
   app gets `426` with `min_client_version` and a download link.
 - **Access.** The desktop app is off per instance until an operator enables
   it (`features.desktop_enabled`). Every view is hidden while its feature
-  switch is off.
+  switch is off. The platform also reports `features.watched_folders`
+  („Überwachte Ordner“); the app has no such feature, so it reads the
+  switch nowhere and an operator turning it on or off changes nothing here.
+  Whoever builds the feature gates it on that switch like the others.
 - **Tool catalog.** Tools are sorted by the web catalog's activities
   (`ToolPage.activities`, `Tool.activity`), named and ordered by the
   instance's operator; the app holds no list of them. A tool in none (a

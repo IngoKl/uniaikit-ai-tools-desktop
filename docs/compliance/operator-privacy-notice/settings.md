@@ -31,6 +31,10 @@ it does not list the Desktop App's switches, so this page does.
 | `desktop_chats_enabled`, `desktop_inbox_enabled`, `desktop_nib_enabled`, `desktop_learning_assistant_enabled`, `desktop_apps_enabled`, `desktop_editor_enabled`, `desktop_flashcards_enabled`, `desktop_courses_enabled`, `desktop_quick_bar_enabled` | On                         | Which views the app shows                                                           | What the platform's own notice says about the same feature on the web                                                                                       |
 | `desktop_min_client_version`, `desktop_latest_client_version`, `desktop_download_url`                                                                                                                                                                 | Per instance               | Which versions may connect (older ones get `426`), what the app offers to download  | Nothing                                                                                                                                                     |
 
+`desktop_watched_folders_enabled` („Überwachte Ordner“) is reported to the app,
+but the app has no watched-folders feature yet; the switch changes nothing and
+no folder is watched ([architecture](../../architecture.md#the-contract)).
+
 A person's role also decides who may use the app at all (`use_desktop`); room
 guests and LMS-only accounts without a password cannot sign in
 ([Desktop App Devices](../../../../uniaikit-ai-tools/docs/compliance/data-protection/devices.md)).
