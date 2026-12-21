@@ -422,7 +422,7 @@
       "wander": "Nib Walks Around",
       "wanderHint": "Now and then {{name}} takes a few steps back and forth. During a study session and while dictating, {{name}} stays put.",
       "reminders": "Announce Appointments",
-      "remindersHint": "{{name}} lets you know in a speech bubble before an appointment from your calendar starts, and again when it starts. Applies to this PC only.",
+      "remindersHint": "{{name}} lets you know in a speech bubble before an appointment from your calendar starts, and again when it starts. A notification also tells you once a day when flashcards are due. Applies to this PC only.",
       "reminderMinutes": "How Long Before",
       "reminderMinutesOption": "{{count}} Minutes Before"
     },

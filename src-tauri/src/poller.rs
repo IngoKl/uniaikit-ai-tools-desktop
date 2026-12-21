@@ -18,7 +18,8 @@
 //!   [`Dictation`]), `learning::LearningTarget` (the Lernbegleitung's
 //!   state and overview: the planned session's toast), and in
 //!   `activity.rs` the balance, the running jobs and the quick bar's switch,
-//!   and `reminders::CalendarTarget` (Nib's appointment reminders).
+//!   `reminders::CalendarTarget` (Nib's appointment reminders) and
+//!   `flashcard_reminder::FlashcardTarget` (the daily flashcard reminder).
 //! - New inbox messages toast unless the person turned inbox toasts or
 //!   their kind off ([`InboxToastFilter`]); the count is kept either way.
 //!   The UI reports counts the platform answered it ([`report_unread`]).
@@ -197,6 +198,7 @@ pub fn targets() -> Vec<Box<dyn PollTarget>> {
         Box::new(crate::activity::ComputerUseTarget),
         Box::new(crate::activity::NibPetTarget),
         Box::new(crate::reminders::CalendarTarget::default()),
+        Box::new(crate::flashcard_reminder::FlashcardTarget),
     ]
 }
 

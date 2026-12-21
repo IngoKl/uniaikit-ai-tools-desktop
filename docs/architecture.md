@@ -491,6 +491,16 @@ A toy: it decides nothing and reaches the platform not at all.
   no action. The scheduler reads the wall clock at least every minute, so a
   PC that wakes from sleep catches up within a minute; the next read of
   the appointments follows the poller's interval (there is no resume hook).
+- **Flashcard reminder** (`flashcard_reminder.rs`): the poller's
+  `FlashcardTarget` reads `GET /api/v1/flashcards/today/` every 30 minutes,
+  only while `features.flashcards` is on and `settings.nib_pet_reminders`
+  is on. When `counts.due` is above 0 and the last reminder is at least 20
+  hours old, a toast says „N Karten fällig. Jetzt lernen.“ and a click opens
+  „Heute lernen“ (`/karteikarten?today=1`); the time is kept as
+  `reminders.flashcards_last` (a core namespace). The calendar's flashcard
+  and course sources are all-day records `calendar/upcoming` leaves out,
+  and the contract has no course deadline route yet, so there is no course
+  reminder.
 
 ### Nibdive
 

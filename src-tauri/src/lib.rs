@@ -15,6 +15,7 @@ mod dictation;
 mod documents;
 mod error;
 mod files;
+mod flashcard_reminder;
 mod folders;
 mod http;
 mod instance;
