@@ -972,8 +972,8 @@ impl Meetings {
         } else {
             transcript_file.engine.as_deref().unwrap_or("platform")
         };
-        #[allow(clippy::cast_precision_loss)]
         let length = samples + meeting.audio_removed_samples.unwrap_or(0);
+        #[allow(clippy::cast_precision_loss)]
         let duration = (length > 0).then(|| length as f64 / f64::from(wav::RATE));
         let local = document::Local {
             uuid,
