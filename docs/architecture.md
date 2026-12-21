@@ -52,7 +52,9 @@ how it may change are in [AGENTS.md](../AGENTS.md#rules).
   resumes with `Last-Event-ID` after a drop or the server's ~120 s limit.
 - **Open sets.** Event types, field types, statuses and error codes may
   grow; the app ignores what it does not know.
-- **Client identity.** Every request sends `X-UniAiKit-Client`; an outdated
+- **Client identity.** Every request sends `X-UniAiKit-Client`, with
+  `caps=` naming what this build can do (`local_folders`, `computer_use`;
+  `CAPABILITIES` in `http.rs` and `services.tsx` stay in step); an outdated
   app gets `426` with `min_client_version` and a download link.
 - **Access.** The desktop app is off per instance until an operator enables
   it (`features.desktop_enabled`). Every view is hidden while its feature
@@ -77,6 +79,9 @@ with `GET /api/v1/client/config/` (no redirects followed) and keeps it in
 - The refresh token is stored per instance, so it only goes to the
   instance that issued it.
 - A build with `UNIAIKIT_PLATFORM_URL` set is locked to that instance.
+- The core reads an instance's answers with a cap, so a hostile address
+  cannot stream into memory: 256 KiB for the configuration, 64 KiB for token
+  answers.
 
 ## Local Data
 
@@ -117,6 +122,11 @@ a file that cannot be used is refused at once with its name and the reason
 in an alert, never kept to fail at submit. Next to the zone and the
 composer one line says which instance the files go to, by host name, and
 that the model processes them there.
+
+A link the core refuses (not http, https or mailto) or cannot open says so in
+a toast (`useOpenExternal`, `components/OpenLink.tsx`); a failure while the
+app starts shows a message with a retry (`app/StartupError.tsx`) instead of a
+blank window.
 
 Besides the main window there are small windows, each with its own HTML
 entry and its own narrow capability: the quick bar (`quick-bar.html`), the
@@ -630,7 +640,8 @@ dark, or high contrast under a Windows contrast theme, which is the
 platform's black, white and yellow with square corners and no shadows. The
 primary color is the instance's (`ClientConfig.theme.primary`); the app
 adjusts its shade where it misses contrast, and high contrast ignores it.
-Shadows are two warm layers, a contact shadow and a faint ambient one.
+The light theme is warm paper: a parchment page under cream cards. Shadows
+are two warm layers, a contact shadow and a faint ambient one.
 
 - **Atmosphere** (`app/atmosphere.ts`): a fine paper grain on the page and
   on every surface, a dot grid and a soft glow in the primary, none in high
@@ -672,6 +683,10 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   BUG-0351): the web view could be wrong or misled, and it cannot answer
   that dialog. Without a yes the call is answered `not_confirmed`, and a
   write refuses to replace a file that appeared after the check.
+- A `grants.json` that cannot be parsed is never overwritten: it is moved to
+  `grants.json.damaged` (then `.damaged-2`, …) and the folders are empty.
+  The core remembers it, and the KI-Chat tells the person once, through
+  `folder_grants_reset`, that folders must be granted again.
 - Nibdive „Ohne Rückfrage“: the pill's switch (only with Machen, off
   again when the pill closes) sends `confirmations: "risky"` with the turn;
   the platform then asks only before the big risks it keeps
