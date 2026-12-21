@@ -68,9 +68,9 @@ decides none of them.
   agent runs on a work PC; the platform raises the same question for other
   features
   ([features you enable](../../../../uniaikit-ai-tools/docs/compliance/operator-privacy-notice/decisions.md#features-you-enable-profiling-automated-decisions-and-the-eu-ai-act)).
-- **The EU AI Act role.** The platform lists no risk category for Nibdive; decide
-  how the institution classifies the use and who oversees it
-  ([EU AI Act](../frameworks/eu-ai-act.md)).
+- **The EU AI Act role.** The platform declares no category for Nibdive and
+  gives an initial assessment of `limited`; confirm it for the deployment and
+  decide who oversees the use ([EU AI Act](../frameworks/eu-ai-act.md)).
 
 ## Dictation
 

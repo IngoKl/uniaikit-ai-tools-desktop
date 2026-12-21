@@ -58,8 +58,9 @@ diesem PC.“ and, locally, „Das Audio bleibt auf diesem PC“).
 
 ## Limits
 
-- Recordings stay until deleted: the app has no retention window for them
-  ([Retention](retention.md)).
+- A recording's audio is deleted 30 days after the recording began; the
+  transcript and analyses stay until the person deletes the recording, and the
+  window is not a setting ([Retention](retention.md)).
 - A deleted recording goes to the Recycle Bin, so the audio stays recoverable
   there until it is emptied.
 - The audio is not encrypted by the app; protection of the folder is the

@@ -2,7 +2,7 @@
 
 Audience: Operators and compliance officers
 Status: Current implementation
-Primary source files: `src/components/RunResultView.tsx`, `src/features/chats/ConversationPane.tsx`, `src/features/editor/AiPanel.tsx`, `src/features/desktopAgent/`, `src-tauri/src/screen_agent/`, `src/i18n/locales/de.json`
+Primary source files: `src/components/AiNotice.tsx`, `src/components/RunResultView.tsx`, `src/features/chats/ConversationPane.tsx`, `src/features/editor/AiPanel.tsx`, `src/features/desktopAgent/`, `src-tauri/src/screen_agent/`, `src/i18n/locales/de.json`
 Last verified: 2026-12-21
 
 The EU AI Act, Regulation (EU) 2024/1689, regulates AI systems by risk level
@@ -23,11 +23,10 @@ transparency and oversight. It is not a legal assessment.
 | The text editor's „KI-Hilfe“ result    | „Dieses Ergebnis hat ein Modell erzeugt; es kann Fehler enthalten.“                                                                                                       | `editor.ai.aiNotice`                                 |
 | Nibdive, the first time the pill opens | „Nibdive wird von einem Sprachmodell gesteuert. Während einer Aufgabe sieht Nibdive deinen Bildschirm …“; the settings keep the line that a language model drives Nibdive | `desktopAgent.notice`, `desktopAgent.settingsAiNote` |
 
-Where the line does not appear: Nib's chat and the Lernbegleitung's chat in the
-app render the answer without the chat line; the platform's page says every chat
-opens with it, including Nib and the Lernbegleitung. Whether the person
-otherwise knows they deal with an AI system there is for the operator to judge
-([Operator Decisions](../operator-privacy-notice/decisions.md#roles-and-notice)).
+The chat line also stands in Nib's chat and the Lernbegleitung's chat, as the
+platform's page says every chat carries it (one component, `AiNotice`, serves
+the chat pane, both assistants and the run result). The line does not travel
+with text the person copies or saves from an answer.
 
 ## Oversight in Nibdive
 
@@ -50,10 +49,14 @@ These reduce the risk of a wrong action and do not remove it
 
 ## What the Platform Leaves Open
 
-- **No risk category for Nibdive.** The platform assigns an EU AI Act risk
-  category to each utility; Nibdive is not a utility, and its compliance page
-  gives none. Operator decision needed: how the institution classifies using a
-  screen-operating agent on staff or student PCs and who oversees it.
+- **Nibdive's risk category is the platform's initial assessment.** The
+  platform assigns a category to each utility; Nibdive is not a utility, so it
+  declares none. The platform's project owner reads it as `limited` (a
+  general-purpose tool that decides nothing about a person; high-risk only when
+  an operator points it at an Annex III task)
+  ([risk note](../../../../uniaikit-ai-tools/docs/compliance/risk-assessment/eu-ai-act.md#nibdive)).
+  Operator decision needed: confirm that reading for staff or student PCs and
+  name who oversees the use.
 - **Marking of generated content.** Text and files the app saves from a result
   come from the platform; whether they carry machine-readable marking is the
   platform's
