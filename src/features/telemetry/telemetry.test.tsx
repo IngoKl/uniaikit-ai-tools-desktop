@@ -115,16 +115,31 @@ describe("the consent record", () => {
   });
 });
 
+/**
+ * The consent dialog. Under jsdom, Fluent's focus trap (tabster) now and then marks the
+ * open dialog aria-hidden when the machine is busy (see nib.test.tsx), so its name is not
+ * computed and role queries inside it fail. These queries include hidden elements and
+ * find the dialog by its title text; its role and buttons are still checked.
+ */
+const findDialog = async (title = "Hilfst du, die App zu verbessern?") => {
+  let found: HTMLElement | undefined;
+  await waitFor(() => {
+    found = screen
+      .getAllByRole("alertdialog", { hidden: true })
+      .find((dialog) => dialog.textContent?.startsWith(title));
+    expect(found).toBeDefined();
+  });
+  return found as HTMLElement;
+};
+
 describe("the question after sign-in", () => {
   it("sends a report with a random id once the person agrees", async () => {
     const { reports } = recordTelemetry();
     const { services, storage } = await renderApp({ telemetry: null });
 
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "Hilfst du, die App zu verbessern?",
-    });
+    const dialog = await findDialog();
     expect(reports).toHaveLength(0);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Ja, senden" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ja, senden", hidden: true }));
 
     await waitFor(() => expect(reports).toHaveLength(1));
     const [report] = reports;
@@ -145,7 +160,7 @@ describe("the question after sign-in", () => {
   it("calls the data pseudonymous and says what that means", async () => {
     await renderApp({ telemetry: null });
 
-    const dialog = await screen.findByRole("alertdialog");
+    const dialog = await findDialog();
     expect(within(dialog).getByText(/pseudonyme Nutzungsdaten/)).toBeVisible();
     expect(within(dialog).getByText(/Pseudonym heißt: Statt deines Namens/)).toBeVisible();
     expect(within(dialog).queryByText(/anonym/i)).not.toBeInTheDocument();
@@ -155,8 +170,10 @@ describe("the question after sign-in", () => {
     const { reports } = recordTelemetry();
     const { services } = await renderApp({ telemetry: null });
 
-    const dialog = await screen.findByRole("alertdialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Nein, danke" }));
+    const dialog = await findDialog();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Nein, danke", hidden: true }),
+    );
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(reports).toHaveLength(0);

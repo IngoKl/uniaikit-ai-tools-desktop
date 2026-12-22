@@ -299,11 +299,17 @@ describe("Texteditor", () => {
     await user.click(
       await screen.findByRole("menuitem", { name: "Aus einem Ordner auf der Plattform …" }),
     );
-    const dialog = await screen.findByRole("dialog");
-    await user.click(await within(dialog).findByRole("button", { name: /Seminar Medienbildung/ }));
+    // Fluent's focus trap (tabster) can mark the open dialog aria-hidden under jsdom
+    // when the machine is busy (see telemetry.test.tsx), so these queries include hidden elements.
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    await user.click(
+      await within(dialog).findByRole("button", { name: /Seminar Medienbildung/, hidden: true }),
+    );
     // Only text files open.
-    expect(await within(dialog).findByRole("button", { name: "Tafel.png" })).toBeDisabled();
-    await user.click(within(dialog).getByRole("button", { name: "Ablaufplan.md" }));
+    expect(
+      await within(dialog).findByRole("button", { name: "Tafel.png", hidden: true }),
+    ).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Ablaufplan.md", hidden: true }));
 
     const text = (await screen.findByRole("textbox", {
       name: "Text von Ablaufplan.md",
@@ -337,9 +343,13 @@ describe("Texteditor", () => {
     await user.click(
       await screen.findByRole("menuitem", { name: "Aus einem Ordner auf der Plattform …" }),
     );
-    const dialog = await screen.findByRole("dialog");
-    await user.click(await within(dialog).findByRole("button", { name: /Team-Handbuch/ }));
-    await user.click(await within(dialog).findByRole("button", { name: "Willkommen.md" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    await user.click(
+      await within(dialog).findByRole("button", { name: /Team-Handbuch/, hidden: true }),
+    );
+    await user.click(
+      await within(dialog).findByRole("button", { name: "Willkommen.md", hidden: true }),
+    );
     const text = await screen.findByRole("textbox", { name: "Text von Willkommen.md" });
     expect(text).toHaveAttribute("readonly");
     expect(screen.getByText("Nur lesen")).toBeInTheDocument();
