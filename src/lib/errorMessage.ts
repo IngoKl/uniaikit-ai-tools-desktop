@@ -209,6 +209,7 @@ const DESKTOP_AGENT_CODES = [
   "user_took_over",
   "sensitive_window",
   "capture_failed",
+  "elevated_window",
   // A tool answer, not the turn's end; worded in case a turn error carries it.
   "app_changed",
   "device_unanswered",

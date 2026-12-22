@@ -1739,6 +1739,7 @@
     "errors": {
       "user_took_over": "Du hast Maus oder Tastatur benutzt, deshalb hat Nibdive aufgehört.",
       "sensitive_window": "Vorne ist ein Fenster mit sensiblen Inhalten, etwa ein Passwortmanager. Nibdive hat nichts angesehen und aufgehört.",
+      "elevated_window": "Das Fenster läuft mit Administratorrechten, darum kann Nibdive es nicht bedienen. Starte das Programm ohne Administratorrechte oder erledige diesen Schritt selbst.",
       "capture_failed": "Der Bildschirm ließ sich nicht aufnehmen. Versuche es noch einmal.",
       "app_changed": "Das Programm im Vordergrund hat gewechselt; Nibdive schaut neu hin.",
       "device_unanswered": "Dieser PC hat nicht rechtzeitig geantwortet. Versuche es noch einmal.",

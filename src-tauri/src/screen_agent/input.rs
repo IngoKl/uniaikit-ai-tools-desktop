@@ -70,6 +70,42 @@ impl Pointer for WindowPointer {
     }
 }
 
+/// Whether the window this step's input lands in runs with administrator
+/// rights while this app does not. Windows (UIPI) would swallow the input
+/// without telling `SendInput`, so the step ends here instead and nothing is
+/// sent. The window is the one that gets the input: for a click, a drag (its
+/// start, where the button goes down) and the wheel it is the window under
+/// the target pixel; for text and keys it is the foreground window. A mere
+/// cursor move is no input to a window. A level that cannot be read never
+/// blocks (as in dictation): the input is tried and `input_error` covers a
+/// refusal.
+pub fn check_elevation(
+    step: &Step,
+    geometry: &Geometry,
+    probe: &impl crate::elevation::Probe,
+) -> Result<(), ToolError> {
+    use crate::elevation::{foreground_vs_us, point_vs_us, Elevation};
+    let elevation = match step {
+        Step::Click { x, y, .. } | Step::Scroll { x, y, .. } => {
+            point_vs_us(probe, geometry.screen_point(*x, *y))
+        }
+        Step::Drag { from, .. } => point_vs_us(probe, geometry.screen_point(from.0, from.1)),
+        Step::Type(_) | Step::Keys(_) => foreground_vs_us(probe),
+        Step::Move { .. } | Step::Wait(_) | Step::Mark(_) | Step::Say(_) | Step::Clear => {
+            Elevation::NotHigher
+        }
+    };
+    if elevation == Elevation::Higher {
+        return Err(ToolError::new(
+            ToolCode::ElevatedWindow,
+            "the window runs with administrator rights, so Windows blocks this app's input into \
+             it; nothing was sent. The person must run that program without administrator \
+             rights or do this step themselves",
+        ));
+    }
+    Ok(())
+}
+
 fn input_error(error: &enigo::InputError) -> ToolError {
     // A refusal is typically UIPI: the window in front runs elevated.
     ToolError::new(ToolCode::IoError, format!("the input was refused: {error}"))
@@ -275,6 +311,79 @@ mod tests {
             client_position((i32::MAX, i32::MIN), (i32::MIN, i32::MAX)),
             (f64::from(u32::MAX), -f64::from(u32::MAX))
         );
+    }
+
+    struct Levels {
+        point: Option<u32>,
+        foreground: Option<u32>,
+    }
+
+    impl crate::elevation::Probe for Levels {
+        fn own(&self) -> Option<u32> {
+            Some(0x2000)
+        }
+        fn foreground(&self) -> Option<u32> {
+            self.foreground
+        }
+        fn at(&self, _point: (i32, i32)) -> Option<u32> {
+            self.point
+        }
+    }
+
+    fn geometry() -> Geometry {
+        Geometry {
+            frame_width: 100,
+            frame_height: 100,
+            physical_width: 100,
+            physical_height: 100,
+            origin_x: 0,
+            origin_y: 0,
+        }
+    }
+
+    fn steps() -> Vec<Step> {
+        vec![
+            Step::Click { x: 5, y: 5, button: Button::Left, count: 1, label: None },
+            Step::Drag { from: (1, 1), to: (9, 9) },
+            Step::Scroll { x: 5, y: 5, dx: 0, dy: 1 },
+            Step::Type("a".to_owned()),
+            Step::Keys(vec![Key::Return]),
+        ]
+    }
+
+    #[test]
+    fn input_into_a_higher_window_is_blocked_before_anything_is_sent() {
+        // Pointer steps look at the window under the point, text and keys
+        // at the foreground window: each is judged by its own window.
+        let high_point = Levels { point: Some(0x3000), foreground: Some(0x2000) };
+        let high_front = Levels { point: Some(0x2000), foreground: Some(0x3000) };
+        for step in steps() {
+            let pointer =
+                matches!(step, Step::Click { .. } | Step::Drag { .. } | Step::Scroll { .. });
+            let (blocking, other) =
+                if pointer { (&high_point, &high_front) } else { (&high_front, &high_point) };
+            let error = check_elevation(&step, &geometry(), blocking).err();
+            assert_eq!(error.map(|e| e.code), Some(ToolCode::ElevatedWindow), "{step:?}");
+            assert!(check_elevation(&step, &geometry(), other).is_ok(), "{step:?}");
+        }
+    }
+
+    #[test]
+    fn the_same_level_or_an_unreadable_one_lets_the_input_through() {
+        let same = Levels { point: Some(0x2000), foreground: Some(0x2000) };
+        let unknown = Levels { point: None, foreground: None };
+        for step in steps() {
+            assert!(check_elevation(&step, &geometry(), &same).is_ok(), "{step:?}");
+            assert!(check_elevation(&step, &geometry(), &unknown).is_ok(), "{step:?}");
+        }
+    }
+
+    #[test]
+    fn a_cursor_move_and_the_ink_steps_are_never_blocked() {
+        let high = Levels { point: Some(0x3000), foreground: Some(0x3000) };
+        for step in [Step::Move { x: 1, y: 1 }, Step::Wait(10), Step::Clear] {
+            assert!(check_elevation(&step, &geometry(), &high).is_ok());
+        }
     }
 
     #[test]

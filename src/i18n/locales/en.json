@@ -1740,6 +1740,7 @@
       "user_took_over": "You used the mouse or keyboard, so Nibdive stopped.",
       "sensitive_window": "A window with sensitive content, such as a password manager, is in front. Nibdive looked at nothing and stopped.",
       "capture_failed": "The screen could not be captured. Please try again.",
+      "elevated_window": "The window runs with administrator rights, so Nibdive cannot operate it. Run that program without administrator rights, or do this step yourself.",
       "app_changed": "The program in front changed; Nibdive takes a fresh look.",
       "device_unanswered": "This PC did not answer in time. Please try again.",
       "device_error": "Nibdive could not carry out the steps on this PC.",

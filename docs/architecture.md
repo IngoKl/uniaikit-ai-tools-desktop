@@ -623,6 +623,13 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
 - **Frames never reach the web view.** The core captures, downsizes,
   encodes and posts the frame itself and tells the UI `{ok, code}` only.
   Frames live in memory and in the provider request; nothing is stored.
+- **Administrator windows.** Windows drops input from this app into a
+  window with a higher integrity level (UIPI) without an error. Before a
+  click, drag or wheel step the core reads that level for the window under
+  the target pixel, before typing or keys for the foreground window
+  (`screen_agent/input.rs`, via the shared `elevation.rs` that dictation
+  uses). A higher level ends the step with `elevated_window` and sends
+  nothing; an unreadable level never blocks.
 - **Aimed clicks.** On a high-resolution monitor the model sees the screen
   scaled down (a 4K monitor at a third), so a small target such as a
   taskbar button is a few frame pixels wide. A click carries its `label`

@@ -606,6 +606,7 @@ describe("desktopAgentErrorMessage", () => {
       "canceled",
       "sensitive_window",
       "capture_failed",
+      "elevated_window",
       "app_changed",
       "device_unanswered",
       "device_error",

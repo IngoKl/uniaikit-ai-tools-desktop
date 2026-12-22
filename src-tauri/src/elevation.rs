@@ -43,6 +43,12 @@ pub trait Probe {
     fn own(&self) -> Option<IntegrityLevel>;
     /// The integrity level of the process that owns the window in front.
     fn foreground(&self) -> Option<IntegrityLevel>;
+    /// The integrity level of the process that owns the window under the
+    /// desktop pixel `point` (where a click or the wheel lands). Unknown by
+    /// default.
+    fn at(&self, _point: (i32, i32)) -> Option<IntegrityLevel> {
+        None
+    }
 }
 
 /// Decides from two levels; `None` on either side is unknown.
@@ -57,6 +63,12 @@ pub fn compare(own: Option<IntegrityLevel>, foreground: Option<IntegrityLevel>) 
 /// Whether the window in front runs at a higher level than this app.
 pub fn foreground_vs_us(probe: &impl Probe) -> Elevation {
     compare(probe.own(), probe.foreground())
+}
+
+/// Whether the window under the desktop pixel `point` runs at a higher level
+/// than this app.
+pub fn point_vs_us(probe: &impl Probe, point: (i32, i32)) -> Elevation {
+    compare(probe.own(), probe.at(point))
 }
 
 /// The real query (Windows only; elsewhere always unknown).
@@ -84,6 +96,18 @@ impl Probe for System {
             None
         }
     }
+
+    fn at(&self, point: (i32, i32)) -> Option<IntegrityLevel> {
+        #[cfg(windows)]
+        {
+            windows_impl::level_at(point)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = point;
+            None
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -95,7 +119,15 @@ mod windows_impl {
     /// The level of the process behind the window in front; `None` when
     /// there is none or the process cannot be opened for this query.
     pub fn foreground_level() -> Option<IntegrityLevel> {
-        let hwnd = HWND::GetForegroundWindow()?;
+        level_of_window(&HWND::GetForegroundWindow()?)
+    }
+
+    /// The level of the process behind the window under `point`.
+    pub fn level_at(point: (i32, i32)) -> Option<IntegrityLevel> {
+        level_of_window(&HWND::WindowFromPoint(winsafe::POINT { x: point.0, y: point.1 })?)
+    }
+
+    fn level_of_window(hwnd: &HWND) -> Option<IntegrityLevel> {
         let (_thread, pid) = hwnd.GetWindowThreadProcessId();
         if pid == 0 {
             return None;
@@ -148,6 +180,25 @@ mod tests {
         assert_eq!(foreground_vs_us(&Fake(Some(MEDIUM), Some(MEDIUM))), Elevation::NotHigher);
         assert_eq!(foreground_vs_us(&Fake(Some(HIGH), Some(HIGH))), Elevation::NotHigher);
         assert_eq!(foreground_vs_us(&Fake(Some(HIGH), Some(MEDIUM))), Elevation::NotHigher);
+    }
+
+    #[test]
+    fn a_point_is_compared_through_the_probes_window_there() {
+        struct At(Option<IntegrityLevel>);
+        impl Probe for At {
+            fn own(&self) -> Option<IntegrityLevel> {
+                Some(MEDIUM)
+            }
+            fn foreground(&self) -> Option<IntegrityLevel> {
+                None
+            }
+            fn at(&self, _point: (i32, i32)) -> Option<IntegrityLevel> {
+                self.0
+            }
+        }
+        assert_eq!(point_vs_us(&At(Some(HIGH)), (1, 2)), Elevation::Higher);
+        assert_eq!(point_vs_us(&At(Some(MEDIUM)), (1, 2)), Elevation::NotHigher);
+        assert_eq!(point_vs_us(&At(None), (1, 2)), Elevation::Unknown);
     }
 
     #[test]

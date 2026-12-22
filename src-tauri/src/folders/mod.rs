@@ -100,6 +100,10 @@ pub enum ToolCode {
     /// Nibdive: the program in front is not the `expect_app` of the call;
     /// nothing more ran. Not the turn's end: the platform takes a fresh look.
     AppChanged,
+    /// Nibdive: the window the input was aimed at runs with administrator
+    /// rights (a higher integrity level), so Windows would drop it; nothing
+    /// was sent.
+    ElevatedWindow,
 }
 
 impl ToolCode {
@@ -122,6 +126,7 @@ impl ToolCode {
             Self::SensitiveWindow => "sensitive_window",
             Self::CaptureFailed => "capture_failed",
             Self::AppChanged => "app_changed",
+            Self::ElevatedWindow => "elevated_window",
         }
     }
 }

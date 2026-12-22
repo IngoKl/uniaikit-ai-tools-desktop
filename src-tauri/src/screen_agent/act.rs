@@ -63,7 +63,7 @@ use super::change::{self, differs, Captured, Clock, RealClock, Sent};
 use super::controls::{self, Controls, FrameControl};
 use super::guard::{self, EscWatcher, UserWatch};
 use super::ink::{InkOp, InkTarget};
-use super::input::{Driver, Pointer, PAUSE_BETWEEN};
+use super::input::{self, Driver, Pointer, PAUSE_BETWEEN};
 use super::keys;
 use super::mapping::Geometry;
 use super::pane;
@@ -377,6 +377,8 @@ impl Machine for Live {
     }
 
     fn perform(&mut self, step: &Step, geometry: &Geometry) -> Result<(), ToolError> {
+        // Before any input: a window with administrator rights would drop it.
+        input::check_elevation(step, geometry, &crate::elevation::System)?;
         // A labelled click may be aimed at the one element of that name
         // right next to its point (`aim.rs`); otherwise the point it is.
         if let (Step::Click { button, count, .. }, Some(at)) =
