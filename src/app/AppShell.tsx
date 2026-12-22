@@ -50,7 +50,7 @@ import { EditorSessionProvider } from "@/features/editor/session";
 import { useLearningName } from "@/features/learning/learning";
 import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
 import { useTelemetryReporter } from "@/features/telemetry/telemetry";
-import { creditCount, formatCredits } from "@/lib/format";
+import { creditCount, formatBalance } from "@/lib/format";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { PAGE_GRAIN, useAtmosphereStyles } from "./atmosphere";
 import { useMotionStyles } from "./motion";
@@ -266,7 +266,7 @@ export function AppShell() {
           <Caption1 className={styles.credits}>
             {t("app.credits", {
               count: creditCount(balance),
-              balance: formatCredits(balance, i18n.language),
+              balance: formatBalance(balance, i18n.language),
             })}
           </Caption1>
         )}

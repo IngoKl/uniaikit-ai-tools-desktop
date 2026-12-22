@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { createI18n } from "@/i18n";
-import { creditCount, formatCredits } from "./format";
+import { creditCount, formatBalance, formatCredits } from "./format";
+
+describe("formatBalance", () => {
+  it("shows whole credits from 10 on and two decimals below, rounded down", () => {
+    expect(formatBalance("90663.35", "de")).toBe("90.663");
+    expect(formatBalance("471.99", "en")).toBe("471");
+    expect(formatBalance("9.999", "de")).toBe("9,99");
+    expect(formatBalance("0.29", "de")).toBe("0,29");
+    expect(formatBalance("3.00", "de")).toBe("3");
+    expect(formatBalance("-12.50", "de")).toBe("-13");
+  });
+
+  it("shows a value that is no number as sent", () => {
+    expect(formatBalance("viel", "de")).toBe("viel");
+    expect(formatBalance("", "de")).toBe("");
+  });
+});
 
 describe("formatCredits", () => {
   it("drops needless decimals and follows the locale", () => {

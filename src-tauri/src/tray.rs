@@ -22,7 +22,7 @@ pub struct TrayStatus {
     timer: Mutex<Option<String>>,
     /// „Nachrichten (3)“ while the inbox is on (`poller`).
     inbox: Mutex<Option<String>>,
-    /// „Guthaben: 12,5 Credits“ while the credit system is on (`activity`).
+    /// „Guthaben: 12 Credits“ while the credit system is on (`activity`).
     credits: Mutex<Option<String>>,
     /// „2 Aufträge laufen“ while something runs (`activity`).
     running: Mutex<Option<String>>,
@@ -101,7 +101,7 @@ pub fn set_unread<R: Runtime>(app: &AppHandle<R>, count: Option<u32>) {
     set_entry(app, Entry::Inbox, count.map(inbox_label));
 }
 
-/// The balance line („Guthaben: 12,5 Credits“); `None` removes it.
+/// The balance line („Guthaben: 12 Credits“); `None` removes it.
 pub fn set_credits<R: Runtime>(app: &AppHandle<R>, line: Option<String>) {
     set_entry(app, Entry::Credits, line);
 }

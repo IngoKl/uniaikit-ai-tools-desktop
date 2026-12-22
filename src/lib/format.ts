@@ -23,6 +23,19 @@ export function formatCredits(amount: string, locale: string): string {
 }
 
 /**
+ * A credit balance as the web app shows it (`format_balance` there): rounded
+ * down, whole credits from 10 on, two decimals below: „90.663“, „3,50“.
+ */
+export function formatBalance(balance: string, locale: string): string {
+  const value = Number(balance);
+  if (balance.trim() === "" || !Number.isFinite(value)) return balance;
+  // Rounded to a millionth first: 0.29 * 100 is 28.999999999999996.
+  const shown =
+    Math.abs(value) >= 10 ? Math.floor(value) : Math.floor(Number((value * 100).toFixed(6))) / 100;
+  return formatCredits(String(shown), locale);
+}
+
+/**
  * What picks the plural form of a credit amount („1 Credit“, „2 Credits“):
  * the amount as a number, `NaN` (the „other“ form) when it is none.
  */

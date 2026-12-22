@@ -3,7 +3,7 @@
 //! platform switch. Three [`PollTarget`]s of the one poller (`poller.rs`):
 //!
 //! - [`CreditsTarget`] (`features.credits`): `GET /api/v1/me/` every minute,
-//!   the balance as a tooltip line and a menu line („Guthaben: 12,5 Credits“),
+//!   the balance as a tooltip line and a menu line („Guthaben: 12 Credits“),
 //!   and one toast each time the server reports it `low` (below the
 //!   operator's threshold; absent reads as not low).
 //! - [`RunsTarget`] (`features.desktop_enabled`, so always while signed in):
@@ -49,20 +49,36 @@ const FINISHED: [&str; 3] = ["succeeded", "failed", "canceled"];
 // ---------------------------------------------------------------------------
 // Credits.
 
-/// The balance as the person reads it: `"12.50"` → „12,5“ (German) or
-/// „12.5“ (English); trailing zeros dropped.
+/// The balance as the person reads it, by the web app's rule: rounded down,
+/// whole credits from 10 on, two decimals below: `"90663.35"` → „90.663“,
+/// `"3.50"` → „3,50“ (German) or „3.50“ (English). A value that is no number
+/// is shown as sent.
 pub fn format_balance(decimal: &str, english: bool) -> String {
-    let trimmed = if decimal.contains('.') {
-        decimal.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        decimal
+    let Some(value) = decimal.parse::<f64>().ok().filter(|value| value.is_finite()) else {
+        return decimal.to_owned();
     };
-    let trimmed = if trimmed.is_empty() || trimmed == "-" { "0" } else { trimmed };
-    if english {
-        trimmed.to_owned()
+    let shown = if value.abs() >= 10.0 {
+        value.floor()
     } else {
-        trimmed.replace('.', ",")
+        // Rounded to a millionth first: 0.29 * 100 is 28.999999999999996.
+        ((value * 1e8).round() / 1e6).floor() / 100.0
+    };
+    let text = if shown.fract() == 0.0 { format!("{shown:.0}") } else { format!("{shown:.2}") };
+    let (whole, decimals) = text.split_once('.').unwrap_or((&text, ""));
+    let (sign, digits) = whole.strip_prefix('-').map_or(("", whole), |digits| ("-", digits));
+    let (group, point) = if english { (',', '.') } else { ('.', ',') };
+    let mut out = String::from(sign);
+    for (n, digit) in digits.chars().enumerate() {
+        if n > 0 && (digits.len() - n).is_multiple_of(3) {
+            out.push(group);
+        }
+        out.push(digit);
     }
+    if !decimals.is_empty() {
+        out.push(point);
+        out.push_str(decimals);
+    }
+    out
 }
 
 /// The tray line for a balance.
@@ -355,12 +371,17 @@ mod tests {
     #[test]
     fn balances_read_like_numbers() {
         assert_eq!(format_balance("42.00", false), "42");
-        assert_eq!(format_balance("12.50", false), "12,5");
-        assert_eq!(format_balance("12.50", true), "12.5");
+        assert_eq!(format_balance("12.50", false), "12");
+        assert_eq!(format_balance("90663.35", true), "90,663");
+        assert_eq!(format_balance("90663.35", false), "90.663");
+        assert_eq!(format_balance("9.99", false), "9,99");
+        assert_eq!(format_balance("0.29", true), "0.29");
+        assert_eq!(format_balance("-12.50", false), "-13");
+        assert_eq!(format_balance("?", false), "?");
         assert_eq!(format_balance("0.00", false), "0");
         assert_eq!(format_balance("7", false), "7");
-        assert_eq!(format_balance("-3.10", false), "-3,1");
-        assert_eq!(credits_line("12.50", false), "Guthaben: 12,5 Credits");
+        assert_eq!(format_balance("-3.10", false), "-3,10");
+        assert_eq!(credits_line("12.50", false), "Guthaben: 12 Credits");
         assert_eq!(credits_line("1.00", true), "Balance: 1 credits");
     }
 

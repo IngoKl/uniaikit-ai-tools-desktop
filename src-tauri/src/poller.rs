@@ -1111,7 +1111,7 @@ mod tests {
         let first = engine.tick(start).await;
         assert_eq!(first, Step::Sleep(MIN_INTERVAL), "polled often while jobs run");
         assert_eq!(*lock(&sink.running), [Some("2 Aufträge laufen".to_owned())]);
-        assert_eq!(*lock(&sink.credits), [Some("Guthaben: 12,5 Credits".to_owned())]);
+        assert_eq!(*lock(&sink.credits), [Some("Guthaben: 12 Credits".to_owned())]);
         assert_eq!(*lock(&sink.quick_bar), [true]);
         assert!(lock(&sink.toasts).is_empty());
 
