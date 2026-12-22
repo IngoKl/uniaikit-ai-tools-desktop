@@ -4,6 +4,7 @@
  */
 import {
   Body1,
+  Button,
   Caption1,
   makeStyles,
   mergeClasses,
@@ -13,8 +14,8 @@ import {
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { BotRegular } from "@fluentui/react-icons";
-import { Link } from "@tanstack/react-router";
+import { ArrowRightRegular, BotRegular } from "@fluentui/react-icons";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
@@ -58,12 +59,8 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground3,
     backgroundImage: SURFACE_GRAIN,
   },
-  sectionHeader: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalM },
-  heading: { margin: 0, flexGrow: 1 },
-  more: {
-    color: tokens.colorBrandForegroundLink,
-    ":hover": { color: tokens.colorBrandForegroundLinkHover },
-  },
+  heading: { margin: 0 },
+  more: { alignSelf: "flex-start" },
   tiles: {
     listStyle: "none",
     margin: 0,
@@ -147,17 +144,22 @@ function Section({
 }) {
   const styles = useStyles();
   const id = useId();
+  const navigate = useNavigate();
   return (
     <section className={styles.section} aria-labelledby={id}>
-      <div className={styles.sectionHeader}>
-        <Subtitle2 as="h2" id={id} className={styles.heading}>
-          {title}
-        </Subtitle2>
-        <Link to={more.to} className={styles.more}>
-          {more.label}
-        </Link>
-      </div>
+      <Subtitle2 as="h2" id={id} className={styles.heading}>
+        {title}
+      </Subtitle2>
       {children}
+      <Button
+        className={styles.more}
+        appearance="secondary"
+        icon={<ArrowRightRegular />}
+        iconPosition="after"
+        onClick={() => void navigate({ to: more.to })}
+      >
+        {more.label}
+      </Button>
     </section>
   );
 }

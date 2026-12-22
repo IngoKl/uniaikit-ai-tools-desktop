@@ -15,6 +15,14 @@ afterAll(() => mockServer.close());
 const section = (name: string) => screen.findByRole("region", { name });
 
 describe("Start", () => {
+  it("opens the full list from the show-all button", async () => {
+    const { router } = await renderApp({ path: "/" });
+    const results = await section("Letzte Ergebnisse");
+    await userEvent.click(await within(results).findByRole("button", { name: "Ganzer Verlauf" }));
+    await screen.findByRole("heading", { level: 1 });
+    expect(router.state.location.pathname).toBe("/history");
+  });
+
   it("greets the person and continues tools, results and chats", async () => {
     await renderApp({ path: "/" });
 
@@ -33,7 +41,7 @@ describe("Start", () => {
     expect(first).not.toHaveTextContent("Fertig");
     expect(first).toHaveAttribute("href", "/history/hist-3");
     expect(within(results).getByText("Fehlgeschlagen")).toBeVisible();
-    expect(within(results).getByRole("link", { name: "Ganzer Verlauf" })).toBeVisible();
+    expect(within(results).getByRole("button", { name: "Ganzer Verlauf" })).toBeVisible();
 
     const chats = await section("Letzte Chats");
     expect(
