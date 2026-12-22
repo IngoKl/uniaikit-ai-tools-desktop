@@ -73,6 +73,18 @@ build until its hashes are added. The Silero VAD model
 (`src-tauri/resources/silero_vad.onnx`) is bundled; speech models are
 downloaded in the app.
 
+If the DLLs are missing there (a CI cache tool pruned the folder) while the archive
+is available (in that folder or in `SHERPA_ONNX_ARCHIVE_DIR`), `build.rs` checks the archive's
+hash and extracts it again; it never downloads anything itself.
+
+CI (`ci.yml`, `release.yml`) keeps the pinned archive outside `target/`: an
+`actions/cache` entry keyed on its SHA-256 holds it, a step downloads and
+checks it on a miss, and `SHERPA_ONNX_ARCHIVE_DIR` points to it. Reason:
+`Swatinem/rust-cache` deletes the files in `target/sherpa-onnx-prebuilt/`
+before saving, while `sherpa-onnx-sys`'s fingerprint stays fresh, so a
+restored cache has no DLLs and no download runs. A new sherpa-onnx version
+changes the hash in `build.rs`, docs/architecture.md and both workflows.
+
 A smoke test with a real model is ignored by default. In `src-tauri/`, set
 `UNIAIKIT_DICTATION_MODEL` (an unpacked Parakeet folder),
 `UNIAIKIT_DICTATION_WAV` (a 16-bit WAV) and optionally

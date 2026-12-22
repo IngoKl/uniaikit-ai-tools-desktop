@@ -196,6 +196,38 @@ fn prebuilt_cache(out_dir: &Path) -> Option<PathBuf> {
     target.map(|t| t.join("sherpa-onnx-prebuilt"))
 }
 
+/// Extracts the pinned archive again when the DLLs are gone from the cache
+/// folder. CI cache tools (`Swatinem/rust-cache`) prune `target/` down to
+/// dependency artifacts and delete the files in `sherpa-onnx-prebuilt/`
+/// (docs/building.md); `sherpa-onnx-sys` then does not run again, because
+/// its fingerprint is still fresh. The archive comes from the cache folder or
+/// from `SHERPA_ONNX_ARCHIVE_DIR` and must have the pinned SHA-256; nothing
+/// is downloaded here.
+fn restore_prebuilt(cache: &Path, archive_name: &str, archive_sha: &str) -> Result<(), String> {
+    let mut candidates = vec![cache.join(archive_name)];
+    if let Some(dir) = env::var_os("SHERPA_ONNX_ARCHIVE_DIR") {
+        candidates.push(PathBuf::from(dir).join(archive_name));
+    }
+    let archive = candidates.iter().find(|p| p.is_file()).ok_or_else(|| {
+        format!(
+            "sherpa-onnx's DLLs are missing in {} and so is the archive {archive_name}. Delete \
+             that folder and build again, or point SHERPA_ONNX_ARCHIVE_DIR at the pinned archive.",
+            cache.display()
+        )
+    })?;
+    verify(archive, archive_sha)?;
+    let extracted = cache.join(archive_name.trim_end_matches(".tar.bz2"));
+    if extracted.exists() {
+        fs::remove_dir_all(&extracted)
+            .map_err(|e| format!("cannot remove {}: {e}", extracted.display()))?;
+    }
+    fs::create_dir_all(cache).map_err(|e| format!("cannot create {}: {e}", cache.display()))?;
+    let file = fs::File::open(archive).map_err(|e| format!("cannot open archive: {e}"))?;
+    tar::Archive::new(bzip2::read::BzDecoder::new(file))
+        .unpack(cache)
+        .map_err(|e| format!("cannot extract {}: {e}", archive.display()))
+}
+
 /// Windows looks in System32 before `PATH`, and System32 has an older
 /// `onnxruntime.dll` of its own; so the DLLs must sit next to every exe
 /// that uses them. `sherpa-onnx-sys` copies them next to the app; this
@@ -224,6 +256,9 @@ fn stage_sherpa_dlls() -> Result<(), String> {
         verify(&archive, archive_sha)?;
     }
     let lib = cache.join(archive_name.trim_end_matches(".tar.bz2")).join("lib");
+    if RUNTIME_DLLS_X64.iter().any(|(dll, _)| !lib.join(dll).is_file()) {
+        restore_prebuilt(&cache, archive_name, archive_sha)?;
+    }
     for (dll, sha) in RUNTIME_DLLS_X64 {
         println!("cargo:rerun-if-changed={}", lib.join(dll).display());
         verify(&lib.join(dll), sha).map_err(|error| {

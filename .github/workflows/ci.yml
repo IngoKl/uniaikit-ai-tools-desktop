@@ -42,6 +42,27 @@ jobs:
       # tauri::generate_context! embeds the built UI, so build it first.
       - run: npm ci
       - run: npm run build
+      # The pinned sherpa-onnx archive (src-tauri/build.rs, ARCHIVE_X64; keep the
+      # hash in step) lives outside target/, because rust-cache prunes the files
+      # in target/sherpa-onnx-prebuilt and build.rs needs the archive to extract
+      # it again (docs/building.md#dictation-libraries).
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: ${{ runner.temp }}/sherpa-archive
+          key: sherpa-onnx-895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050
+      - name: Fetch the pinned sherpa-onnx archive
+        shell: pwsh
+        run: |
+          $name = 'sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib.tar.bz2'
+          $sha = '895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050'
+          $dir = Join-Path $env:RUNNER_TEMP 'sherpa-archive'
+          $file = Join-Path $dir $name
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          if (-not (Test-Path $file) -or (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower() -ne $sha) {
+            Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/$name" -OutFile $file
+          }
+          if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLower() -ne $sha) { throw "$name does not have the pinned SHA-256" }
+          "SHERPA_ONNX_ARCHIVE_DIR=$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt

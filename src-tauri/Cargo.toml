@@ -20,6 +20,10 @@ sherpa-onnx-sys = { version = "=2.0.4", default-features = false, features = ["s
 # build.rs verifies the staged DLLs, sherpa-onnx's archive and silero_vad.onnx
 # against pinned SHA-256 hashes (docs/architecture.md#dictation). Already a dependency below.
 sha2 = "0.10"
+# build.rs extracts the pinned sherpa-onnx archive again when a CI cache lost
+# the DLLs (same versions as `sherpa-onnx-sys`'s own build dependencies).
+bzip2 = "0.4"
+tar = "0.4"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
