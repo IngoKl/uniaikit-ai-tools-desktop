@@ -115,6 +115,12 @@
     "pictureAlt": "Generated image",
     "pictureLoading": "Loading the image …",
     "pictureFailed": "The image could not be loaded.",
+    "files": "Result Files",
+    "saveFile": "Save",
+    "saveFileNamed": "Save: {{name}}",
+    "saveAll": "Save All …",
+    "saveAllFailed_one": "{{count}} file could not be saved: {{names}}",
+    "saveAllFailed_other": "{{count}} files could not be saved: {{names}}",
     "queued": "Queued …",
     "running": "Running …",
     "phase": {

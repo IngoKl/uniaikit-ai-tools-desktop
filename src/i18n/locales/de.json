@@ -115,6 +115,12 @@
     "pictureAlt": "Erzeugtes Bild",
     "pictureLoading": "Das Bild wird geladen …",
     "pictureFailed": "Das Bild konnte nicht geladen werden.",
+    "files": "Dateien des Ergebnisses",
+    "saveFile": "Speichern",
+    "saveFileNamed": "Speichern: {{name}}",
+    "saveAll": "Alle speichern …",
+    "saveAllFailed_one": "{{count}} Datei konnte nicht gespeichert werden: {{names}}",
+    "saveAllFailed_other": "{{count}} Dateien konnten nicht gespeichert werden: {{names}}",
     "queued": "In der Warteschlange …",
     "running": "Läuft …",
     "phase": {

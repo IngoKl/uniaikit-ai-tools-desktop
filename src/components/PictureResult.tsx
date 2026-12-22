@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ResultFile, RunResult } from "@/api/types";
 import { creditCount, formatCredits } from "@/lib/format";
-import { useResultFileBytes, useSavePicture } from "@/runs/saveResult";
+import { useResultFileBytes, useSaveResultFile } from "@/runs/saveResult";
 import { SaveButton, SaveStatusMessage, useSaveStatus } from "./SaveResult";
 
 const useStyles = makeStyles({
@@ -85,7 +85,7 @@ function Picture({ file, alt, size }: { file: ResultFile; alt: string; size: "sm
   const styles = useStyles();
   const { t } = useTranslation();
   const { url, failed } = usePictureUrl(file);
-  const savePicture = useSavePicture();
+  const savePicture = useSaveResultFile();
   const saving = useSaveStatus(() => savePicture(file));
   return (
     <li className={styles.picture}>

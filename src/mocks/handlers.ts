@@ -818,6 +818,7 @@ export function createHandlers(options: MockOptions = {}) {
           url: `/api/v1/runs/${run.id}/files/file-${index + 1}/`,
         }));
         const result: Run["result"] = {
+          kind: "files",
           markdown: `${files.length} Dateien umbenannt.`,
           files,
         };

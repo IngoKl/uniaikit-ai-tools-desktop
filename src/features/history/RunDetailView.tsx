@@ -127,6 +127,7 @@ function RunDetail({ run }: { run: Run }) {
           state={state}
           errorText={runErrorMessage(t, state.error)}
           fileName={run.tool?.name}
+          toolId={run.tool?.id}
         />
       )}
     </>

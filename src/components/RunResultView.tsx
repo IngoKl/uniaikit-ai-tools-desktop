@@ -23,8 +23,9 @@ import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { isRunActive, type RunState } from "@/runs/runState";
-import { isPictureResult } from "@/runs/saveResult";
+import { isFilesResult, isPictureResult } from "@/runs/saveResult";
 import { AiNotice } from "./AiNotice";
+import { FilesResult } from "./FilesResult";
 import { MarkdownView } from "./MarkdownView";
 import { PictureResult } from "./PictureResult";
 import { ResultActions } from "./ResultActions";
@@ -70,11 +71,14 @@ export function RunResultView({
   state,
   errorText,
   fileName,
+  toolId,
 }: {
   state: RunState;
   errorText: string | null;
   /** Name for „Als Datei speichern“ when the server suggests none (the tool's name). */
   fileName?: string | undefined;
+  /** The tool that ran, for „Alle speichern …“ of a files result. */
+  toolId?: string | undefined;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -100,7 +104,7 @@ export function RunResultView({
         <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
         <ProgressStatus state={state} />
       </div>
-      <RunBody state={state} errorText={errorText} fileName={fileName} />
+      <RunBody state={state} errorText={errorText} fileName={fileName} toolId={toolId} />
       {state.phase === "succeeded" && <AiNotice kind="result" />}
     </section>
   );
@@ -125,11 +129,13 @@ export function RunBody({
   state,
   errorText,
   fileName,
+  toolId,
   actionsSize = "medium",
 }: {
   state: RunState;
   errorText: string | null;
   fileName: string | undefined;
+  toolId?: string | undefined;
   actionsSize?: "small" | "medium";
 }) {
   const styles = useStyles();
@@ -183,6 +189,15 @@ export function RunBody({
             key={state.runId ?? ""}
             size={actionsSize}
             result={resultOf(state)}
+            credits={state.creditsCharged}
+          />
+        ) : isFilesResult(resultOf(state)) ? (
+          <FilesResult
+            key={state.runId ?? ""}
+            size={actionsSize}
+            result={resultOf(state)}
+            fileName={fileName}
+            toolId={toolId}
             credits={state.creditsCharged}
           />
         ) : (

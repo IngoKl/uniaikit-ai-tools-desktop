@@ -229,6 +229,7 @@ function ToolRunner({
         state={batchState ?? run.state}
         errorText={runErrorMessage(t, run.state.error)}
         fileName={tool.name}
+        toolId={tool.id}
       />
     </div>
   );

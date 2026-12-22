@@ -244,8 +244,33 @@ the first.
   offered again when the page opens if they still exist, wiped with the rest
   of the store on sign-out.
 - **Without an output folder** a folder's files are sent as usual (one run,
-  at most one part) and the result is saved by hand. With an output folder
+  at most one part) and the result is saved by hand: see
+  [Saving a files result](#saving-a-files-result). With an output folder
   but no input folder, the results of the added files are written there.
+
+### Saving a files result
+
+A tool like the literature renamer returns the person's own files under new
+names (`RunResult.kind` `files`, bytes unchanged) and a report as `markdown`.
+`kind` is an open set; the app treats a result as files only when
+`kind` is `files` and `files` is not empty (`isFilesResult`), everything else
+is text as before.
+
+- **Per file.** The result lists each file by name with its own „Speichern“
+  (`FilesResult`), through the same path as a picture (`useSaveResultFile`:
+  the file's bytes are downloaded with the person's token, the save dialog
+  offers only that file's type, the write never overwrites).
+- **„Alle speichern …“** asks for a folder (the tool folders' output-folder
+  picker, so the folder is remembered as the tool's output folder), then for
+  each file makes a target (`tool_folder_target`) and writes it through
+  `files.write`: same safe names, same „ (2)“ numbering, no new core
+  command (`useSaveAllFiles`). A file that fails is named; the others are
+  still written. The button needs the tool's id (`RunResultView`'s `toolId`).
+- **The report** stays shown and is saved with „Als Datei speichern“ as
+  Markdown only: the files are not renderings of the text, so the per-type
+  document formats are not offered.
+- **Tool folders** with an output folder write as before; their result view
+  has no files left to save (`combinedState`), so it shows the report alone.
 
 ### Dictation
 
