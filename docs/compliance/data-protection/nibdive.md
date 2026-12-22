@@ -27,10 +27,14 @@ Design: [architecture: Nibdive](../../architecture.md#nibdive).
   captured.
 - **The first frame always, later ones only on change.** The first frame of a
   task is always sent. After each batch of actions the app waits until the
-  screen settles, then compares a 64 by 36 gray thumbnail with the last frame
-  the platform got; it encodes and sends a new frame only when more than three
-  thousandths of the cells moved by more than 24 gray levels
-  (`screen_agent/change.rs`). A blinking caret or a clock does not count. When
+  screen settles, then compares gray cell averages of it with the last frame
+  the platform got; it encodes and sends a new frame only when enough cells
+  moved by more than 24 gray levels (`screen_agent/change.rs`): more than three
+  thousandths of a 64 by 36 thumbnail, or more 4 px cells than a 48th of the
+  longer edge. The small cells are there for thin things: on a 4K screen the
+  outline of a shape or a white menu over a white page averages away in the
+  thumbnail, and the model would redraw what it cannot see. A blinking caret or
+  a clock does not count. When
   the screen did not change, the answer says so and carries no image.
 - **Frame size.** A JPEG of the monitor, scaled so its longer edge is at most
   1280 px and at quality 70 unless the platform asks otherwise (the platform

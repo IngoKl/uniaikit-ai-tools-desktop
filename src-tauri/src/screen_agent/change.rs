@@ -1,12 +1,18 @@
 //! The change gate: a frame goes to the platform only when the screen
 //! changed since the last one it got.
 //!
-//! A [`Fingerprint`] is a 64×36 grayscale thumbnail (the mean gray of each
-//! cell of the full-size frame). Two fingerprints [`differs`] when more than
-//! [`CHANGED_SHARE_PERMILLE`] of the cells moved by more than
-//! [`CELL_DELTA`] gray levels. That is blind to what is not worth a model
-//! call (a blinking caret, a clock's seconds, a hover shade) and sees what
-//! is (a dialog, a page that loaded, a menu).
+//! A [`Fingerprint`] holds the mean gray of the full-size frame's cells
+//! twice: as a 64×36 thumbnail and in fine cells of [`FINE_CELL_PX`]. Two
+//! fingerprints [`differs`] when, by more than [`CELL_DELTA`] gray levels,
+//! more than [`CHANGED_SHARE_PERMILLE`] of the thumbnail's cells moved or
+//! more fine cells than [`fine_limit`]. That is blind to what is not worth a
+//! model call (a blinking caret, a clock's seconds, a hover shade) and sees
+//! what is (a dialog, a page that loaded, a menu).
+//!
+//! The fine cells see what is thin: on a 4K monitor a thumbnail cell is
+//! 60 px wide, so the outline of a shape or a white menu over a white page
+//! averages away in it, and the model would be told that its drag or click
+//! did nothing.
 //!
 //! The constants were tuned in the spike on real screens; change them only
 //! with new measurements, the tests below pin their behaviour.
@@ -35,22 +41,36 @@ pub const CELL_DELTA: u8 = 24;
 /// changed: 0.3 % of 2304 cells is 7 cells.
 pub const CHANGED_SHARE_PERMILLE: usize = 3;
 
+/// The edge of a fine cell in physical pixels: a black 1 px line across one
+/// moves its gray value by about 64.
+const FINE_CELL_PX: usize = 4;
+/// The frame differs when more fine cells changed than its longer edge
+/// divided by this: 80 on a 3840 px and 40 on a 1920 px wide monitor. A line
+/// has to be a twelfth of the longer edge long; the caret of a big heading
+/// (4×150 px on 4K, two cells wide) stays below it.
+const FINE_LIMIT_DIVISOR: usize = 48;
+
 /// How often [`settle`] and [`wait_for_change`] look at the screen.
 pub const POLL_EVERY: Duration = Duration::from_millis(150);
 /// [`settle`] gives up after this long and takes the latest frame.
 pub const SETTLE_CAP: Duration = Duration::from_millis(1500);
 
-/// A frame's grayscale thumbnail.
+/// A frame's grayscale thumbnail and its fine cells, row by row.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Fingerprint(Vec<u8>);
+pub struct Fingerprint {
+    cells: Vec<u8>,
+    fine: Vec<u8>,
+    /// Width and height of the frame in physical pixels.
+    size: (usize, usize),
+}
 
 impl Fingerprint {
-    /// The thumbnail of `image` (cell means, integer arithmetic).
+    /// The cell means of `image` (integer arithmetic).
     pub fn of(image: &RgbaImage) -> Self {
         let (width, height) = (image.width() as usize, image.height() as usize);
         let mut cells = vec![0_u8; CELLS];
         if width == 0 || height == 0 {
-            return Self(cells);
+            return Self { cells, fine: Vec::new(), size: (width, height) };
         }
         let raw = image.as_raw();
         for cy in 0..THUMB_HEIGHT {
@@ -70,8 +90,39 @@ impl Fingerprint {
                 cells[cy * THUMB_WIDTH + cx] = u8::try_from(sum / count).unwrap_or(u8::MAX);
             }
         }
-        Self(cells)
+        Self { cells, fine: fine_cells(raw, width), size: (width, height) }
     }
+}
+
+/// The mean gray of each [`FINE_CELL_PX`] square of an RGBA picture `width`
+/// pixels wide; the squares at the right and bottom edge may be smaller.
+fn fine_cells(raw: &[u8], width: usize) -> Vec<u8> {
+    let columns = width.div_ceil(FINE_CELL_PX);
+    let mut fine = Vec::with_capacity(columns * (raw.len() / (width * 4)).div_ceil(FINE_CELL_PX));
+    let mut sums = vec![(0_u32, 0_u32); columns];
+    for band in raw.chunks(width * 4 * FINE_CELL_PX) {
+        sums.fill((0, 0));
+        for row in band.chunks_exact(width * 4) {
+            for ((sum, count), square) in sums.iter_mut().zip(row.chunks(FINE_CELL_PX * 4)) {
+                for px in square.chunks_exact(4) {
+                    *sum += gray(px[0], px[1], px[2]);
+                    *count += 1;
+                }
+            }
+        }
+        fine.extend(sums.iter().map(|(sum, n)| u8::try_from(sum / (*n).max(1)).unwrap_or(u8::MAX)));
+    }
+    fine
+}
+
+/// How many fine cells of a frame of `size` may change unnoticed.
+fn fine_limit((width, height): (usize, usize)) -> usize {
+    width.max(height) / FINE_LIMIT_DIVISOR
+}
+
+/// How many cells moved by more than [`CELL_DELTA`].
+fn moved(a: &[u8], b: &[u8]) -> usize {
+    a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > CELL_DELTA).count()
 }
 
 fn gray(r: u8, g: u8, b: u8) -> u32 {
@@ -80,8 +131,9 @@ fn gray(r: u8, g: u8, b: u8) -> u32 {
 
 /// Whether the screen changed enough from `a` to `b` to be worth sending.
 pub fn differs(a: &Fingerprint, b: &Fingerprint) -> bool {
-    let moved = a.0.iter().zip(&b.0).filter(|(x, y)| x.abs_diff(**y) > CELL_DELTA).count();
-    moved * 1000 > CELLS * CHANGED_SHARE_PERMILLE
+    a.size != b.size
+        || moved(&a.cells, &b.cells) * 1000 > CELLS * CHANGED_SHARE_PERMILLE
+        || moved(&a.fine, &b.fine) > fine_limit(a.size)
 }
 
 /// What [`settle`] and [`wait_for_change`] see of time; the real one
@@ -277,8 +329,67 @@ pub(crate) mod tests {
     #[test]
     fn tiny_images_still_fingerprint() {
         let tiny = RgbaImage::from_pixel(10, 5, Rgba([200, 200, 200, 255]));
-        assert_eq!(Fingerprint::of(&tiny).0.len(), CELLS);
-        assert_eq!(Fingerprint::of(&RgbaImage::new(0, 0)).0.len(), CELLS);
+        assert_eq!(Fingerprint::of(&tiny).cells.len(), CELLS);
+        assert_eq!(Fingerprint::of(&tiny).fine, vec![200; 3 * 2]);
+        assert_eq!(Fingerprint::of(&RgbaImage::new(0, 0)).cells.len(), CELLS);
+    }
+
+    /// A white page of a 1920×1080 (`scale` 1) or 4K (`scale` 2) monitor.
+    fn page(scale: u32) -> RgbaImage {
+        RgbaImage::from_pixel(1920 * scale, 1080 * scale, Rgba([255, 255, 255, 255]))
+    }
+
+    /// The outline of a box (left, top, width, height) in one gray, its
+    /// lines `stroke` pixels thick.
+    fn outline(image: &mut RgbaImage, area: (u32, u32, u32, u32), stroke: u32, shade: u8) {
+        let (left, top, width, height) = area;
+        let rgb = [shade; 3];
+        fill(image, left, top, width, stroke, rgb);
+        fill(image, left, top + height - stroke, width, stroke, rgb);
+        fill(image, left, top, stroke, height, rgb);
+        fill(image, left + width - stroke, top, stroke, height, rgb);
+    }
+
+    #[test]
+    fn a_shape_drawn_with_any_stroke_is_a_change() {
+        for scale in [1, 2] {
+            let blank = Fingerprint::of(&page(scale));
+            for stroke in [1, 3, 5, 8] {
+                let mut drawn = page(scale);
+                let wall = (660 * scale, 450 * scale, 600 * scale, 390 * scale);
+                outline(&mut drawn, wall, stroke, 0);
+                let wall_only = Fingerprint::of(&drawn);
+                assert!(differs(&blank, &wall_only), "{stroke} px at scale {scale}");
+                // A small window in it, and its undo, are seen too.
+                outline(&mut drawn, (720 * scale, 520 * scale, 90 * scale, 90 * scale), stroke, 0);
+                let with_window = Fingerprint::of(&drawn);
+                assert!(differs(&wall_only, &with_window), "{stroke} px at scale {scale}");
+                assert!(differs(&with_window, &wall_only), "{stroke} px at scale {scale}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_white_menu_over_a_white_page_is_a_change() {
+        // Only its thin gray border and its lines of text stand out.
+        let mut menu = page(2);
+        outline(&mut menu, (600, 200, 300, 420), 2, 200);
+        for line in 0..4 {
+            fill(&mut menu, 640, 240 + line * 100, 200, 3 + line * 4, [40, 40, 40]);
+        }
+        assert!(differs(&Fingerprint::of(&page(2)), &Fingerprint::of(&menu)));
+    }
+
+    #[test]
+    fn a_big_headings_caret_on_4k_is_unchanged() {
+        let mut caret = page(2);
+        fill(&mut caret, 1402, 902, 4, 150, [0, 0, 0]);
+        assert!(!differs(&Fingerprint::of(&page(2)), &Fingerprint::of(&caret)));
+    }
+
+    #[test]
+    fn another_frame_size_is_a_change() {
+        assert!(differs(&Fingerprint::of(&page(1)), &Fingerprint::of(&page(2))));
     }
 
     #[test]
