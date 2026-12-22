@@ -393,7 +393,9 @@ export interface paths {
      *     the person's export limit (`429 too_many_exports`). A run with
      *     `RunResult.kind` `image` lists its pictures instead (`image-1`, …):
      *     they are kept with the run and answered as they were made, with the
-     *     provenance marks the platform stamps into the picture. Another
+     *     provenance marks the platform stamps into the picture. A run with
+     *     `RunResult.kind` `files` lists the files it made (`file-1`, …) under
+     *     their new names, answered with the bytes the tool kept. Another
      *     person's run, a run without a result and an unknown `file_id`
      *     answer `404 file_not_found`.
      */
@@ -2491,9 +2493,14 @@ export interface components {
        * @description Open set; absent or `text` is a text answer. `image`: the run made
        *     pictures, `files` lists them (`content_type` `image/*`, one entry
        *     each) and `markdown` is only what the person asked a picture of,
-       *     to caption them; there is no Markdown, Word or PDF file.
+       *     to caption them; there is no Markdown, Word or PDF file. `files`:
+       *     the run made files (a tool that renames or converts the person's
+       *     files); `files` lists them under their new names (`file-1`, …) and
+       *     `markdown` is the report about them; there is no Markdown, Word or
+       *     PDF file.
        * @example text
        * @example image
+       * @example files
        */
       kind?: string;
       /** @description Base name without extension, e.g. `Bericht – Zusammenfassung`. */
