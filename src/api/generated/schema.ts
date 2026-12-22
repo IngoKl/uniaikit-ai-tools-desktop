@@ -1261,7 +1261,7 @@ export interface paths {
      *     person is not in the list; `hidden` says whether they chose to be
      *     left out for the others. A person who hid themselves still sees the
      *     others. Opening the list counts as having read the notice that
-     *     others see their name (`learners_notice_due` is false afterwards).
+     *     others see their name (`learners_notice_due` is false afterward).
      */
     get: operations["getCourseLearners"];
     put?: never;
