@@ -145,6 +145,71 @@ export interface FilesBridge {
   reveal(file: SavedFile): Promise<void>;
 }
 
+/** A folder the person picked for a tool. The core keeps the path; the UI holds the token. */
+export interface ToolFolder {
+  token: string;
+  /** The path as the person knows it, to show. Never sent back to the core. */
+  path: string;
+  /** The folder's own name, e.g. „unsortiert“. */
+  name: string;
+}
+
+/** Which folder of a tool: where the files come from, or where results go. */
+export type ToolFolderRole = "input" | "output";
+
+/** A file of an input folder; `path` is relative to the folder, with `/`. */
+export interface ToolFolderFile {
+  path: string;
+  name: string;
+  size: number;
+}
+
+/** A file or folder left out of a listing: a link, or one that could not be read (open set). */
+export interface ToolFolderSkip {
+  path: string;
+  reason: string;
+}
+
+export interface ToolFolderListing {
+  files: ToolFolderFile[];
+  skipped: ToolFolderSkip[];
+  /** Files of another type, hidden or temporary ones: not listed, only counted. */
+  ignored: number;
+  /** The folder holds more files than the core lists. */
+  truncated: boolean;
+}
+
+/** How the output folder lies to the input folder (open set: unknown counts as apart). */
+export type ToolFolderRelation = "apart" | "same" | "inside" | "contains";
+
+/**
+ * Folders for tools that take files (docs/architecture.md#tool-folders). The
+ * core shows the dialogs, lists and reads the input folder and picks the
+ * place of each result file (`target`, then `files.write`, which never
+ * overwrites). Originals are only read.
+ */
+export interface ToolFoldersBridge {
+  /** Shows the folder dialog; `null` when the person cancels. Remembered per tool. */
+  pick(toolId: string, role: ToolFolderRole, title: string): Promise<ToolFolder | null>;
+  /** The tool's last folders that still exist. */
+  remembered(toolId: string): Promise<{ input: ToolFolder | null; output: ToolFolder | null }>;
+  /** The files of an input folder; `extensions` like `".pdf"`, empty for every type. */
+  list(
+    folder: ToolFolder,
+    options: { recursive: boolean; extensions: readonly string[] },
+  ): Promise<ToolFolderListing>;
+  /** The bytes of one listed file. */
+  read(folder: ToolFolder, path: string): Promise<Uint8Array>;
+  relation(input: ToolFolder, output: ToolFolder): Promise<ToolFolderRelation>;
+  /**
+   * A place in the output folder for a result file, named as the server
+   * named it (the core makes the name safe). Write the bytes with `files.write`.
+   */
+  target(output: ToolFolder, fileName: string): Promise<SaveTarget>;
+  /** Shows the folder in Explorer. */
+  open(folder: ToolFolder): Promise<void>;
+}
+
 /** A text file the editor opened; the path stays in the native core. */
 export interface OpenedDocument {
   /** Opaque; names the file in `save` and `close`. */
@@ -526,6 +591,8 @@ export interface PlatformBridge {
   readonly auth: AuthBridge;
   readonly instance: InstanceBridge;
   readonly files: FilesBridge;
+  /** Input and output folders for tools that take files. */
+  readonly toolFolders: ToolFoldersBridge;
   /** Text files the editor opens and saves back. */
   readonly documents: DocumentsBridge;
   readonly folders: FoldersBridge;

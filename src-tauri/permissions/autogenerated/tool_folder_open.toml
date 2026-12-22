@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-folder-open"
+description = "Enables the tool_folder_open command without any pre-configured scope."
+commands.allow = ["tool_folder_open"]
+
+[[permission]]
+identifier = "deny-tool-folder-open"
+description = "Denies the tool_folder_open command without any pre-configured scope."
+commands.deny = ["tool_folder_open"]

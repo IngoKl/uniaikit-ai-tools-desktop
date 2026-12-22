@@ -19,7 +19,13 @@ import { readRunEvents } from "@/api/runEvents";
 import type { Run, RunEventToolRequest } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
-import { initialRunState, type RunError, runReducer } from "./runState";
+import {
+  initialRunState,
+  type RunAction,
+  type RunError,
+  type RunState,
+  runReducer,
+} from "./runState";
 
 /** The run error code for a local tool call whose answer could not be delivered. */
 export const TOOL_RESULT_FAILED = "tool_result_failed";
@@ -63,8 +69,13 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
+  /**
+   * Runs `begin` and follows the run. Resolves with the run's state when it
+   * ended, folded alongside what the view shows, so a caller that runs
+   * several in a row (a folder of files, in parts) can act on each outcome.
+   */
   const start = useCallback(
-    async (begin: (signal: AbortSignal) => Promise<Run>) => {
+    async (begin: (signal: AbortSignal) => Promise<Run>): Promise<RunState> => {
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
@@ -77,7 +88,12 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
       controller.signal.addEventListener("abort", () => {
         if (!attempt.cancelWanted) beginController.abort(controller.signal.reason);
       });
-      dispatch({ type: "start" });
+      let folded = runReducer(initialRunState, { type: "start" });
+      const emit = (action: RunAction) => {
+        folded = runReducer(folded, action);
+        dispatch(action);
+      };
+      emit({ type: "start" });
       // Credits moved and the run lists changed.
       const invalidateRunQueries = () => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.runs });
@@ -93,18 +109,18 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
             api.POST("/api/v1/runs/{run_id}/cancel/", { params: { path: { run_id: run.id } } }),
           ).catch(() => {});
           invalidateRunQueries();
-          return;
+          return folded;
         }
         accepted = true;
         runIdRef.current = run.id;
-        dispatch({ type: "accepted", runId: run.id });
+        emit({ type: "accepted", runId: run.id });
 
         const url = new URL(run.events_url, `${appInfo.platformUrl}/`).toString();
         // A call can outlive its turn (it runs while the stream is read, and
         // leaving the view does not stop it): its note belongs to this start
         // only, never to the next turn's activity.
         const note = (text: string) => {
-          if (attemptRef.current === attempt) dispatch({ type: "localActivity", text });
+          if (attemptRef.current === attempt) emit({ type: "localActivity", text });
         };
         // The turn waits for a tool call's answer: when running the call fails
         // outright, nothing will ever come, so stop following the run.
@@ -116,7 +132,7 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
         };
         try {
           for await (const event of readRunEvents({ http, url, signal: controller.signal })) {
-            dispatch({ type: "event", event });
+            emit({ type: "event", event });
             if (event.type === "tool_request") {
               void onToolRequestRef.current?.(event, run.id, note).catch(onToolFailed);
             }
@@ -126,21 +142,22 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
         }
       } catch (error) {
         if (tool.failed && attemptRef.current === attempt) {
-          dispatch({ type: "failed", error: { code: TOOL_RESULT_FAILED, message: "" } });
+          emit({ type: "failed", error: { code: TOOL_RESULT_FAILED, message: "" } });
           invalidateRunQueries();
           onSettledRef.current?.(runIdRef.current);
-          return;
+          return folded;
         }
         if (attempt.cancelWanted || isAbort(error, controller.signal)) {
           // Leaving the view stops only the reading: a run the server accepted
           // goes on and is charged, so balance and run list still go stale.
           if (accepted) invalidateRunQueries();
-          return;
+          return folded;
         }
-        dispatch({ type: "failed", error: toRunError(error) });
+        emit({ type: "failed", error: toRunError(error) });
       }
       invalidateRunQueries();
       onSettledRef.current?.(runIdRef.current);
+      return folded;
     },
     [api, http, appInfo.platformUrl, queryClient],
   );

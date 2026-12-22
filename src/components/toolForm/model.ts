@@ -85,6 +85,8 @@ export type FormProblem =
 
 export interface ValidateOptions {
   maxFileBytes?: number | undefined;
+  /** Files that come from elsewhere than the draft (an input folder): they count as input. */
+  extraFiles?: number | undefined;
 }
 
 /** Problems that stop the form from running; empty when it may run. */
@@ -95,7 +97,7 @@ export function validateDraft(
 ): FormProblem[] {
   const problems: FormProblem[] = [];
   const hasText = tool.accepts.text && draft.text.trim() !== "";
-  const hasFiles = draft.files.length > 0;
+  const hasFiles = draft.files.length > 0 || (options.extraFiles ?? 0) > 0;
   const needsInput = tool.accepts.text || acceptsFiles(tool);
   if (needsInput && !hasText && !hasFiles) problems.push({ kind: "missing_input" });
 

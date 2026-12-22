@@ -110,6 +110,33 @@ export const imageTool: Tool = {
   web_url: null,
 };
 
+/**
+ * A tool that takes several files and returns each under a new name
+ * (`RunResult.files`), like the platform's literature renamer. It takes at
+ * most three files per run, so a folder of more needs parts.
+ */
+export const renameTool: Tool = {
+  id: "rename-literature-v1",
+  name: "Literatur umbenennen",
+  description: "Benennt Aufsätze und Bücher nach einem Muster um.",
+  category: "tools",
+  activity: "auswerten",
+  tags: ["Auswerten", "Dateien"],
+  icon: { kind: "emoji", value: "🗂️" },
+  accepts: { text: false, files: { extensions: [".pdf"], max_count: 3 } },
+  fields: [
+    {
+      name: "pattern",
+      type: "select",
+      label: "Format",
+      required: true,
+      default: "author_year_title",
+      options: [{ value: "author_year_title", label: "Name JJJJ - Titel" }],
+    },
+  ],
+  web_url: null,
+};
+
 /** An agentic tool: it researches on the platform and answers like any other tool. */
 export const agenticTool: Tool = {
   id: "websearch-v1",
@@ -224,7 +251,7 @@ export const sampleAnswer = [
 ];
 
 export function sampleRun(id: string, toolId: string): Run {
-  const tool = [...tools, imageTool, agenticTool].find((t) => t.id === toolId);
+  const tool = [...tools, imageTool, agenticTool, renameTool].find((t) => t.id === toolId);
   return {
     id,
     kind: "tool",

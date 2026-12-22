@@ -8,7 +8,8 @@ paths:
 The only place that may import `@tauri-apps/*`. `PlatformBridge`
 (`bridge.ts`) is everything the UI needs from the machine: app info, fetch,
 auth, instance choice, saving files (`files`: choose a target, write it
-once, reveal it in Explorer), opening links.
+once, reveal it in Explorer), folders for tools that take files
+(`toolFolders`; stand-in `fakeToolFolders.ts`), opening links.
 
 - `tauri.ts` calls the core's commands; `COMMANDS` mirrors
   `src-tauri/src/commands.rs`.

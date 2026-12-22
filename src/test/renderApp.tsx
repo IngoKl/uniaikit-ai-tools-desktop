@@ -30,6 +30,7 @@ import {
   type FakeScreenAgent,
   type FakeScreenAgentOptions,
 } from "@/platform/fakeScreenAgent";
+import type { FakeToolFolders } from "@/platform/fakeToolFolders";
 import type { MeetingsBridge } from "@/platform/meetings";
 
 export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
@@ -43,6 +44,8 @@ export interface RenderAppOptions {
   meetings?: MeetingsBridge;
   /** The updater's stand-in; defaults to `createFakeUpdates()` (up to date). */
   updates?: UpdatesBridge;
+  /** The folders for tools that take files; defaults to the sample folders. */
+  toolFolders?: FakeToolFolders;
   /** Dictation's stand-in; defaults to `createFakeDictation()` (no platform settings). */
   dictation?: DictationBridge;
   /**
@@ -57,6 +60,7 @@ function testBridge(
   meetings?: MeetingsBridge,
   updates?: UpdatesBridge,
   dictation?: DictationBridge,
+  toolFolders?: FakeToolFolders,
 ) {
   const storage = window.sessionStorage;
   const restart = vi.fn();
@@ -74,6 +78,7 @@ function testBridge(
     ...(meetings && { meetings }),
     ...(updates && { updates }),
     ...(dictation && { dictation }),
+    ...(toolFolders && { toolFolders }),
   });
   return { bridge, storage, restart, saveFile, events };
 }
@@ -93,6 +98,7 @@ export async function renderApp({
   meetings,
   updates,
   dictation,
+  toolFolders,
   telemetry = false,
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
@@ -102,6 +108,7 @@ export async function renderApp({
     meetings,
     updates,
     dictation,
+    toolFolders,
   );
   if (signedIn) await bridge.auth.signIn();
   await bridge.store.set(STORE_KEYS.telemetry, telemetry);

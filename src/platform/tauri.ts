@@ -27,6 +27,9 @@ import type {
   SavedDocument,
   SavedFile,
   SaveTarget,
+  ToolFolder,
+  ToolFolderListing,
+  ToolFolderRelation,
   UpdateInfo,
   UpdateProgress,
 } from "./bridge";
@@ -56,6 +59,13 @@ export const COMMANDS = {
   saveChoose: "save_choose",
   saveWrite: "save_write",
   saveReveal: "save_reveal",
+  toolFolderPick: "tool_folder_pick",
+  toolFolderRemembered: "tool_folder_remembered",
+  toolFolderList: "tool_folder_list",
+  toolFolderRead: "tool_folder_read",
+  toolFolderRelation: "tool_folder_relation",
+  toolFolderTarget: "tool_folder_target",
+  toolFolderOpen: "tool_folder_open",
   documentOpen: "document_open",
   documentSave: "document_save",
   documentSaveAs: "document_save_as",
@@ -191,6 +201,34 @@ export function createTauriBridge(): PlatformBridge {
           headers: { [SAVE_TOKEN_HEADER]: target.token },
         }),
       reveal: (file) => invoke<void>(COMMANDS.saveReveal, { id: file.id }),
+    },
+    toolFolders: {
+      pick: (toolId, role, title) =>
+        invoke<ToolFolder | null>(COMMANDS.toolFolderPick, { toolId, role, title }),
+      remembered: (toolId) =>
+        invoke<{ input: ToolFolder | null; output: ToolFolder | null }>(
+          COMMANDS.toolFolderRemembered,
+          { toolId },
+        ),
+      list: (folder, { recursive, extensions }) =>
+        invoke<ToolFolderListing>(COMMANDS.toolFolderList, {
+          token: folder.token,
+          recursive,
+          extensions,
+        }),
+      // A raw response: a PDF can be megabytes.
+      read: async (folder, path) =>
+        new Uint8Array(
+          await invoke<ArrayBuffer>(COMMANDS.toolFolderRead, { token: folder.token, path }),
+        ),
+      relation: (input, output) =>
+        invoke<ToolFolderRelation>(COMMANDS.toolFolderRelation, {
+          input: input.token,
+          output: output.token,
+        }),
+      target: (output, fileName) =>
+        invoke<SaveTarget>(COMMANDS.toolFolderTarget, { token: output.token, fileName }),
+      open: (folder) => invoke<void>(COMMANDS.toolFolderOpen, { token: folder.token }),
     },
     documents: {
       open: (filterLabel) => invoke<OpenedDocument | null>(COMMANDS.documentOpen, { filterLabel }),

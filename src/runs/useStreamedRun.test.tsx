@@ -51,7 +51,7 @@ describe("useStreamedRun", () => {
   it("refreshes balance and run list when the view is left mid-run", async () => {
     const { result, unmount, invalidate } = setup();
 
-    let started: Promise<void> | undefined;
+    let started: Promise<unknown> | undefined;
     act(() => {
       started = result.current.start(async () => run);
     });
@@ -68,7 +68,7 @@ describe("useStreamedRun", () => {
   it("refreshes nothing when the run was never accepted", async () => {
     const { result, unmount, invalidate } = setup();
 
-    let started: Promise<void> | undefined;
+    let started: Promise<unknown> | undefined;
     act(() => {
       started = result.current.start(
         (signal) =>
@@ -87,7 +87,7 @@ describe("useStreamedRun", () => {
   it("cancels on the server a run the server accepts after an early cancel", async () => {
     const { result, unmount, post } = setup();
     let accept: (value: Run) => void = () => {};
-    let started: Promise<void> | undefined;
+    let started: Promise<unknown> | undefined;
     act(() => {
       started = result.current.start(
         (signal) =>
@@ -141,12 +141,12 @@ describe("useStreamedRun", () => {
       TOOL_REQUEST_FRAME,
     );
 
-    let first: Promise<void> | undefined;
+    let first: Promise<unknown> | undefined;
     act(() => {
       first = result.current.start(async () => run);
     });
     await waitFor(() => expect(notes).toHaveLength(1));
-    let second: Promise<void> | undefined;
+    let second: Promise<unknown> | undefined;
     act(() => {
       second = result.current.start(async () => run);
     });

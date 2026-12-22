@@ -43,6 +43,8 @@ pub enum AppError {
     FileWriteFailed(String),
     #[error("the file could not be read: {0}")]
     FileReadFailed(String),
+    #[error("the folder is unknown or no longer there")]
+    ToolFolderUnknown,
     #[error("the document is unknown or was closed")]
     DocumentUnknown,
     #[error("the file changed on disk since it was read")]
@@ -101,6 +103,7 @@ impl AppError {
             Self::SaveTargetUnknown => "save_target_unknown",
             Self::FileWriteFailed(_) => "file_write_failed",
             Self::FileReadFailed(_) => "file_read_failed",
+            Self::ToolFolderUnknown => "tool_folder_unknown",
             Self::DocumentUnknown => "document_unknown",
             Self::FileChanged => "file_changed",
             Self::FileExists => "file_exists",

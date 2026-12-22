@@ -23,18 +23,20 @@ How the app is built and the few rules that hold it together.
 Rule: **anything that decides about content, permissions or money belongs
 on the server.** The app only does what must happen on the PC.
 
-| On the PC (app)                                                | On the platform (server)                                            |
-| -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Sign-in flow; refresh token in Windows Credential Manager      | Accounts, roles, which tools and chatbots a person sees             |
-| Windows, tray, toasts, hotkeys, quick bar                      | Tool list and forms (as a schema), feature switches                 |
-| Reading files the person picks; saving results as new files    | Text extraction, conversion to .docx/.pdf, file safety checks       |
-| Local folders for the KI-Chat: grants, path checks, file tools | The KI-Chat's loop, which tools it may call, approvals              |
-| Rendering Markdown results (sanitized)                         | Runs, streaming, credits, rate limits, history, chats               |
-| Dictation: button, microphone, local recognition, paste        | Whether dictation is offered, the model catalog, server recognition |
+| On the PC (app)                                                            | On the platform (server)                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Sign-in flow; refresh token in Windows Credential Manager                  | Accounts, roles, which tools and chatbots a person sees             |
+| Windows, tray, toasts, hotkeys, quick bar                                  | Tool list and forms (as a schema), feature switches                 |
+| Reading files the person picks; saving results as new files                | Text extraction, conversion to .docx/.pdf, file safety checks       |
+| Tool folders: listing an input folder, writing results to an output folder | Which files a tool takes, the upload limits, the result files       |
+| Local folders for the KI-Chat: grants, path checks, file tools             | The KI-Chat's loop, which tools it may call, approvals              |
+| Rendering Markdown results (sanitized)                                     | Runs, streaming, credits, rate limits, history, chats               |
+| Dictation: button, microphone, local recognition, paste                    | Whether dictation is offered, the model catalog, server recognition |
 
 The app sends raw files and never parses a PDF or .docx itself. It never
 overwrites a file by accident: a saved result whose name exists gets a
-number (`Bericht – Zusammenfassung (2).md`). The only exception is the
+number (`Bericht – Zusammenfassung (2).md`), also in an output folder
+([Tool Folders](#tool-folders)). The only exception is the
 [text editor](#text-editor).
 
 ## The Contract
@@ -140,24 +142,25 @@ Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
 
 ## Native Core (`src-tauri/`)
 
-| Module                                       | What it does                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `auth/`                                      | Browser sign-in (PKCE, loopback on `127.0.0.1`), refresh, token in Credential Manager |
-| `commands.rs`                                | Every command the UI may call; thin, delegates to the modules                         |
-| `http.rs`                                    | The core's own platform requests (client header, one retry after refresh)             |
-| `instance.rs`, `config.rs`                   | The chosen instance, address rules, build-time lock                                   |
-| `files.rs`                                   | Saving results through a save dialog; never overwrites                                |
-| `documents.rs`                               | The text editor's local files                                                         |
-| `folders/`                                   | Local folders for the KI-Chat                                                         |
-| `store.rs`                                   | [Local data](#local-data)                                                             |
-| `poller.rs`, `activity.rs`                   | Background polling: feature switches, unread count, balance, running jobs             |
-| `tray.rs`, `notify.rs`                       | Tray icon and menu; Windows toasts                                                    |
-| `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                  |
-| `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                       |
-| `nib_pet.rs`, `nib_timer.rs`, `reminders.rs` | [Nib on the desktop](#nib-on-the-desktop): window, speech bubble, timer, reminders    |
-| `screen_agent/`                              | [Nibdive](#nibdive): pill, ink, capture, input, guards                                |
-| `dictation/`                                 | [Dictation](#dictation)                                                               |
-| `meetings/`                                  | [Meeting recorder](#meeting-recorder)                                                 |
+| Module                                       | What it does                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `auth/`                                      | Browser sign-in (PKCE, loopback on `127.0.0.1`), refresh, token in Credential Manager          |
+| `commands.rs`                                | Every command the UI may call; thin, delegates to the modules                                  |
+| `http.rs`                                    | The core's own platform requests (client header, one retry after refresh)                      |
+| `instance.rs`, `config.rs`                   | The chosen instance, address rules, build-time lock                                            |
+| `files.rs`                                   | Saving results through a save dialog; never overwrites                                         |
+| `documents.rs`                               | The text editor's local files                                                                  |
+| `folders/`                                   | Local folders for the KI-Chat                                                                  |
+| `tool_folders.rs`                            | [Tool folders](#tool-folders): picking, listing and reading an input folder, the output folder |
+| `store.rs`                                   | [Local data](#local-data)                                                                      |
+| `poller.rs`, `activity.rs`                   | Background polling: feature switches, unread count, balance, running jobs                      |
+| `tray.rs`, `notify.rs`                       | Tray icon and menu; Windows toasts                                                             |
+| `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                           |
+| `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                                |
+| `nib_pet.rs`, `nib_timer.rs`, `reminders.rs` | [Nib on the desktop](#nib-on-the-desktop): window, speech bubble, timer, reminders             |
+| `screen_agent/`                              | [Nibdive](#nibdive): pill, ink, capture, input, guards                                         |
+| `dictation/`                                 | [Dictation](#dictation)                                                                        |
+| `meetings/`                                  | [Meeting recorder](#meeting-recorder)                                                          |
 
 Each window may call only the commands its capability grants
 (`capabilities/*.json`; `build.rs` lists every command). Events to the small
@@ -188,6 +191,61 @@ The local folders of the KI-Chat stay the KI-Chat's. A material chatbot reads
 only the files the person picks in its start form (`features.local_folders` is
 not involved), within the platform's upload limits (`config.upload`) and the
 chatbot's own file types and size; the platform checks every file again.
+
+### Tool Folders
+
+For a tool that takes files, the tool page offers „Ordner wählen“ (an input
+folder) beside adding single files, and „Ausgabeordner wählen“ (an output
+folder). The app sends the input folder's files to the tool and writes the
+result files (`RunResult.files`) into the output folder. It needs no
+contract change: the types come from `Tool.accepts.files`, the limits from
+`accepts.files.max_count` and `config.upload`. It works for any tool that
+accepts files and returns result files; the platform's literature renamer is
+the first.
+
+- **Where it lives.** `src-tauri/src/tool_folders.rs` (picking, listing,
+  reading, the folders' relation, remembering), `src/features/tools/folders/`
+  (the panel, the summary, the batch runner), `ToolFoldersBridge` in
+  `src/platform/bridge.ts` (stand-in: `fakeToolFolders.ts`).
+- **The web view never names a path.** `tool_folder_pick` shows the folder
+  dialog and answers an opaque token plus the path to display; every later
+  call (`tool_folder_list`, `tool_folder_read`, `tool_folder_relation`,
+  `tool_folder_target`, `tool_folder_open`) names the token. A file is read
+  by the relative path of a listing; `resolve_file` accepts only plain names
+  (no `..`, drive or root), resolves links and refuses a result outside the
+  folder.
+- **Listing.** The top level only, or with „Unterordner einbeziehen“ up to 8
+  levels; at most 5000 files. Only the tool's extensions; other files, hidden
+  and temporary files (`.x`, `~$x`, `Thumbs.db`, `desktop.ini`, the hidden
+  and system attributes) are counted, not listed. A link or junction is
+  never followed and is reported as skipped.
+- **Limits and parts.** A file over `config.upload.max_file_bytes` is left
+  out by name. The rest is split into runs of at most
+  `min(accepts.files.max_count, upload.max_files_per_run)` files and run one
+  after the other. The batch is run in parts rather than refused because a
+  run is an independent job and the tools that return one file per input
+  lose nothing by being split; the cost is one history entry and one charge
+  per part, so the page says so before it starts and the button reads „In n
+  Teilen ausführen“. Several parts need an output folder (the results of the
+  earlier parts have nowhere else to go). A part that fails stops the batch:
+  the next would most likely fail the same way and be charged again; what was
+  written stays, the files not sent are named.
+- **Writing.** For each result file the core makes a place in the output
+  folder (`tool_folder_target`): the server's file name reduced to its last
+  part with `files::sanitize_file_name` (no directories, reserved characters
+  or device names; the extension only letters and digits), then the bytes
+  through the save path's `save_write`, which never overwrites: a name that
+  exists gets „ (2)“. The bytes are the server's, unchanged. The originals
+  are only read, never moved or deleted.
+- **Folders must differ.** The same folder (resolved on disk) is refused; an
+  output inside the input is allowed with a warning.
+- **Remembered per tool.** The last input and output folder are kept in the
+  core's store under `toolfolders.<tool id>` (not reachable by the web view),
+  offered again when the page opens if they still exist, wiped with the rest
+  of the store on sign-out.
+- **Without an output folder** a folder's files are sent as usual (one run,
+  at most one part) and the result is saved by hand. With an output folder
+  but no input folder, the results of the added files are written there.
 
 ### Dictation
 
@@ -771,6 +829,10 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
 - The app reads only files the person picks or drops, and writes only where
   the person pointed in a save dialog (a one-time token, never a path from
   the web view). The text editor is the one exception, described above.
+  [Tool folders](#tool-folders) widen this to the files of one folder the
+  person picked and to writing into one folder the person picked, still by
+  token only; a result's file name from the server is reduced to a plain
+  name before it is joined onto that folder.
 - Local folders: the core checks every `folder_execute` request itself
   (plain run and call ids, a known tool, the contract's argument shapes,
   every path inside the grant) before anything runs. A delete or a write

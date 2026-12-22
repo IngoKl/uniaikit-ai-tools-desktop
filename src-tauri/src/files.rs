@@ -59,6 +59,7 @@ const MAX_PENDING: usize = 16;
 /// Gives up numbering after this many existing names; something is wrong then.
 const MAX_NUMBER: u32 = 999;
 const MAX_STEM_CHARS: usize = 120;
+const MAX_EXTENSION_CHARS: usize = 10;
 
 impl Saves {
     /// Remembers a chosen path and returns what the web view may know of it.
@@ -136,6 +137,28 @@ pub fn sanitize_stem(name: &str, fallback: &str) -> String {
         stem.push('_');
     }
     stem
+}
+
+/// Turns a file name the server gave (a tool's result file) into one that is
+/// safe to join onto a folder the person picked: only the last path part
+/// (a `/` or `\\` never leads out), a stem that passes [`sanitize_stem`]
+/// (no reserved characters, no device names, no trailing dots) and an
+/// extension of ASCII letters and digits. An empty or hopeless name becomes
+/// `fallback`.
+pub fn sanitize_file_name(name: &str, fallback: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    let (stem, extension) = match base.rfind('.') {
+        Some(dot) if dot > 0 => (&base[..dot], &base[dot + 1..]),
+        _ => (base, ""),
+    };
+    let extension: String =
+        extension.chars().filter(char::is_ascii_alphanumeric).take(MAX_EXTENSION_CHARS).collect();
+    let stem = sanitize_stem(stem, fallback);
+    if extension.is_empty() {
+        stem
+    } else {
+        format!("{stem}.{extension}")
+    }
 }
 
 fn is_device_name(stem: &str) -> bool {
@@ -231,6 +254,34 @@ mod tests {
         assert_eq!(sanitize_stem("Computer", "x"), "Computer");
         assert_eq!(sanitize_stem("???", "Ergebnis"), "Ergebnis");
         assert_eq!(sanitize_stem(&"a".repeat(300), "x").chars().count(), MAX_STEM_CHARS);
+    }
+
+    #[test]
+    fn server_file_names_never_leave_the_folder() {
+        let clean = |name: &str| sanitize_file_name(name, "Ergebnis");
+        assert_eq!(clean("Meier 2021 - Lernen.pdf"), "Meier 2021 - Lernen.pdf");
+        assert_eq!(clean("../../Windows/evil.pdf"), "evil.pdf");
+        assert_eq!(clean("..\\..\\evil.pdf"), "evil.pdf");
+        assert_eq!(clean("C:\\Users\\x\\evil.pdf"), "evil.pdf");
+        assert_eq!(clean("/etc/passwd"), "passwd");
+        assert_eq!(clean("a/b/"), "Ergebnis");
+        assert_eq!(clean(".."), "Ergebnis");
+        assert_eq!(clean("."), "Ergebnis");
+        assert_eq!(clean(""), "Ergebnis");
+        assert_eq!(clean("   "), "Ergebnis");
+        // Reserved characters and device names, with and without an extension.
+        assert_eq!(clean("Frage: Was? .pdf"), "Frage Was.pdf");
+        assert_eq!(clean("CON.pdf"), "CON_.pdf");
+        assert_eq!(clean("nul"), "nul_");
+        assert_eq!(clean("com1.txt"), "com1_.txt");
+        // A stream suffix or a doubled dot cannot hide anything.
+        assert_eq!(clean("a.pdf:secret"), "a.pdfsecret");
+        assert_eq!(clean("Bericht..."), "Bericht");
+        assert_eq!(clean("x.tar.gz"), "x.tar.gz");
+        assert_eq!(clean("notes.p d f"), "notes.pdf");
+        assert_eq!(clean(&format!("{}.pdf", "a".repeat(300))).chars().count(), MAX_STEM_CHARS + 4);
+        let long_extension = clean(&format!("a.{}", "b".repeat(50)));
+        assert_eq!(long_extension.len(), 2 + MAX_EXTENSION_CHARS);
     }
 
     #[test]

@@ -18,7 +18,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { PlayRegular, StopRegular } from "@fluentui/react-icons";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Field, Tool } from "@/api/types";
 import { formatBytes } from "@/lib/format";
@@ -53,6 +53,12 @@ export interface ToolFormProps {
   fieldsOnly?: boolean;
   /** The submit button's label; default „Ausführen“. */
   runLabel?: string;
+  /** Shown under the file drop zone: more ways to bring in files (folders). */
+  inputExtras?: ReactNode;
+  /** Files that come from `inputExtras` (not in the draft): they count as input. */
+  extraFiles?: number;
+  /** The run cannot start now; the caller says why next to the form. */
+  runBlocked?: boolean;
 }
 
 export function ToolForm({
@@ -65,11 +71,14 @@ export function ToolForm({
   maxFileBytes,
   fieldsOnly = false,
   runLabel,
+  inputExtras,
+  extraFiles,
+  runBlocked = false,
 }: ToolFormProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const [showProblems, setShowProblems] = useState(false);
-  const problems = validateDraft(tool, draft, { maxFileBytes });
+  const problems = validateDraft(tool, draft, { maxFileBytes, extraFiles });
 
   const setValue = (name: string, value: unknown) =>
     onDraftChange({ ...draft, values: { ...draft.values, [name]: value } });
@@ -101,6 +110,7 @@ export function ToolForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (runBlocked) return;
     if (problems.length > 0) {
       setShowProblems(true);
       return;
@@ -133,6 +143,8 @@ export function ToolForm({
         />
       )}
 
+      {!fieldsOnly && inputExtras}
+
       {inputProblems.length > 0 && (
         <div role="alert">
           {inputProblems.map((problem) => (
@@ -157,7 +169,12 @@ export function ToolForm({
             {t("form.stop")}
           </Button>
         ) : (
-          <Button type="submit" appearance="primary" icon={<PlayRegular />}>
+          <Button
+            type="submit"
+            appearance="primary"
+            icon={<PlayRegular />}
+            disabledFocusable={runBlocked}
+          >
             {runLabel ?? t("form.run")}
           </Button>
         )}

@@ -28,6 +28,7 @@ import { createFakeFolders, type FakeFolder } from "./fakeFolders";
 import { createFakeMeetings } from "./fakeMeetings";
 import { createFakeScreenAgent, type FakeScreenAgent } from "./fakeScreenAgent";
 import { createFakeTimer } from "./fakeTimer";
+import { createFakeToolFolders, type FakeToolFolders } from "./fakeToolFolders";
 import { createFakeUpdates } from "./fakeUpdates";
 import { parseInstanceAddress } from "./instanceAddress";
 import type { MeetingsBridge } from "./meetings";
@@ -59,6 +60,8 @@ export interface BrowserBridgeOptions {
   realFolders?: boolean;
   /** Stands in for the editor's open and save dialogs and the files on disk. */
   documents?: FakeDocumentsOptions;
+  /** Stands in for the core's folders for tools that take files; defaults to sample folders. */
+  toolFolders?: FakeToolFolders;
   /** Stands in for the core's Lerneinheit timer; defaults to `createFakeTimer` kept in `storage`. */
   timer?: TimerBridge;
   /** Stands in for dictation; defaults to an in-memory fake. */
@@ -150,6 +153,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const locked = options.lockedUrl?.replace(/\/+$/, "");
   const currentInstance = () => locked ?? storage.getItem(INSTANCE_KEY);
   const signedIn = () => storage.getItem(SESSION_KEY) === "1";
+  const toolFolders = options.toolFolders ?? createFakeToolFolders();
   const store = createBrowserStore(storage);
   const events = options.events ?? createBrowserAppEvents();
   const screenAgent =
@@ -256,11 +260,15 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
         };
       },
       write: async (target, bytes) => {
+        // A place in a tool's output folder is written there, not downloaded.
+        const inFolder = toolFolders.claim(target, bytes);
+        if (inFolder !== null) return inFolder;
         saveFile(target.fileName, bytes);
         return { id: target.token, fileName: target.fileName };
       },
       reveal: async () => {},
     },
+    toolFolders: toolFolders.bridge,
     documents: createFakeDocuments(options.documents),
     // The core posts a tool's answer itself; the stand-in does the same with the mock token.
     folders: useRealFolders

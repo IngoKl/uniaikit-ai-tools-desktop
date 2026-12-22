@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-folder-target"
+description = "Enables the tool_folder_target command without any pre-configured scope."
+commands.allow = ["tool_folder_target"]
+
+[[permission]]
+identifier = "deny-tool-folder-target"
+description = "Denies the tool_folder_target command without any pre-configured scope."
+commands.deny = ["tool_folder_target"]

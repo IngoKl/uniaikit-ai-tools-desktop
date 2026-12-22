@@ -34,6 +34,7 @@ mod retention;
 mod screen_agent;
 mod store;
 mod timer;
+mod tool_folders;
 mod tray;
 mod updater;
 mod webview_profile;
@@ -177,6 +178,7 @@ pub fn run() {
             notify::init(app.handle())?;
             app.manage(instance::Session::new(file, chosen, auth));
             app.manage(files::Saves::default());
+            app.manage(tool_folders::ToolFolders::default());
             // Nibdive's run state (`screen_agent/`); the pill's own capability comes with its window.
             app.manage(screen_agent::ScreenAgent::default());
             // Its pill (shortcut follows `features.computer_use` and `settings.desktop_agent`) and its ink.
@@ -230,6 +232,13 @@ pub fn run() {
             commands::save_choose,
             commands::save_write,
             commands::save_reveal,
+            commands::tool_folder_pick,
+            commands::tool_folder_remembered,
+            commands::tool_folder_list,
+            commands::tool_folder_read,
+            commands::tool_folder_relation,
+            commands::tool_folder_target,
+            commands::tool_folder_open,
             commands::document_open,
             commands::document_save,
             commands::document_save_as,

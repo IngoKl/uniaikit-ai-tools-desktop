@@ -42,6 +42,7 @@ use crate::screen_agent::pill::{self, AgentPill, PillState, PILL_WINDOW};
 use crate::screen_agent::{self, voice, ScreenAgent, ScreenRequest};
 use crate::store::{self, AppStore};
 use crate::timer::{TimerSnapshot, Timers};
+use crate::tool_folders::{self, Listing, PickedFolder, Relation, Remembered, Role, ToolFolders};
 use crate::tray;
 use crate::updater::{self, UpdateInfo};
 
@@ -242,6 +243,122 @@ pub async fn save_write(saves: State<'_, Saves>, request: Request<'_>) -> AppRes
 pub fn save_reveal(app: AppHandle, saves: State<'_, Saves>, id: String) -> AppResult<()> {
     let path = saves.saved_path(&id)?;
     app.opener().reveal_item_in_dir(path).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+// ---- Folders for tools that take files (`tool_folders.rs`) ---------------------
+
+/// Shows the folder dialog for a tool's input or output folder and keeps the
+/// choice (also as the tool's last one); `None` when the person cancels.
+#[tauri::command]
+pub async fn tool_folder_pick(
+    app: AppHandle,
+    folders: State<'_, ToolFolders>,
+    tool_id: String,
+    role: Role,
+    title: String,
+) -> AppResult<Option<PickedFolder>> {
+    let title: String = title.chars().take(100).collect();
+    let dialog = file_dialog(&app).set_title(title);
+    let chosen = dialog_answer(|sender| {
+        dialog.pick_folder(move |chosen| {
+            let _ = sender.send(chosen);
+        });
+    })
+    .await?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let path = chosen.into_path().map_err(|e| AppError::InvalidArgument(e.to_string()))?;
+    let picked = folders.register(&path)?;
+    // Remembering is a convenience: a store that is not there does not fail the pick.
+    if let Ok(store) = poller::ensure_account(&app).await {
+        if let Err(error) = tool_folders::remember(&store, &tool_id, role, &path) {
+            log::warn!("could not remember a tool folder: {}", error.code());
+        }
+    }
+    Ok(Some(picked))
+}
+
+/// The folders the person used last for this tool that still exist.
+#[tauri::command]
+pub async fn tool_folder_remembered(
+    app: AppHandle,
+    folders: State<'_, ToolFolders>,
+    tool_id: String,
+) -> AppResult<Remembered> {
+    let Ok(store) = poller::ensure_account(&app).await else { return Ok(Remembered::default()) };
+    let (input, output) = tool_folders::remembered_paths(&store, &tool_id);
+    Ok(Remembered {
+        input: input.map(|path| folders.register(&path)).transpose()?,
+        output: output.map(|path| folders.register(&path)).transpose()?,
+    })
+}
+
+/// The files of a picked input folder that a tool takes (`extensions` like
+/// `".pdf"`, empty for every type).
+#[tauri::command]
+pub async fn tool_folder_list(
+    folders: State<'_, ToolFolders>,
+    token: String,
+    recursive: bool,
+    extensions: Vec<String>,
+) -> AppResult<Listing> {
+    let dir = folders.dir(&token)?;
+    blocking(move || tool_folders::list_folder(&dir, recursive, &extensions)).await
+}
+
+/// The bytes of one listed file of an input folder, as a raw response.
+#[tauri::command]
+pub async fn tool_folder_read(
+    folders: State<'_, ToolFolders>,
+    token: String,
+    path: String,
+) -> AppResult<tauri::ipc::Response> {
+    let dir = folders.dir(&token)?;
+    blocking(move || tool_folders::read_file(&dir, &path)).await.map(tauri::ipc::Response::new)
+}
+
+/// How the output folder lies to the input folder (same, inside, ...).
+#[tauri::command]
+pub async fn tool_folder_relation(
+    folders: State<'_, ToolFolders>,
+    input: String,
+    output: String,
+) -> AppResult<Relation> {
+    let (input, output) = (folders.dir(&input)?, folders.dir(&output)?);
+    blocking(move || {
+        tool_folders::relation(&input, &output)
+            .map_err(|error| AppError::FileReadFailed(error.to_string()))
+    })
+    .await
+}
+
+/// A place in the output folder for a result file, named as the server named
+/// it (made safe first). The bytes then go through `save_write`, which never
+/// overwrites.
+#[tauri::command]
+pub async fn tool_folder_target(
+    folders: State<'_, ToolFolders>,
+    saves: State<'_, Saves>,
+    token: String,
+    file_name: String,
+) -> AppResult<SaveTarget> {
+    let dir = folders.dir(&token)?;
+    let name = files::sanitize_file_name(&file_name, "Ergebnis");
+    let extension =
+        name.rsplit_once('.').map(|(_, extension)| extension.to_owned()).unwrap_or_default();
+    saves.remember(dir.join(name), extension)
+}
+
+/// Shows a picked folder in Explorer.
+#[tauri::command]
+pub async fn tool_folder_open(
+    app: AppHandle,
+    folders: State<'_, ToolFolders>,
+    token: String,
+) -> AppResult<()> {
+    let dir = folders.dir(&token)?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Internal(e.to_string()))
 }
 
 // ---- The quick bar (`quick_bar.rs`) ---------------------------------------------

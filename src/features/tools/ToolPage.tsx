@@ -8,7 +8,7 @@ import {
 } from "@fluentui/react-components";
 import { ArrowLeftRegular, OpenRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Run, Tool } from "@/api/types";
 import { useClientConfig } from "@/auth/session";
@@ -17,13 +17,19 @@ import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
-import { type FieldValues, initialDraft } from "@/components/toolForm/model";
+import { acceptsFiles, type FieldValues, initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive } from "@/runs/runState";
 import { useToolRun } from "@/runs/useToolRun";
+
 import { formatRunDate, rerunValues, useRun } from "../history/history";
 import { useToolCatalog } from "./catalog";
+import { FolderPanel } from "./folders/FolderPanel";
+import { FolderSummary } from "./folders/FolderSummary";
+import { filesPerRun, planBatch } from "./folders/plan";
+import { combinedState, useFolderRun } from "./folders/useFolderRun";
+import { useFolderSelection } from "./folders/useFolderSelection";
 
 const useStyles = makeStyles({
   root: {
@@ -85,7 +91,44 @@ function ToolRunner({
   const config = useClientConfig();
   const [draft, setDraft] = useState(() => initialDraft(tool, previous));
   const run = useToolRun();
-  const running = isRunActive(run.state.phase);
+  const folderTool = acceptsFiles(tool);
+  const selection = useFolderSelection(tool.id, tool.accepts.files.extensions, folderTool);
+  const perRun = filesPerRun(tool, config.data?.upload.max_files_per_run);
+  const maxFileBytes = config.data?.upload.max_file_bytes;
+  const plan = useMemo(
+    () => planBatch(selection.listing?.files ?? [], { maxFilesPerRun: perRun, maxFileBytes }),
+    [selection.listing, perRun, maxFileBytes],
+  );
+  const folderRun = useFolderRun(tool, run, selection, plan, maxFileBytes);
+  const running = isRunActive(run.state.phase) || folderRun.running;
+
+  // Folder files and added files are alternatives: the last one chosen wins.
+  const fromFolder = selection.input !== null;
+  const folderSelection = {
+    ...selection,
+    pick: async (role: "input" | "output", title: string) => {
+      const picked = await selection.pick(role, title);
+      if (picked && role === "input") setDraft((current) => ({ ...current, files: [] }));
+      return picked;
+    },
+  };
+  const changeDraft = (next: typeof draft) => {
+    if (next.files.length > 0 && fromFolder) selection.clear("input");
+    setDraft(next);
+  };
+  const usesFolders = folderTool && (fromFolder || selection.output !== null);
+  // Several runs need somewhere to put the results of the earlier ones.
+  const needsOutput = fromFolder && plan.parts.length > 1 && selection.output === null;
+  const runBlocked =
+    folderTool &&
+    (selection.relation === "same" ||
+      needsOutput ||
+      (fromFolder && (selection.loading || selection.listing === null || plan.count === 0)));
+  // The result view shows the batch's texts once it is done; the files are in the folder.
+  const batchState =
+    folderRun.outcome !== null && !folderRun.running && selection.output !== null
+      ? combinedState(folderRun.outcome)
+      : null;
 
   return (
     <div className={styles.root}>
@@ -126,23 +169,64 @@ function ToolRunner({
       <ToolForm
         tool={tool}
         draft={draft}
-        onDraftChange={setDraft}
+        onDraftChange={changeDraft}
         running={running}
-        maxFileBytes={config.data?.upload.max_file_bytes}
-        onRun={(current) =>
+        maxFileBytes={maxFileBytes}
+        inputExtras={
+          folderTool && (
+            <>
+              <FolderPanel
+                selection={folderSelection}
+                plan={plan}
+                perRun={perRun}
+                maxFileBytes={maxFileBytes}
+                extensions={tool.accepts.files.extensions}
+                busy={running}
+              />
+              {needsOutput && (
+                <MessageBar intent="warning">
+                  <MessageBarBody>{t("toolFolders.needOutput")}</MessageBarBody>
+                </MessageBar>
+              )}
+            </>
+          )
+        }
+        extraFiles={fromFolder ? plan.count : 0}
+        runBlocked={runBlocked}
+        {...(fromFolder && plan.parts.length > 1
+          ? { runLabel: t("toolFolders.runInParts", { count: plan.parts.length }) }
+          : {})}
+        onRun={(current) => {
+          if (usesFolders) {
+            void folderRun.start(current);
+            return;
+          }
+          folderRun.reset();
           void run.start({
             toolId: tool.id,
             text: current.text,
             fields: current.values,
             files: current.files,
             source: "tool_page",
-          })
-        }
-        onCancel={() => void run.cancel()}
+          });
+        }}
+        onCancel={() => {
+          if (folderRun.running) folderRun.cancel();
+          else void run.cancel();
+        }}
       />
 
+      {selection.output !== null && (
+        <FolderSummary
+          progress={folderRun.progress}
+          running={folderRun.running}
+          outcome={folderRun.outcome}
+          output={selection.output}
+        />
+      )}
+
       <RunResultView
-        state={run.state}
+        state={batchState ?? run.state}
         errorText={runErrorMessage(t, run.state.error)}
         fileName={tool.name}
       />

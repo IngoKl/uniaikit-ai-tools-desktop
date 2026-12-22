@@ -31,6 +31,7 @@ import {
   imageTool,
   me,
   newConversation,
+  renameTool,
   resultFiles,
   sampleAnswer,
   sampleRun,
@@ -230,6 +231,15 @@ export function upcomingAppointments(now: number): UpcomingAppointments {
     truncated: false,
     pending: false,
   };
+}
+
+/**
+ * The name of an uploaded file. jsdom's `FormData` drops a file's name on the
+ * way to the mock ("blob"); a test that needs the names puts each name in the
+ * file's text instead (`toolFolders.test.tsx`).
+ */
+async function uploadedName(file: File): Promise<string> {
+  return file.name === "blob" ? await file.text() : file.name;
 }
 
 export function createHandlers(options: MockOptions = {}) {
@@ -635,7 +645,7 @@ export function createHandlers(options: MockOptions = {}) {
 
     http.get(`${base}/api/v1/tools/`, ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
-      const offered = [...tools, imageTool, agenticTool];
+      const offered = [...tools, imageTool, agenticTool, renameTool];
       return HttpResponse.json({
         success: true,
         total: offered.length,
@@ -656,16 +666,21 @@ export function createHandlers(options: MockOptions = {}) {
         tools.some((t) => t.id === toolId) ||
         toolId === imageTool.id ||
         toolId === agenticTool.id ||
+        toolId === renameTool.id ||
         toolId === writingTool.id ||
         meetingToolIds.includes(String(toolId));
       if (typeof toolId !== "string" || !known) {
         return notFound("Dieses Werkzeug gibt es nicht.");
       }
       const fields = form.get("fields");
-      const files = form.getAll("files").filter((part): part is File => part instanceof File);
+      // A part that is not text is a file (the global `File` may be jsdom's or Node's).
+      const files = form.getAll("files").filter((part): part is File => typeof part !== "string");
       const run: Run = {
         ...sampleRun(`run-${nextRunId++}`, toolId),
-        input_filenames: files.map((file) => file.name),
+        input_filenames:
+          toolId === renameTool.id
+            ? await Promise.all(files.map(uploadedName))
+            : files.map((file) => file.name),
         rerun: { fields: await jsonPart(fields) },
       };
       runs.unshift(run);
@@ -782,6 +797,42 @@ export function createHandlers(options: MockOptions = {}) {
               ["status", { status: "running", phase: "thinking", filename: null }],
               ["result", { result }],
               ["done", { status: "succeeded", credits_charged: "2.00", credit_balance: "118.00" }],
+            ],
+            frameDelayMs,
+          ),
+          {
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache",
+            },
+          },
+        );
+      }
+      if (run !== undefined && run.tool?.id === renameTool.id) {
+        // Each file comes back under a new name: „Umbenannt – <name>“.
+        const files = (run.input_filenames ?? []).map((name, index) => ({
+          id: `file-${index + 1}`,
+          filename: `Umbenannt – ${name}`,
+          content_type: "application/pdf",
+          size: null,
+          url: `/api/v1/runs/${run.id}/files/file-${index + 1}/`,
+        }));
+        const result: Run["result"] = {
+          markdown: `${files.length} Dateien umbenannt.`,
+          files,
+        };
+        updateRun(run.id, {
+          status: "succeeded",
+          finished_at: new Date().toISOString(),
+          credits_charged: "1.00",
+          result,
+        });
+        return new HttpResponse(
+          sseFrames(
+            [
+              ["status", { status: "running", phase: "thinking", filename: null }],
+              ["result", { result }],
+              ["done", { status: "succeeded", credits_charged: "1.00", credit_balance: "119.00" }],
             ],
             frameDelayMs,
           ),

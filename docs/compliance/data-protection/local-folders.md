@@ -2,7 +2,7 @@
 
 Audience: Operators and compliance officers
 Status: Deep dive
-Primary source files: `src-tauri/src/folders/` (`grants.rs`, `resolve.rs`, `execute.rs`, `confirm.rs`, `upload.rs`, `tools/`), `src-tauri/src/files.rs`, `src-tauri/src/documents.rs`, `src/components/toolForm/dropRules.ts`, `docs/architecture.md`
+Primary source files: `src-tauri/src/tool_folders.rs`, `src-tauri/src/folders/` (`grants.rs`, `resolve.rs`, `execute.rs`, `confirm.rs`, `upload.rs`, `tools/`), `src-tauri/src/files.rs`, `src-tauri/src/documents.rs`, `src/components/toolForm/dropRules.ts`, `docs/architecture.md`
 Last verified: 2026-12-21
 
 Deep dive for [GDPR](../frameworks/gdpr.md).
@@ -27,6 +27,24 @@ the files there. Nothing is kept on the PC. Saving a result opens a save
 dialog; the app writes only where the person pointed and never overwrites a
 file (a name that exists gets a number). The text editor is the one exception
 ([Text Editor](#text-editor)).
+
+## Tool Folders
+
+On a tool page the person can pick an input folder and an output folder
+(„Ordner wählen“, „Ausgabeordner wählen“). The core shows the folder dialog;
+the web view gets an opaque token and the path to display, never a path it
+could send back. The core lists the input folder (names and sizes, files of
+the tool's types only, links not followed) and, when the person runs the
+tool, reads the listed files and the web view sends them as the run's input
+to the one chosen instance. Paths, the listing and the other files in the
+folder do not leave the PC; the page says so next to the picker. The result
+files of a run are downloaded from the instance with the person's token and
+written, unchanged, into the output folder under the file name the server
+gave, reduced to a plain name; a name that exists gets a number and nothing
+is overwritten. The originals are only read. The last input and output
+folder per tool are kept as paths in the local store (`toolfolders.*`, not
+readable by the web view) and wiped with it on sign-out. Source:
+`src-tauri/src/tool_folders.rs`, `src/features/tools/folders/`.
 
 ## Local Folders for the KI-Chat
 

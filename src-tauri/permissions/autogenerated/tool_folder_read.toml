@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-folder-read"
+description = "Enables the tool_folder_read command without any pre-configured scope."
+commands.allow = ["tool_folder_read"]
+
+[[permission]]
+identifier = "deny-tool-folder-read"
+description = "Denies the tool_folder_read command without any pre-configured scope."
+commands.deny = ["tool_folder_read"]
