@@ -6,6 +6,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { setupServer } from "msw/node";
+import { StrictMode } from "react";
 import { vi } from "vitest";
 import { App, InstanceSetupApp } from "@/app/App";
 import { createQueryClient } from "@/app/queryClient";
@@ -46,6 +47,8 @@ export interface RenderAppOptions {
   updates?: UpdatesBridge;
   /** The folders for tools that take files; defaults to the sample folders. */
   toolFolders?: FakeToolFolders;
+  /** Render inside React's StrictMode, as `npm run dev` does. */
+  strict?: boolean;
   /** Dictation's stand-in; defaults to `createFakeDictation()` (no platform settings). */
   dictation?: DictationBridge;
   /**
@@ -99,6 +102,7 @@ export async function renderApp({
   updates,
   dictation,
   toolFolders,
+  strict = false,
   telemetry = false,
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
@@ -118,7 +122,8 @@ export async function renderApp({
   queryClient.setDefaultOptions({ queries: { retry: false } });
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
 
-  const result = render(<App services={services} queryClient={queryClient} router={router} />);
+  const app = <App services={services} queryClient={queryClient} router={router} />;
+  const result = render(strict ? <StrictMode>{app}</StrictMode> : app);
   return { ...result, router, services, storage, restart, saveFile, events };
 }
 

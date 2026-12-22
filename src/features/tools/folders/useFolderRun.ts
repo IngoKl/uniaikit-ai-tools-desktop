@@ -51,13 +51,15 @@ export function useFolderRun(
   const [outcome, setOutcome] = useState<BatchOutcome | null>(null);
   const canceled = useRef(false);
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  // Set on every mount: React's StrictMode (dev) runs cleanup and mount again,
+  // and a flag only the cleanup touched would stay false for good.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
       canceled.current = true;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const start = useCallback(
     async (draft: FormDraft) => {
@@ -106,31 +108,49 @@ export function useFolderRun(
         ];
       }
 
-      const result = await runBatch(parts, {
-        files: bridge.files,
-        folders: bridge.toolFolders,
-        output,
-        runPart: (files) =>
-          run.start({
-            toolId: tool.id,
-            text: draft.text,
-            fields: draft.values,
-            files,
-            source: "tool_page",
-          }),
-        resultBytes,
-        describeError: (error) => saveErrorMessage(t, error),
-        describeRun: (state) => runErrorMessage(t, state.error),
-        onProgress: (next) => {
-          if (mounted.current) setProgress(next);
-        },
-        isCanceled: () => canceled.current,
-      });
+      let result: BatchOutcome;
+      try {
+        result = await runBatch(parts, {
+          files: bridge.files,
+          folders: bridge.toolFolders,
+          output,
+          runPart: (files) =>
+            run.start({
+              toolId: tool.id,
+              text: draft.text,
+              fields: draft.values,
+              files,
+              source: "tool_page",
+            }),
+          resultBytes,
+          describeError: (error) => saveErrorMessage(t, error),
+          describeRun: (state) => runErrorMessage(t, state.error),
+          onProgress: (next) => {
+            if (mounted.current) setProgress(next);
+          },
+          isCanceled: () => canceled.current,
+        });
+      } catch {
+        // A step that failed in an unexpected way ends the batch with a message,
+        // never with a card that waits for ever.
+        result = {
+          written: [],
+          problems: [
+            { name: tool.name, reason: { kind: "run_failed", message: t("errors.generic") } },
+          ],
+          parts: { total: parts.length, done: 0 },
+          withoutFiles: 0,
+          canceled: false,
+          texts: [],
+          credits: null,
+          last: null,
+        };
+      }
       if (!mounted.current) return;
       setRunning(false);
       setOutcome({ ...result, problems: [...listed, ...result.problems] });
     },
-    [selection, plan, maxFileBytes, bridge, run, tool.id, resultBytes, t],
+    [selection, plan, maxFileBytes, bridge, run, tool.id, tool.name, resultBytes, t],
   );
 
   const cancel = useCallback(() => {

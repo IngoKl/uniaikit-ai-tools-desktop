@@ -59,6 +59,8 @@ export interface BatchDeps {
   describeRun(state: RunState): string;
   onProgress(progress: BatchProgress): void;
   isCanceled(): boolean;
+  /** Limit of one download, target or write; defaults to `STEP_TIMEOUT_MS`. */
+  stepTimeoutMs?: number;
 }
 
 export interface BatchOutcome {
@@ -74,6 +76,17 @@ export interface BatchOutcome {
   credits: number | null;
   /** The last part's final state, for the usual result view. */
   last: RunState | null;
+}
+
+/** How long one step that touches a file or downloads one may take before the batch calls it failed. */
+export const STEP_TIMEOUT_MS = 120_000;
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject({ code: "timeout", message: "step timed out" }), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
 export async function runBatch(
@@ -102,7 +115,7 @@ export async function runBatch(
     }
     const progress = { part: index + 1, parts: parts.length };
     deps.onProgress({ ...progress, step: "reading" });
-    const loaded = await part.load();
+    const loaded = await withTimeout(part.load(), deps.stepTimeoutMs ?? STEP_TIMEOUT_MS * 5);
     outcome.problems.push(...loaded.problems);
     if (loaded.files.length === 0 && part.names.length > 0) {
       // Nothing of this part could be read: nothing to run.
@@ -140,9 +153,13 @@ export async function runBatch(
     deps.onProgress({ ...progress, step: "writing" });
     for (const file of result.files) {
       try {
-        const bytes = await deps.resultBytes(file);
-        const target = await deps.folders.target(deps.output, file.filename);
-        outcome.written.push(await deps.files.write(target, bytes));
+        const bytes = await withTimeout(
+          deps.resultBytes(file),
+          deps.stepTimeoutMs ?? STEP_TIMEOUT_MS,
+        );
+        const limit = deps.stepTimeoutMs ?? STEP_TIMEOUT_MS;
+        const target = await withTimeout(deps.folders.target(deps.output, file.filename), limit);
+        outcome.written.push(await withTimeout(deps.files.write(target, bytes), limit));
       } catch (error) {
         const message = deps.describeError(error);
         // A download that failed is told apart from a write that failed.

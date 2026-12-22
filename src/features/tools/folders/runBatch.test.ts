@@ -117,4 +117,16 @@ describe("runBatch", () => {
       { name: "neu a.pdf", reason: { kind: "write_failed", message: "Fehler" } },
     ]);
   });
+
+  it("ends a step that never settles with a problem instead of waiting for ever", async () => {
+    const never = new Promise<Uint8Array>(() => {});
+    const outcome = await runBatch(
+      [part("a.pdf")],
+      deps({ resultBytes: () => never, stepTimeoutMs: 20 }),
+    );
+    expect(outcome.written).toEqual([]);
+    expect(outcome.problems).toEqual([
+      { name: "neu a.pdf", reason: { kind: "download_failed", message: "Fehler" } },
+    ]);
+  });
 });

@@ -66,10 +66,11 @@ async function pickBoth(
   input: FakeToolFolder,
   output: FakeToolFolder,
   rest?: FakeToolFoldersOptions,
+  strict = false,
 ) {
   const toolFolders = fakeFolders(input, output, rest);
   const user = userEvent.setup();
-  const app = await renderApp({ path: PATH, toolFolders });
+  const app = await renderApp({ path: PATH, toolFolders, strict });
   await screen.findByRole("group", { name: "Eingabeordner" });
   await user.click(screen.getByRole("button", { name: "Ordner wählen" }));
   await user.click(screen.getByRole("button", { name: "Ausgabeordner wählen" }));
@@ -105,6 +106,16 @@ describe("a tool page with folders", () => {
     expect(within(summary).getByRole("button", { name: "Ausgabeordner öffnen" })).toBeVisible();
     // The tool's result text, as usual.
     expect(await screen.findByText("2 Dateien umbenannt.")).toBeVisible();
+  });
+
+  it("finishes under StrictMode, which mounts every component twice as `npm run dev` does", async () => {
+    const { toolFolders, user } = await pickBoth(unsorted(), sorted(), undefined, true);
+    await screen.findByText(/2 passende Dateien/);
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(summary).findByText("2 Dateien in „sortiert“ gespeichert.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Ausführen" })).toBeVisible();
+    expect(toolFolders.written).toHaveLength(2);
   });
 
   it("never overwrites: a name that exists gets a number", async () => {
