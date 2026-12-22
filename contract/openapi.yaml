@@ -2894,7 +2894,8 @@ paths:
         `error`) → `done`. An `activity` is one short line per executed action,
         `result.markdown` the model's summary of what it did. A turn ends
         `failed` with a code of the loop (`user_took_over`, `stopped`,
-        `sensitive_window`, `capture_failed`, `device_error`, `step_limit`,
+        `sensitive_window`, `elevated_window`, `capture_failed`, `device_error`,
+        `step_limit`,
         `time_limit`, `no_progress`, `device_unanswered`, `mode_violation`,
         `no_response`, or one of the model's errors). With `mode: show` the
         agent only writes on the screen (ink, `say`, `wait`).
@@ -4187,7 +4188,7 @@ components:
           description: JSON-encoded in the multipart part; per tool, see `RunEventToolRequest`.
         error_code:
           type: string
-          description: "With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). A `screen_act` adds `user_took_over` (the person moved the mouse or typed; the turn stops), `stopped` (the person pressed Stopp or Esc twice), `sensitive_window` (a password manager or the like is in front; nothing was captured), `capture_failed`, `device_error` (the PC could not carry out the actions) and `app_changed` (another app than `expect_app` was in front; nothing further ran, the turn goes on). The turn's own `error` event adds `device_unanswered` (the app did not answer in time), `no_progress`, `step_limit`, `time_limit`, `no_response` and `mode_violation` (the model asked for an action `show` mode forbids; nothing ran)."
+          description: "With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). A `screen_act` adds `user_took_over` (the person moved the mouse or typed; the turn stops), `stopped` (the person pressed Stopp or Esc twice), `sensitive_window` (a password manager or the like is in front; nothing was captured), `elevated_window` (the window runs with administrator rights; nothing was sent), `capture_failed`, `device_error` (the PC could not carry out the actions) and `app_changed` (another app than `expect_app` was in front; nothing further ran, the turn goes on). The turn's own `error` event adds `device_unanswered` (the app did not answer in time), `no_progress`, `step_limit`, `time_limit`, `no_response` and `mode_violation` (the model asked for an action `show` mode forbids; nothing ran)."
         error_message: { type: string, description: For logs and the model; not shown as is. }
         file:
           type: string
