@@ -2283,6 +2283,19 @@ export interface components {
       };
       /** @description The device grant of a desktop token; null for API-key requests. */
       device?: components["schemas"]["Device"] | null;
+      /**
+       * @description The model Nibdive runs on for this person, for the first-use
+       *     notice. Null while `ClientConfig.features.computer_use` is off
+       *     for the person or no vision model can run Nibdive. Absent
+       *     from older servers: read absent as null.
+       */
+      computer_use_model?: components["schemas"]["ComputerUseModel"] | null;
+    };
+    ComputerUseModel: {
+      /** @description The approved model's display name, else its model id. */
+      name: string;
+      /** @description The provider's name as the operator calls it. */
+      provider: string;
     };
     Device: {
       id: string;

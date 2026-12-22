@@ -3567,6 +3567,25 @@ components:
               oneOf:
                 - $ref: "#/components/schemas/Device"
                 - type: "null"
+            computer_use_model:
+              description: |
+                The model Nibdive runs on for this person, for the first-use
+                notice. Null while `ClientConfig.features.computer_use` is off
+                for the person or no vision model can run Nibdive. Absent
+                from older servers: read absent as null.
+              oneOf:
+                - $ref: "#/components/schemas/ComputerUseModel"
+                - type: "null"
+    ComputerUseModel:
+      type: object
+      required: [name, provider]
+      properties:
+        name:
+          type: string
+          description: The approved model's display name, else its model id.
+        provider:
+          type: string
+          description: The provider's name as the operator calls it.
     Device:
       type: object
       required: [id, name, created_at, last_used_at]
