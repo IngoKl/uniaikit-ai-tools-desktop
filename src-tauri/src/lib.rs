@@ -14,6 +14,7 @@ mod config;
 mod course_deadline_reminder;
 mod dictation;
 mod documents;
+mod elevation;
 mod error;
 mod files;
 mod flashcard_reminder;

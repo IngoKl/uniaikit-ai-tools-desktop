@@ -150,7 +150,7 @@ pub struct Status {
     /// is being sent to the platform).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<&'static str>,
-    /// After a dictation: `pasted`, `focus_changed`, `password_field`, `blocked`, `failed`,
+    /// After a dictation: `pasted`, `focus_changed`, `password_field`, `elevated`, `blocked`, `failed`,
     /// `empty` (nothing recognized), `too_short` or `error` (see `code`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outcome: Option<&'static str>,
@@ -878,6 +878,20 @@ impl Dictation {
                     ),
                 );
                 Ok("password_field")
+            }
+            PasteOutcome::Elevated => {
+                toast(
+                    app,
+                    (
+                        "Text liegt in der Zwischenablage",
+                        "Das Fenster läuft mit Administratorrechten, darum kann die Diktierfunktion nicht einfügen. Füge den Text mit Strg+V ein.",
+                    ),
+                    (
+                        "Text is on the clipboard",
+                        "The window runs with administrator rights, so dictation cannot paste into it. Paste the text with Ctrl+V.",
+                    ),
+                );
+                Ok("elevated")
             }
             PasteOutcome::Blocked => {
                 toast(

@@ -51,9 +51,16 @@ recognition on the platform is allowed
 Right before the keystrokes the core asks UI Automation whether the focused
 element is a password field (only that flag is read, never the field's name or
 content). If it is, nothing is pasted or typed, the text stays on the clipboard
-and a toast says so. When Windows refuses the input (an elevated window: UIPI),
-the text stays on the clipboard and a toast says that the window takes no input
-(`src-tauri/src/dictation/paste.rs`;
+and a toast says so. Just before that, `src-tauri/src/elevation.rs` reads the
+integrity level of the token of the foreground window's process and of the
+app's own process (read only; the process id of the window in front, then
+`OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION` and `OpenProcessToken`
+with `TOKEN_QUERY`, through the `winsafe` crate). Nothing is written to that
+process and nothing is stored or sent; only the comparison is used. If the
+window runs at a higher level (an administrator window: UIPI), no input is sent,
+the text stays on the clipboard and a toast says why. When Windows still refuses
+the input, the text also stays on the clipboard and a toast says that the window
+takes no input (`src-tauri/src/dictation/paste.rs`;
 [architecture](../../architecture.md#dictation)).
 
 ## Model Downloads
@@ -86,10 +93,11 @@ built.
   accessibility tree is not built yet, a custom-drawn field), the field counts
   as an ordinary one and the dictation is pasted
   (`src-tauri/src/dictation/paste.rs`).
-- An elevated window is noticed only when Windows reports the refused input
-  (UIPI). The app has no safe way to read another program's elevation, so input
-  that Windows drops without an error is not noticed
-  (`src-tauri/src/dictation/paste.rs`).
+- An elevated window is noticed ahead of the paste from its process token. If
+  that process cannot be opened for the query, the elevation is unknown and the
+  app only notices a refusal when Windows reports it (UIPI); input that Windows
+  drops without an error is then not noticed
+  (`src-tauri/src/elevation.rs`, `src-tauri/src/dictation/paste.rs`).
 - A refused paste leaves the dictated text on the clipboard (excluded from the
   history and the cloud clipboard) until something else replaces it.
 - The app accepts any public `https` host a platform catalog names

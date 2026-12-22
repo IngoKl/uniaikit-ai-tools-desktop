@@ -50,7 +50,8 @@ controls of that split. The rules and their reasons are in
   ([Local Data](../data-protection/local-data.md#the-web-view)).
 - Reading the focused element for the pane check makes a Chromium pane build its
   accessibility tree ([architecture: Security Notes](../../architecture.md#security-notes)).
-- Pasting or typing into an elevated window is noticed only when Windows reports
+- Pasting into an elevated window is noticed ahead of the paste from that
+  process's token; where the process cannot be opened, only when Windows reports
   the refused input (UIPI;
   [Dictation](../data-protection/dictation.md#gaps)).
 - No app-specific page exists for ISO/IEC 27090 although Nibdive reads screen

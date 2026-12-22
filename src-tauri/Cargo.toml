@@ -99,6 +99,14 @@ clipboard-win = "5.5"
 # taskbar (never a value, nothing of a password field) to send along with a
 # new frame.
 uiautomation = { version = "0.25", default-features = false, features = ["input"] }
+# Dictation's elevation check (`elevation.rs`): whether the window in front
+# runs at a higher integrity level than this app, so the paste can be
+# skipped where UIPI would swallow it. Safe API over Win32 (our crate stays
+# unsafe-free). Read only: the foreground window's process id, then the
+# integrity level of that process's token (`OpenProcess` with
+# `PROCESS_QUERY_LIMITED_INFORMATION`, `OpenProcessToken` with `TOKEN_QUERY`);
+# nothing is written to another process, nothing is stored or sent.
+winsafe = { version = "=0.0.29", default-features = false, features = ["advapi", "kernel", "user"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

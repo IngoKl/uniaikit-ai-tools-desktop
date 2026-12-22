@@ -210,8 +210,16 @@ cursor in any app.
 - **The DLLs.** sherpa-onnx and ONNX Runtime ship as DLLs next to the exe;
   Windows' own, older `onnxruntime.dll` would load otherwise. `build.rs`
   checks them against pinned SHA-256 hashes (x64 only).
-- Known limits: an elevated window is noticed only when Windows reports the
-  refused input (UIPI), and the person is then told (`blocked`); a non-text
+- **Elevated windows.** Right before the keystrokes `elevation.rs` compares
+  the integrity level of the foreground window's process with the app's own
+  (token read with `PROCESS_QUERY_LIMITED_INFORMATION`/`TOKEN_QUERY`, via
+  the safe `winsafe` crate; nothing written, stored or sent). A higher level
+  means UIPI would swallow the input, so nothing is sent: the text stays on
+  the clipboard and a toast says why (`elevated`). When the process cannot
+  be opened the answer is unknown and the paste is tried as before.
+- Known limits: when the elevation cannot be read, an elevated window is
+  noticed only when Windows reports the refused input (UIPI), and the person
+  is then told (`blocked`); a non-text
   clipboard is not restored; the password check is a best effort (UI
   Automation answers within 300 ms or the field counts as ordinary).
 

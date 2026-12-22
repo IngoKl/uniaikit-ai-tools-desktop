@@ -97,6 +97,7 @@ function statusText(t: TFunction, status: DictationStatus): string {
     case "pasted":
     case "focus_changed":
     case "password_field":
+    case "elevated":
     case "blocked":
     case "failed":
     case "empty":

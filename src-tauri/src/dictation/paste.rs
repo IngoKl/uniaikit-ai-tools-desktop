@@ -4,9 +4,16 @@
 //! When the text is ready and the same window is still in front, it saves
 //! the clipboard's text, puts the dictation there, waits until the bound
 //! modifiers are physically up, sends Ctrl+V (`enigo`, `SendInput`) and puts
-//! the old text back shortly after. If the window changed, or Windows
-//! refused the input (an elevated window: UIPI), the text stays on the
+//! the old text back shortly after. If the window changed, or the window in
+//! front runs elevated while the app does not (UIPI would swallow the
+//! keystrokes), or Windows refused the input anyway, the text stays on the
 //! clipboard and the person is told.
+//!
+//! Before the keystrokes, `crate::elevation` reads the integrity level of the
+//! foreground window's process and ours (read only, nothing stored or sent).
+//! A higher level there is [`PasteOutcome::Elevated`]: no input is sent. When
+//! the level cannot be read (the process cannot be opened) the answer is
+//! unknown and the paste is tried as before, relying on [`PasteOutcome::Blocked`].
 //!
 //! Right before the keystrokes, UI Automation is asked whether the focused
 //! element is a password field ([`Field`]). If it is, nothing is pasted or
@@ -23,9 +30,9 @@
 //! it out of the clipboard history and the cloud clipboard.
 //!
 //! Limits (docs/architecture.md#dictation): only text on the clipboard is restored (an image
-//! there is replaced). An elevated window is noticed only when `SendInput`
-//! reports the refusal (UIPI); the app has no safe way to read another
-//! program's elevation.
+//! there is replaced). An elevated window is noticed ahead of the paste through
+//! its token's integrity level; where that cannot be read, only when `SendInput`
+//! reports the refusal (UIPI).
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -81,7 +88,10 @@ pub enum PasteOutcome {
     FocusChanged,
     /// The focus is in a password field; nothing was pasted and the text is on the clipboard.
     PasswordField,
-    /// Windows refused the keystrokes (e.g. an admin window); the text is on the clipboard.
+    /// The window in front runs elevated and the app does not (UIPI); nothing
+    /// was sent and the text is on the clipboard.
+    Elevated,
+    /// Windows refused the keystrokes anyway; the text is on the clipboard.
     Blocked,
     /// Not even the clipboard could be written.
     Failed,
@@ -101,6 +111,12 @@ pub trait Field {
 /// Whether the dictation must not go into the focused field.
 pub fn refuses(field: &impl Field) -> bool {
     field.is_password() == Some(true)
+}
+
+/// Whether the keystrokes must not be sent because the window in front runs
+/// at a higher level than this app. Unknown never blocks.
+pub fn elevated_target(probe: &impl crate::elevation::Probe) -> bool {
+    crate::elevation::foreground_vs_us(probe) == crate::elevation::Elevation::Higher
 }
 
 /// The real UI Automation lookup (Windows only; elsewhere always unknown).
@@ -207,6 +223,10 @@ pub fn paste(text: &str, window_at_press: Option<&str>) -> PasteOutcome {
     if refuses(&Uia) {
         return PasteOutcome::PasswordField;
     }
+    // An elevated window drops our input (UIPI): leave the text on the clipboard.
+    if elevated_target(&crate::elevation::System) {
+        return PasteOutcome::Elevated;
+    }
     let sent = Enigo::new(&Settings::default()).map_err(|_| ()).and_then(|mut enigo| {
         send_ctrl_v(&mut enigo).map_err(|_| ()).or_else(|()| {
             // Some apps ignore synthetic Ctrl+V; type the text instead,
@@ -267,6 +287,26 @@ mod tests {
         assert!(!refuses(&Fake(None)), "a lookup that failed never blocks a paste");
     }
 
+    struct Levels(Option<u32>, Option<u32>);
+
+    impl crate::elevation::Probe for Levels {
+        fn own(&self) -> Option<u32> {
+            self.0
+        }
+        fn foreground(&self) -> Option<u32> {
+            self.1
+        }
+    }
+
+    #[test]
+    fn only_a_known_higher_window_skips_the_keystrokes() {
+        assert!(elevated_target(&Levels(Some(0x2000), Some(0x3000))));
+        assert!(!elevated_target(&Levels(Some(0x2000), Some(0x2000))));
+        assert!(!elevated_target(&Levels(Some(0x3000), Some(0x3000))));
+        assert!(!elevated_target(&Levels(Some(0x2000), None)), "unknown: try the paste");
+        assert!(!elevated_target(&Levels(None, Some(0x3000))));
+    }
+
     #[test]
     fn pasted_text_is_sanitized() {
         assert_eq!(sanitize("Hallo\r\nWelt\rzwei"), "Hallo\nWelt\nzwei");
@@ -289,5 +329,6 @@ mod tests {
             serde_json::to_value(PasteOutcome::PasswordField).unwrap_or_default(),
             "password_field"
         );
+        assert_eq!(serde_json::to_value(PasteOutcome::Elevated).unwrap_or_default(), "elevated");
     }
 }

@@ -254,6 +254,16 @@ describe("Einstellungen › Diktieren", () => {
     ).toBeInTheDocument();
   });
 
+  it("says that an administrator window got nothing and how to paste the text", async () => {
+    const { dictation } = await renderSection();
+    dictation.simulate({ phase: "idle", outcome: "elevated" });
+    expect(
+      await screen.findByText(
+        "Das Fenster läuft mit Administratorrechten, darum kann die Diktierfunktion nicht einfügen. Der Text liegt in der Zwischenablage – füge ihn mit Strg+V ein.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says that a window that takes no input got nothing", async () => {
     const { dictation } = await renderSection();
     dictation.simulate({ phase: "idle", outcome: "blocked" });

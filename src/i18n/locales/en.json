@@ -1139,6 +1139,7 @@
       "pasted": "Pasted.",
       "focus_changed": "You switched windows. The text is on the clipboard.",
       "password_field": "The app pastes nothing into password fields. The text is on the clipboard.",
+      "elevated": "The window runs with administrator rights, so dictation cannot paste into it. The text is on the clipboard – paste it with Ctrl+V.",
       "blocked": "This window does not accept input, for example because it runs as administrator. The text is on the clipboard.",
       "failed": "The text could not be pasted.",
       "empty": "Nothing was recognized. Speak a little louder or closer to the microphone.",
