@@ -28,7 +28,14 @@ const useStyles = makeStyles({
   },
 });
 
-export function SignInView({ expired = false }: { expired?: boolean }) {
+export interface SignInViewProps {
+  /** The platform no longer accepts this device's sign-in. */
+  expired?: boolean;
+  /** The person's app waits behind this page. */
+  openWork?: boolean;
+}
+
+export function SignInView({ expired = false, openWork = false }: SignInViewProps) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { appInfo } = useServices();
@@ -67,7 +74,9 @@ export function SignInView({ expired = false }: { expired?: boolean }) {
     >
       {expired && (
         <MessageBar intent="warning">
-          <MessageBarBody>{t("errors.unauthorized")}</MessageBarBody>
+          <MessageBarBody>
+            {t("errors.unauthorized")} {openWork && t("auth.openWork")}
+          </MessageBarBody>
         </MessageBar>
       )}
       {signOutError !== null && (

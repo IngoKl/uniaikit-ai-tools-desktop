@@ -33,7 +33,7 @@ export function App({ services, queryClient, router }: AppProps) {
           <ThemeRoot>
             <EditorSessionProvider>
               <UnsavedGuard>
-                <AuthGate>
+                <AuthGate onAccountLeft={() => void router.navigate({ to: "/", replace: true })}>
                   <DraftsProvider store={services.bridge.store}>
                     <RouterProvider router={router} />
                   </DraftsProvider>

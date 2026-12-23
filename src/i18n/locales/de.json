@@ -40,13 +40,16 @@
     "dataFlow": "Dateien und Texte, die du hier verarbeitest, werden an {{platform}} gesendet und dort wie im Web verarbeitet.",
     "signIn": "Im Browser anmelden",
     "signingIn": "Warte auf die Anmeldung im Browser …",
+    "openWork": "Was du offen hast, bleibt da, wenn du dich mit demselben Konto anmeldest.",
     "signOut": "Abmelden",
     "refused": {
       "title": "Kein Zugang mit der Desktop-App",
       "outdatedTitle": "Bitte aktualisiere die App",
       "versions": "Nötig ist mindestens Version {{required}}, installiert ist {{current}}.",
       "download": "Neue Version herunterladen",
-      "otherAccount": "Mit anderem Konto anmelden"
+      "otherAccount": "Mit anderem Konto anmelden",
+      "openWork": "Was du offen hast, ist noch da. Sichere es, bevor du die App aktualisierst oder das Konto wechselst.",
+      "back": "Zurück zur App"
     }
   },
   "start": {

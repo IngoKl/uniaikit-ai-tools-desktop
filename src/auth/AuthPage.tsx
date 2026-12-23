@@ -1,9 +1,13 @@
 /**
  * The page around everything shown before the app: the wordmark on paper,
  * one card with a serif title, and an optional line below it.
+ *
+ * It takes over the window, so its title takes the focus: a screen reader
+ * reads from there, and a dialog left open in the app behind it lets go of
+ * the page.
  */
 import { makeStyles, tokens } from "@fluentui/react-components";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { fonts } from "@/app/theme";
 import { Surface } from "@/components/Surface";
@@ -36,6 +40,7 @@ const useStyles = makeStyles({
     fontSize: "2rem",
     lineHeight: 1.15,
     letterSpacing: "-0.015em",
+    outlineStyle: "none",
   },
 });
 
@@ -50,13 +55,17 @@ export function AuthPage({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <main className={styles.root}>
       <span className={styles.wordmark} aria-hidden>
         {t("app.name")}
       </span>
       <Surface as="div" className={styles.card}>
-        <h1 className={styles.title}>{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className={styles.title}>
+          {title}
+        </h1>
         {children}
       </Surface>
       {footer}

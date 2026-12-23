@@ -3,8 +3,11 @@
  * may not use the desktop app or is deactivated (403), or this version is
  * too old (426). Retrying the same request does not help, so the view
  * offers what does: a new version, or signing in with another account.
+ *
+ * The person is still signed in. When the app was open already, they can go
+ * back to it and save their work first; the platform keeps refusing there.
  */
-import { Body1, Button, Caption1, makeStyles, tokens } from "@fluentui/react-components";
+import { Body1, Button, Caption1, makeStyles, Spinner, tokens } from "@fluentui/react-components";
 import { ArrowDownloadRegular, SignOutRegular } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import type { ApiError } from "@/api/errors";
@@ -19,11 +22,6 @@ const useStyles = makeStyles({
   actions: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
 });
 
-/** Whether `/me` failed in a way only this view can help with. */
-export function isAccessRefused(error: ApiError): boolean {
-  return error.status === 403 || error.isClientOutdated;
-}
-
 /** The server's download address for a new version, if it is a web address. */
 export function downloadUrlOf(error: ApiError): string | null {
   const url = error.extra.download_url;
@@ -36,7 +34,15 @@ export function downloadUrlOf(error: ApiError): string | null {
   }
 }
 
-export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
+export interface AccessRefusedViewProps {
+  error: ApiError;
+  onRetry: () => void;
+  retrying: boolean;
+  /** Back to the app that waits behind this page, if one does. */
+  onBack: (() => void) | undefined;
+}
+
+export function AccessRefusedView({ error, onRetry, retrying, onBack }: AccessRefusedViewProps) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { appInfo } = useServices();
@@ -54,6 +60,7 @@ export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry
           {t("auth.refused.versions", { required: minVersion, current: appInfo.version })}
         </Caption1>
       )}
+      {onBack !== undefined && <Body1>{t("auth.refused.openWork")}</Body1>}
       <div className={styles.actions}>
         {downloadUrl !== null && (
           <Button
@@ -65,13 +72,19 @@ export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry
           </Button>
         )}
         {!outdated && (
-          <Button appearance="primary" onClick={onRetry}>
+          <Button
+            appearance="primary"
+            disabledFocusable={retrying}
+            onClick={onRetry}
+            {...(retrying && { icon: <Spinner size="tiny" /> })}
+          >
             {t("errors.retry")}
           </Button>
         )}
         <Button icon={<SignOutRegular />} disabled={signingOut} onClick={() => void signOut()}>
           {t("auth.refused.otherAccount")}
         </Button>
+        {onBack !== undefined && <Button onClick={onBack}>{t("auth.refused.back")}</Button>}
       </div>
     </AuthPage>
   );

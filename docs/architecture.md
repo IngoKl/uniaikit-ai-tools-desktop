@@ -146,6 +146,13 @@ ever loaded (`auth/AuthGate.tsx`, and the gates of the quick bar and the
 pill); when a later answer fails, the content stays, with the texts and forms
 open in it.
 
+An expired sign-in (401) and a refusal of the account or this version (403,
+426) cover the app; it stays mounted out of sight. The same person signs in
+again and finds everything as they left it, and a refusal can be put aside to
+save open work first. When somebody else signs in, or on a sign-out, the app
+starts afresh: cached answers, open views and their texts are dropped before
+the next account sees anything.
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):

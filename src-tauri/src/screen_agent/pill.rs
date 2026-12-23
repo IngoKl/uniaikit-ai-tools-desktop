@@ -19,7 +19,8 @@
 //!   cursor. It is transparent, without decorations and taskbar entry,
 //!   always on top and excluded from capture (`content_protected`), so the
 //!   model never sees it. The window-state plugin must not track it
-//!   (`lib.rs`).
+//!   (`lib.rs`). A sign-out destroys it: its web view holds the person's
+//!   tasks and answers.
 //! - **States** ([`PillState`]) decide width, least height and focus; the
 //!   pill's web view reports how tall its content is and the window grows
 //!   to it, up to [`MAX_FIT_HEIGHT`] (a long notice, failure or question is
@@ -521,13 +522,22 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     Ok(())
 }
 
-/// Sign-out: no shortcut, no window shown, no ink, until the poller offers
-/// the agent again.
+/// Sign-out: no shortcut, no window, no ink, until the poller offers the
+/// agent again. On a blocking thread: destroying the window waits for the
+/// main thread.
 pub fn shutdown<R: Runtime>(app: &AppHandle<R>) {
     set_offered(app, false);
     if let Some(ink) = app.try_state::<ink::Ink>() {
         ink.reset();
     }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(window) = app.get_webview_window(PILL_WINDOW) {
+            if let Err(error) = window.destroy() {
+                log::warn!("cannot close the agent pill: {error}");
+            }
+        }
+    });
 }
 
 /// Shows the pill in the input state, or hides it while it waits for input.

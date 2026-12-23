@@ -40,13 +40,16 @@
     "dataFlow": "Files and text you process here are sent to {{platform}} and handled there just like on the web.",
     "signIn": "Sign In with Browser",
     "signingIn": "Waiting for sign-in in the browser …",
+    "openWork": "What you have open stays if you sign in with the same account.",
     "signOut": "Sign Out",
     "refused": {
       "title": "No Access with the Desktop App",
       "outdatedTitle": "Please Update the App",
       "versions": "Version {{required}} or later is needed; {{current}} is installed.",
       "download": "Download the New Version",
-      "otherAccount": "Sign In with Another Account"
+      "otherAccount": "Sign In with Another Account",
+      "openWork": "What you have open is still there. Save it before you update the app or switch accounts.",
+      "back": "Back to the App"
     }
   },
   "start": {

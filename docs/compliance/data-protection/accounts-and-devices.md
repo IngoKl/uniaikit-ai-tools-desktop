@@ -38,7 +38,10 @@ tokens) is
 - **Sign-out** forgets the token, wipes the local store, stops the poller and
   asks the platform to revoke the grant (best effort; a token left behind is dead
   on the server). When the platform rejects the refresh token (revoked, reused,
-  password changed) the app does the same without asking.
+  password changed) the app does the same without asking. What was open in the
+  window then stays in the app's memory, out of sight behind the sign-in page:
+  the same person finds it again after signing in; another account, a sign-out
+  and quitting the app drop it.
 
 ## The Platform Sees
 
