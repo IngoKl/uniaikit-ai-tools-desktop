@@ -1388,6 +1388,7 @@
     "errors": {
       "notText": "This file is not a text file. The editor opens Markdown and text files in UTF-8.",
       "tooLarge": "The file is too large for the editor.",
+      "alreadyOpen": "This file is already open in another tab. Close that tab or choose another name.",
       "changed": "The file has changed in the meantime.",
       "exists": "A file with this name already exists. Choose another name.",
       "readFailed": "The file could not be read.",

@@ -1,8 +1,9 @@
 /**
  * Text files for the editor in a plain browser (dev mock and tests): an
  * in-memory disk that behaves like the core's `documents.rs` where the UI
- * can tell — opaque handles, `stamp` checks (`file_changed`), `not_text`,
- * Save As asking for a place (here: `chooseSaveName`).
+ * can tell — one opaque handle per file, `stamp` checks (`file_changed`),
+ * `not_text`, Save As asking for a place (here: `chooseSaveName`) and
+ * refusing one that is open in another tab (`already_open`).
  */
 import type {
   BridgeError,
@@ -81,7 +82,8 @@ export function createFakeDocuments(
     return stampOf(name) ?? "";
   };
   const remember = (name: string) => {
-    const handle = crypto.randomUUID();
+    const known = [...handles].find(([, file]) => file === name)?.[0];
+    const handle = known ?? crypto.randomUUID();
     handles.set(handle, name);
     return handle;
   };
@@ -111,12 +113,15 @@ export function createFakeDocuments(
       const saved: SavedDocument = { handle, fileName: name, stamp: write(name, text) };
       return saved;
     },
-    async saveAs(suggestedName, formats: readonly SaveFormat[], text) {
+    async saveAs(suggestedName, formats: readonly SaveFormat[], text, _like, others) {
       const extension = formats[0]?.extension;
       if (extension === undefined) throw bridgeError("invalid_argument", "no save format");
       const chosen = chooseSaveName(suggestedName);
       if (chosen === null) return null;
       const name = /\.[a-z0-9]+$/i.test(chosen) ? chosen : `${chosen}.${extension}`;
+      if (others.some((handle) => handles.get(handle) === name)) {
+        throw bridgeError("already_open", "open in another tab");
+      }
       const stamp = write(name, text);
       return { handle: remember(name), fileName: name, stamp };
     },

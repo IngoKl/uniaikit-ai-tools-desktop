@@ -31,7 +31,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PlatformFolder } from "@/api/types";
 import { useDebounced } from "@/features/apps/apps";
-import { errorMessage } from "@/lib/errorMessage";
+import { documentErrorMessage, errorMessage } from "@/lib/errorMessage";
 import { useFolders, useFolderTree } from "./editorApi";
 
 const useStyles = makeStyles({
@@ -224,7 +224,7 @@ export function FolderDialog(props: FolderDialogProps) {
             )}
             {error !== null && (
               <MessageBar intent="error" role="alert">
-                <MessageBarBody>{errorMessage(t, error)}</MessageBarBody>
+                <MessageBarBody>{documentErrorMessage(t, error)}</MessageBarBody>
               </MessageBar>
             )}
           </DialogContent>

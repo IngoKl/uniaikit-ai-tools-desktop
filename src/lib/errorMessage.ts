@@ -87,6 +87,34 @@ export function saveErrorMessage(t: TFunction, error: unknown): string {
   return t("save.failed");
 }
 
+/** The sentence for a document that would not open or save (native core codes, or an API error). */
+export function documentErrorMessage(t: TFunction, error: unknown): string {
+  if (isBridgeError(error)) {
+    switch (error.code) {
+      case "not_text":
+        return t("editor.errors.notText");
+      case "document_too_large":
+        return t("editor.errors.tooLarge");
+      case "already_open":
+        return t("editor.errors.alreadyOpen");
+      case "file_changed":
+        return t("editor.errors.changed");
+      case "file_exists":
+        return t("editor.errors.exists");
+      case "file_read_failed":
+        return t("editor.errors.readFailed");
+      case "file_write_failed":
+        return t("editor.errors.writeFailed");
+      case "document_unknown":
+        return t("editor.errors.unknown");
+      default:
+        return t("errors.generic");
+    }
+  }
+  if (isApiError(error) && error.code === "file_changed") return t("editor.errors.changed");
+  return errorMessage(t, error);
+}
+
 /** The sentence for a folder that could not be granted (native core codes). */
 export function folderGrantErrorMessage(t: TFunction, error: unknown): string {
   if (isBridgeError(error) && error.code === "folder_not_allowed") {

@@ -235,12 +235,13 @@ export function createTauriBridge(): PlatformBridge {
       open: (filterLabel) => invoke<OpenedDocument | null>(COMMANDS.documentOpen, { filterLabel }),
       save: (handle, text, expectedStamp) =>
         invoke<SavedDocument>(COMMANDS.documentSave, { handle, text, expectedStamp }),
-      saveAs: (suggestedName, formats, text, like) =>
+      saveAs: (suggestedName, formats, text, like, others) =>
         invoke<SavedDocument | null>(COMMANDS.documentSaveAs, {
           suggestedName,
           formats,
           text,
           like,
+          others,
         }),
       close: (handle) => invoke<void>(COMMANDS.documentClose, { handle }),
     },

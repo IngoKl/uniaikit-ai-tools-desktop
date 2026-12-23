@@ -1388,6 +1388,7 @@
     "errors": {
       "notText": "Diese Datei ist keine Textdatei. Der Editor öffnet Markdown- und Textdateien in UTF-8.",
       "tooLarge": "Die Datei ist zu groß für den Editor.",
+      "alreadyOpen": "Diese Datei ist schon in einem anderen Tab geöffnet. Schließe den Tab oder wähle einen anderen Namen.",
       "changed": "Die Datei wurde inzwischen geändert.",
       "exists": "Eine Datei mit diesem Namen gibt es schon. Wähle einen anderen Namen.",
       "readFailed": "Die Datei ließ sich nicht lesen.",

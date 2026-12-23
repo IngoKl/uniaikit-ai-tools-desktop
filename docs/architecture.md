@@ -348,7 +348,9 @@ and prompts follow the platform without an app release.
 The editor is the **one place that replaces a file**: only a file the person
 opened or picked there (the web view gets an opaque handle, never a path),
 only while it is unchanged on disk (`file_changed` otherwise), and only text
-(md, txt; at most 5 MiB).
+(md, txt; at most 5 MiB). A file is open once: opened again it shows its tab
+with the changes made there, and „Speichern unter“ onto the file of another
+tab is refused (`already_open`).
 
 ### Meeting Recorder
 

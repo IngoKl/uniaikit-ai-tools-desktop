@@ -33,12 +33,10 @@ import {
 import type { TFunction } from "i18next";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isApiError } from "@/api/errors";
 import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MarkdownView } from "@/components/MarkdownView";
-import { errorMessage } from "@/lib/errorMessage";
-import { isBridgeError } from "@/platform/bridge";
+import { documentErrorMessage } from "@/lib/errorMessage";
 import { AiPanel } from "./AiPanel";
 import { useWritingHelp } from "./editorApi";
 import { FolderDialog, type FolderDialogMode } from "./FolderDialog";
@@ -113,32 +111,6 @@ const useStyles = makeStyles({
 /** Words as a reader counts them. */
 export function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-}
-
-/** The sentence for a failed open or save, from the core or the platform. */
-export function documentErrorMessage(t: TFunction, error: unknown): string {
-  if (isBridgeError(error)) {
-    switch (error.code) {
-      case "not_text":
-        return t("editor.errors.notText");
-      case "document_too_large":
-        return t("editor.errors.tooLarge");
-      case "file_changed":
-        return t("editor.errors.changed");
-      case "file_exists":
-        return t("editor.errors.exists");
-      case "file_read_failed":
-        return t("editor.errors.readFailed");
-      case "file_write_failed":
-        return t("editor.errors.writeFailed");
-      case "document_unknown":
-        return t("editor.errors.unknown");
-      default:
-        return t("errors.generic");
-    }
-  }
-  if (isApiError(error) && error.code === "file_changed") return t("editor.errors.changed");
-  return errorMessage(t, error);
 }
 
 function sourceLine(t: TFunction, doc: EditorDocument): string {

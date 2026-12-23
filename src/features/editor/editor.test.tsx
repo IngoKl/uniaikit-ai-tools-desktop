@@ -52,6 +52,21 @@ function fieldOf(title: string) {
   return screen.findByRole<HTMLTextAreaElement>("textbox", { name: `Text von ${title}` });
 }
 
+async function openFromPc(user: User) {
+  await user.click(await screen.findByRole("button", { name: "Öffnen" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Datei auf diesem PC …" }));
+}
+
+/** The open documents as their tabs name them; the one in front in brackets. */
+function openTabs() {
+  const tabs = within(screen.getByRole("tablist", { name: "Offene Dokumente" }));
+  return tabs.getAllByRole("tab").map((tab) => {
+    // Fluent holds the space of the bold label with a hidden copy behind it.
+    const label = tab.firstElementChild?.textContent;
+    return tab.getAttribute("aria-selected") === "true" ? `[${label}]` : label;
+  });
+}
+
 /** The folder dialog, in „Seminar Medienbildung“; hidden elements as in the tests below. */
 async function seminarDialog(user: User, button: string, item: string) {
   await user.click(await screen.findByRole("button", { name: button }));
@@ -435,6 +450,99 @@ describe("Texteditor", () => {
       "aria-selected",
       "true",
     );
+  });
+});
+
+describe("the open documents", () => {
+  it("keep a copy and the file it was made from apart", async () => {
+    const user = userEvent.setup();
+    await openEditor();
+    await openFromFolder(user, "Ablaufplan.md");
+    await saveToFolder(user, "Kopie.md");
+    await fieldOf("Kopie.md");
+    const original = await openFromFolder(user, "Ablaufplan.md");
+    expect(openTabs()).toEqual(["Notizblock", "Kopie.md", "[Ablaufplan.md]"]);
+
+    await user.type(original, "Nur im Original.");
+    expect(openTabs()).toEqual(["Notizblock", "Kopie.md", "[Ablaufplan.md •]"]);
+    await user.click(screen.getByRole("tab", { name: "Kopie.md" }));
+    expect((await fieldOf("Kopie.md")).value).not.toMatch(/Nur im Original/);
+    await user.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(openTabs()).toEqual(["[Notizblock]", "Ablaufplan.md •"]);
+  });
+
+  it("show a file on this PC once, with its unsaved changes", async () => {
+    const user = userEvent.setup();
+    const { services } = await openEditor();
+    const { disk } = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
+    await openFromPc(user);
+    await user.type(await fieldOf("Projektskizze.md"), "Meins.");
+    await user.click(screen.getByRole("tab", { name: "Notizblock" }));
+    disk.writeExternally("Projektskizze.md", "Von woanders.");
+
+    await openFromPc(user);
+    expect((await fieldOf("Projektskizze.md")).value).toMatch(/Meins\.$/);
+    expect(openTabs()).toEqual(["Notizblock", "[Projektskizze.md •]"]);
+    // It still knows which state it read, so the save finds the other change.
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/inzwischen geändert/)).toBeInTheDocument();
+    expect(disk.files.get("Projektskizze.md")).toBe("Von woanders.");
+  });
+
+  it("show a file opened again as it is on disk while nothing was changed here", async () => {
+    const user = userEvent.setup();
+    const { services } = await openEditor();
+    const { disk } = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
+    await openFromPc(user);
+    const text = await fieldOf("Projektskizze.md");
+    disk.writeExternally("Projektskizze.md", "Von woanders.");
+    await openFromPc(user);
+    await waitFor(() => expect(text).toHaveValue("Von woanders."));
+    expect(openTabs()).toEqual(["Notizblock", "[Projektskizze.md]"]);
+
+    await user.type(text, " Und von hier.");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await screen.findByText("Gespeichert");
+    expect(disk.files.get("Projektskizze.md")).toBe("Von woanders. Und von hier.");
+  });
+
+  it("refuse a new file over one that is open in another tab", async () => {
+    const user = userEvent.setup();
+    const { text, services } = await openEditor();
+    const { disk } = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
+    // The name the save dialog suggests for the pad.
+    disk.files.clear();
+    disk.files.set("Notizen.md", "Schon da.");
+    await openFromPc(user);
+    await fieldOf("Notizen.md");
+    await user.click(screen.getByRole("tab", { name: "Notizblock" }));
+    await user.type(text, "Mein Entwurf");
+    await user.keyboard("{Control>}s{/Control}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("in einem anderen Tab geöffnet");
+    expect(disk.files.get("Notizen.md")).toBe("Schon da.");
+    expect(text).toHaveValue("Mein Entwurf");
+
+    await user.click(screen.getByRole("tab", { name: "Notizen.md" }));
+    await user.click(screen.getByRole("button", { name: "Schließen" }));
+    await user.click(text);
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(disk.files.get("Notizen.md")).toBe("Mein Entwurf"));
+    expect(openTabs()).toEqual(["Notizblock", "[Notizen.md]"]);
+  });
+
+  it("refuse a folder file that is open in another tab", async () => {
+    const user = userEvent.setup();
+    const { text } = await openEditor();
+    await openFromFolder(user, "Ablaufplan.md");
+    await user.click(screen.getByRole("tab", { name: "Notizblock" }));
+    await user.type(text, "Mein Entwurf");
+    const saved = vi.fn();
+    mockServer.use(http.put(`${base}/api/v1/folders/:folderId/files/`, saved));
+    const dialog = await saveToFolder(user, "Ablaufplan.md");
+    expect(await dialog.findByRole("alert", { hidden: true })).toHaveTextContent(
+      "in einem anderen Tab geöffnet",
+    );
+    expect(saved).not.toHaveBeenCalled();
   });
 });
 

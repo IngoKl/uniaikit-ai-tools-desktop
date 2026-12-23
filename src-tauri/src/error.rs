@@ -49,6 +49,8 @@ pub enum AppError {
     ToolFolderUnknown,
     #[error("the document is unknown or was closed")]
     DocumentUnknown,
+    #[error("the file is open in another tab")]
+    AlreadyOpen,
     #[error("the file changed on disk since it was read")]
     FileChanged,
     #[error("a file of that name already exists and was not confirmed")]
@@ -108,6 +110,7 @@ impl AppError {
             Self::FileReadFailed(_) => "file_read_failed",
             Self::ToolFolderUnknown => "tool_folder_unknown",
             Self::DocumentUnknown => "document_unknown",
+            Self::AlreadyOpen => "already_open",
             Self::FileChanged => "file_changed",
             Self::FileExists => "file_exists",
             Self::NotText => "not_text",

@@ -28,7 +28,7 @@ import { isApiError } from "@/api/errors";
 import type { PlatformFolder } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
-import { isBridgeError, type SaveFormat } from "@/platform/bridge";
+import { type BridgeError, isBridgeError, type SaveFormat } from "@/platform/bridge";
 import { readFolderFile, writeFolderFile } from "./editorApi";
 
 export type DocumentSource =
@@ -48,6 +48,7 @@ export type DocumentSource =
 export type SaveStatus = "idle" | "saving" | "conflict" | "error";
 
 export interface EditorDocument {
+  /** Names the tab. It stays when the document is saved as another file. */
   id: string;
   /** Raised whenever the text is replaced from outside (a load); a suggestion asked for before does not fit then. */
   key: number;
@@ -84,19 +85,12 @@ interface State {
 }
 
 type Action =
-  | { type: "add"; doc: Omit<EditorDocument, "key"> }
+  | { type: "add"; doc: Omit<EditorDocument, "id" | "key"> }
   | { type: "activate"; id: string }
   | { type: "text"; id: string; text: string }
   | { type: "saving"; id: string }
   | { type: "saved"; asked: EditorDocument; source: DocumentSource }
-  /** Saved as a new file; `id` is for the file the Notizblock was saved as. */
-  | {
-      type: "savedAs";
-      asked: EditorDocument;
-      id: string;
-      title: string;
-      source: DocumentSource;
-    }
+  | { type: "savedAs"; asked: EditorDocument; title: string; source: DocumentSource }
   | { type: "failed"; asked: EditorDocument; error: unknown }
   | { type: "reload"; asked: EditorDocument; text: string; source: DocumentSource }
   | { type: "close"; id: string };
@@ -134,10 +128,19 @@ function reducer(state: State, action: Action): State {
     answer(asked, (doc) => (sameFile(doc.source, asked.source) ? change(doc) : doc));
   switch (action.type) {
     case "add": {
-      const existing = state.docs.find((doc) => sameFile(doc.source, action.doc.source));
-      if (existing) return { ...state, activeId: existing.id };
-      const doc = { ...action.doc, key: state.nextKey };
-      return { docs: [...state.docs, doc], activeId: doc.id, nextKey: state.nextKey + 1 };
+      // One file has one tab. Changes in it stay, with the state they were
+      // made on, so a save still notices what was written since; without
+      // changes the tab shows what was just read.
+      const open = state.docs.find((doc) => sameFile(doc.source, action.doc.source));
+      if (open !== undefined && isDirty(open)) return { ...state, activeId: open.id };
+      const id = open?.id ?? `doc-${state.nextKey}`;
+      const key = open?.text === action.doc.text ? open.key : state.nextKey;
+      const doc = { ...action.doc, id, key };
+      return {
+        docs: open ? update(id, () => doc).docs : [...state.docs, doc],
+        activeId: id,
+        nextKey: state.nextKey + 1,
+      };
     }
     case "activate":
       return state.docs.some((doc) => doc.id === action.id)
@@ -156,11 +159,12 @@ function reducer(state: State, action: Action): State {
         error: null,
       }));
     case "savedAs": {
-      const { asked, id, title, source } = action;
+      const { asked, title, source } = action;
       const saved = { title, source, savedText: asked.text, status: "idle", error: null } as const;
       if (asked.id !== SCRATCH_ID) return answer(asked, (doc) => ({ ...doc, ...saved }));
       // The Notizblock stays: the text opens as the new file and the pad is
       // cleared. Typed in since, it keeps its text and stays in front.
+      const id = `doc-${state.nextKey}`;
       const untouched = state.docs.some((doc) => doc.id === SCRATCH_ID && doc.text === asked.text);
       const docs = untouched
         ? update(SCRATCH_ID, (doc) => ({ ...doc, text: "" })).docs
@@ -224,9 +228,15 @@ export interface EditorSession {
   openPlatform(folder: PlatformFolder, path: string, signal: AbortSignal): Promise<void>;
   /** Saves back where the document came from; `overwrite` skips the change check. */
   save(id: string, options?: { overwrite?: boolean }): Promise<void>;
-  /** Saves as a new file on this PC; resolves `false` when canceled. */
+  /**
+   * Saves as a new file on this PC; resolves `false` when canceled. Throws
+   * the core's error, `already_open` for a file in another tab.
+   */
   saveAsLocal(id: string, formats: readonly SaveFormat[], fallbackName: string): Promise<boolean>;
-  /** Saves as a new file in a platform folder; throws `file_exists` when the name is taken. */
+  /**
+   * Saves as a new file in a platform folder. Throws `file_exists` when the
+   * name is taken, `already_open` for a file in another tab.
+   */
   saveToFolder(id: string, folder: PlatformFolder, path: string): Promise<void>;
   /** Reads the file again, dropping the changes (platform files). */
   reload(id: string): Promise<void>;
@@ -246,6 +256,14 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
   const docOf = useCallback((id: string) => stateRef.current.docs.find((doc) => doc.id === id), []);
+  const folderDocOf = useCallback(
+    (folderId: string, path: string) =>
+      stateRef.current.docs.find(
+        ({ source }) =>
+          source.kind === "platform" && source.folderId === folderId && source.path === path,
+      ),
+    [],
+  );
 
   const save = useCallback(
     async (id: string, options: { overwrite?: boolean } = {}) => {
@@ -289,7 +307,6 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         dispatch({
           type: "add",
           doc: {
-            id: `local:${opened.handle}`,
             title: opened.fileName,
             source: { kind: "local", handle: opened.handle, stamp: opened.stamp },
             text: opened.text,
@@ -301,12 +318,7 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         return true;
       },
       async openPlatform(folder, path, signal) {
-        const existing = stateRef.current.docs.find(
-          (doc) =>
-            doc.source.kind === "platform" &&
-            doc.source.folderId === folder.id &&
-            doc.source.path === path,
-        );
+        const existing = folderDocOf(folder.id, path);
         if (existing) {
           dispatch({ type: "activate", id: existing.id });
           return;
@@ -315,7 +327,6 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         dispatch({
           type: "add",
           doc: {
-            id: `platform:${folder.id}:${path}`,
             title: fileNameOf(path),
             source: {
               kind: "platform",
@@ -339,14 +350,16 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         const asked = docOf(id);
         if (asked === undefined) return false;
         const like = asked.source.kind === "local" ? asked.source.handle : null;
+        const others = stateRef.current.docs.flatMap(({ id: other, source }) =>
+          source.kind === "local" && other !== id ? [source.handle] : [],
+        );
         const stem =
           asked.source.kind === "scratch" ? fallbackName : asked.title.replace(/\.[^.]+$/, "");
-        const saved = await bridge.documents.saveAs(stem, formats, asked.text, like);
+        const saved = await bridge.documents.saveAs(stem, formats, asked.text, like, others);
         if (saved === null) return false;
         dispatch({
           type: "savedAs",
           asked,
-          id: `local:${saved.handle}`,
           title: saved.fileName,
           source: { kind: "local", handle: saved.handle, stamp: saved.stamp },
         });
@@ -355,6 +368,10 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
       async saveToFolder(id, folder, path) {
         const asked = docOf(id);
         if (asked === undefined) return;
+        const open = folderDocOf(folder.id, path);
+        if (open !== undefined && open.id !== id) {
+          throw { code: "already_open", message: "open in another tab" } satisfies BridgeError;
+        }
         const saved = await writeFolderFile(api, folder.id, path, asked.text, {
           expectedUpdatedAt: null,
           createOnly: true,
@@ -363,7 +380,6 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         dispatch({
           type: "savedAs",
           asked,
-          id: `platform:${folder.id}:${saved.path}`,
           title: fileNameOf(saved.path),
           source: {
             kind: "platform",
@@ -399,7 +415,7 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "close", id });
       },
     };
-  }, [state, api, bridge, queryClient, save, docOf]);
+  }, [state, api, bridge, queryClient, save, docOf, folderDocOf]);
 
   return <EditorSessionContext.Provider value={session}>{children}</EditorSessionContext.Provider>;
 }

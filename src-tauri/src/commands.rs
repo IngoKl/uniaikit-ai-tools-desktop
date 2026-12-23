@@ -431,7 +431,8 @@ pub async fn document_save(
 
 /// Shows the save dialog (which asks before it replaces a file) and writes
 /// the text there; `None` when the person cancels. `like` names the
-/// document whose line breaks the new file keeps.
+/// document whose line breaks the new file keeps, `others` the documents in
+/// the other tabs, whose files are not replaced (`already_open`).
 #[tauri::command]
 pub async fn document_save_as(
     app: AppHandle,
@@ -439,6 +440,7 @@ pub async fn document_save_as(
     formats: Vec<SaveFormat>,
     text: String,
     like: Option<String>,
+    others: Vec<String>,
 ) -> AppResult<Option<SavedDocument>> {
     files::validate_formats(&formats)?;
     documents::check_formats(&formats)?;
@@ -462,7 +464,10 @@ pub async fn document_save_as(
     let confirmed = path == chosen;
     let handle = app.clone();
     blocking(move || {
-        handle.state::<Documents>().save_as(path, &text, like.as_deref(), confirmed).map(Some)
+        handle
+            .state::<Documents>()
+            .save_as(path, &text, like.as_deref(), &others, confirmed)
+            .map(Some)
     })
     .await
 }

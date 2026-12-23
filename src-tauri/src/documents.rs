@@ -12,6 +12,9 @@
 //! breaks (CRLF or LF) and its UTF-8 byte order mark; the web view always
 //! sees LF. Writes go to a temporary file in the same folder that then
 //! replaces the original, so a failed write never leaves half a file.
+//!
+//! One file has one handle, whatever path leads to it, so the editor never
+//! shows it in two tabs that overwrite each other.
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -56,6 +59,8 @@ pub struct SavedDocument {
 #[derive(Debug, Clone)]
 struct Entry {
     path: PathBuf,
+    /// Where the file really is ([`place_of`]): what makes it the same file.
+    place: PathBuf,
     crlf: bool,
     bom: bool,
     /// Order of use, to forget the oldest.
@@ -69,11 +74,12 @@ pub struct Documents {
 }
 
 impl Documents {
-    /// Reads `path` and remembers it under a new handle.
+    /// Reads `path` and remembers it: under the handle it has when it is
+    /// open already, else under a new one.
     pub fn open(&self, path: PathBuf) -> AppResult<OpenedDocument> {
         let read = read_document(&path)?;
         let file_name = file_name_of(&path);
-        let handle = self.remember(Entry { path, crlf: read.crlf, bom: read.bom, used: 0 })?;
+        let handle = self.remember(path, read.crlf, read.bom)?;
         Ok(OpenedDocument { handle, file_name, text: read.text, stamp: read.stamp })
     }
 
@@ -100,8 +106,10 @@ impl Documents {
     }
 
     /// Writes `text` to a place the person chose in the save dialog and
-    /// remembers it under a new handle. Keeps the line breaks and byte
+    /// remembers it like an opened file. Keeps the line breaks and byte
     /// order mark of the document it came from, if any.
+    /// `others`: the documents in the other tabs; a file one of them shows
+    /// is refused (`already_open`).
     /// `may_replace`: the person confirmed this exact path in the dialog;
     /// otherwise an existing file is refused (`file_exists`), never replaced.
     pub fn save_as(
@@ -109,8 +117,12 @@ impl Documents {
         path: PathBuf,
         text: &str,
         like: Option<&str>,
+        others: &[String],
         may_replace: bool,
     ) -> AppResult<SavedDocument> {
+        if self.shows(others, &place_of(&path))? {
+            return Err(AppError::AlreadyOpen);
+        }
         if !may_replace && path.exists() {
             return Err(AppError::FileExists);
         }
@@ -123,7 +135,7 @@ impl Documents {
             .map_err(|error| AppError::FileWriteFailed(error.to_string()))?;
         let stamp = current_stamp(&path)?;
         let file_name = file_name_of(&path);
-        let handle = self.remember(Entry { path, crlf, bom, used: 0 })?;
+        let handle = self.remember(path, crlf, bom)?;
         Ok(SavedDocument { handle, file_name, stamp })
     }
 
@@ -142,21 +154,38 @@ impl Documents {
         Ok(entry.clone())
     }
 
-    fn remember(&self, mut entry: Entry) -> AppResult<String> {
+    /// Whether one of `handles` is the file at `place`.
+    fn shows(&self, handles: &[String], place: &Path) -> AppResult<bool> {
+        let guard = lock(&self.entries)?;
+        let (_, entries) = &*guard;
+        Ok(handles.iter().any(|handle| entries.get(handle).is_some_and(|e| e.place == place)))
+    }
+
+    /// Keeps the file at `path` and answers its handle.
+    fn remember(&self, path: PathBuf, crlf: bool, bom: bool) -> AppResult<String> {
+        let place = place_of(&path);
         let mut guard = lock(&self.entries)?;
         let (counter, entries) = &mut *guard;
-        if entries.len() >= MAX_DOCUMENTS {
+        let known = entries.iter().find(|(_, e)| e.place == place).map(|(k, _)| k.clone());
+        if known.is_none() && entries.len() >= MAX_DOCUMENTS {
             let oldest = entries.iter().min_by_key(|(_, e)| e.used).map(|(k, _)| k.clone());
             if let Some(oldest) = oldest {
                 entries.remove(&oldest);
             }
         }
         *counter += 1;
-        entry.used = *counter;
-        let handle = random_id();
-        entries.insert(handle.clone(), entry);
+        let handle = known.unwrap_or_else(random_id);
+        entries.insert(handle.clone(), Entry { path, place, crlf, bom, used: *counter });
         Ok(handle)
     }
+}
+
+/// Where `path` leads on disk, in the stored case, so every way to name a
+/// file gives the same place. A file that is not there yet is named by its
+/// folder.
+fn place_of(path: &Path) -> PathBuf {
+    let in_folder = || Some(fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?));
+    fs::canonicalize(path).ok().or_else(in_folder).unwrap_or_else(|| path.to_path_buf())
 }
 
 struct ReadDocument {
@@ -395,7 +424,7 @@ mod tests {
         let docs = Documents::default();
         let Ok(opened) = docs.open(source) else { panic!("open failed") };
         let target = dir.0.join("b.md");
-        let Ok(saved) = docs.save_as(target.clone(), "a\nb\nc\n", Some(&opened.handle), true)
+        let Ok(saved) = docs.save_as(target.clone(), "a\nb\nc\n", Some(&opened.handle), &[], true)
         else {
             panic!("save as failed")
         };
@@ -404,7 +433,7 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap_or_default(), b"a\nb\nc\n");
         // A new note without a source gets Windows line breaks.
         let note = dir.0.join("c.txt");
-        assert!(docs.save_as(note.clone(), "x\ny", None, true).is_ok());
+        assert!(docs.save_as(note.clone(), "x\ny", None, &[], true).is_ok());
         assert_eq!(fs::read(&note).unwrap_or_default(), b"x\r\ny");
     }
 
@@ -417,13 +446,79 @@ mod tests {
         // The person typed „Bericht“; the core added „.md“, so the dialog's
         // replace question was never asked about this file.
         assert!(matches!(
-            docs.save_as(existing.clone(), "neu", None, false),
+            docs.save_as(existing.clone(), "neu", None, &[], false),
             Err(AppError::FileExists)
         ));
         assert_eq!(fs::read(&existing).unwrap_or_default(), b"wichtig");
         // A new name is fine without confirmation; a confirmed one may replace.
-        assert!(docs.save_as(dir.0.join("Neu.md"), "neu", None, false).is_ok());
-        assert!(docs.save_as(existing.clone(), "neu", None, true).is_ok());
+        assert!(docs.save_as(dir.0.join("Neu.md"), "neu", None, &[], false).is_ok());
+        assert!(docs.save_as(existing.clone(), "neu", None, &[], true).is_ok());
+    }
+
+    #[test]
+    fn a_file_opened_again_keeps_its_handle() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Plan.md");
+        write(&path, b"alt\n");
+        let docs = Documents::default();
+        let Ok(first) = docs.open(path.clone()) else { panic!("open failed") };
+        write(&path, b"von woanders\r\n");
+        let Ok(again) = docs.open(path.clone()) else { panic!("open failed") };
+        assert_eq!(again.handle, first.handle);
+        assert_eq!(again.text, "von woanders\n");
+        // The state it was first read in stays refused, the new one saves
+        // with the line breaks the file has now.
+        assert!(matches!(
+            docs.save(&first.handle, "meins\n", Some(&first.stamp)),
+            Err(AppError::FileChanged)
+        ));
+        assert!(docs.save(&again.handle, "meins\n", Some(&again.stamp)).is_ok());
+        assert_eq!(fs::read(&path).unwrap_or_default(), b"meins\r\n");
+
+        // Another way to write the path leads to the same file.
+        let detour = dir.0.join("Unterordner");
+        assert!(fs::create_dir(&detour).is_ok());
+        let Ok(detoured) = docs.open(detour.join("..").join("Plan.md")) else {
+            panic!("open failed")
+        };
+        assert_eq!(detoured.handle, first.handle);
+        #[cfg(windows)]
+        {
+            let Ok(other_case) = docs.open(dir.0.join("PLAN.MD")) else { panic!("open failed") };
+            assert_eq!(other_case.handle, first.handle);
+        }
+
+        // Closed, it is a new document.
+        assert!(docs.close(&first.handle).is_ok());
+        let Ok(reopened) = docs.open(path) else { panic!("open failed") };
+        assert_ne!(reopened.handle, first.handle);
+    }
+
+    #[test]
+    fn save_as_refuses_a_file_that_another_tab_shows() {
+        let dir = TempDir::new();
+        let open = dir.0.join("Plan.md");
+        write(&open, b"Plan");
+        let docs = Documents::default();
+        let Ok(plan) = docs.open(open.clone()) else { panic!("open failed") };
+        let others = [plan.handle.clone()];
+        // Confirmed in the dialog or not, and also once the file is gone.
+        for may_replace in [true, false] {
+            let refused = docs.save_as(open.clone(), "neu", None, &others, may_replace);
+            assert!(matches!(refused, Err(AppError::AlreadyOpen)));
+        }
+        assert_eq!(fs::read(&open).unwrap_or_default(), b"Plan");
+        let _ = fs::remove_file(&open);
+        let refused = docs.save_as(open.clone(), "neu", None, &others, true);
+        assert!(matches!(refused, Err(AppError::AlreadyOpen)));
+        assert!(!open.exists());
+
+        // Its own file is no other tab's, and it stays the same document.
+        let Ok(own) = docs.save_as(open.clone(), "neu", Some(&plan.handle), &[], true) else {
+            panic!("save as failed")
+        };
+        assert_eq!(own.handle, plan.handle);
+        assert_eq!(fs::read(&open).unwrap_or_default(), b"neu");
     }
 
     #[test]
@@ -441,12 +536,15 @@ mod tests {
     #[test]
     fn forgets_the_oldest_past_the_limit() {
         let dir = TempDir::new();
-        let path = dir.0.join("a.md");
-        write(&path, b"a");
         let docs = Documents::default();
-        let Ok(first) = docs.open(path.clone()) else { panic!("open failed") };
-        for _ in 0..MAX_DOCUMENTS {
-            let _ = docs.open(path.clone());
+        let open = |name: String| {
+            let path = dir.0.join(name);
+            write(&path, b"a");
+            docs.open(path)
+        };
+        let Ok(first) = open("a.md".into()) else { panic!("open failed") };
+        for index in 0..MAX_DOCUMENTS {
+            assert!(open(format!("{index}.md")).is_ok());
         }
         assert!(matches!(docs.save(&first.handle, "x", None), Err(AppError::DocumentUnknown)));
     }

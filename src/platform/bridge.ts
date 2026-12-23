@@ -217,7 +217,7 @@ export interface ToolFoldersBridge {
 
 /** A text file the editor opened; the path stays in the native core. */
 export interface OpenedDocument {
-  /** Opaque; names the file in `save` and `close`. */
+  /** Opaque; names the file in `save` and `close`. A file opened again keeps its handle. */
   handle: string;
   fileName: string;
   /** The text, with LF line breaks whatever the file uses. */
@@ -239,8 +239,8 @@ export interface SavedDocument {
  * or just chose in the save dialog, and keeps the file's line breaks and
  * byte order mark. Errors: `not_text` (binary or not UTF-8),
  * `document_too_large`, `file_changed` (the file on disk is no longer the
- * one that was read, or is gone), `document_unknown`, `file_read_failed`,
- * `file_write_failed`.
+ * one that was read, or is gone), `already_open` (`saveAs`),
+ * `document_unknown`, `file_read_failed`, `file_write_failed`.
  */
 export interface DocumentsBridge {
   /** Shows the open dialog (Markdown and text); `null` when the person cancels. */
@@ -254,13 +254,15 @@ export interface DocumentsBridge {
   /**
    * Shows the save dialog (which asks before it replaces a file) and writes
    * the text there; `null` when canceled. `like` keeps that document's
-   * line breaks.
+   * line breaks. `others` are the documents in the other tabs: a file one of
+   * them shows is not replaced (`already_open`).
    */
   saveAs(
     suggestedName: string,
     formats: readonly SaveFormat[],
     text: string,
     like: string | null,
+    others: readonly string[],
   ): Promise<SavedDocument | null>;
   /** Forgets a document. */
   close(handle: string): Promise<void>;
