@@ -2,7 +2,7 @@
 
 Audience: Operators and compliance officers
 Status: Deep dive
-Primary source files: `src-tauri/src/screen_agent/` (`act.rs`, `capture.rs`, `change.rs`, `controls.rs`, `guard.rs`, `pill.rs`, `ink.rs`, `voice.rs`, `keys.rs`), `src/features/desktopAgent/`, `src-tauri/src/store.rs`, `docs/architecture.md`
+Primary source files: `src-tauri/src/screen_agent/` (`act.rs`, `capture.rs`, `change.rs`, `controls.rs`, `guard.rs`, `input.rs`, `pill.rs`, `ink.rs`, `voice.rs`, `keys.rs`), `src-tauri/src/elevation.rs`, `src/features/desktopAgent/`, `src-tauri/src/store.rs`, `docs/architecture.md`
 Last verified: 2026-12-23
 
 Deep dive for [GDPR](../frameworks/gdpr.md).

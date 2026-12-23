@@ -28,8 +28,8 @@ reads, keeps and sends from the PC.
 - **Information at the point of use (Art. 12 to 14).** Nibdive's first-use
   notice, which names the approved model and its provider
   (`desktopAgent.noticeModel`; a platform that sends no model gets
-  `desktopAgent.notice`, which names the host alone), the line beside a file drop that names the
-  instance's host (`dataLine`) and the recorder's reminder to inform
+  `desktopAgent.notice`, which names the host alone), the line beside a file
+  drop that names the instance's host (`dataLine`) and the recorder's reminder to inform
   participants (`meetings.recorder.consent`) appear in the app
   (`src/i18n/locales/de.json`). The privacy notice itself is the operator's
   ([Operator Privacy Notice](../operator-privacy-notice/README.md)).
@@ -66,8 +66,8 @@ reads, keeps and sends from the PC.
 - A Nibdive frame shows everything visible; the sensitive-window list covers
   the foreground window only (`src-tauri/src/screen_agent/guard.rs`,
   [Nibdive](../data-protection/nibdive.md#gaps)).
-- Toast text (subject lines, sender names, appointment and course titles) reaches
-  Windows' notification history (`src-tauri/src/notify.rs`,
+- Toast text (subject lines, sender names, appointment and course titles)
+  reaches Windows' notification history (`src-tauri/src/notify.rs`,
   [Accounts and Devices](../data-protection/accounts-and-devices.md#gaps)).
 - The app has no feature that uses the platform's `desktop_watched_folders_enabled`
   switch; the switch is reported to the app and nothing in `src/` or

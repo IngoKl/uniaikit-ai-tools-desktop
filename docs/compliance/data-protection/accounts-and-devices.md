@@ -79,9 +79,10 @@ network.
   Tauri does not isolate events between windows.
 - **Windows keeps toasts.** A toast's subject, sender name, appointment title,
   course title, number of cards due and tool name are handed to Windows and can
-  stay in the notification history (Action Center) and show on a locked screen, depending on the person's Windows
-  settings. The switches „Benachrichtigungen“ and „Bei neuen Nachrichten
-  benachrichtigen“ and the per-kind list control which toasts appear (`settings.notifications`,
+  stay in the notification history (Action Center) and show on a locked screen,
+  depending on the person's Windows settings. The switches
+  „Benachrichtigungen“ and „Bei neuen Nachrichten benachrichtigen“ and the
+  per-kind list control which toasts appear (`settings.notifications`,
   `settings.inbox_toasts`, `settings.inbox_muted_kinds`).
 - **Single instance.** All of this goes to the one chosen instance; the refresh
   token is keyed by it, so a token never goes to another instance.
@@ -94,7 +95,8 @@ network.
   user (`src-tauri/src/auth/store.rs`).
 - Toast content (subject, sender name, appointment title, course title, number
   of cards due, tool name) is handed to Windows and can stay in the
-  notification history and show on a locked screen (`src-tauri/src/notify.rs`); the app does not control it.
+  notification history and show on a locked screen (`src-tauri/src/notify.rs`);
+  the app does not control it.
 
 ### Operator Checks
 
