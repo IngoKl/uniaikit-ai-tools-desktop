@@ -283,18 +283,18 @@ pub fn repair_audio(dir: &Path) {
 
 /// Deletes the audio of every recording older than `max_age` under `base`
 /// (`<instance>/meetings`, one folder per account) and notes the length it
-/// had. A recording that is still being made or that `busy` names (one that
-/// is being transcribed reads its parts), and the transcript, analyses and
-/// title of any, stay. Best effort: a part that cannot be deleted is tried
-/// again at the next sweep.
+/// had. A recording that `busy` names (the one being made, or one being
+/// transcribed, which reads its parts) keeps its audio; one left
+/// `recording` or `paused` by a crash does not. The transcript, analyses
+/// and title of any stay. Best effort: a part that cannot be deleted is
+/// tried again at the next sweep.
 pub fn sweep_audio(base: &Path, max_age: Duration, now_ms: u64, busy: &dyn Fn(&str) -> bool) {
     let Ok(accounts) = fs::read_dir(base) else { return };
     let limit = u64::try_from(max_age.as_millis()).unwrap_or(u64::MAX);
     for account in accounts.filter_map(Result::ok).map(|entry| entry.path()) {
         for dir in meeting_dirs(&account) {
             let Ok(mut meeting) = read_meeting(&dir) else { continue };
-            let live = matches!(meeting.state, State::Recording | State::Paused);
-            if live || busy(&meeting.id) || now_ms.saturating_sub(meeting.created_at_ms) <= limit {
+            if busy(&meeting.id) || now_ms.saturating_sub(meeting.created_at_ms) <= limit {
                 continue;
             }
             let (_, samples) = audio_size(&dir);
@@ -444,16 +444,18 @@ mod tests {
         let now = 100 * day;
         let old = make("old", now - 31 * day, State::Saved);
         let young = make("young", now - 29 * day, State::Saved);
-        let live = make("live", now - 40 * day, State::Recording);
+        let live = make("live", now - 40 * day, State::Paused);
+        let crashed = make("crashed", now - 40 * day, State::Recording);
         let transcribing = make("transcribing", now - 40 * day, State::Saved);
 
-        sweep_audio(base.0.as_path(), KEEP_AUDIO, now, &|id| id == "transcribing");
+        sweep_audio(base.0.as_path(), KEEP_AUDIO, now, &|id| id == "transcribing" || id == "live");
 
         assert!(audio_parts(&old).is_empty(), "old audio is gone");
         assert_eq!(read_transcript(&old).ok().flatten().as_deref(), Some("Hallo"));
         assert!(read_meeting(&old).is_ok_and(|m| m.state == State::Saved));
         assert_eq!(audio_parts(&young).len(), 1);
         assert_eq!(audio_parts(&live).len(), 1, "a recording in progress is never swept");
+        assert!(audio_parts(&crashed).is_empty(), "a crashed recording ages like any other");
         assert_eq!(audio_parts(&transcribing).len(), 1, "audio being transcribed is never swept");
     }
 

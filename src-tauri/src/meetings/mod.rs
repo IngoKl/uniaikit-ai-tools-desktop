@@ -367,16 +367,20 @@ impl Meetings {
 
     /// Deletes the audio of recordings older than [`storage::KEEP_AUDIO`],
     /// for every account of the instance; transcripts and analyses stay, and
-    /// so does the audio of a recording that is being transcribed. Runs on
-    /// its own thread, so it never waits for a sign-in; at startup and then
+    /// so does the audio of the running recording and of one that is being
+    /// transcribed. Runs on its own thread, so it never waits for a sign-in; at startup and then
     /// daily (`retention.rs`).
     pub fn sweep_old_audio(&self) {
-        let Some(base) = self.0.base.clone() else { return };
-        let inner = Arc::clone(&self.0);
-        std::thread::spawn(move || {
-            let busy = |id: &str| lock(&inner.jobs).contains_key(id);
-            storage::sweep_audio(&base, storage::KEEP_AUDIO, now_ms(), &busy);
-        });
+        let meetings = self.clone();
+        std::thread::spawn(move || meetings.sweep(now_ms()));
+    }
+
+    fn sweep(&self, now_ms: u64) {
+        let Some(base) = self.0.base.as_ref() else { return };
+        // The sweep rewrites `meeting.json` files.
+        let _guard = lock(&self.0.files);
+        let busy = |id: &str| self.job_running(id) || self.is_recording(id);
+        storage::sweep_audio(base, storage::KEEP_AUDIO, now_ms, &busy);
     }
 
     /// The signed-in account's folder of recordings.
@@ -1305,6 +1309,31 @@ mod tests {
         assert_eq!(listed[0].duration_seconds, 3);
         let header = std::fs::read(dir.join(storage::audio_name(1))).unwrap_or_default();
         assert_eq!(u32::from_le_bytes([header[40], header[41], header[42], header[43]]), 96_000);
+    }
+
+    #[test]
+    fn only_the_running_recording_is_spared_from_the_age_sweep() {
+        let temp = TempDir::new();
+        let (meetings, _) = meetings_in(&temp);
+        let account = meetings.0.base.clone().unwrap_or_default().join("account");
+        let audio = |dir: &Path| {
+            std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&[1])).unwrap_or_default();
+        };
+        let running = saved_meeting(&account, "running", State::Paused);
+        let crashed = saved_meeting(&account, "crashed", State::Recording);
+        audio(&running);
+        audio(&crashed);
+        *lock(&meetings.0.active) = Some(Active {
+            id: "running".into(),
+            dir: running.clone(),
+            control: Arc::default(),
+            thread: None,
+        });
+
+        meetings.sweep(40 * 24 * 3600 * 1000);
+
+        assert_eq!(storage::audio_parts(&running).len(), 1);
+        assert!(storage::audio_parts(&crashed).is_empty());
     }
 
     #[test]
