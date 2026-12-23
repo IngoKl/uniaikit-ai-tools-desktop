@@ -75,6 +75,8 @@ pub enum SkipReason {
     Link,
     /// The folder or file could not be read.
     Unreadable,
+    /// A subfolder below [`MAX_DEPTH`] levels: not searched.
+    TooDeep,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -293,7 +295,11 @@ fn walk(
             continue;
         }
         if file_type.is_dir() {
-            if !recursive || depth >= MAX_DEPTH {
+            if !recursive {
+                continue;
+            }
+            if depth >= MAX_DEPTH {
+                listing.skipped.push(SkippedEntry { path: relative, reason: SkipReason::TooDeep });
                 continue;
             }
             // A junction can look like a folder: only walk what stays inside.
@@ -545,5 +551,19 @@ mod tests {
             Some(dir.0.join("Meier 2021 - Lernen (3).pdf"))
         );
         assert_eq!(fs::read(&target).unwrap_or_default(), b"1");
+    }
+
+    #[test]
+    fn says_which_subfolders_lie_too_deep() {
+        let dir = TempDir::new();
+        let chain = |levels: usize| "e/".repeat(levels);
+        touch(&dir.0, &format!("{}ok.pdf", chain(8)), b"x");
+        touch(&dir.0, &format!("{}tief.pdf", chain(10)), b"x");
+        let listing = list_folder(&dir.0, true, &[]).unwrap_or_default();
+        assert_eq!(names(&listing), [format!("{}ok.pdf", chain(8))]);
+        let skipped: Vec<_> = listing.skipped.iter().map(|s| s.path.as_str()).collect();
+        assert_eq!(skipped, [chain(9).trim_end_matches('/')]);
+        let flat = list_folder(&dir.0, false, &[]).unwrap_or_default();
+        assert_eq!(flat.skipped, [], "without subfolders nothing is missed");
     }
 }

@@ -54,6 +54,7 @@ export function reasonText(t: TFunction, language: string, reason: ProblemReason
       return t("toolFolders.reason.too_large", { size: formatSize(reason.maxBytes, language) });
     case "link":
     case "unreadable":
+    case "too_deep":
     case "read_failed":
       return t(`toolFolders.reason.${reason.kind}`);
     case "run_failed":

@@ -19,6 +19,7 @@ export type ProblemReason =
   | { kind: "too_large"; maxBytes: number }
   | { kind: "link" }
   | { kind: "unreadable" }
+  | { kind: "too_deep" }
   | { kind: "read_failed" }
   | { kind: "run_failed"; message: string }
   | { kind: "download_failed"; message: string }

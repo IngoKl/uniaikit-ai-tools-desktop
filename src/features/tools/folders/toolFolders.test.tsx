@@ -180,6 +180,20 @@ describe("a tool page with folders", () => {
     mockServer.events.removeAllListeners();
   });
 
+  it("says which subfolders lie too deep, before and after the run", async () => {
+    const input = { ...unsorted(), skipped: [{ path: "a/b/c", reason: "too_deep" }] };
+    const { user } = await pickBoth(input, sorted());
+    expect(
+      await screen.findByText("1 Ordner liegt zu tief verschachtelt und wird nicht durchsucht."),
+    ).toBeVisible();
+    expect(screen.queryByText(/wird übersprungen/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(
+      await within(summary).findByText("a/b/c: zu tief verschachtelt, nicht durchsucht"),
+    ).toBeVisible();
+  });
+
   it("leaves a file over the size limit out by name and sends the rest", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>

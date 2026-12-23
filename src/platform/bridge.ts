@@ -164,7 +164,10 @@ export interface ToolFolderFile {
   size: number;
 }
 
-/** A file or folder left out of a listing: a link, or one that could not be read (open set). */
+/**
+ * A file or folder left out of a listing: a link, one that could not be read,
+ * or a subfolder nested too deep (open set).
+ */
 export interface ToolFolderSkip {
   path: string;
   reason: string;

@@ -72,6 +72,7 @@ export function FolderPanel({
   const { t, i18n } = useTranslation();
   const { appInfo } = useServices();
   const { listing } = selection;
+  const tooDeep = listing?.skipped.filter((entry) => entry.reason === "too_deep").length ?? 0;
 
   const choose = (role: ToolFolderRole) =>
     void selection.pick(
@@ -138,9 +139,14 @@ export function FolderPanel({
                       {t("toolFolders.ignored", { count: listing.ignored })}
                     </Caption1>
                   )}
-                  {listing.skipped.length > 0 && (
+                  {listing.skipped.length > tooDeep && (
                     <Caption1 className={styles.info}>
-                      {t("toolFolders.skipped", { count: listing.skipped.length })}
+                      {t("toolFolders.skipped", { count: listing.skipped.length - tooDeep })}
+                    </Caption1>
+                  )}
+                  {tooDeep > 0 && (
+                    <Caption1 className={styles.info}>
+                      {t("toolFolders.tooDeep", { count: tooDeep })}
                     </Caption1>
                   )}
                 </>

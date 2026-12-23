@@ -83,7 +83,12 @@ export function useFolderRun(
         for (const entry of listing.skipped) {
           listed.push({
             name: entry.path,
-            reason: { kind: entry.reason === "link" ? "link" : "unreadable" },
+            reason: {
+              kind:
+                entry.reason === "link" || entry.reason === "too_deep"
+                  ? entry.reason
+                  : "unreadable",
+            },
           });
         }
         parts = plan.parts.map((files) => ({

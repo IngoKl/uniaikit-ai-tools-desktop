@@ -218,7 +218,8 @@ the first.
   levels; at most 5000 files. Only the tool's extensions; other files, hidden
   and temporary files (`.x`, `~$x`, `Thumbs.db`, `desktop.ini`, the hidden
   and system attributes) are counted, not listed. A link or junction is
-  never followed and is reported as skipped.
+  never followed and is reported as skipped, as is a folder below the eighth
+  level, which the page and the summary name as not searched.
 - **Limits and parts.** A file over `config.upload.max_file_bytes` is left
   out by name. The rest is split into runs of at most
   `min(accepts.files.max_count, upload.max_files_per_run)` files and run one
