@@ -491,25 +491,45 @@ describe("Nib settings", () => {
     await waitFor(() => expect(pet).not.toBeChecked());
     expect(await services.bridge.store.get(NIB_PET_KEY)).toBe(false);
   });
-  it("offers calendar reminders only while the platform does", async () => {
-    await renderApp({ path: "/nib?pane=settings" });
-    await screen.findByRole("switch", { name: "Nib auf dem Desktop" });
-    expect(screen.queryByRole("switch", { name: "Termine ankündigen" })).toBeNull();
-  });
-
-  it("turns calendar reminders on with a lead time, kept on this PC", async () => {
+  function offer(features: Partial<typeof clientConfig.features>) {
     mockServer.use(
       http.get(`${base}/api/v1/client/config/`, () =>
-        HttpResponse.json({
-          ...clientConfig,
-          features: { ...clientConfig.features, calendar_reminders: true },
-        }),
+        HttpResponse.json({ ...clientConfig, features: { ...clientConfig.features, ...features } }),
       ),
     );
+  }
+
+  it("offers the reminders without calendar reminders, and no lead time", async () => {
+    offer({ calendar_reminders: false });
     const user = userEvent.setup();
     const { services } = await renderApp({ path: "/nib?pane=settings" });
 
-    const reminders = await screen.findByRole("switch", { name: "Termine ankündigen" });
+    const reminders = await screen.findByRole("switch", { name: "Anstehendes ankündigen" });
+    await waitFor(() => expect(reminders).toBeEnabled());
+    expect(reminders).toHaveAccessibleDescription(
+      "Sind Karteikarten fällig, bekommst du einmal am Tag eine Benachrichtigung. " +
+        "Ist eine Kursfrist heute oder morgen, bekommst du eine Benachrichtigung. " +
+        "Gilt nur für diesen PC.",
+    );
+    await user.click(reminders);
+    await waitFor(() => expect(reminders).toBeChecked());
+    expect(await services.bridge.store.get(NIB_PET_REMINDERS_KEY)).toBe(true);
+    expect(screen.queryByRole("radiogroup", { name: "Wie lange vorher" })).toBeNull();
+  });
+
+  it("offers no reminders while the platform offers nothing to remind of", async () => {
+    offer({ calendar_reminders: false, flashcards: false, courses: false });
+    await renderApp({ path: "/nib?pane=settings" });
+    await screen.findByRole("switch", { name: "Nib auf dem Desktop" });
+    expect(screen.queryByRole("switch", { name: "Anstehendes ankündigen" })).toBeNull();
+  });
+
+  it("turns calendar reminders on with a lead time, kept on this PC", async () => {
+    offer({ calendar_reminders: true });
+    const user = userEvent.setup();
+    const { services } = await renderApp({ path: "/nib?pane=settings" });
+
+    const reminders = await screen.findByRole("switch", { name: "Anstehendes ankündigen" });
     await waitFor(() => expect(reminders).toBeEnabled());
     expect(reminders).not.toBeChecked();
     expect(reminders).toHaveAccessibleDescription(/bevor ein Termin aus deinem Kalender beginnt/);

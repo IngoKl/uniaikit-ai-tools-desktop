@@ -68,8 +68,9 @@ pub const WANDER_KEY: &str = "settings.nib_pet_wander";
 pub const STATUS_EVENT: &str = "nib-pet://status";
 /// [`BubbleSignal`] (or `null` when it went), to the pet's window only.
 pub const BUBBLE_EVENT: &str = "nib-pet://bubble";
-/// `bool` in the local store: announce calendar appointments (off by
-/// default; only while the platform offers `features.calendar_reminders`).
+/// `bool` in the local store: the person's reminders (off by default), for
+/// appointments, due flashcards and course deadlines, each while the
+/// platform offers its feature.
 pub const REMINDERS_KEY: &str = "settings.nib_pet_reminders";
 /// `u32` in the local store: minutes before an appointment (5, 10, 15, 30).
 pub const REMINDER_MINUTES_KEY: &str = "settings.nib_pet_reminder_minutes";
@@ -108,7 +109,8 @@ fn wander(store: &AppStore) -> bool {
 }
 
 /// Minutes before an appointment that Nib announces it, `None` while the
-/// person has not turned reminders on (`reminders.rs`).
+/// person has not turned reminders on. The flashcard and course-deadline
+/// reminders ask only whether it is `Some`.
 pub fn reminder_lead(store: &AppStore) -> Option<u32> {
     if !store.read::<bool>(REMINDERS_KEY).unwrap_or(false) {
         return None;

@@ -2,9 +2,9 @@
  * Nib's settings pane, as the web's settings page (`nib/profile_nib.html`):
  * Nib on/off, memories with the server's consent notice, auto-archive, tone,
  * and the memory list. „Auf diesem PC“ holds this PC's switches for Nib on
- * the desktop, and its calendar reminders while the platform offers them
- * (`features.calendar_reminders`). Skins and the character text (`ghost.md`) stay on the
- * web: „Im Browser öffnen“.
+ * the desktop, and its reminders while the platform offers any of what they
+ * announce (`features.calendar_reminders`, `flashcards`, `courses`). Skins and
+ * the character text (`ghost.md`) stay on the web: „Im Browser öffnen“.
  */
 import {
   Body1,
@@ -142,17 +142,32 @@ function SettingSwitch({
   );
 }
 
+/** What the platform offers to remind of; each has its own reminder in the core. */
+interface RemindersOffered {
+  appointments: boolean;
+  flashcards: boolean;
+  deadlines: boolean;
+}
+
 /**
- * Calendar reminders on this PC: a switch and the lead time, kept in the
- * local store. The core announces appointments with them (next step).
+ * Reminders on this PC, kept in the local store: one switch for all the core
+ * announces, and the lead time, which only appointments have.
  */
-function RemindersSetting({ name }: { name: string }) {
+function RemindersSetting({ name, offered }: { name: string; offered: RemindersOffered }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const reminders = useNibPetSetting(NIB_PET_REMINDERS_KEY, false);
   const lead = useNibPetReminderMinutes();
   const legendId = useId();
   const failed = [reminders.mutation, lead.mutation].find((m) => m.isError);
+  const hint = [
+    offered.appointments && t("nib.settings.remindersHintAppointments", { name }),
+    offered.flashcards && t("nib.settings.remindersHintFlashcards"),
+    offered.deadlines && t("nib.settings.remindersHintDeadlines"),
+    t("nib.settings.remindersHintScope"),
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
       <SettingSwitch
@@ -161,11 +176,9 @@ function RemindersSetting({ name }: { name: string }) {
         disabled={!reminders.ready}
         pending={reminders.mutation.isPending}
         onChange={(checked) => reminders.mutation.mutate(checked)}
-        hint={
-          <Caption1 className={styles.muted}>{t("nib.settings.remindersHint", { name })}</Caption1>
-        }
+        hint={<Caption1 className={styles.muted}>{hint}</Caption1>}
       />
-      {reminders.on && (
+      {reminders.on && offered.appointments && (
         <fieldset className={styles.fieldset}>
           <legend id={legendId} className={styles.legend}>
             <Text weight="semibold">{t("nib.settings.reminderMinutes")}</Text>
@@ -204,9 +217,13 @@ function DesktopSection({ name }: { name: string }) {
   const { t } = useTranslation();
   const pet = useNibPetSetting(NIB_PET_KEY, false);
   const wander = useNibPetSetting(NIB_PET_WANDER_KEY, true);
-  // An open-set switch the contract adds later; a missing one counts as off.
+  // A switch the server does not send counts as off.
   const features = useClientConfig().data?.features;
-  const remindersOffered = features?.calendar_reminders === true;
+  const offered: RemindersOffered = {
+    appointments: features?.calendar_reminders === true,
+    flashcards: features?.flashcards === true,
+    deadlines: features?.courses === true,
+  };
   return (
     <Surface as="div" compact>
       <Subtitle2 as="h2">{t("nib.settings.desktop")}</Subtitle2>
@@ -240,7 +257,7 @@ function DesktopSection({ name }: { name: string }) {
           {localStoreErrorMessage(t, wander.mutation.error)}
         </Text>
       )}
-      {remindersOffered && <RemindersSetting name={name} />}
+      {Object.values(offered).some(Boolean) && <RemindersSetting name={name} offered={offered} />}
     </Surface>
   );
 }

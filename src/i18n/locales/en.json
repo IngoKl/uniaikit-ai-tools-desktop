@@ -491,8 +491,11 @@
       "petHint": "{{name}} sits in a small window above your other apps and gets sleepy when you are away for a while. A click opens the menu with chat and timer, a double-click opens the chat right away. Applies to this PC only.",
       "wander": "Nib Walks Around",
       "wanderHint": "Now and then {{name}} takes a few steps back and forth. During a study session and while dictating, {{name}} stays put.",
-      "reminders": "Announce Appointments",
-      "remindersHint": "{{name}} lets you know in a speech bubble before an appointment from your calendar starts, and again when it starts. A notification also tells you once a day when flashcards are due. Applies to this PC only.",
+      "reminders": "Announce What Is Coming Up",
+      "remindersHintAppointments": "{{name}} lets you know in a speech bubble before an appointment from your calendar starts, and again when it starts.",
+      "remindersHintFlashcards": "When flashcards are due, you get a notification once a day.",
+      "remindersHintDeadlines": "When a course deadline is today or tomorrow, you get a notification.",
+      "remindersHintScope": "Applies to this PC only.",
       "reminderMinutes": "How Long Before",
       "reminderMinutesOption": "{{count}} Minutes Before"
     },

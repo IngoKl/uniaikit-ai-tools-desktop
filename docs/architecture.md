@@ -566,8 +566,10 @@ A toy: it decides nothing and reaches the platform not at all.
 - **Appointment reminders** (`reminders.rs`) use the same bubble. The
   poller's `CalendarTarget` reads `GET /api/v1/calendar/upcoming/?hours=6`
   every 5 minutes, only while `features.calendar_reminders` is on and the
-  person turned on `settings.nib_pet_reminders` (the settings show only
-  while the platform offers the switch). A `pending` answer is asked again
+  person turned on `settings.nib_pet_reminders` (one switch for this and
+  the two reminders below, offered while any of `calendar_reminders`,
+  `flashcards` or `courses` is on; the lead time only with
+  `calendar_reminders`). A `pending` answer is asked again
   once with `refresh_calendar=true`, and not again until an answer is
   complete; `403` and the switch going off drop the schedule. Each
   appointment gets two bubbles: at the lead time

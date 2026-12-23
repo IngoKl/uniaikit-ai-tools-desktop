@@ -14,7 +14,8 @@
 //! - **Toasts** follow the person's toast switch like every other toast.
 //!   The platform's calendar sources for flashcards and courses are
 //!   all-day records that `/calendar/upcoming/` leaves out, so this reads
-//!   the flashcard route instead. Course deadlines have no route yet.
+//!   the flashcard route instead, as `course_deadline_reminder.rs` reads the
+//!   deadlines' own.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

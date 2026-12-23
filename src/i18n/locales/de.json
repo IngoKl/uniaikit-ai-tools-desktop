@@ -491,8 +491,11 @@
       "petHint": "{{name}} sitzt in einem kleinen Fenster über deinen anderen Programmen und wird müde, wenn du eine Weile nicht da bist. Ein Klick öffnet das Menü mit Chat und Timer, ein Doppelklick gleich den Chat. Gilt nur für diesen PC.",
       "wander": "Nib läuft herum",
       "wanderHint": "Ab und zu läuft {{name}} ein paar Schritte hin und her. Während einer Lerneinheit und beim Diktieren bleibt {{name}} sitzen.",
-      "reminders": "Termine ankündigen",
-      "remindersHint": "{{name}} sagt dir in einer Sprechblase Bescheid, bevor ein Termin aus deinem Kalender beginnt, und noch einmal zu Beginn. Außerdem meldet sich eine Benachrichtigung einmal am Tag, wenn Karteikarten fällig sind. Gilt nur für diesen PC.",
+      "reminders": "Anstehendes ankündigen",
+      "remindersHintAppointments": "{{name}} sagt dir in einer Sprechblase Bescheid, bevor ein Termin aus deinem Kalender beginnt, und noch einmal zu Beginn.",
+      "remindersHintFlashcards": "Sind Karteikarten fällig, bekommst du einmal am Tag eine Benachrichtigung.",
+      "remindersHintDeadlines": "Ist eine Kursfrist heute oder morgen, bekommst du eine Benachrichtigung.",
+      "remindersHintScope": "Gilt nur für diesen PC.",
       "reminderMinutes": "Wie lange vorher",
       "reminderMinutesOption": "{{count}} Minuten vorher"
     },
