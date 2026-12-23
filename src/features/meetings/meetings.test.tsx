@@ -770,6 +770,30 @@ describe("Shared meetings", () => {
     ).toHaveLength(2);
   });
 
+  it("says when the platform's meetings could not be loaded, and tries again", async () => {
+    const user = userEvent.setup();
+    fresh(createMeetingStore([webMeeting()]));
+    mockServer.use(
+      http.get(
+        `${MOCK_PLATFORM_URL}/api/v1/meetings/`,
+        () =>
+          HttpResponse.json(
+            { success: false, error: "server_error", detail: "Gerade nicht erreichbar." },
+            { status: 500 },
+          ),
+        { once: true },
+      ),
+    );
+    await renderApp({ path: "/meetings", meetings: createFakeMeetings({ recordings: [] }) });
+
+    expect(await screen.findByRole("heading", { name: "Auf der Plattform" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Gerade nicht erreichbar.");
+
+    await user.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    expect(await screen.findByRole("list", { name: "Auf der Plattform" })).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("still searches this PC when the platform's search fails", async () => {
     const user = userEvent.setup();
     fresh();

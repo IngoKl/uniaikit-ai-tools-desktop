@@ -295,6 +295,12 @@ export function MeetingsView({
               ))}
             </ul>
           )}
+          {platform.isError && platform.data === undefined && (
+            <>
+              <Subtitle2 as="h2">{t("meetings.platform.title")}</Subtitle2>
+              <ErrorState error={platform.error} onRetry={() => void platform.refetch()} />
+            </>
+          )}
           {shownPlatform.length > 0 && (
             <>
               <Subtitle2 as="h2" id="meetings-platform">
