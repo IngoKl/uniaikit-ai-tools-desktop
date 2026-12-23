@@ -165,6 +165,11 @@ export function FolderDialog(props: FolderDialogProps) {
                     ))}
                   </ul>
                 )}
+                {folders.isFetchNextPageError && (
+                  <MessageBar intent="error" role="alert">
+                    <MessageBarBody>{errorMessage(t, folders.error)}</MessageBarBody>
+                  </MessageBar>
+                )}
                 {folders.hasNextPage && (
                   <Button onClick={() => void folders.fetchNextPage()}>
                     {t("editor.folders.more")}

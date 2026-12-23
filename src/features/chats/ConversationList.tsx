@@ -166,6 +166,9 @@ export function ConversationList({
             </ul>
           </nav>
         )}
+        {list.isFetchNextPageError && (
+          <ErrorState error={list.error} onRetry={() => void list.fetchNextPage()} />
+        )}
         {list.hasNextPage && (
           <Button
             appearance="subtle"

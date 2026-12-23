@@ -5,10 +5,11 @@
  */
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { getResponse, HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { MOCK_COURSE_ID, resetCourses, seedCourseRun } from "@/mocks/courses";
 import { MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
+import { createHandlers } from "@/mocks/handlers";
 import { learningStateFixture } from "@/mocks/learning";
 import { webMeeting } from "@/mocks/meetings";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
@@ -24,15 +25,26 @@ afterAll(() => mockServer.close());
 
 const COURSE = `/kurse/${MOCK_COURSE_ID}`;
 
+const unavailable = () =>
+  HttpResponse.json(
+    { success: false, error: "unavailable", detail: "Wartungsarbeiten." },
+    { status: 503 },
+  );
+
 /** From now on nothing can be loaded from the platform. */
 function failLoads() {
+  mockServer.use(http.get(`${MOCK_PLATFORM_URL}/api/v1/*`, unavailable));
+}
+
+/** The list at `path` goes on after its first page, and the next one cannot be loaded. */
+function failNextPage(path: string) {
+  const platform = createHandlers({ frameDelayMs: 0 });
   mockServer.use(
-    http.get(`${MOCK_PLATFORM_URL}/api/v1/*`, () =>
-      HttpResponse.json(
-        { success: false, error: "unavailable", detail: "Wartungsarbeiten." },
-        { status: 503 },
-      ),
-    ),
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/${path}`, async ({ request }) => {
+      if (new URL(request.url).searchParams.get("offset") !== "0") return unavailable();
+      const first = await getResponse(platform, request);
+      return HttpResponse.json({ ...(await first?.json()), total: 999 });
+    }),
   );
 }
 
@@ -101,6 +113,36 @@ it.each(views)("keeps %s when it cannot be loaded again", async (_name, path, co
   );
 
   expect(shown).toBeInTheDocument();
+});
+
+it("says that more chats could not be loaded, and keeps those that are there", async () => {
+  failNextPage("conversations/");
+  const user = userEvent.setup();
+  await renderApp({ path: "/chats" });
+  const chat = await screen.findByRole("link", { name: /Gliederung Projektbericht/ });
+
+  await user.click(screen.getByRole("button", { name: "Weitere laden" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wartungsarbeiten.");
+  expect(chat).toBeVisible();
+});
+
+it("says that more folders could not be loaded, and keeps those that are there", async () => {
+  failNextPage("folders/");
+  const user = userEvent.setup();
+  await renderApp({ path: "/editor" });
+  await user.click(await screen.findByRole("button", { name: "Öffnen" }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: "Aus einem Ordner auf der Plattform …" }),
+  );
+  // Under jsdom an open Fluent dialog can be marked aria-hidden (see editor.test.tsx).
+  const dialog = within(await screen.findByRole("dialog", { hidden: true }));
+  const folder = await dialog.findByRole("button", { name: /Seminar Medienbildung/, hidden: true });
+
+  await user.click(dialog.getByRole("button", { name: "Weitere laden", hidden: true }));
+
+  expect(await dialog.findByRole("alert", { hidden: true })).toHaveTextContent("Wartungsarbeiten.");
+  expect(folder).toBeInTheDocument();
 });
 
 it("says that the next flashcards did not load, and shows no rated one again", async () => {
