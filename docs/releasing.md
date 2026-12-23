@@ -98,7 +98,9 @@ read it then.
 
 The workflow also guards the key itself. It runs only on `main`. Checkout
 keeps no token in `.git/config`, so a dependency's install script cannot push
-with it. The third-party actions are pinned to a commit.
+with it. The third-party actions are pinned to a commit. The job that holds
+the key starts only after the CI gates (`.github/workflows/ci.yml`) passed on
+the commit it builds.
 
 ### Signing on Your Own Machine
 
@@ -147,8 +149,10 @@ again until they are reinstalled.
    `npm run check`, commit and push to `main`.
 2. Release, either way:
    - **In CI:** _Actions → Release → Run workflow_ on `main`. Optionally type
-     release notes, and tick _draft_ to look at it first.
-   - **Locally (Windows):** set the two variables above, then
+     release notes, and tick _draft_ to look at it first. The workflow runs CI's
+     gates first and builds nothing if one fails.
+   - **Locally (Windows):** nothing runs the gates for you, so release only
+     after `npm run check` passed. Set the two variables above, then
 
      ```bash
      npm run release:build -- --notes notes.txt   # signed installer + .sig + latest.json

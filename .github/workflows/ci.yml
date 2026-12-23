@@ -4,9 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs these gates on the commit it is about to sign.
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # In a called run `github.workflow` is the caller's name, so a release's gate
+  # and a push to main never cancel each other.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

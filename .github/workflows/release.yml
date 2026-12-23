@@ -9,7 +9,8 @@ name: Release
 # The signing key can push code to every installed app, so:
 # - the secrets live in the `release` environment (protect it: only `main`,
 #   ideally with a required reviewer; see docs/releasing.md),
-# - the job runs only on `main`,
+# - the job runs only on `main`, and only after CI's gates passed on the same
+#   commit,
 # - checkout keeps no token in .git/config, so `npm ci`'s install scripts
 #   cannot push with it,
 # - third-party actions are pinned by commit.
@@ -38,8 +39,14 @@ permissions:
   contents: read
 
 jobs:
+  gate:
+    name: CI
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
   release:
     name: Build and publish
+    needs: gate
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     environment: release

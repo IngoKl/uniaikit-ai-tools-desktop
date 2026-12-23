@@ -27,7 +27,8 @@ documentation says to protect, with `main` only and ideally a required reviewer)
 loss means installed apps cannot be updated; its theft would let someone
 push code to every installed app
 ([Releasing](../../releasing.md#the-secrets)). The release job runs only on
-`main`, keeps no token in the checkout and pins third-party actions by commit.
+`main`, only after the CI gates passed on the same commit, keeps no token in the
+checkout and pins third-party actions by commit.
 
 ## What Is Built In
 
