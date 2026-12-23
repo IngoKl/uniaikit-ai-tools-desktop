@@ -61,7 +61,7 @@ use super::aim;
 use super::capture::{self, encode_jpeg};
 use super::change::{self, differs, Captured, Clock, RealClock, Sent};
 use super::controls::{self, Controls, FrameControl};
-use super::guard::{self, EscWatcher, UserWatch};
+use super::guard::{self, UserWatch};
 use super::ink::{InkOp, InkTarget};
 use super::input::{self, Driver, Pointer, PAUSE_BETWEEN};
 use super::keys;
@@ -203,7 +203,7 @@ fn batch(
             match step {
                 Step::Wait(ms) => {
                     let reference = machine.capture()?.fingerprint;
-                    let mut look = || machine.capture();
+                    let mut look = || look_unless_stopped(machine);
                     change::wait_for_change(
                         &reference,
                         Duration::from_millis(u64::from(*ms)),
@@ -223,7 +223,7 @@ fn batch(
     let frame = if steps.is_empty() {
         machine.capture()?
     } else {
-        let mut look = || machine.capture();
+        let mut look = || look_unless_stopped(machine);
         change::settle(&mut look, clock)?
     };
     let settled = clock.elapsed();
@@ -236,6 +236,8 @@ fn batch(
     // A password manager may have come up while the screen settled: this
     // frame must not leave the PC.
     sensitive_check(machine)?;
+    // Stopped meanwhile: the frame stays here.
+    machine.check_stop()?;
     let app = machine.foreground_app();
     let changed = last.is_none_or(|sent| differs(&sent.fingerprint, &frame.fingerprint));
     if !changed {
@@ -299,6 +301,12 @@ fn app_check(machine: &impl Machine, expected: &str) -> Result<(), ToolError> {
     Err(ToolError::new(ToolCode::AppChanged, "the program in front is not the expected one"))
 }
 
+/// A capture while waiting for the screen: a stop ends the wait at once.
+fn look_unless_stopped(machine: &mut impl Machine) -> Result<Captured, ToolError> {
+    machine.check_stop()?;
+    machine.capture()
+}
+
 /// The checks around a real action: the person's hands (stop, Esc Esc,
 /// takeover), then the foreground window (an action may have opened a
 /// credential prompt).
@@ -329,7 +337,6 @@ struct Live {
     ink: Arc<dyn InkTarget>,
     /// Whether this batch's first mark already replaced the old ink.
     replaced: bool,
-    _esc: EscWatcher,
 }
 
 impl Machine for Live {
@@ -511,19 +518,17 @@ async fn run(
         Err(error) => return Ok(Err((error, ticket.cursor))),
     };
     let stop = agent.stop_flag();
+    let own_escape = agent.own_escape();
     let confirmed = request.confirmed;
     let (result, cursor) = tauri::async_runtime::spawn_blocking(move || {
         let mut clock = RealClock::start();
-        let live = Driver::new(pointer, Arc::clone(&stop), Arc::new(AtomicBool::new(false)));
+        let live = Driver::new(pointer, Arc::clone(&stop), own_escape);
         let live = match live {
             Ok(driver) => driver,
             Err(error) => return (Err(error), ticket.cursor),
         };
-        // The Esc watcher masks the agent's own Escape through the driver's flag.
-        let own_escape = live.own_escape();
         let mut machine = Live {
             watch: UserWatch::new(),
-            _esc: EscWatcher::start(Arc::clone(&stop), own_escape),
             driver: live,
             stop,
             left_at: ticket.cursor,
@@ -602,6 +607,8 @@ mod tests {
         /// `check_user` fails on this call (1-based).
         user_leaves_at: Option<usize>,
         checks: usize,
+        /// The person presses Stopp after this many captures.
+        stop_after_captures: Option<usize>,
         capture_fails: bool,
     }
 
@@ -618,6 +625,7 @@ mod tests {
                 log: RefCell::default(),
                 user_leaves_at: None,
                 checks: 0,
+                stop_after_captures: None,
                 capture_fails: false,
             }
         }
@@ -658,6 +666,10 @@ mod tests {
         }
         fn check_stop(&mut self) -> Result<(), ToolError> {
             self.log.borrow_mut().push("check_stop".into());
+            let captures = self.log.borrow().iter().filter(|l| *l == "capture").count();
+            if self.stop_after_captures.is_some_and(|after| captures >= after) {
+                return Err(guard::stopped());
+            }
             Ok(())
         }
         fn ink(&mut self, step: &Step, _: &Geometry) {
@@ -1041,7 +1053,8 @@ mod tests {
         assert!(reply.is_some_and(|r| r.jpeg.is_none()));
         let log = fake.log();
         assert_eq!(log.iter().filter(|l| l.starts_with("ink ")).count(), 3);
-        assert_eq!(log.iter().filter(|l| *l == "check_stop").count(), 3);
+        let checked = |pair: &[String]| pair[0] == "check_stop" && pair[1].starts_with("ink ");
+        assert_eq!(log.windows(2).filter(|pair| checked(pair)).count(), 3);
         assert!(log.iter().any(|l| l == "capture"), "the gate looked at the screen");
         assert!(!log.iter().any(|l| l.starts_with("Click") || l.starts_with("Move")));
     }
@@ -1057,6 +1070,30 @@ mod tests {
         let ink_at = log.iter().position(|l| l.starts_with("ink "));
         let click_at = log.iter().position(|l| l.starts_with("Click"));
         assert!(ink_at < click_at && ink_at.is_some());
+    }
+
+    #[test]
+    fn a_stop_ends_a_wait_at_once() {
+        let mut fake = Fake::new();
+        fake.stop_after_captures = Some(2);
+        let last = sent_of(&fake);
+        let steps = [Step::Wait(5000), click()];
+        let error =
+            run_batch(&mut fake, &mut FakeClock::default(), &steps, 70, Some(&last), None).err();
+        assert_eq!(error.map(|e| e.code), Some(ToolCode::Stopped));
+        let log = fake.log();
+        assert_eq!(log.iter().filter(|l| *l == "capture").count(), 2, "the wait did not go on");
+        assert!(!log.iter().any(|l| l.starts_with("Click")));
+    }
+
+    #[test]
+    fn a_stop_while_the_screen_settles_sends_no_frame() {
+        let mut fake = Fake::new();
+        fake.stop_after_captures = Some(1);
+        let last = sent_of(&fake);
+        let reply =
+            run_batch(&mut fake, &mut FakeClock::default(), &[click()], 70, Some(&last), None);
+        assert_eq!(reply.err().map(|e| e.code), Some(ToolCode::Stopped));
     }
 
     #[test]

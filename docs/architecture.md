@@ -896,8 +896,12 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   A chat never runs a `screen_act`: the chat view answers one `unknown_tool`.
 - **Stopping:** Stopp in the pill, while Nibdive works and while it asks
   (`screen_stop` and `cancelRun`; Nein declines only that step), Esc twice
-  anywhere (the core listens), and a takeover. Each releases held keys and
-  removes the ink. A successful outcome fades after about 8 s unless the
+  anywhere, and a takeover. The core listens for Escape for as long as a
+  task runs (while the model thinks, while a question is open and while it
+  acts); two presses stop the agent and tell the pill (`agent-pill:stop`, no
+  payload), which ends the turn. A stop holds until the next task starts and
+  ends a wait step at once. Each way releases held keys and removes the ink.
+  A successful outcome fades after about 8 s unless the
   pointer is on it or it has the focus, then the ink goes and the pill
   hides; a failed one stays until it is closed.
 - **First use:** a notice (AI Act and privacy: a language model drives it,

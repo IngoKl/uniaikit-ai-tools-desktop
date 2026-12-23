@@ -152,11 +152,6 @@ impl Driver {
         })
     }
 
-    /// The flag raised while the agent presses Escape itself.
-    pub fn own_escape(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.own_escape)
-    }
-
     /// Where the agent last put the cursor.
     pub fn cursor(&self) -> Option<(i32, i32)> {
         self.cursor

@@ -17,9 +17,11 @@
 //! - **A deny list.** When a password manager or a credential prompt is the
 //!   foreground window, nothing is captured and the call fails with
 //!   `sensitive_window` ([`guard::is_sensitive`]).
-//! - **Stop paths.** The pill's Stopp button (`screen_stop`), Esc Esc, and
-//!   any use of mouse or keyboard by the person (`user_took_over`) end the
-//!   batch at the next action boundary; a stopped run stays stopped.
+//! - **Stop paths.** The pill's Stopp button (`screen_stop`) and Esc Esc stop
+//!   the task in every phase: waiting for the model, asking and acting. Any
+//!   use of mouse or keyboard by the person (`user_took_over`) ends a batch.
+//!   A batch ends at the next action boundary; after a stop nothing runs until
+//!   the person starts the next task.
 //! - **Keys are released.** Whatever ends a batch, every key and button the
 //!   agent holds is let go ([`input::Driver::release_all`]).
 //! - **Strict input.** Arguments are validated against limits in
@@ -103,10 +105,12 @@ struct Run {
     last: LastSent,
 }
 
-/// Managed state: the current run and the stop flag.
+/// Managed state: the current run, the stop flag and the mask for the agent's
+/// own Escape.
 #[derive(Default)]
 pub struct ScreenAgent {
     stop: Arc<AtomicBool>,
+    own_escape: Arc<AtomicBool>,
     run: Mutex<Run>,
 }
 
@@ -116,8 +120,21 @@ impl ScreenAgent {
         Arc::clone(&self.stop)
     }
 
+    /// Raised by the input driver while the agent presses Escape itself, so
+    /// that the Esc watcher does not count it.
+    pub fn own_escape(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.own_escape)
+    }
+
+    /// The person started a task (the pill went to work): an earlier stop no
+    /// longer holds. Only this clears it, so a stop pressed while the model
+    /// still thinks about its first step holds too.
+    pub fn new_turn(&self) {
+        self.stop.store(false, Ordering::SeqCst);
+    }
+
     /// Starts or continues `run_id`. A new run resets everything (`anchor`
-    /// picks its monitor); a run that was stopped stays refused. With
+    /// picks its monitor); nothing starts while the agent is stopped. With
     /// `fresh_hands` (the person just answered a confirmation with the
     /// mouse) the cursor is not compared with where the agent left it.
     pub fn begin(
@@ -127,11 +144,11 @@ impl ScreenAgent {
         fresh_hands: bool,
     ) -> Result<Ticket, ToolError> {
         let mut run = self.run.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.stop.load(Ordering::SeqCst) {
+            return Err(guard::stopped());
+        }
         if run.id.as_deref() != Some(run_id) {
             *run = Run { id: Some(run_id.to_owned()), anchor: anchor(), ..Run::default() };
-            self.stop.store(false, Ordering::SeqCst);
-        } else if self.stop.load(Ordering::SeqCst) {
-            return Err(guard::stopped());
         }
         if fresh_hands {
             run.cursor = None;
@@ -232,7 +249,10 @@ mod tests {
         assert!(agent.stop_flag().load(Ordering::SeqCst));
         let again = agent.begin("r1", || (1, 1), false).err();
         assert_eq!(again.map(|e| e.code), Some(ToolCode::Stopped));
-        // The next run is free again, with no frame.
+        // Another run stays refused too, until the person starts a task.
+        let unasked = agent.begin("r2", || (1, 1), false).err();
+        assert_eq!(unasked.map(|e| e.code), Some(ToolCode::Stopped));
+        agent.new_turn();
         let next = agent.begin("r2", || (1, 1), false).ok();
         assert!(next.is_some_and(|t| t.last.is_none()));
         assert!(!agent.stop_flag().load(Ordering::SeqCst));

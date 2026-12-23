@@ -33,6 +33,11 @@
 //!   focus from the app the agent works on. Resizing keeps the pill's
 //!   anchored edges where they were (bottom positions grow upward) and
 //!   inside the work area.
+//! - **Esc Esc.** While a task runs (`working`, `working_say`, `confirm`) the
+//!   core listens for two presses of Escape ([`guard::EscWatcher`]): it stops
+//!   the agent, removes the ink and emits the payload-less `agent-pill:stop`,
+//!   on which the pill ends the turn. The event can only stop something, so it
+//!   needs no answer pulled from the core.
 //! - **Confirm keys.** While a confirmation is pending, Ctrl+Alt+Y / N are
 //!   registered; the handler records the answer here and emits the
 //!   payload-less `agent-pill:confirm-key`; the pill pulls (and clears) the
@@ -45,8 +50,8 @@
 //!   `agent_pill_confirm_key`, `agent_pill_notice_seen`,
 //!   `agent_pill_mark_notice_seen`, `agent_ink_clear` and `agent_ink_preview`
 //!   (capability `agent-pill`); no store access beyond its notice flag. The
-//!   events it hears carry nothing: `agent-pill:shown`, `agent-pill:changed`
-//!   and `agent-pill:confirm-key`.
+//!   events it hears carry nothing: `agent-pill:shown`, `agent-pill:changed`,
+//!   `agent-pill:confirm-key` and `agent-pill:stop`.
 
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,6 +64,7 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+use super::guard::EscWatcher;
 use super::ink;
 use super::ScreenAgent;
 use crate::dictation::overlay::{corner, OverlayPosition};
@@ -77,6 +83,9 @@ pub const SHOWN_EVENT: &str = "agent-pill:shown";
 /// while a confirmation is pending. Carries nothing and decides nothing: the
 /// pill pulls the recorded answer with `agent_pill_confirm_key`.
 pub const CONFIRM_KEY_EVENT: &str = "agent-pill:confirm-key";
+/// Emitted to the pill when the person pressed Esc twice while a task runs.
+/// Carries nothing; the agent is already stopped then.
+pub const STOP_EVENT: &str = "agent-pill:stop";
 /// The temporary shortcuts while a confirmation is pending: the pill cannot
 /// take the focus then, so the keyboard answers through these (`AltGr`+Y/N
 /// type nothing on a German layout).
@@ -151,6 +160,11 @@ impl PillState {
         matches!(self, Self::Input | Self::Notice | Self::Done | Self::DoneDetails)
     }
 
+    /// Whether a task runs: Nibdive works or asks.
+    pub const fn acting(self) -> bool {
+        matches!(self, Self::Working | Self::WorkingSay | Self::Confirm)
+    }
+
     /// Whether the pill waits for a task (the shortcut then hides it again).
     pub const fn waiting(self) -> bool {
         matches!(self, Self::Input | Self::Notice)
@@ -168,6 +182,8 @@ pub struct AgentPill {
     /// The answer the person gave with a confirm shortcut, until the pill pulls it.
     confirm_answer: Mutex<Option<bool>>,
     state: Mutex<PillState>,
+    /// The Esc Esc watcher, only while a task runs.
+    esc: Mutex<Option<EscWatcher>>,
 }
 
 impl AgentPill {
@@ -179,8 +195,28 @@ impl AgentPill {
         *self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn esc(&self) -> std::sync::MutexGuard<'_, Option<EscWatcher>> {
+        self.esc.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn set(&self, state: PillState) {
         *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
+        if !state.acting() {
+            *self.esc() = None;
+        }
+    }
+
+    /// Takes over the pill's new state. A task that begins clears an earlier
+    /// stop and gets a watcher from `watcher`, which lives until the pill no
+    /// longer works or asks.
+    fn enter(&self, state: PillState, agent: &ScreenAgent, watcher: impl FnOnce() -> EscWatcher) {
+        if state.acting() {
+            if !self.state().acting() {
+                agent.new_turn();
+            }
+            self.esc().get_or_insert_with(watcher);
+        }
+        self.set(state);
     }
 
     /// Records a confirm shortcut's answer, only while a confirmation is
@@ -362,6 +398,17 @@ fn reshape<R: Runtime>(
     window.set_position(PhysicalPosition::new(x, y))
 }
 
+/// The watcher of a running task: Esc twice stops the agent and tells the pill.
+fn esc_watcher<R: Runtime>(app: &AppHandle<R>) -> EscWatcher {
+    let own_escape = app.state::<ScreenAgent>().own_escape();
+    let app = app.clone();
+    EscWatcher::start(own_escape, move || {
+        app.state::<ScreenAgent>().stop();
+        ink::clear_all(&app);
+        let _ = app.emit_to(PILL_WINDOW, STOP_EVENT, ());
+    })
+}
+
 /// Switches the pill to `state` (size and focusability), `content` px tall
 /// as the web view measured it. Called by the pill's web view as its own
 /// state or content changes.
@@ -378,7 +425,9 @@ pub fn set_state<R: Runtime>(
         if pill.state() != state {
             pill.clear_answer();
         }
-        pill.set(state);
+        if let Some(agent) = app.try_state::<ScreenAgent>() {
+            pill.enter(state, &agent, || esc_watcher(app));
+        }
     }
     confirm_keys(app, state == PillState::Confirm);
     if state.focusable() && window.is_visible().unwrap_or(false) {
@@ -593,10 +642,7 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         place(&window, anchor, PillState::Input)?;
         window.set_focusable(true)?;
         window.show()?;
-    } else if !matches!(
-        state.state(),
-        PillState::Working | PillState::WorkingSay | PillState::Confirm
-    ) {
+    } else if !state.state().acting() {
         // Back to a new task.
         state.set(PillState::Input);
         reshape(&window, anchor, PillState::Input, None)?;
@@ -653,6 +699,39 @@ mod tests {
         assert!(pill.record_answer(true));
         pill.clear_answer();
         assert_eq!(pill.take_answer(), None);
+    }
+
+    #[test]
+    fn esc_is_watched_for_the_whole_task_and_only_then() {
+        let pill = AgentPill::default();
+        let agent = ScreenAgent::default();
+        let started = std::cell::Cell::new(0);
+        let enter = |state| {
+            pill.enter(state, &agent, || {
+                started.set(started.get() + 1);
+                EscWatcher::watch(|| || false, || {})
+            });
+        };
+        enter(PillState::Input);
+        assert!(pill.esc().is_none());
+        // Waiting for the model, asking, acting: one watcher throughout.
+        for state in [PillState::Working, PillState::Confirm, PillState::WorkingSay] {
+            enter(state);
+            assert!(pill.esc().is_some(), "{state:?}");
+        }
+        assert_eq!(started.get(), 1);
+        // A stop holds while the task runs; the next task clears it.
+        agent.stop();
+        enter(PillState::Confirm);
+        assert!(agent.begin("r1", || (0, 0), false).is_err());
+        enter(PillState::Done);
+        assert!(pill.esc().is_none());
+        enter(PillState::Working);
+        assert_eq!(started.get(), 2);
+        assert!(agent.begin("r2", || (0, 0), false).is_ok());
+        // Hiding the pill goes through `set`.
+        pill.set(PillState::Input);
+        assert!(pill.esc().is_none());
     }
 
     #[test]

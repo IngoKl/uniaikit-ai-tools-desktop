@@ -51,6 +51,8 @@ export interface FakeScreenAgent {
   emitConfirmKey(yes: boolean): void;
   /** Only the signal, with no recorded answer (another window emitting the event). */
   emitConfirmSignal(): void;
+  /** Esc twice: the core has stopped and only tells the pill. */
+  emitStopKey(): void;
 }
 
 /** Marks that show every kind, for the mock dev page. */
@@ -108,6 +110,7 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
   const changed = new Set<() => void>();
   const shown = new Set<() => void>();
   const confirmSignals = new Set<() => void>();
+  const stopKeys = new Set<() => void>();
   // The core records the key's answer only while the pill asks (`AgentPill::record_answer`).
   let confirmAnswer: boolean | null = null;
   let pillState: AgentPillState = "input";
@@ -212,6 +215,7 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
       },
       onChanged: (listener) => subscribe(changed, listener),
       onShown: (listener) => subscribe(shown, listener),
+      onStopKey: (listener) => subscribe(stopKeys, listener),
       // Like the Tauri bridge: the signal carries nothing, the answer is pulled.
       onConfirmKey: (listener) =>
         subscribe(confirmSignals, () => {
@@ -241,5 +245,6 @@ export function createFakeScreenAgent(options: FakeScreenAgentOptions = {}): Fak
       emit(confirmSignals);
     },
     emitConfirmSignal: () => emit(confirmSignals),
+    emitStopKey: () => emit(stopKeys),
   };
 }

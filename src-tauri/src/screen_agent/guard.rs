@@ -13,8 +13,10 @@
 //!   still be held, the click on „Ja“ just released) and the cursor resting
 //!   for [`HANDS_REST`]. Answering is not a takeover; hands that stay busy
 //!   for [`HANDS_WAIT`] are ([`HandsRest`]).
-//! - **Esc Esc.** A thread polls Escape every 15 ms while a batch executes
-//!   ([`EscWatcher`]); two presses within one second set the stop flag. The
+//! - **Esc Esc.** A thread polls Escape every 15 ms for as long as a task
+//!   runs: while the model thinks, while a question is open and while a batch
+//!   executes ([`EscWatcher`], started and dropped with the pill's state). Two
+//!   presses within one second stop the agent. The
 //!   agent's own Escape (`key: "esc"`) is masked by a flag the input
 //!   driver raises. Only whether Escape is down is looked at; no other key
 //!   is read, kept or logged by this thread.
@@ -27,7 +29,6 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use device_query::{DeviceQuery, DeviceState, Keycode};
@@ -275,44 +276,56 @@ pub fn stopped() -> ToolError {
     ToolError::new(ToolCode::Stopped, "the person stopped the agent")
 }
 
-/// The Esc Esc watcher thread; lives while a batch executes.
+/// The Esc Esc watcher thread; lives while a task runs.
 pub struct EscWatcher {
     done: Arc<AtomicBool>,
-    handle: Option<JoinHandle<()>>,
 }
 
 impl EscWatcher {
-    /// Sets `stop` on two Escape presses within a second. `own_escape` is
+    /// Calls `on_stop` on two Escape presses within a second. `own_escape` is
     /// raised by the input driver while the agent itself presses Escape.
-    pub fn start(stop: Arc<AtomicBool>, own_escape: Arc<AtomicBool>) -> Self {
+    pub fn start(own_escape: Arc<AtomicBool>, on_stop: impl FnMut() + Send + 'static) -> Self {
+        let keys = move || {
+            let state = DeviceState::new();
+            move || {
+                !own_escape.load(Ordering::Relaxed) && state.get_keys().contains(&Keycode::Escape)
+            }
+        };
+        Self::watch(keys, on_stop)
+    }
+
+    /// The thread around [`EscDetector`]. `keys` makes, on the thread, the
+    /// source that says whether Escape is down.
+    pub fn watch<K: FnMut() -> bool>(
+        keys: impl FnOnce() -> K + Send + 'static,
+        mut on_stop: impl FnMut() + Send + 'static,
+    ) -> Self {
         let done = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&done);
-        let handle = std::thread::Builder::new()
-            .name("screen-agent-esc".into())
-            .spawn(move || {
-                let state = DeviceState::new();
+        let spawned =
+            std::thread::Builder::new().name("screen-agent-esc".into()).spawn(move || {
+                let mut esc_down = keys();
                 let start = Instant::now();
                 let mut detector = EscDetector::default();
-                while !flag.load(Ordering::Relaxed) {
-                    let down = !own_escape.load(Ordering::Relaxed)
-                        && state.get_keys().contains(&Keycode::Escape);
-                    if detector.feed(down, start.elapsed()) {
-                        stop.store(true, Ordering::SeqCst);
+                while !flag.load(Ordering::SeqCst) {
+                    if detector.feed(esc_down(), start.elapsed()) && !flag.load(Ordering::SeqCst) {
+                        on_stop();
                     }
                     std::thread::sleep(POLL_EVERY);
                 }
-            })
-            .ok();
-        Self { done, handle }
+            });
+        if let Err(error) = spawned {
+            log::error!("the Esc watcher did not start: {error}");
+        }
+        Self { done }
     }
 }
 
 impl Drop for EscWatcher {
+    /// The thread ends within one poll. Not joined: `on_stop` may be waiting
+    /// for the thread that drops the watcher.
     fn drop(&mut self) {
-        self.done.store(true, Ordering::Relaxed);
-        if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
-        }
+        self.done.store(true, Ordering::SeqCst);
     }
 }
 
@@ -421,6 +434,33 @@ mod tests {
         for t in 0..100 {
             assert!(!d.feed(true, ms(t * 15)), "t={t}");
         }
+    }
+
+    /// A key source that plays `presses` taps of Escape and then stays up.
+    fn taps(presses: u32) -> impl FnOnce() -> Box<dyn FnMut() -> bool> + Send + 'static {
+        move || {
+            let mut sample = 0;
+            Box::new(move || {
+                sample += 1;
+                sample <= presses * 2 && sample % 2 == 1
+            })
+        }
+    }
+
+    #[test]
+    fn the_watcher_reports_two_presses_once() {
+        let (stopped, stops) = std::sync::mpsc::channel();
+        let watcher = EscWatcher::watch(taps(2), move || {
+            stopped.send(()).ok();
+        });
+        assert!(stops.recv_timeout(Duration::from_secs(10)).is_ok());
+        assert!(stops.recv_timeout(ms(100)).is_err());
+        drop(watcher);
+        // The thread ended and let go of its sender.
+        assert!(matches!(
+            stops.recv_timeout(Duration::from_secs(10)),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+        ));
     }
 
     #[test]

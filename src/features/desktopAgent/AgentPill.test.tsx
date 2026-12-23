@@ -443,6 +443,27 @@ describe("Nibdive pill", () => {
   });
 
   it.each([
+    ["while the model thinks or Nibdive acts", "Stopp"],
+    ["while a question is open", "Ja (Strg+Alt+Y)"],
+  ])("ends the turn on Esc twice %s", async (_, shown) => {
+    const user = userEvent.setup();
+    const canceled: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      if (request.method === "POST" && request.url.endsWith("/cancel/")) canceled.push(request.url);
+    });
+    const { agent } = await renderAgentPill({
+      agent: shown === "Stopp" ? { executeMs: 60_000 } : {},
+    });
+
+    await startTask(user, "Speichere den Bericht");
+    await screen.findByRole("button", { name: shown });
+    act(() => agent.emitStopKey());
+
+    expect(await within(card()).findByText("Du hast Nibdive gestoppt.")).toBeVisible();
+    await waitFor(() => expect(canceled).toHaveLength(1));
+  });
+
+  it.each([
     ["computer_use_unavailable", 409, "ist gerade nicht verfügbar"],
     ["turn_in_progress", 409, "arbeitet schon an einer anderen Aufgabe"],
     ["computer_use_disabled", 403, "nicht freigeschaltet"],
