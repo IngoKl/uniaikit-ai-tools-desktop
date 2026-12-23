@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
@@ -31,6 +31,31 @@ function scroller(element: HTMLElement): HTMLElement | null {
     if (getComputedStyle(box).overflowY === "auto") return box;
   }
   return null;
+}
+
+/** A window below 900 px, where the rail shows icons only; `resize` changes that. */
+function narrowWindow() {
+  const listeners = new Set<() => void>();
+  let narrow = true;
+  const { matchMedia } = window;
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    const list = matchMedia(query);
+    if (query !== "(max-width: 900px)") return list;
+    return {
+      ...list,
+      matches: narrow,
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    } as unknown as MediaQueryList;
+  });
+  return {
+    resize(toNarrow: boolean) {
+      narrow = toNarrow;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+    },
+  };
 }
 
 describe("the rail", () => {
@@ -131,6 +156,45 @@ describe("the rail", () => {
 
     expect(nav).toContainElement(groups);
     expect(groups).not.toContainElement(within(nav).getByRole("tab", { name: "Einstellungen" }));
+  });
+
+  it("names its icons in a narrow window, for the mouse and the keyboard", async () => {
+    narrowWindow();
+    withFeatures({ inbox: true });
+    const user = userEvent.setup();
+    const { events } = await renderApp();
+    const nav = await rail();
+    const inbox = await within(nav).findByRole("tab", { name: "Nachrichten" });
+    act(() => events.emitUnreadCount(3));
+
+    await user.hover(inbox);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Nachrichten, 3 ungelesen");
+    await user.unhover(inbox);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    // Fluent shows a tooltip on focus only to someone who moves with the keyboard.
+    await user.tab();
+    act(() => within(nav).getByRole("tab", { name: "Start" }).focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Start");
+  });
+
+  it("leaves the names to its labels once the window is wide", async () => {
+    const { resize } = narrowWindow();
+    const user = userEvent.setup();
+    await renderApp();
+    const nav = await rail();
+    const tools = within(nav).getByRole("tab", { name: "Werkzeuge" });
+    act(() => tools.focus());
+    await user.hover(tools);
+    expect(await screen.findByRole("tooltip")).toBeVisible();
+
+    resize(false);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(tools).toHaveFocus();
+
+    // Narrow again: the name comes back with the pointer, not by itself.
+    resize(true);
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("opens the route a clicked toast asks for", async () => {

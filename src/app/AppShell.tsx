@@ -2,8 +2,9 @@
  * The main window frame, modeled on the web app: a warm page carrying the
  * wordmark, credits and account on top, the navigation rail on the left and
  * the current view on a card surface. Below about 900 px the rail shows icons
- * only. Behind it all sit the page grain, a dot grid and a soft glow
- * (`atmosphere.ts`); a view arrives with the shared enter motion.
+ * only and names them in tooltips. Behind it all sit the page grain, a dot
+ * grid and a soft glow (`atmosphere.ts`); a view arrives with the shared enter
+ * motion.
  */
 import {
   Avatar,
@@ -19,6 +20,8 @@ import {
   mergeClasses,
   Tab,
   TabList,
+  type TabProps,
+  Tooltip,
   tokens,
 } from "@fluentui/react-components";
 import {
@@ -39,7 +42,7 @@ import {
   WrenchRegular,
 } from "@fluentui/react-icons";
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { FeatureSwitch } from "@/api/types";
 import { useClientConfig, useMe } from "@/auth/session";
@@ -60,7 +63,8 @@ import { KeptViewsProvider } from "./keptViews";
 import { useMotionStyles } from "./motion";
 import { fonts, useThemeMode } from "./theme";
 
-const NARROW = "@media (max-width: 900px)";
+const NARROW_QUERY = "(max-width: 900px)";
+const NARROW = `@media ${NARROW_QUERY}`;
 
 const useStyles = makeStyles({
   root: {
@@ -200,6 +204,38 @@ function currentKey(pathname: string): NavKey {
   return match?.key ?? "start";
 }
 
+function subscribeNarrow(onChange: () => void): () => void {
+  const list = window.matchMedia(NARROW_QUERY);
+  list.addEventListener("change", onChange);
+  return () => list.removeEventListener("change", onChange);
+}
+
+/** Whether the rail shows icons only, live. */
+function useIconRail(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
+}
+
+/** An entry of the rail. While only its icon shows, a tooltip gives its name. */
+function RailTab({ name, ...tab }: { name: string } & TabProps) {
+  const iconOnly = useIconRail();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!iconOnly) setOpen(false);
+  }, [iconOnly]);
+  // Always inside the tooltip: the tab keeps the focus when the width changes.
+  return (
+    <Tooltip
+      content={name}
+      relationship="label"
+      positioning="after"
+      visible={iconOnly && open}
+      onVisibleChange={(_, data) => setOpen(iconOnly && data.visible)}
+    >
+      <Tab {...tab} />
+    </Tooltip>
+  );
+}
+
 export function AppShell() {
   const styles = useStyles();
   const surface = useSurfaceStyles();
@@ -246,11 +282,11 @@ export function AppShell() {
       item.key === "learning" && learningName !== null ? learningName : t(`nav.${item.key}`);
     const badge = item.key === "inbox" && unreadCount > 0;
     return (
-      <Tab
+      <RailTab
         key={item.key}
         value={item.key}
         icon={item.icon}
-        aria-label={badge ? t("nav.inboxUnread", { count: unreadCount }) : label}
+        name={badge ? t("nav.inboxUnread", { count: unreadCount }) : label}
       >
         <span className={styles.label}>{label}</span>
         {badge && (
@@ -262,7 +298,7 @@ export function AppShell() {
             aria-hidden
           />
         )}
-      </Tab>
+      </RailTab>
     );
   };
 

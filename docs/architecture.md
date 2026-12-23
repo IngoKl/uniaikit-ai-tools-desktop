@@ -1029,7 +1029,8 @@ are two warm layers, a contact shadow and a faint ambient one.
 - **Size.** The window itself never scrolls, only the rail's groups and the
   view do: „Einstellungen“ stays in view down to the smallest window
   (640 × 480), and so does a chat's send row as long as the messages above it
-  keep their minimum height.
+  keep their minimum height. Below 900 px the rail shows icons only and names
+  them in tooltips.
 - **Empty states** (`components/EmptyState.tsx`): a sketch that draws
   itself once, a title in the italic display serif and one sentence.
   The sketches (`components/Sketch.tsx`) are read from their SVG files at
