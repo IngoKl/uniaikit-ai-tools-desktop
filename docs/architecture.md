@@ -566,9 +566,10 @@ A toy: it decides nothing and reaches the platform not at all.
   windows and a reminder's title is personal. The action's route stays in
   the core (`nib_pet_bubble_act`), as with `nib_pet_open`. A bubble that
   waits for the person (`sticky`: a timer's end, an appointment at its
-  start) is never replaced: what comes meanwhile is a toast (a passing
-  remark about a started timer is dropped). Passing ones go after
-  8 seconds. While a bubble or the menu shows, the core grows the window
+  start) is not replaced: what comes meanwhile is a toast (a passing
+  remark about a started timer is dropped). With the app's notifications
+  off, a newer one that waits takes its place instead. Passing ones go
+  after 8 seconds. While a bubble or the menu shows, the core grows the window
   (`nib_pet_expand`) inside the work area and keeps Nib on its spot. The
   window never takes the focus.
 - **Nib's timer** (`nib_timer.rs`): 1–240 minutes, local to this PC, apart

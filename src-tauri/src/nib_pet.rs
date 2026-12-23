@@ -287,10 +287,12 @@ pub fn clean_text(raw: &str) -> Option<String> {
 }
 
 impl Bubbles {
-    /// Takes a new bubble; `None` while a sticky one waits, which nothing
-    /// replaces: the caller says it another way.
-    pub fn say(&mut self, say: Say) -> Option<BubbleSignal> {
-        if self.current.as_ref().is_some_and(|(_, s)| s.sticky) {
+    /// Takes a new bubble. `None` while a sticky one waits and this one
+    /// would only pass by, or a toast can say it instead (`toasts`: the
+    /// person has them on). With toasts off a newer sticky one replaces the
+    /// waiting one, or it would never be shown at all.
+    pub fn say(&mut self, say: Say, toasts: bool) -> Option<BubbleSignal> {
+        if self.current.as_ref().is_some_and(|(_, s)| s.sticky) && (toasts || !say.sticky) {
             return None;
         }
         let say = Say {
@@ -475,15 +477,16 @@ pub fn set_nib_timer<R: Runtime>(app: &AppHandle<R>, timer: Option<&NibTimerSnap
     update(app, |s| s.timer = badge);
 }
 
-/// Nib says something in a bubble. `false` when Nib's window is closed (or
-/// a bubble that waits for the person is up): the caller says it another
-/// way, e.g. a toast.
+/// Nib says something in a bubble. `false` when Nib's window is closed or a
+/// waiting bubble keeps its place ([`Bubbles::say`]): the caller says it
+/// another way, e.g. a toast.
 pub fn say<R: Runtime>(app: &AppHandle<R>, say: Say) -> bool {
     if app.get_webview_window(PET_WINDOW).is_none() {
         return false;
     }
     let Some(state) = app.try_state::<NibPet>() else { return false };
-    let Some(signal) = lock(&state.bubbles).say(say) else { return false };
+    let toasts = app.try_state::<AppStore>().is_none_or(|store| crate::notify::enabled(&store));
+    let Some(signal) = lock(&state.bubbles).say(say, toasts) else { return false };
     // Nothing else: the window must not take the focus from other apps.
     let _ = app.emit_to(PET_WINDOW, BUBBLE_EVENT, Some(signal));
     true
@@ -833,7 +836,8 @@ mod tests {
     #[test]
     fn a_bubble_reaches_the_window_without_its_text() -> Result<(), serde_json::Error> {
         let mut bubbles = Bubbles::default();
-        let signal = bubbles.say(Say::reminder("Seminar  Statistik\n", 10, Some("/lernen".into())));
+        let signal =
+            bubbles.say(Say::reminder("Seminar  Statistik\n", 10, Some("/lernen".into())), true);
         let json = serde_json::to_value(signal)?;
         assert_eq!(
             json,
@@ -855,12 +859,12 @@ mod tests {
     #[test]
     fn a_waiting_bubble_is_not_pushed_away_by_a_passing_one() {
         let mut bubbles = Bubbles::default();
-        let done = bubbles.say(Say::new(BubbleKind::TimerDone).sticky());
+        let done = bubbles.say(Say::new(BubbleKind::TimerDone).sticky(), true);
         assert_eq!(done.map(|s| s.id), Some(1));
-        assert_eq!(bubbles.say(Say::timer_running(5)), None);
+        assert_eq!(bubbles.say(Say::timer_running(5), true), None);
         assert_eq!(bubbles.current().map(|b| b.kind), Some(BubbleKind::TimerDone));
         assert_eq!(
-            bubbles.say(Say::reminder("Sprechstunde", 0, None)),
+            bubbles.say(Say::reminder("Sprechstunde", 0, None), true),
             None,
             "another one that waits does not replace it either: the caller says it elsewhere"
         );
@@ -868,12 +872,18 @@ mod tests {
         assert_eq!(bubbles.dismiss(2), None, "an old id changes nothing");
         assert_eq!(bubbles.dismiss(1).map(|s| s.kind), Some(BubbleKind::TimerDone));
         assert_eq!(bubbles.current(), None);
-        assert_eq!(bubbles.say(Say::timer_running(5)).map(|s| s.id), Some(2));
+        assert_eq!(bubbles.say(Say::timer_running(5), true).map(|s| s.id), Some(2));
         assert_eq!(
-            bubbles.say(Say::timer_running(10)).map(|s| s.id),
+            bubbles.say(Say::timer_running(10), true).map(|s| s.id),
             Some(3),
             "the newest passing one wins"
         );
+
+        // Toasts off: the bubble is the only place left to say it.
+        bubbles.say(Say::new(BubbleKind::TimerDone).sticky(), false);
+        assert_eq!(bubbles.say(Say::timer_running(5), false), None);
+        assert!(bubbles.say(Say::reminder("Sprechstunde", 0, None), false).is_some());
+        assert_eq!(bubbles.current().map(|b| b.kind), Some(BubbleKind::Reminder));
     }
 
     #[test]
@@ -886,9 +896,9 @@ mod tests {
         assert!(cut.ends_with('…'));
 
         let mut bubbles = Bubbles::default();
-        bubbles.say(Say::reminder("Termin", 5, Some("https://evil.example".into())));
+        bubbles.say(Say::reminder("Termin", 5, Some("https://evil.example".into())), true);
         assert_eq!(bubbles.current().map(|b| b.action), Some(false), "only routes inside the app");
-        bubbles.say(Say::reminder("Termin", 5, Some("/lernen".into())));
+        bubbles.say(Say::reminder("Termin", 5, Some("/lernen".into())), true);
         assert_eq!(bubbles.dismiss(2).and_then(|s| s.action).as_deref(), Some("/lernen"));
     }
 
