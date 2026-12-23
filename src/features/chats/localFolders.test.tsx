@@ -25,6 +25,24 @@ async function addScans(user: UserEvent): Promise<HTMLElement> {
   return bar;
 }
 
+/** Has the chat sort the sample folder, up to the card that asks before it moves the files. */
+async function askToSort(user: UserEvent): Promise<HTMLElement> {
+  await addScans(user);
+  await user.type(await messageBox(), "Sortiere die Scans.{Enter}");
+  return screen.findByRole("region", { name: "Der Chat fragt nach" });
+}
+
+/** The platform refuses the next decision on a card. */
+function refuseDecision(error: string, detail: string) {
+  mockServer.use(
+    http.post(
+      `${MOCK_PLATFORM_URL}/api/v1/runs/:runId/approvals/`,
+      () => HttpResponse.json({ success: false, error, detail }, { status: 409 }),
+      { once: true },
+    ),
+  );
+}
+
 /** The test sends the events of every run itself, framed as the platform does. */
 function scriptRunEvents(): (type: string, data: Record<string, unknown>) => void {
   const encoder = new TextEncoder();
@@ -166,6 +184,79 @@ describe("KI-Chat on local folders", () => {
     // The next folder starts with asking again.
     expect(within(await addScans(user)).getByRole("radio", { name: "Nachfragen" })).toBeChecked();
   });
+
+  it("announces the card, and gives the focus to the message box when it goes", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/ki-chat" });
+    const card = await askToSort(user);
+
+    const said = await screen.findByText(
+      "Der Chat fragt nach: Der Chat möchte 3 Dateien verschieben.",
+    );
+    expect(said).toHaveAttribute("role", "status");
+
+    await user.click(within(card).getByRole("button", { name: "Ausführen" }));
+    const next = await screen.findByRole("region", { name: "Der Chat möchte Dateien löschen" });
+    expect(await messageBox()).toHaveFocus();
+    expect(
+      await screen.findByText(
+        "Der Chat fragt nach: Der Chat möchte eine doppelte Datei in den Papierkorb legen.",
+      ),
+    ).toHaveAttribute("role", "status");
+
+    await user.click(within(next).getByRole("button", { name: "Ablehnen" }));
+    await waitFor(() => expect(next).not.toBeInTheDocument());
+    expect(await messageBox()).toHaveFocus();
+    expect(screen.queryByText(/^Der Chat fragt nach: /)).not.toBeInTheDocument();
+  });
+
+  it("leaves what the person is writing alone when they confirm a card", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/ki-chat" });
+    const card = await askToSort(user);
+    await user.type(await messageBox(), "Danach bitte noch eine Übersicht");
+
+    await user.click(within(card).getByRole("button", { name: "Ausführen" }));
+
+    expect(await screen.findByText("Verschiebt 3 Dateien")).toBeVisible();
+    expect(await messageBox()).toHaveValue("Danach bitte noch eine Übersicht");
+  });
+
+  it("keeps the card when the platform refuses the decision, to press it again", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/ki-chat" });
+    await askToSort(user);
+    refuseDecision("turn_in_progress", "In diesem Chat läuft noch eine Antwort.");
+    const card = () => screen.findByRole("region", { name: "Der Chat fragt nach" });
+
+    await user.click(within(await card()).getByRole("button", { name: "Ausführen" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "In diesem Chat läuft noch eine Antwort.",
+    );
+    const again = within(await card()).getByRole("button", { name: "Ausführen" });
+    await waitFor(() => expect(again).toBeEnabled());
+    await user.click(again);
+    expect(await screen.findByText("Verschiebt 3 Dateien")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Der Chat fragt nach" })).not.toBeInTheDocument();
+  });
+
+  it.each(["Ausführen", "Ablehnen"])(
+    "takes a card away that was decided somewhere else („%s“)",
+    async (button) => {
+      const user = userEvent.setup();
+      await renderApp({ path: "/ki-chat" });
+      const card = await askToSort(user);
+      refuseDecision("proposal_not_pending", "Über diesen Vorschlag ist schon entschieden.");
+
+      await user.click(within(card).getByRole("button", { name: button }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole("region", { name: /^Der Chat/ })).not.toBeInTheDocument(),
+      );
+      expect(await messageBox()).toHaveFocus();
+    },
+  );
 
   it("runs a call only on a folder the chat was given; another granted one is refused", async () => {
     const user = userEvent.setup();

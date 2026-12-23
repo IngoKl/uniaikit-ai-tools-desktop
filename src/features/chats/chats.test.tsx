@@ -167,6 +167,27 @@ describe("Chats", () => {
     expect(questions()).toHaveLength(1);
   });
 
+  it("keeps what the person writes while a message is still on its way", async () => {
+    const user = userEvent.setup();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockServer.use(
+      // Holds the message, then lets the mock take it.
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/:id/messages/`, () => held),
+    );
+    await renderApp({ path: "/chats?c=conv-3" });
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
+    await user.type(box, "Eine Frage{Enter}");
+    await user.clear(box);
+    await user.type(box, "Und noch eine");
+    release();
+
+    await screen.findByText("1 Credit verbraucht");
+    expect(box).toHaveValue("Und noch eine");
+  });
+
   it("sends the attachments the chatbot accepts and refuses the others at the pick", async () => {
     const user = userEvent.setup({ applyAccept: false });
     await renderApp({ path: "/chats?bot=custom-7" });

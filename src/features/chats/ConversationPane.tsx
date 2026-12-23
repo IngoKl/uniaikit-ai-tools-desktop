@@ -31,6 +31,7 @@ import { useOpenExternal } from "@/components/OpenLink";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { screenFiles } from "@/components/toolForm/dropRules";
 import { useRefusals } from "@/components/toolForm/FileRefusals";
+import { visuallyHidden } from "@/components/visuallyHidden";
 import { errorMessage, folderGrantErrorMessage, runErrorMessage } from "@/lib/errorMessage";
 import type { LocalFolderGrant } from "@/platform/bridge";
 import { isRunActive } from "@/runs/runState";
@@ -59,6 +60,8 @@ import {
 const NARROW = "@media (max-width: 900px)";
 /** Within this distance of the end, new text keeps the view at the end. */
 const STICKY_PX = 80;
+/** The server's code for a proposal that is not open any more (decided elsewhere, or expired). */
+const ALREADY_DECIDED = "proposal_not_pending";
 
 const useStyles = makeStyles({
   root: {
@@ -102,6 +105,7 @@ const useStyles = makeStyles({
   },
   item: { display: "flex", flexDirection: "column" },
   hint: { color: tokens.colorNeutralForeground3 },
+  srOnly: visuallyHidden,
 });
 
 interface Sent {
@@ -148,15 +152,6 @@ export function ConversationPane({
   const [decideFailed, setDecideFailed] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(0);
 
-  // The server took the message: the composer is free for the next one.
-  useEffect(() => {
-    if (turn.state.runId !== null) {
-      setText("");
-      setFiles([]);
-      clearRefusals();
-    }
-  }, [turn.state.runId, clearRefusals]);
-
   const stored = conversation.data;
   const botId = stored?.conversation.chatbot.id ?? chatbotId;
   const bot = chatbots.data?.find((candidate) => candidate.id === botId);
@@ -176,6 +171,21 @@ export function ConversationPane({
     !isBeingWritten(storedAnswer);
   const showLive = sent !== null && turn.state.phase !== "idle" && !refused && !settledElsewhere;
   const messages = withoutTurn(stored?.messages ?? [], showLive ? turn.state.runId : null);
+  const liveProposal = showLive && !streaming ? turn.state.pendingApproval : null;
+  // The newest change that waits for the person, for the status region: its
+  // card appears without a sound while they are still in the message box.
+  const waiting = [
+    ...messages.map((message) =>
+      message.proposal?.status === "pending" ? message.proposal : null,
+    ),
+    liveProposal,
+  ].findLast((proposal) => proposal !== null && !decided.has(proposal.id));
+  const question = waiting
+    ? t("chats.folders.approval.announcement", { summary: waiting.summary })
+    : "";
+  // One step behind: a region that arrives with its text is not read out.
+  const [announced, setAnnounced] = useState("");
+  useEffect(() => setAnnounced(question), [question]);
 
   const offersFolders = config.data?.features.local_folders === true && botId === KI_CHAT_ID;
   const grants = useQuery({
@@ -249,6 +259,13 @@ export function ConversationPane({
       text,
       files,
       ...(folderChoice && { folderChoice }),
+      // The composer is free for the next message. What the person wrote or
+      // attached while this one was on its way belongs to that.
+      onAccepted: () => {
+        setText((current) => (current === text ? "" : current));
+        setFiles((current) => current.filter((file) => !files.includes(file)));
+        clearRefusals();
+      },
     });
   };
 
@@ -267,20 +284,23 @@ export function ConversationPane({
     }
   };
 
+  // The card goes once the server has the decision. Refused (another answer
+  // still running, no credits, no connection), it stays and can be pressed again.
   const markDecided = (id: string) => setDecided((current) => new Set(current).add(id));
 
-  const confirm = (runId: string, proposal: ProposalCard) => {
-    markDecided(proposal.id);
+  const confirm = async (runId: string, proposal: ProposalCard) => {
     stickToEnd.current = true;
     setSent({
       text: t("chats.folders.approval.confirmed", { summary: proposal.summary }),
       attachments: [],
     });
-    void turn.confirm({
+    const { error } = await turn.confirm({
       runId,
       proposalId: proposal.id,
       folderChoice: folderChoice ?? { folders: [], mode: "ask" },
+      onAccepted: () => markDecided(proposal.id),
     });
+    if (error?.code === ALREADY_DECIDED) markDecided(proposal.id);
   };
 
   const dismiss = async (runId: string, proposal: ProposalCard, change: boolean) => {
@@ -289,12 +309,10 @@ export function ConversationPane({
     try {
       await turn.dismiss(runId, proposal.id);
       markDecided(proposal.id);
-      if (change) {
-        setText((current) => current || t("chats.folders.approval.changeHint"));
-        setFocusKey((key) => key + 1);
-      }
-    } catch {
-      setDecideFailed(proposal.id);
+      if (change) setText((current) => current || t("chats.folders.approval.changeHint"));
+    } catch (error) {
+      if (isApiError(error) && error.code === ALREADY_DECIDED) markDecided(proposal.id);
+      else setDecideFailed(proposal.id);
     } finally {
       setDeciding(false);
     }
@@ -305,12 +323,13 @@ export function ConversationPane({
       <ApprovalCard
         proposal={proposal}
         folderLabel={labelOf(proposal.grant)}
-        decidable={runId != null && !streaming}
+        decidable={runId != null}
         busy={deciding || streaming}
         error={decideFailed === proposal.id}
-        onConfirm={() => runId != null && confirm(runId, proposal)}
+        onConfirm={() => runId != null && void confirm(runId, proposal)}
         onChange={() => runId != null && void dismiss(runId, proposal, true)}
         onDismiss={() => runId != null && void dismiss(runId, proposal, false)}
+        onFocusLost={() => setFocusKey((key) => key + 1)}
       />
     );
 
@@ -404,14 +423,15 @@ export function ConversationPane({
                     </li>
                     <li className={styles.item}>
                       <LiveAnswerView state={turn.state} botName={botName} fileName={fileName} />
-                      {turn.state.pendingApproval !== null &&
-                        !streaming &&
-                        approvalCard(turn.state.pendingApproval, turn.state.runId)}
+                      {liveProposal !== null && approvalCard(liveProposal, turn.state.runId)}
                     </li>
                   </>
                 )}
               </ol>
             )}
+          </div>
+          <div role="status" className={styles.srOnly}>
+            {announced}
           </div>
 
           {refused && (

@@ -362,6 +362,7 @@
       },
       "approval": {
         "title": "Der Chat fragt nach",
+        "announcement": "Der Chat fragt nach: {{summary}}",
         "run": "Ausführen",
         "change": "Ändern",
         "dismiss": "Ablehnen",

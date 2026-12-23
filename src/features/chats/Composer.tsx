@@ -87,7 +87,7 @@ export interface ComposerProps {
   busy: boolean;
   dragging: boolean;
   onSend: () => void;
-  /** A change moves the focus into the message box (e.g. after „Ändern“ on an approval card). */
+  /** A change moves the focus into the message box (e.g. from an approval card that went away). */
   focusKey?: number;
 }
 

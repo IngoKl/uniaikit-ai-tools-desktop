@@ -245,6 +245,8 @@ export interface ChatTurnInput {
   files: readonly File[];
   /** Folders on this PC for the KI-Chat; none for any other chatbot. */
   folderChoice?: FolderChoice;
+  /** The server took the message; not called when it refuses it. */
+  onAccepted?: () => void;
 }
 
 export interface ApprovalInput {
@@ -252,6 +254,8 @@ export interface ApprovalInput {
   runId: string;
   proposalId: string;
   folderChoice: FolderChoice;
+  /** The server took the decision; not called when it refuses it. */
+  onAccepted?: () => void;
 }
 
 /**
@@ -335,6 +339,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
             signal,
           }),
         );
+        input.onAccepted?.();
         // The list shows the new title and order while the answer streams.
         refresh();
         return run;
@@ -362,6 +367,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
             signal,
           }),
         );
+        input.onAccepted?.();
         refresh();
         if (!("run" in data)) throw new Error("approval answered without a run");
         return data.run as Run;
@@ -372,16 +378,20 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
   /** Dismisses an approval card; nothing runs. */
   const dismiss = useCallback(
     async (runId: string, proposalId: string) => {
-      await unwrap(
-        api.POST("/api/v1/runs/{run_id}/approvals/", {
-          params: {
-            path: { run_id: runId },
-            header: { "Idempotency-Key": crypto.randomUUID() },
-          },
-          body: { proposal_id: proposalId, decision: "dismiss" },
-        }),
-      );
-      refresh();
+      try {
+        await unwrap(
+          api.POST("/api/v1/runs/{run_id}/approvals/", {
+            params: {
+              path: { run_id: runId },
+              header: { "Idempotency-Key": crypto.randomUUID() },
+            },
+            body: { proposal_id: proposalId, decision: "dismiss" },
+          }),
+        );
+      } finally {
+        // Also when refused: it may have been decided somewhere else.
+        refresh();
+      }
     },
     [api, refresh],
   );

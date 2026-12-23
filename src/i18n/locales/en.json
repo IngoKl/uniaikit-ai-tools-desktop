@@ -362,6 +362,7 @@
       },
       "approval": {
         "title": "The Chat Asks First",
+        "announcement": "The chat asks first: {{summary}}",
         "run": "Run",
         "change": "Change",
         "dismiss": "Decline",

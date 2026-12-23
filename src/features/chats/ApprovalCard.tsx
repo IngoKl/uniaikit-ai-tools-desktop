@@ -25,7 +25,7 @@ import {
   EditRegular,
   WarningRegular,
 } from "@fluentui/react-icons";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProposalCard } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
@@ -71,11 +71,6 @@ const useStyles = makeStyles({
     ":hover:active": {
       backgroundColor: tokens.colorStatusDangerBackground3Pressed,
       color: tokens.colorNeutralForegroundOnBrand,
-    },
-
-    ":disabled, :disabled:hover": {
-      backgroundColor: tokens.colorNeutralBackgroundDisabled,
-      color: tokens.colorNeutralForegroundDisabled,
     },
   },
   title: { margin: 0, fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
@@ -249,11 +244,14 @@ export interface ApprovalCardProps {
   folderLabel: string | undefined;
   /** No run to decide on (another person's turn): the buttons are left out. */
   decidable: boolean;
+  /** A decision is on its way, or an answer is being written: the buttons wait. */
   busy: boolean;
   error: boolean;
   onConfirm: () => void;
   onChange: () => void;
   onDismiss: () => void;
+  /** The card went away with the focus in it, so the focus needs a new place. */
+  onFocusLost: () => void;
 }
 
 export function ApprovalCard({
@@ -265,14 +263,27 @@ export function ApprovalCard({
   onConfirm,
   onChange,
   onDismiss,
+  onFocusLost,
 }: ApprovalCardProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const titleId = useId();
+  const cardRef = useRef<HTMLElement>(null);
+  const onFocusLostRef = useRef(onFocusLost);
+  onFocusLostRef.current = onFocusLost;
+  // A layout effect cleans up while the card is still in the document, so the
+  // focus can still be found in it.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    return () => {
+      if (card?.contains(document.activeElement)) onFocusLostRef.current();
+    };
+  }, []);
   const destructive = proposal.effect === "destructive";
   const trash = proposal.tool === "delete_files";
   return (
     <section
+      ref={cardRef}
       className={mergeClasses(styles.card, destructive && styles.destructive)}
       aria-labelledby={titleId}
     >
@@ -311,18 +322,18 @@ export function ApprovalCard({
         <div className={styles.actions}>
           <Button
             appearance="primary"
-            className={destructive ? styles.dangerButton : undefined}
+            className={destructive && !busy ? styles.dangerButton : undefined}
             icon={destructive ? <DeleteRegular /> : <CheckmarkRegular />}
-            disabled={busy}
+            disabledFocusable={busy}
             onClick={onConfirm}
           >
             {proposal.action ||
               t(trash ? "chats.folders.approval.trash" : "chats.folders.approval.run")}
           </Button>
-          <Button icon={<EditRegular />} disabled={busy} onClick={onChange}>
+          <Button icon={<EditRegular />} disabledFocusable={busy} onClick={onChange}>
             {t("chats.folders.approval.change")}
           </Button>
-          <Button icon={<DismissRegular />} disabled={busy} onClick={onDismiss}>
+          <Button icon={<DismissRegular />} disabledFocusable={busy} onClick={onDismiss}>
             {t("chats.folders.approval.dismiss")}
           </Button>
         </div>
