@@ -143,7 +143,7 @@
     "credits_other": "{{credits}} credits used"
   },
   "toolFolders": {
-    "legend": "Folders",
+    "legend": "Process Whole Folders",
     "privacy": "Folder paths and file contents stay on your PC; only the files you run are sent to {{host}}.",
     "input": "Input Folder",
     "output": "Output Folder",

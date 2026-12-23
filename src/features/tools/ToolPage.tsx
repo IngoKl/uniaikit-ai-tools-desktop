@@ -200,6 +200,7 @@ function ToolRunner({
                 maxFileBytes={maxFileBytes}
                 extensions={zone.extensions}
                 busy={running}
+                blocksRun={runBlocked && !selection.loading}
               />
               {needsOutput && (
                 <MessageBar intent="warning">

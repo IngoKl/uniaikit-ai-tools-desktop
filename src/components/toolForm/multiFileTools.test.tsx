@@ -128,9 +128,10 @@ describe("a tool that takes several files", () => {
     offerMultiFileTools();
     const { router } = await renderApp({ path: "/tools/documentcomparison-v1" });
     await documentGroup("Dokument B (Vergleichsdokument) *");
-    expect(screen.queryByRole("group", { name: "Eingabeordner" })).not.toBeInTheDocument();
+    const folders = "Ganze Ordner verarbeiten";
+    expect(screen.queryByRole("button", { name: folders })).not.toBeInTheDocument();
 
     await router.navigate({ to: "/tools/$toolId", params: { toolId: "kursfeedback-v1" } });
-    expect(await screen.findByRole("group", { name: "Eingabeordner" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: folders })).toBeVisible();
   });
 });

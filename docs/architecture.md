@@ -230,7 +230,11 @@ contract change: the types come from `Tool.accepts.files`, the limits from
 `accepts.files.max_count` and `config.upload`. It works for any tool that
 accepts files and returns result files; the platform's literature renamer is
 the first. A tool that asks for several different documents has no folder
-pickers (`folderZone`): a folder does not say which file is which.
+pickers (`folderZone`): a folder does not say which file is which. The
+pickers wait in the disclosure „Ganze Ordner verarbeiten“, so the options and
+„Ausführen“ stay close to the files; it opens by itself when a folder is in
+use, also one remembered from last time, and when the folders keep a run from
+starting.
 
 - **Where it lives.** `src-tauri/src/tool_folders.rs` (picking, listing,
   reading, the folders' relation, remembering), `src/features/tools/folders/`
