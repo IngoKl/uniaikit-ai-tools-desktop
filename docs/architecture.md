@@ -144,13 +144,38 @@ lost answer repeats the request instead of sending a second one
 app. Key points changed after the platform kept the first version are not
 saved, and the wrap-up says so.
 
-Leaving a view ends its state and the stream it reads; the platform finishes
-the run. What only this app can finish outlives the view in a provider in the
-shell, until sign-out: the drafts and analysis runs of Meetings
-(`features/meetings/session.tsx`), Nib's conversation with the answer on its
-way (`features/nib/session.tsx`; the platform keeps no copy of it), and the
-folders of a KI-Chat with its running turn (`features/chats/session.tsx`; the
-platform reaches them only through the app).
+Queries load again in the background (when the window comes to the front, after
+a run). When that fails, the view keeps what it shows: it puts an error in the
+place of its content only while there is no data (`data === undefined`, not
+`isError`), so a dropped connection never takes a form or a result away. A load
+the person asks for says when it fails: „Weitere laden“ below a list, the next
+flashcards once those at hand are rated, „Erneut prüfen“ in the Lernbegleitung.
+
+A tool page goes on while the person is in another view
+(`app/keptViews.tsx`): it is mounted above the router, one page per tool, and
+only shown in its place. The filled-in form, an upload, a run, a folder batch
+and the result are as they were left, until the person signs out or quits. When
+the platform changes the tool meanwhile, the form keeps what still has a place
+in it (`fitDraft`).
+
+A run belongs to the platform, not to the view that started it
+(`runs/useStreamedRun.ts`). Leaving the view ends only the reading: a request
+still on its way, with its files, is let through, and the run is in Verlauf.
+While the platform cannot be reached the reader waits, and the view says so
+(„Verbindung wird wiederhergestellt …“); only answers of the platform that
+bring nothing new use its attempts up. A run the reader has to give up is not
+called failed: the view says that it goes on and offers Verlauf. Stopp asks
+the platform, also for a run whose request is still on its way, and the run is
+over when its stream says so; a Stopp that did not get through says so and can
+be pressed again.
+
+Leaving any other view ends its state and the stream it reads. What only this
+app can finish outlives the view in a provider in the shell, until sign-out:
+the drafts and analysis runs of Meetings (`features/meetings/session.tsx`),
+Nib's conversation with the answer on its way (`features/nib/session.tsx`; the
+platform keeps no copy of it), and the folders of a KI-Chat with its running
+turn (`features/chats/session.tsx`; the platform reaches them only through the
+app).
 
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
@@ -159,6 +184,13 @@ a file that cannot be used is refused at once with its name and the reason
 in an alert, never kept to fail at submit. Next to the zone and the
 composer one line says which instance the files go to, by host name, and
 that the model processes them there.
+
+A tool may name its uploads (`Tool.accepts.files.slots`). It then takes files
+only there, each as `files[<slot>]`; plain `files` is for a tool without
+slots (`buildRunForm`). `fileZones` in `components/toolForm/model.ts` turns
+the slots into the form: a single slot takes any number of files and looks
+like the zone of every other tool; several slots are different documents (an
+original and the version to compare) and get a named zone each, for one file.
 
 A link the core refuses (not http, https or mailto) or cannot open says so in
 a toast (`useOpenExternal`, `components/OpenLink.tsx`); a failure while the
@@ -254,7 +286,12 @@ result files (`RunResult.files`) into the output folder. It needs no
 contract change: the types come from `Tool.accepts.files`, the limits from
 `accepts.files.max_count` and `config.upload`. It works for any tool that
 accepts files and returns result files; the platform's literature renamer is
-the first.
+the first. A tool that asks for several different documents has no folder
+pickers (`folderZone`): a folder does not say which file is which. The
+pickers wait in the disclosure „Ganze Ordner verarbeiten“, so the options and
+„Ausführen“ stay close to the files; it opens by itself when a folder is in
+use, also one remembered from last time, and when the folders keep a run from
+starting.
 
 - **Where it lives.** `src-tauri/src/tool_folders.rs` (picking, listing,
   reading, the folders' relation, remembering), `src/features/tools/folders/`
@@ -272,7 +309,8 @@ the first.
   and temporary files (`.x`, `~$x`, `Thumbs.db`, `desktop.ini`, the hidden
   and system attributes) are counted, not listed. A link or junction is
   never followed and is reported as skipped, as is a folder below the eighth
-  level, which the page and the summary name as not searched.
+  level, which the page and the summary name as not searched. The folder is
+  listed again each time the page is opened.
 - **Limits and parts.** A file over `config.upload.max_file_bytes` is left
   out by name. The rest is split into runs of at most
   `min(accepts.files.max_count, upload.max_files_per_run)` files and run one
@@ -283,10 +321,14 @@ the first.
   Teilen ausführen“. Several parts need an output folder (the results of the
   earlier parts have nowhere else to go). A part that fails stops the batch:
   the next would most likely fail the same way and be charged again; what was
-  written stays, the files not sent are named.
+  written stays, and so do the texts of the finished runs on the page; the
+  files not sent are named.
 - **Stopping.** „Stopp“ ends the batch after the current step. While a part's
   files are read, nothing of that part is sent; while its run goes, the run
   is canceled.
+- **Leaving the page.** The batch goes on, and its summary is there when the
+  person comes back. Signing out or quitting ends it: a run already sent
+  finishes on the platform, later parts are not sent.
 - **Writing.** For each result file the core makes a place in the output
   folder (`tool_folder_target`): the server's file name reduced to its last
   part with `files::sanitize_file_name` (no directories, reserved characters

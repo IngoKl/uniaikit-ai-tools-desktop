@@ -84,7 +84,7 @@ export function ChatbotPicker() {
       <PageHeader title={t("chats.newChat")} lead={t("chats.pickLead", { platform })} />
       {chatbots.isPending ? (
         <Spinner label={t("app.loading")} />
-      ) : chatbots.isError ? (
+      ) : chatbots.data === undefined ? (
         <ErrorState error={chatbots.error} onRetry={() => void chatbots.refetch()} />
       ) : chatbots.data.length === 0 ? (
         <Body1 className={styles.note}>{t("chats.noBots")}</Body1>

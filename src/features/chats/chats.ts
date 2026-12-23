@@ -336,8 +336,8 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
           conversationId = conversation.id;
           refresh();
           if (folderChoice !== undefined) chooseFolders(conversationId, () => folderChoice);
-          // The person went elsewhere meanwhile: do not pull them back.
-          signal.throwIfAborted();
+          // The person went elsewhere meanwhile: the message is still sent,
+          // but do not pull them back.
           if (!left.current) onCreated(conversationId);
         }
         const { run } = await unwrap(

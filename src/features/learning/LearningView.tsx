@@ -57,10 +57,13 @@ export function learningTitle(state: LearningAssistantState | undefined, fallbac
 function NotSetUp({
   state,
   title,
+  error,
   onCheck,
 }: {
   state: LearningAssistantState;
   title: string;
+  /** Why the last check failed, or `null`. */
+  error: unknown;
   onCheck: () => void;
 }) {
   const styles = useStyles();
@@ -69,6 +72,7 @@ function NotSetUp({
   return (
     <Surface className={styles.setup} aria-label={t("learning.setup.title")}>
       <Body1>{t("learning.setup.body", { name: title })}</Body1>
+      {error !== null && <ErrorState error={error} />}
       <div className={styles.actions}>
         <Button
           appearance="primary"
@@ -138,9 +142,9 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
   };
 
   if (state.isPending) return <Spinner label={t("app.loading")} />;
-  if (state.isError) {
-    // Refused for the person (switched off): the server's sentence, nothing to retry.
-    const refused = isApiError(state.error) && state.error.status === 403;
+  // Refused for the person (switched off): the server's sentence, nothing to retry.
+  const refused = isApiError(state.error) && state.error.status === 403;
+  if (refused || state.data === undefined) {
     return (
       <div className={styles.root}>
         <PageHeader title={title} />
@@ -159,7 +163,12 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
     return (
       <div className={styles.root}>
         <PageHeader title={title} lead={t("learning.setup.lead")} />
-        <NotSetUp state={data} title={title} onCheck={() => void state.refetch()} />
+        <NotSetUp
+          state={data}
+          title={title}
+          error={state.error}
+          onCheck={() => void state.refetch()}
+        />
       </div>
     );
   }

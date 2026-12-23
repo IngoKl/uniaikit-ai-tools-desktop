@@ -131,7 +131,7 @@ export function CoursePage({
     void navigate({ to: "/kurse/$courseId/$stepId", params: { courseId, stepId } });
 
   if (course.isPending) return <Spinner label={t("courses.courseLoading")} />;
-  if (course.isError) {
+  if (course.data === undefined) {
     return (
       <div className={styles.root}>
         <Button
@@ -602,7 +602,7 @@ function Results({ courseId }: { courseId: string }) {
         </span>
       ) : results.isPending ? (
         <Spinner size="tiny" label={t("courses.results.loading")} />
-      ) : results.isError ? (
+      ) : results.data === undefined ? (
         <ErrorState error={results.error} onRetry={() => void results.refetch()} />
       ) : rows.length === 0 ? (
         <Body1 className={styles.muted}>{t("courses.results.none")}</Body1>

@@ -19,6 +19,7 @@ import type { RunEventToolRequest } from "@/api/types";
 import { useServices } from "@/app/services";
 import { desktopAgentErrorMessage } from "@/lib/errorMessage";
 import type { AgentInkLine } from "@/platform/bridge";
+import { interruptionText } from "@/runs/interruptionText";
 import { refuseTool, SCREEN_ACT, SCREEN_GRANT } from "@/runs/refuseTool";
 import { useStreamedRun } from "@/runs/useStreamedRun";
 
@@ -133,6 +134,8 @@ export function useDesktopAgentTurn() {
   );
 
   const { state, start, cancel, reset } = useStreamedRun({ onToolRequest });
+  // Only this view answers the turn's calls: without it the turn would wait in vain.
+  useEffect(() => () => void cancel(), [cancel]);
 
   const begin = useCallback(
     /**
@@ -256,6 +259,10 @@ export function useDesktopAgentTurn() {
     action: lastActivity,
     /** The server's phase of the turn (`looking`, `acting`, …), open set. */
     progress: state.progress?.label ?? null,
+    /** Says that the turn is being stopped or the platform is out of reach, else `null`. */
+    interruption: interruptionText(t, state),
+    /** Stopp did not reach the platform; it can be pressed again. */
+    stopFailed: state.cancelError !== null,
     steps: state.activity.length,
     log: state.activity,
     /** Where a finished turn's time went (the `timing` event); `null` until it comes. */

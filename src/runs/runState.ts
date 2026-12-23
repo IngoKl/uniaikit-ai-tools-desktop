@@ -40,6 +40,14 @@ export interface RunState {
   creditBalance: string | null;
   /** Where a Nibdive turn's time went (`timing`, numbers only); `null` for other runs. */
   timing: Omit<RunEventTiming, "type"> | null;
+  /** The person asked to stop; the run ends when the platform says so. */
+  canceling: boolean;
+  /** Why the platform could not be told to stop; the run goes on and can be stopped again. */
+  cancelError: RunError | null;
+  /** The connection to the platform is gone and being restored; the run goes on meanwhile. */
+  reconnecting: boolean;
+  /** With `failed`: only following the run failed; it goes on at the platform. */
+  stillRunning: boolean;
 }
 
 /**
@@ -67,6 +75,10 @@ export const initialRunState: RunState = {
   creditsCharged: null,
   creditBalance: null,
   timing: null,
+  canceling: false,
+  cancelError: null,
+  reconnecting: false,
+  stillRunning: false,
 };
 
 export type RunAction =
@@ -75,8 +87,14 @@ export type RunAction =
   | { type: "event"; event: RunEvent }
   /** A step this app took itself, e.g. a local folder call it ran. */
   | { type: "localActivity"; text: string }
+  | { type: "canceling" }
+  /** `error` is `null` for a run of a kind that cannot be stopped. */
+  | { type: "cancelFailed"; error: RunError | null }
+  | { type: "connection"; lost: boolean }
   /** The request or the stream failed outside the event protocol. */
   | { type: "failed"; error: RunError }
+  /** Following a run that goes on at the platform failed. */
+  | { type: "lost"; error: RunError }
   | { type: "reset" };
 
 const NON_FINAL_PHASES: readonly RunPhase[] = ["queued", "running"];
@@ -120,6 +138,9 @@ export function runStateFromRun(run: Run): RunState {
   };
 }
 
+/** What only a running run has. */
+const settled = { progress: null, canceling: false, cancelError: null, reconnecting: false };
+
 function applyEvent(state: RunState, event: RunEvent): RunState {
   switch (event.type) {
     case "status":
@@ -155,7 +176,7 @@ function applyEvent(state: RunState, event: RunEvent): RunState {
       return {
         ...state,
         phase: event.status,
-        progress: null,
+        ...settled,
         creditsCharged: event.credits_charged ?? null,
         creditBalance: event.credit_balance ?? null,
       };
@@ -180,8 +201,18 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return applyEvent(state, action.event);
     case "localActivity":
       return { ...state, activity: withActivity(state.activity, action.text) };
+    case "canceling":
+      return isRunActive(state.phase) ? { ...state, canceling: true, cancelError: null } : state;
+    case "cancelFailed":
+      return isRunActive(state.phase)
+        ? { ...state, canceling: false, cancelError: action.error }
+        : state;
+    case "connection":
+      return { ...state, reconnecting: action.lost };
     case "failed":
-      return { ...state, phase: "failed", progress: null, error: action.error };
+      return { ...state, ...settled, phase: "failed", error: action.error };
+    case "lost":
+      return { ...state, ...settled, phase: "failed", error: action.error, stillRunning: true };
     case "reset":
       return initialRunState;
   }

@@ -506,6 +506,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
       </div>
     );
   }
+  // Loaded again only for the next cards: those at hand are rated by then.
   if (session.isError) {
     return (
       <div className={styles.root}>

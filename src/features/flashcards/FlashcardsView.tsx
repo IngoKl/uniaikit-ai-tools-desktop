@@ -183,7 +183,7 @@ function DeckList() {
         title={t("flashcards.title")}
         lead={t("flashcards.lead")}
         actions={
-          decks.isSuccess && decks.data.decks.length > 0 ? (
+          decks.data !== undefined && decks.data.decks.length > 0 ? (
             <Button
               appearance="primary"
               onClick={() => void navigate({ to: "/karteikarten", search: { today: true } })}
@@ -196,7 +196,7 @@ function DeckList() {
       {openError !== null && <ErrorState error={openError} />}
       {decks.isPending ? (
         <Spinner label={t("flashcards.loading")} />
-      ) : decks.isError ? (
+      ) : decks.data === undefined ? (
         <ErrorState error={decks.error} onRetry={() => void decks.refetch()} />
       ) : decks.data.decks.length === 0 ? (
         <EmptyState

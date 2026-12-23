@@ -1,5 +1,5 @@
 import { screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import type { TFunction } from "i18next";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -56,6 +56,13 @@ const sorted = (files: FakeToolFolder["files"] = []): FakeToolFolder => ({
   files,
 });
 
+/** Opens the folder pickers and picks the folder with the files to rename. */
+async function pickInput(user: UserEvent) {
+  await user.click(await screen.findByRole("button", { name: "Ganze Ordner verarbeiten" }));
+  await user.click(await screen.findByRole("button", { name: "Ordner wählen" }));
+  await screen.findByText(/2 passende Dateien/);
+}
+
 /** The renamer run on an input folder, without an output folder: the result is saved by hand. */
 async function runRenamer(output: FakeToolFolder, formats?: SaveFormat[][]) {
   const toolFolders = createFakeToolFolders({
@@ -70,8 +77,7 @@ async function runRenamer(output: FakeToolFolder, formats?: SaveFormat[][]) {
       return offered[0] ?? null;
     },
   });
-  await user.click(await screen.findByRole("button", { name: "Ordner wählen" }));
-  await screen.findByText(/2 passende Dateien/);
+  await pickInput(user);
   await user.click(screen.getByRole("button", { name: "Ausführen" }));
   const result = await screen.findByRole("region", { name: "Ergebnis" });
   await within(result).findByRole("list", { name: "Dateien des Ergebnisses" });
@@ -148,8 +154,7 @@ describe("a files result", () => {
     });
     const user = userEvent.setup();
     await renderApp({ path: "/tools/rename-literature-v1", toolFolders });
-    await user.click(await screen.findByRole("button", { name: "Ordner wählen" }));
-    await screen.findByText(/2 passende Dateien/);
+    await pickInput(user);
     await user.click(screen.getByRole("button", { name: "Ausführen" }));
     const result = await screen.findByRole("region", { name: "Ergebnis" });
 
@@ -167,8 +172,7 @@ describe("a files result", () => {
     });
     const user = userEvent.setup();
     const { saveFile } = await renderApp({ path: "/tools/rename-literature-v1", toolFolders });
-    await user.click(await screen.findByRole("button", { name: "Ordner wählen" }));
-    await screen.findByText(/2 passende Dateien/);
+    await pickInput(user);
     await user.click(screen.getByRole("button", { name: "Ausführen" }));
     const result = await screen.findByRole("region", { name: "Ergebnis" });
 

@@ -14,6 +14,7 @@ import type {
   Run,
   Tool,
 } from "@/api/types";
+import { multiFileTools } from "./multiFileTools";
 
 export const clientConfig: ClientConfig = {
   success: true,
@@ -111,9 +112,9 @@ export const imageTool: Tool = {
 };
 
 /**
- * A tool that takes several files and returns each under a new name
- * (`RunResult.files`), like the platform's literature renamer. It takes at
- * most three files per run, so a folder of more needs parts.
+ * A tool that takes several files in one repeated slot and returns each under
+ * a new name (`RunResult.files`), like the platform's literature renamer. It
+ * takes at most three files per run, so a folder of more needs parts.
  */
 export const renameTool: Tool = {
   id: "rename-literature-v1",
@@ -123,7 +124,14 @@ export const renameTool: Tool = {
   activity: "auswerten",
   tags: ["Auswerten", "Dateien"],
   icon: { kind: "emoji", value: "🗂️" },
-  accepts: { text: false, files: { extensions: [".pdf"], max_count: 3 } },
+  accepts: {
+    text: false,
+    files: {
+      extensions: [".pdf"],
+      max_count: 3,
+      slots: [{ name: "file_upload", label: "Literatur", required: true, extensions: [".pdf"] }],
+    },
+  },
   fields: [
     {
       name: "pattern",
@@ -151,7 +159,7 @@ export const agenticTool: Tool = {
   web_url: null,
 };
 
-/** The tools every test of the catalog knows; `imageTool` and `agenticTool` come on top in the mock. */
+/** The tools every test of the catalog knows; the mock offers a few more on top. */
 export const tools: Tool[] = [
   {
     id: "summary-v1",
@@ -251,7 +259,9 @@ export const sampleAnswer = [
 ];
 
 export function sampleRun(id: string, toolId: string): Run {
-  const tool = [...tools, imageTool, agenticTool, renameTool].find((t) => t.id === toolId);
+  const tool = [...tools, imageTool, agenticTool, renameTool, ...multiFileTools].find(
+    (t) => t.id === toolId,
+  );
   return {
     id,
     kind: "tool",

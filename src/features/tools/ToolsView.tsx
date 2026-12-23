@@ -107,7 +107,8 @@ export function ToolsView() {
   const [group, setGroup] = useState<string>(ALL);
 
   if (catalog.isPending) return <Spinner label={t("app.loading")} />;
-  if (catalog.isError)
+  // A failed refetch keeps the list, the search and the filter.
+  if (catalog.data === undefined)
     return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
 
   const { tools, groups, groupBy } = catalog.data;

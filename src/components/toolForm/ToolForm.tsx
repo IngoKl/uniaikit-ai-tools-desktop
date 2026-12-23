@@ -6,6 +6,7 @@
  */
 import {
   Button,
+  Caption1,
   Checkbox,
   Dropdown,
   Field as FluentField,
@@ -18,25 +19,42 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { PlayRegular, StopRegular } from "@fluentui/react-icons";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Field, Tool } from "@/api/types";
 import { formatBytes } from "@/lib/format";
 import { visuallyHidden } from "../visuallyHidden";
 import { FileDropZone } from "./FileDropZone";
 import {
-  acceptsFiles,
   type FieldValues,
   type FormDraft,
   type FormProblem,
   fieldKind,
+  fileZones,
   validateDraft,
+  withZoneFiles,
+  zoneFiles,
 } from "./model";
 
 const useStyles = makeStyles({
   form: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
   actions: { display: "flex", gap: tokens.spacingHorizontalS },
   group: { border: "none", margin: 0, padding: 0, minWidth: 0 },
+  slot: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalS,
+    border: "none",
+    margin: 0,
+    padding: 0,
+    minWidth: 0,
+  },
+  slotLabel: {
+    padding: 0,
+    marginBottom: tokens.spacingVerticalXS,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  slotError: { color: tokens.colorPaletteRedForeground1 },
   // The Field above already shows the label; the legend names the group for screen readers.
   srOnly: visuallyHidden,
 });
@@ -86,7 +104,9 @@ export function ToolForm({
   const problemText = (problem: FormProblem): string => {
     switch (problem.kind) {
       case "missing_input":
-        return t("form.needInput");
+        return t(tool.accepts.text ? "form.needInput" : "form.needFile");
+      case "missing_file":
+        return t("form.needFile");
       case "required":
         return t("form.required");
       case "too_many_files":
@@ -106,7 +126,12 @@ export function ToolForm({
     const problem = problems.find((p) => p.kind === "required" && p.field === name);
     return problem ? problemText(problem) : undefined;
   };
-  const inputProblems = showProblems ? problems.filter((p) => p.kind !== "required") : [];
+  // A missing document is named at its own zone.
+  const inputProblems = showProblems
+    ? problems.filter((p) => p.kind !== "required" && p.kind !== "missing_file")
+    : [];
+  const missingFile = (slot: string | null) =>
+    showProblems && problems.some((p) => p.kind === "missing_file" && p.slot === slot);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -119,8 +144,17 @@ export function ToolForm({
     onRun(draft);
   };
 
+  // Strg+Eingabe runs the tool from every field of the form, as on the web.
+  const runByKey = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    if (event.nativeEvent.isComposing || event.repeat || running || runBlocked) return;
+    event.preventDefault();
+    event.currentTarget.requestSubmit();
+  };
+  const runText = runLabel ?? t("form.run");
+
   return (
-    <form className={styles.form} onSubmit={submit} noValidate>
+    <form className={styles.form} onSubmit={submit} onKeyDown={runByKey} noValidate>
       {tool.accepts.text && !fieldsOnly && (
         <FluentField label={t("form.text")}>
           <Textarea
@@ -133,15 +167,37 @@ export function ToolForm({
         </FluentField>
       )}
 
-      {acceptsFiles(tool) && !fieldsOnly && (
-        <FileDropZone
-          files={draft.files}
-          extensions={tool.accepts.files.extensions}
-          maxCount={tool.accepts.files.max_count}
-          maxBytes={maxFileBytes}
-          onChange={(files) => onDraftChange({ ...draft, files })}
-        />
-      )}
+      {!fieldsOnly &&
+        fileZones(tool).map((zone) => {
+          const dropZone = (
+            <FileDropZone
+              key={zone.slot}
+              single={zone.label !== null}
+              files={zoneFiles(draft.files, zone)}
+              extensions={zone.extensions}
+              maxCount={zone.maxCount}
+              maxBytes={maxFileBytes}
+              onChange={(files) =>
+                onDraftChange({ ...draft, files: withZoneFiles(draft.files, zone, files) })
+              }
+            />
+          );
+          if (zone.label === null) return dropZone;
+          return (
+            <fieldset key={zone.slot} className={styles.slot}>
+              <legend className={styles.slotLabel}>
+                {zone.label}
+                {zone.required ? " *" : ""}
+              </legend>
+              {dropZone}
+              {missingFile(zone.slot) && (
+                <Caption1 role="alert" className={styles.slotError}>
+                  {t("form.needFile")}
+                </Caption1>
+              )}
+            </fieldset>
+          );
+        })}
 
       {!fieldsOnly && inputExtras}
 
@@ -163,9 +219,17 @@ export function ToolForm({
         />
       ))}
 
+      {/* The buttons take each other's place under the pointer: the second click of a
+          double-click (`detail` 2) was not meant for the other one. */}
       <div className={styles.actions}>
         {running ? (
-          <Button icon={<StopRegular />} onClick={onCancel} disabled={onCancel === undefined}>
+          <Button
+            icon={<StopRegular />}
+            onClick={(event) => {
+              if (event.detail <= 1) onCancel?.();
+            }}
+            disabled={onCancel === undefined}
+          >
             {t("form.stop")}
           </Button>
         ) : (
@@ -173,9 +237,14 @@ export function ToolForm({
             type="submit"
             appearance="primary"
             icon={<PlayRegular />}
+            onClick={(event) => {
+              if (event.detail > 1) event.preventDefault();
+            }}
             disabledFocusable={runBlocked}
+            aria-keyshortcuts="Control+Enter"
+            title={t("form.runShortcut", { label: runText })}
           >
-            {runLabel ?? t("form.run")}
+            {runText}
           </Button>
         )}
       </div>
@@ -193,6 +262,7 @@ export interface SchemaFieldProps {
 /** One field of the server's form; an unknown type is a text field. */
 export function SchemaField({ field, values, onChange, error }: SchemaFieldProps) {
   const styles = useStyles();
+  const { t } = useTranslation();
   const value = values[field.name];
   const common = {
     label: field.label,
@@ -202,7 +272,8 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
     validationState: error ? ("error" as const) : ("none" as const),
   };
 
-  switch (fieldKind(field)) {
+  const kind = fieldKind(field);
+  switch (kind) {
     case "textarea":
       return (
         <FluentField {...common}>
@@ -229,6 +300,18 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
           />
         </FluentField>
       );
+    case "date":
+    case "time":
+      // Windows shows them as the person writes them; the value is ISO, which the platform reads.
+      return (
+        <FluentField {...common}>
+          <Input
+            type={kind}
+            value={typeof value === "string" ? value : ""}
+            onChange={(_, data) => onChange(field.name, data.value)}
+          />
+        </FluentField>
+      );
     case "boolean":
       return (
         <FluentField hint={common.hint} validationMessage={common.validationMessage}>
@@ -239,14 +322,18 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
           />
         </FluentField>
       );
-    case "select":
+    case "select": {
+      const selected = typeof value === "string" ? value : "";
       return (
         <FluentField {...common}>
-          <Select
-            value={typeof value === "string" ? value : ""}
-            onChange={(_, data) => onChange(field.name, data.value)}
-          >
+          <Select value={selected} onChange={(_, data) => onChange(field.name, data.value)}>
             {!field.required && <option value="" />}
+            {/* Without it the list would show its first option as if it were chosen. */}
+            {field.required && selected === "" && (
+              <option value="" disabled>
+                {t("form.choose")}
+              </option>
+            )}
             {(field.options ?? []).map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -255,6 +342,7 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
           </Select>
         </FluentField>
       );
+    }
     case "multiselect": {
       const selected = Array.isArray(value)
         ? value.filter((v): v is string => typeof v === "string")

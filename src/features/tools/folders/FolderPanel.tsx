@@ -1,12 +1,19 @@
 /**
  * The folder pickers of a tool page: an input folder next to the single
- * files, and an output folder for the result files.
+ * files, and an output folder for the result files. Most people run single
+ * files, so the pickers wait in a disclosure that opens by itself only when a
+ * folder is in use (the last ones are offered again) or keeps a run from
+ * starting.
  *
  * Info and controls sit on separate rows; every action is a button. The
  * listing shows what would be sent against the upload limits before anything
  * is sent. The core holds the paths; this view shows them and holds tokens.
  */
 import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
   Button,
   Caption1,
   Checkbox,
@@ -15,13 +22,14 @@ import {
   makeStyles,
   mergeClasses,
   Spinner,
-  Subtitle2,
   Text,
   tokens,
 } from "@fluentui/react-components";
 import { ArrowSyncRegular, DismissRegular, FolderOpenRegular } from "@fluentui/react-icons";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
+import { visuallyHidden } from "@/components/visuallyHidden";
 import type { ToolFolder, ToolFolderRole } from "@/platform/bridge";
 import { instanceHost } from "@/platform/instanceAddress";
 import { type BatchPlan, formatSize } from "./plan";
@@ -46,6 +54,8 @@ const useStyles = makeStyles({
   path: { overflowWrap: "anywhere" },
   controls: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
   names: { overflowWrap: "anywhere" },
+  // The disclosure's button shows the same words.
+  srOnly: visuallyHidden,
 });
 
 export interface FolderPanelProps {
@@ -58,6 +68,8 @@ export interface FolderPanelProps {
   extensions: readonly string[];
   /** A run is going: the pickers wait. */
   busy: boolean;
+  /** The folders, as they are, keep the run from starting: the person must see them. */
+  blocksRun: boolean;
 }
 
 export function FolderPanel({
@@ -67,12 +79,18 @@ export function FolderPanel({
   maxFileBytes,
   extensions,
   busy,
+  blocksRun,
 }: FolderPanelProps) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const { appInfo } = useServices();
   const { listing } = selection;
   const tooDeep = listing?.skipped.filter((entry) => entry.reason === "too_deep").length ?? 0;
+  const inUse = selection.input !== null || selection.output !== null;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (inUse || blocksRun) setOpen(true);
+  }, [inUse, blocksRun]);
 
   const choose = (role: ToolFolderRole) =>
     void selection.pick(
@@ -80,11 +98,9 @@ export function FolderPanel({
       t(role === "input" ? "toolFolders.dialogInput" : "toolFolders.dialogOutput"),
     );
 
-  return (
+  const pickers = (
     <fieldset className={styles.root} disabled={busy}>
-      <legend>
-        <Subtitle2>{t("toolFolders.legend")}</Subtitle2>
-      </legend>
+      <legend className={styles.srOnly}>{t("toolFolders.legend")}</legend>
 
       <Caption1 className={styles.info}>
         {t("toolFolders.privacy", { host: instanceHost(appInfo.platformUrl) })}
@@ -225,6 +241,19 @@ export function FolderPanel({
         </MessageBar>
       )}
     </fieldset>
+  );
+
+  return (
+    <Accordion
+      collapsible
+      openItems={open ? ["folders"] : []}
+      onToggle={() => setOpen((current) => !current)}
+    >
+      <AccordionItem value="folders">
+        <AccordionHeader>{t("toolFolders.legend")}</AccordionHeader>
+        <AccordionPanel>{pickers}</AccordionPanel>
+      </AccordionItem>
+    </Accordion>
   );
 }
 

@@ -244,7 +244,8 @@ export function CourseLearningPathView({
   const { t, i18n } = useTranslation();
   const path = useCourseLearningPath(courseId, true);
   if (path.isPending) return <Spinner label={t("courses.path.loading")} />;
-  if (path.isError) return <ErrorState error={path.error} onRetry={() => void path.refetch()} />;
+  if (path.data === undefined)
+    return <ErrorState error={path.error} onRetry={() => void path.refetch()} />;
   const data = path.data;
   const share = data.completion?.share ?? null;
   return (

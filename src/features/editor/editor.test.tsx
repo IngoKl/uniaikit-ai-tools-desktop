@@ -209,6 +209,28 @@ describe("Texteditor", () => {
     );
   });
 
+  it("says that the AI help could not be stopped, and leaves Stopp there", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.get(`${base}/api/v1/runs/:runId/events/`, () => new Promise<never>(() => {})),
+      http.post(`${base}/api/v1/runs/:runId/cancel/`, () =>
+        HttpResponse.json(
+          { success: false, error: "server_error", detail: "Kurz nicht erreichbar." },
+          { status: 503 },
+        ),
+      ),
+    );
+    const { text } = await openEditor();
+    await user.type(text, "Wir planen das Seminar.");
+    await user.click(await screen.findByRole("button", { name: /KI-Hilfe/ }));
+    const panel = await screen.findByRole("region", { name: "KI-Hilfe" });
+    await user.click(within(panel).getByRole("button", { name: "Weiterschreiben" }));
+
+    await user.click(await within(panel).findByRole("button", { name: "Stopp" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Kurz nicht erreichbar.");
+    expect(within(panel).getByRole("button", { name: "Stopp" })).toBeVisible();
+  });
+
   it("opens the AI help over the preview with the shortcut as with the button", async () => {
     const user = userEvent.setup();
     const { text } = await openEditor();

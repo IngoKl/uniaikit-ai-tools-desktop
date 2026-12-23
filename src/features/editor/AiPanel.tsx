@@ -40,8 +40,10 @@ import { useTranslation } from "react-i18next";
 import type { WritingHelp } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { useOpenExternal } from "@/components/OpenLink";
+import { StopFailed } from "@/components/RunResultView";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { creditCount, formatCredits } from "@/lib/format";
+import { interruptionText } from "@/runs/interruptionText";
 import { isRunActive } from "@/runs/runState";
 import { useToolRun } from "@/runs/useToolRun";
 import { insertText } from "./textInsert";
@@ -300,9 +302,11 @@ export const AiPanel = memo(function AiPanel({
   const errorText =
     state.error === null
       ? null
-      : state.error.code === "duplicate_request"
-        ? t("editor.ai.duplicate")
-        : runErrorMessage(t, state.error);
+      : state.stillRunning
+        ? t("result.stillRunning")
+        : state.error.code === "duplicate_request"
+          ? t("editor.ai.duplicate")
+          : runErrorMessage(t, state.error);
   const toolName = writingHelp.tool.name;
   const number = (count: number) => count.toLocaleString(i18n.language);
 
@@ -436,8 +440,9 @@ export const AiPanel = memo(function AiPanel({
               <MessageBarBody>{state.notices.join(" ")}</MessageBarBody>
             </MessageBar>
           )}
+          <StopFailed state={state} />
           {errorText !== null ? (
-            <MessageBar intent="error" role="alert">
+            <MessageBar intent={state.stillRunning ? "warning" : "error"} role="alert">
               <MessageBarBody>{errorText}</MessageBarBody>
             </MessageBar>
           ) : (
@@ -446,7 +451,12 @@ export const AiPanel = memo(function AiPanel({
                 <Text size={200} weight="semibold" className={styles.grow}>
                   {t("editor.ai.suggestion")}
                 </Text>
-                {busy && <Spinner size="extra-tiny" label={t("editor.ai.working")} />}
+                {busy && (
+                  <Spinner
+                    size="extra-tiny"
+                    label={interruptionText(t, state) ?? t("editor.ai.working")}
+                  />
+                )}
                 {!continuing && succeeded && (
                   <Switch
                     checked={showDiff}

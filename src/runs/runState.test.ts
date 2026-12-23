@@ -120,6 +120,44 @@ describe("runReducer", () => {
     expect(state.error?.code).toBe("network_error");
   });
 
+  it("knows that a run is being stopped until it is over", () => {
+    const running = fold([{ type: "start" }, { type: "accepted", runId: "r1" }]);
+    const stopping = fold([{ type: "canceling" }], running);
+    expect(stopping).toMatchObject({ phase: "queued", canceling: true });
+
+    const error = { code: "network_error", message: "" };
+    const refused = fold([{ type: "cancelFailed", error }], stopping);
+    expect(refused).toMatchObject({ phase: "queued", canceling: false, cancelError: error });
+    expect(fold([{ type: "canceling" }], refused).cancelError).toBeNull();
+
+    const over = fold([ev({ type: "done", status: "succeeded" })], refused);
+    expect(over).toMatchObject({ phase: "succeeded", canceling: false, cancelError: null });
+    // Too late to matter: the run has ended.
+    expect(fold([{ type: "canceling" }, { type: "cancelFailed", error }], over)).toEqual(over);
+  });
+
+  it("knows a lost connection from a run that failed", () => {
+    const running = fold([
+      { type: "start" },
+      { type: "accepted", runId: "r1" },
+      { type: "connection", lost: true },
+    ]);
+    expect(running).toMatchObject({ phase: "queued", reconnecting: true });
+    expect(fold([{ type: "connection", lost: false }], running).reconnecting).toBe(false);
+
+    const error = { code: "network_error", message: "" };
+    expect(fold([{ type: "lost", error }], running)).toMatchObject({
+      phase: "failed",
+      reconnecting: false,
+      stillRunning: true,
+    });
+    expect(fold([{ type: "failed", error }], running)).toMatchObject({
+      phase: "failed",
+      reconnecting: false,
+      stillRunning: false,
+    });
+  });
+
   it("starts fresh on a new run", () => {
     const finished = fold([{ type: "start" }, ev({ type: "delta", text: "alt" })]);
 

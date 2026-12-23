@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { networkError } from "./errors";
 import { createHttp, type FetchLike } from "./http";
-import { parseRunEvent, readRunEvents } from "./runEvents";
+import { defaultBackoffMs, parseRunEvent, readRunEvents } from "./runEvents";
 import type { RunEvent } from "./types";
 
 const URL_ = "https://platform.test/api/v1/runs/r1/events";
@@ -228,17 +228,75 @@ describe("readRunEvents", () => {
     expect(sleeps).not.toHaveBeenCalled();
   });
 
-  it("gives up after maxReconnects attempts without progress", async () => {
-    // The reader always gets the wrapped fetch from createHttp, which turns
-    // failures into network ApiErrors.
-    const http: FetchLike = vi.fn(async () => {
-      throw networkError(new TypeError("offline"));
-    });
+  it.each([
+    ["with an error", () => new Response("", { status: 503 }), "server_error"],
+    ["with a stream that ends at once", () => sseResponse([]), "network_error"],
+  ])("gives up on a platform that keeps answering %s", async (_how, answer, code) => {
+    const http: FetchLike = vi.fn(async () => answer());
 
     await expect(
       collect(readRunEvents({ http, url: URL_, maxReconnects: 2, backoffMs: noDelay })),
-    ).rejects.toMatchObject({ code: "network_error" });
+    ).rejects.toMatchObject({ code });
     expect(http).toHaveBeenCalledTimes(3);
+  });
+
+  it("waits for the network as long as it takes, then goes on where it was", async () => {
+    let attempts = 0;
+    const requests: Request[] = [];
+    const http: FetchLike = async (request) => {
+      requests.push(request);
+      attempts += 1;
+      if (attempts === 1) return sseResponse([frame(1, "delta", { text: "A" })]);
+      // The reader always gets the wrapped fetch from createHttp, which turns
+      // failures into network ApiErrors.
+      if (attempts <= 12) throw networkError(new TypeError("offline"));
+      return sseResponse([
+        frame(2, "delta", { text: "B" }),
+        frame(3, "done", { status: "succeeded" }),
+      ]);
+    };
+    const onConnection = vi.fn();
+
+    const events = await collect(
+      readRunEvents({ http, url: URL_, backoffMs: noDelay, onConnection }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual(["delta", "delta", "done"]);
+    expect(requests.at(-1)?.headers.get("Last-Event-ID")).toBe("1");
+    expect(onConnection.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("makes no fuss about a connection that is back at the first try", async () => {
+    const responses = [
+      sseResponse([frame(1, "delta", { text: "A" })]),
+      sseResponse([frame(2, "done", { status: "succeeded" })]),
+    ];
+    const http: FetchLike = async () => responses.shift() ?? sseResponse([]);
+    const onConnection = vi.fn();
+    await collect(readRunEvents({ http, url: URL_, backoffMs: noDelay, onConnection }));
+    expect(onConnection).not.toHaveBeenCalled();
+  });
+
+  it("tries again at once when the network is back", async () => {
+    const network = new EventTarget();
+    vi.stubGlobal("window", network);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const http = vi
+      .fn<FetchLike>()
+      .mockRejectedValueOnce(networkError(new TypeError("offline")))
+      .mockResolvedValueOnce(sseResponse([frame(1, "done", { status: "succeeded" })]));
+
+    const reading = collect(readRunEvents({ http, url: URL_, backoffMs: () => 3_600_000 }));
+    await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(1));
+    network.dispatchEvent(new Event("online"));
+
+    expect((await reading).map((e) => e.type)).toEqual(["done"]);
+  });
+
+  it("waits longer after each failure, half a minute at most", () => {
+    expect([1, 2, 3, 6, 7, 50].map(defaultBackoffMs)).toEqual([
+      500, 1000, 2000, 16_000, 30_000, 30_000,
+    ]);
   });
 
   it("waits out a 429 for its Retry-After, then reads the stream", async () => {

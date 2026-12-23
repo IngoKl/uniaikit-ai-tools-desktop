@@ -43,7 +43,7 @@ export function CourseLearners({ courseId, title }: { courseId: string; title: s
   const learners = useCourseLearners(courseId, true);
   const visibility = useSetLearnersVisibility(courseId);
   if (learners.isPending) return <Spinner label={t("courses.peers.loading")} />;
-  if (learners.isError) {
+  if (learners.data === undefined) {
     return <ErrorState error={learners.error} onRetry={() => void learners.refetch()} />;
   }
   const { hidden } = learners.data;

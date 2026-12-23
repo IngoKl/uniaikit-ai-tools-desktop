@@ -14,7 +14,7 @@ import { isApiError } from "@/api/errors";
 import type { Run } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
-import { RunResultView } from "@/components/RunResultView";
+import { ReadyAnnouncement, RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive, runStateFromRun } from "@/runs/runState";
@@ -45,6 +45,7 @@ export function RunDetailView({ runId }: { runId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const run = useRun(runId);
+  const gone = isApiError(run.error) && run.error.status === 404;
 
   return (
     <div className={styles.root}>
@@ -56,18 +57,17 @@ export function RunDetailView({ runId }: { runId: string }) {
       >
         {t("history.back")}
       </Button>
-      {run.isPending ? (
-        <Spinner label={t("app.loading")} />
-      ) : run.isError ? (
-        isApiError(run.error) && run.error.status === 404 ? (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t("history.notFound")}</MessageBarBody>
-          </MessageBar>
-        ) : (
-          <ErrorState error={run.error} onRetry={() => void run.refetch()} />
-        )
-      ) : (
+      {gone ? (
+        <MessageBar intent="warning">
+          <MessageBarBody>{t("history.notFound")}</MessageBarBody>
+        </MessageBar>
+      ) : run.data !== undefined ? (
+        // Any other failed refetch keeps the result on the screen.
         <RunDetail run={run.data} />
+      ) : run.isPending ? (
+        <Spinner label={t("app.loading")} />
+      ) : (
+        <ErrorState error={run.error} onRetry={() => void run.refetch()} />
       )}
     </div>
   );
@@ -118,6 +118,8 @@ function RunDetail({ run }: { run: Run }) {
           <MessageBarBody>{t("history.toolGone")}</MessageBarBody>
         </MessageBar>
       )}
+      {/* Here, because the result only takes the place of the notice when the run has ended. */}
+      <ReadyAnnouncement phase={state.phase} text={t("result.ready")} />
       {isRunActive(state.phase) ? (
         <MessageBar intent="info">
           <MessageBarBody>{t("history.stillRunning")}</MessageBarBody>
@@ -128,6 +130,7 @@ function RunDetail({ run }: { run: Run }) {
           errorText={runErrorMessage(t, state.error)}
           fileName={run.tool?.name}
           toolId={run.tool?.id}
+          announceReady={false}
         />
       )}
     </>

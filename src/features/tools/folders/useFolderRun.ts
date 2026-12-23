@@ -9,10 +9,10 @@ import type { Tool } from "@/api/types";
 import { useServices } from "@/app/services";
 import type { FormDraft } from "@/components/toolForm/model";
 import { runErrorMessage, saveErrorMessage } from "@/lib/errorMessage";
-import type { RunState } from "@/runs/runState";
+import { initialRunState, type RunState } from "@/runs/runState";
 import { useResultFileBytes } from "@/runs/saveResult";
 import type { useToolRun } from "@/runs/useToolRun";
-import type { BatchPlan } from "./plan";
+import { type BatchPlan, folderZone } from "./plan";
 import {
   type BatchOutcome,
   type BatchPart,
@@ -22,13 +22,20 @@ import {
 } from "./runBatch";
 import type { FolderSelection } from "./useFolderSelection";
 
-/** The result of a finished batch as the usual result view shows it: the parts' texts, no files. */
+/**
+ * The result of a finished batch as the usual result view shows it: the
+ * texts of the parts that succeeded, no files. A later part that failed or
+ * was stopped takes none of them away; the folder summary says how it ended.
+ * `null` when there is nothing but that to say.
+ */
 export function combinedState(outcome: BatchOutcome): RunState | null {
-  const last = outcome.last;
-  if (last === null || last.phase !== "succeeded") return null;
-  const markdown = outcome.texts.join("\n\n");
+  const { last, texts } = outcome;
+  if (last === null || (last.phase !== "succeeded" && texts.length === 0)) return null;
+  const markdown = texts.join("\n\n");
   return {
-    ...last,
+    // The notices and steps of a part that did not succeed do not belong to the texts.
+    ...(last.phase === "succeeded" ? last : initialRunState),
+    phase: "succeeded",
     text: markdown,
     // The files are already in the output folder: the view offers the text only.
     result: { ...(last.result ?? {}), markdown, files: [] },
@@ -110,12 +117,13 @@ export function useFolderRun(
         }));
       } else {
         // The files the person added: one run, as the form checked it.
-        const files = [...draft.files];
+        const files = draft.files.map((picked) => picked.file);
         parts = [
           { names: files.map((file) => file.name), load: async () => ({ files, problems: [] }) },
         ];
       }
 
+      const slot = folderZone(tool)?.slot ?? null;
       let result: BatchOutcome;
       try {
         result = await runBatch(parts, {
@@ -129,7 +137,7 @@ export function useFolderRun(
                 toolId: tool.id,
                 text: draft.text,
                 fields: draft.values,
-                files,
+                files: files.map((file) => ({ slot, file })),
                 source: "tool_page",
               });
             } finally {
@@ -138,7 +146,8 @@ export function useFolderRun(
           },
           resultBytes,
           describeError: (error) => saveErrorMessage(t, error),
-          describeRun: (state) => runErrorMessage(t, state.error),
+          describeRun: (state) =>
+            state.stillRunning ? t("result.stillRunning") : runErrorMessage(t, state.error),
           onProgress: (next) => {
             if (mounted.current) setProgress(next);
           },
@@ -164,7 +173,7 @@ export function useFolderRun(
       setRunning(false);
       setOutcome({ ...result, problems: [...listed, ...result.problems] });
     },
-    [selection, plan, maxFileBytes, bridge, run, tool.id, tool.name, resultBytes, t],
+    [selection, plan, maxFileBytes, bridge, run, tool, resultBytes, t],
   );
 
   const cancel = useCallback(() => {

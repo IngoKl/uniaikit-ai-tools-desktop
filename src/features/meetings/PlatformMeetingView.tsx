@@ -81,7 +81,7 @@ export function PlatformMeetingView({ summary }: { summary: MeetingSummary }) {
       <Text>{t("meetings.platform.readOnly")}</Text>
       {meeting.isPending ? (
         <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
-      ) : meeting.isError ? (
+      ) : meeting.data === undefined ? (
         <ErrorState error={meeting.error} onRetry={() => void meeting.refetch()} />
       ) : (
         <>

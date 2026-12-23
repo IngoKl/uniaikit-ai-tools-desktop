@@ -65,7 +65,7 @@ export function HistoryView() {
       <PageHeader title={t("history.title")} lead={t("history.lead")} />
       {page.isPending ? (
         <Spinner label={t("app.loading")} />
-      ) : page.isError ? (
+      ) : page.data === undefined ? (
         <ErrorState error={page.error} onRetry={() => void page.refetch()} />
       ) : page.data.runs.length === 0 && offset === 0 ? (
         <EmptyState sketch="blank-page" title={t("history.emptyTitle")} text={t("history.empty")} />

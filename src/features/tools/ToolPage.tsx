@@ -8,16 +8,17 @@ import {
 } from "@fluentui/react-components";
 import { ArrowLeftRegular, OpenRegular } from "@fluentui/react-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Run, Tool } from "@/api/types";
+import { KeptView } from "@/app/keptViews";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
-import { acceptsFiles, type FieldValues, initialDraft } from "@/components/toolForm/model";
+import { fitDraft, initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive } from "@/runs/runState";
@@ -27,7 +28,7 @@ import { formatRunDate, rerunValues, useRun } from "../history/history";
 import { useToolCatalog } from "./catalog";
 import { FolderPanel } from "./folders/FolderPanel";
 import { FolderSummary } from "./folders/FolderSummary";
-import { filesPerRun, planBatch } from "./folders/plan";
+import { filesPerRun, folderZone, planBatch } from "./folders/plan";
 import { combinedState, useFolderRun } from "./folders/useFolderRun";
 import { useFolderSelection } from "./folders/useFolderSelection";
 
@@ -46,13 +47,16 @@ export function ToolPage({ toolId, rerunId }: { toolId: string; rerunId?: string
   const { t } = useTranslation();
   const catalog = useToolCatalog();
   // „Erneut ausführen“ from Verlauf: the earlier run's settings fill the form.
-  // If that run cannot be loaded, the form simply starts empty.
-  const source = useRun(rerunId);
+  // If that run cannot be loaded, the form simply keeps its own.
+  const { data: rerunFrom, isPending: rerunPending } = useRun(rerunId);
+  // Another one each time the person opens the page.
+  const [visit] = useState(() => Symbol("visit"));
 
-  if (catalog.isPending || (rerunId !== undefined && source.isPending)) {
+  if (catalog.isPending || (rerunId !== undefined && rerunPending)) {
     return <Spinner label={t("app.loading")} />;
   }
-  if (catalog.isError)
+  // A failed refetch keeps the open page: the form and the result are the person's.
+  if (catalog.data === undefined)
     return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
 
   const tool = catalog.data.tools.find((candidate) => candidate.id === toolId);
@@ -63,36 +67,52 @@ export function ToolPage({ toolId, rerunId }: { toolId: string; rerunId?: string
       </MessageBar>
     );
   }
-  const rerunFrom = rerunId !== undefined && source.isSuccess ? source.data : null;
-  // Keyed so switching tools (or runs to repeat) starts with a fresh draft and run.
+  // One page per tool, kept while the person is elsewhere: the form, the run
+  // or folder batch that goes on, and the result.
   return (
-    <ToolRunner
-      key={`${tool.id}:${rerunFrom?.id ?? ""}`}
-      tool={tool}
-      previous={rerunFrom ? rerunValues(tool, rerunFrom) : undefined}
-      rerunFrom={rerunFrom}
-    />
+    <KeptView id={`tools/${tool.id}`}>
+      <ToolRunner tool={tool} rerunFrom={rerunFrom} visit={visit} />
+    </KeptView>
   );
 }
 
 function ToolRunner({
   tool,
-  previous,
   rerunFrom,
+  visit,
 }: {
   tool: Tool;
-  previous: FieldValues | undefined;
-  rerunFrom: Run | null;
+  rerunFrom: Run | undefined;
+  visit: symbol;
 }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const openLink = useOpenExternal();
   const navigate = useNavigate();
   const config = useClientConfig();
-  const [draft, setDraft] = useState(() => initialDraft(tool, previous));
+  const [draft, setDraft] = useState(() => initialDraft(tool));
+  // The settings of a run to repeat replace the form's; the text and the files stay.
+  const [repeated, setRepeated] = useState<{ run: Run; visit: symbol } | null>(null);
+  if (rerunFrom !== undefined && visit !== repeated?.visit) {
+    setRepeated({ run: rerunFrom, visit });
+    const { values } = initialDraft(tool, rerunValues(tool, rerunFrom));
+    setDraft((current) => ({ ...current, values }));
+  }
+  // The page stays for as long as the person is signed in; the tool's form may change meanwhile.
+  const [formOf, setFormOf] = useState(tool);
+  if (tool !== formOf) {
+    setFormOf(tool);
+    setDraft((current) => fitDraft(tool, current));
+  }
+  // Taken over once: a step back to this page finds the form as the person left it.
+  useEffect(() => {
+    if (rerunFrom !== undefined)
+      void navigate({ to: "/tools/$toolId", params: { toolId: tool.id }, replace: true });
+  }, [rerunFrom, tool.id, navigate]);
   const run = useToolRun();
-  const folderTool = acceptsFiles(tool);
-  const selection = useFolderSelection(tool.id, tool.accepts.files.extensions, folderTool);
+  const zone = folderZone(tool);
+  const folderTool = zone !== null;
+  const selection = useFolderSelection(tool.id, zone?.extensions ?? [], folderTool, visit);
   const perRun = filesPerRun(tool, config.data?.upload.max_files_per_run);
   const maxFileBytes = config.data?.upload.max_file_bytes;
   const plan = useMemo(
@@ -117,6 +137,8 @@ function ToolRunner({
     setDraft(next);
   };
   const usesFolders = folderTool && (fromFolder || selection.output !== null);
+  // The folder summary says how the folder's runs went; only the last run speaks here.
+  const summarized = selection.output !== null && (folderRun.running || folderRun.outcome !== null);
   // Several runs need somewhere to put the results of the earlier ones.
   const needsOutput = fromFolder && plan.parts.length > 1 && selection.output === null;
   const runBlocked =
@@ -158,10 +180,12 @@ function ToolRunner({
         }
       />
 
-      {rerunFrom !== null && (
+      {repeated !== null && (
         <MessageBar intent="info">
           <MessageBarBody>
-            {t("history.rerunNote", { date: formatRunDate(rerunFrom.created_at, i18n.language) })}
+            {t("history.rerunNote", {
+              date: formatRunDate(repeated.run.created_at, i18n.language),
+            })}
           </MessageBarBody>
         </MessageBar>
       )}
@@ -180,8 +204,9 @@ function ToolRunner({
                 plan={plan}
                 perRun={perRun}
                 maxFileBytes={maxFileBytes}
-                extensions={tool.accepts.files.extensions}
+                extensions={zone.extensions}
                 busy={running}
+                blocksRun={runBlocked && !selection.loading}
               />
               {needsOutput && (
                 <MessageBar intent="warning">
@@ -230,6 +255,8 @@ function ToolRunner({
         errorText={runErrorMessage(t, run.state.error)}
         fileName={tool.name}
         toolId={tool.id}
+        onShowRun={(runId) => void navigate({ to: "/history/$runId", params: { runId } })}
+        announceReady={!summarized}
       />
     </div>
   );

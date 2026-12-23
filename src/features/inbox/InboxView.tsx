@@ -223,7 +223,7 @@ function InboxList({
       <KindFilter kinds={kinds} filter={filter} onChange={setFilter} />
       {list.isPending ? (
         <Spinner label={t("app.loading")} />
-      ) : list.isError && !list.isFetchNextPageError ? (
+      ) : list.data === undefined ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : messages.length === 0 ? (
         filter.kind === null && !filter.unread ? (
@@ -407,7 +407,7 @@ function MessageDetail({ id, onLeave }: { id: string; onLeave: (id: string) => v
   };
 
   if (query.isPending) return <Spinner label={t("app.loading")} />;
-  if (query.isError) {
+  if (query.data === undefined) {
     return (
       <div className={styles.detail}>
         <Button className={styles.back} icon={<ArrowLeftRegular />} onClick={back}>

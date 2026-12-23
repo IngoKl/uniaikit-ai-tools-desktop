@@ -169,7 +169,9 @@ export function LiveAnswerView({
       </div>
       <RunBody
         state={state}
-        errorText={runErrorMessage(t, state.error)}
+        errorText={
+          state.stillRunning ? t("chats.answerContinues") : runErrorMessage(t, state.error)
+        }
         fileName={fileName}
         actionsSize="small"
       />

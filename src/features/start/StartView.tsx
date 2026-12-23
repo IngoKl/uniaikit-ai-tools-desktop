@@ -164,20 +164,21 @@ function Section({
   );
 }
 
-/** Loading, error and empty states shared by the sections. */
+/** Loading, error and empty states shared by the sections. A failed refetch keeps the list. */
 function SectionBody({
   query,
   empty,
   children,
 }: {
-  query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  query: { isPending: boolean; data: unknown; error: unknown; refetch: () => unknown };
   empty: string | null;
   children: ReactNode;
 }): ReactNode {
   const styles = useStyles();
   const { t } = useTranslation();
   if (query.isPending) return <Spinner size="small" label={t("app.loading")} />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.data === undefined)
+    return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (empty !== null) return <Body1 className={styles.note}>{empty}</Body1>;
   return children;
 }
@@ -191,7 +192,7 @@ function MostUsed() {
     runs.data && catalog.data ? mostUsedTools(runs.data, catalog.data.tools, MOST_USED_COUNT) : [];
   const state = {
     isPending: runs.isPending || catalog.isPending,
-    isError: runs.isError || catalog.isError,
+    data: runs.data && catalog.data,
     error: runs.error ?? catalog.error,
     refetch: () => Promise.all([runs.refetch(), catalog.refetch()]),
   };

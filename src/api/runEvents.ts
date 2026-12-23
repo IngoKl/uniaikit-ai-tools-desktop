@@ -10,6 +10,10 @@
  *   that long and closed cleanly is resumed at once and is not a failure.
  * - A device holds only a few streams at once. A `429` (`too_many_streams`)
  *   is waited out for its `Retry-After` and counts as a failed attempt.
+ *
+ * A run goes on while the platform cannot be reached (Wi-Fi changes, the PC
+ * slept), so the reader waits for the network as long as its caller does.
+ * Only attempts the platform answered count against `maxReconnects`.
  */
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { ApiError, apiErrorFromResponse, CLIENT_ERROR_CODES, networkError } from "./errors";
@@ -23,10 +27,12 @@ export interface ReadRunEventsOptions {
   signal?: AbortSignal | undefined;
   /** Resume after this event id, e.g. when reopening a run. */
   lastEventId?: string | undefined;
-  /** Reconnects in a row without receiving an event before giving up. */
+  /** Reconnects in a row that the platform answers without an event before giving up. */
   maxReconnects?: number;
   /** Delay before reconnect attempt `n` (1-based). */
   backoffMs?: (attempt: number) => number;
+  /** Told `true` once a reconnect failed too, and `false` when the stream is open again. */
+  onConnection?: (lost: boolean) => void;
   /** Delay for a `429` that names its `Retry-After` in seconds. */
   retryAfterMs?: (seconds: number) => number;
   /** Clock for tests. */
@@ -34,11 +40,12 @@ export interface ReadRunEventsOptions {
 }
 
 const DEFAULT_MAX_RECONNECTS = 5;
+const MAX_BACKOFF_MS = 30_000;
 /** A clean close after at least this long is the server's time limit, not trouble. */
 export const HEALTHY_CONNECTION_MS = 10_000;
 
 export function defaultBackoffMs(attempt: number): number {
-  return Math.min(500 * 2 ** (attempt - 1), 8000);
+  return Math.min(500 * 2 ** (attempt - 1), MAX_BACKOFF_MS);
 }
 
 type Guard = (data: Record<string, unknown>) => boolean;
@@ -88,28 +95,41 @@ export function parseRunEvent(eventName: string | undefined, data: string): RunE
   return event as RunEvent;
 }
 
-function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+/** Waits `ms`. With `network`, its `online` event ends the wait early; answers whether it did. */
+function sleep(
+  ms: number,
+  signal: AbortSignal | undefined,
+  network: EventTarget | undefined,
+): Promise<boolean> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason);
       return;
     }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
+    const end = () => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      network?.removeEventListener("online", onOnline);
+    };
+    const timer = setTimeout(() => {
+      end();
+      resolve(false);
+    }, ms);
+    const onOnline = () => {
+      end();
+      resolve(true);
+    };
+    const onAbort = () => {
+      end();
       reject(signal?.reason);
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
+    signal?.addEventListener("abort", onAbort);
+    network?.addEventListener("online", onOnline);
   });
 }
 
-function isRetryable(error: unknown): boolean {
-  return (
-    error instanceof ApiError && (error.isNetwork || error.status === 429 || error.status >= 500)
-  );
+function isRetryable(error: ApiError): boolean {
+  return error.isNetwork || error.status === 429 || error.status >= 500;
 }
 
 /**
@@ -140,10 +160,15 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
   const retryAfterMs = options.retryAfterMs ?? defaultRetryAfterMs;
   let lastEventId = options.lastEventId;
   const now = options.now ?? Date.now;
+  /** Attempts in a row that the platform answered, but not with an event. */
   let failures = 0;
+  /** Attempts in a row that did not reach the platform. */
+  let outages = 0;
+  let lost = false;
 
   for (;;) {
     const connectedAt = now();
+    let connected = false;
     try {
       const headers = new Headers({ Accept: "text/event-stream" });
       if (lastEventId !== undefined) headers.set("Last-Event-ID", lastEventId);
@@ -158,12 +183,18 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
           detail: "",
         });
       }
+      connected = true;
+      if (lost) {
+        lost = false;
+        options.onConnection?.(false);
+      }
 
       for await (const frame of readFrames(response.body)) {
         if (frame.id !== undefined) lastEventId = frame.id;
         const event = parseRunEvent(frame.event, frame.data);
         if (event === null) continue;
         failures = 0;
+        outages = 0;
         yield event;
         if (event.type === "done") return;
       }
@@ -171,6 +202,7 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
       // this is the server's time limit: resume at once.
       if (now() - connectedAt >= HEALTHY_CONNECTION_MS) {
         failures = 0;
+        outages = 0;
         continue;
       }
       throw new ApiError({ status: 0, code: CLIENT_ERROR_CODES.network, detail: "" });
@@ -180,11 +212,28 @@ export async function* readRunEvents(options: ReadRunEventsOptions): AsyncGenera
       // readFrames a body that breaks off mid-read. Anything else is a bug,
       // which a retry cannot fix.
       if (!(caught instanceof ApiError)) throw caught;
-      if (!isRetryable(caught) || failures >= maxReconnects) throw caught;
-      failures += 1;
+      // No answer, or a connection that stood for a while and broke. One that
+      // ends as soon as it is made is something in between, not the network.
+      const outage =
+        caught.isNetwork && (!connected || now() - connectedAt >= HEALTHY_CONNECTION_MS);
+      if (outage) {
+        outages += 1;
+      } else {
+        if (!isRetryable(caught) || failures >= maxReconnects) throw caught;
+        failures += 1;
+      }
+      if (!lost && outages + failures > 1) {
+        lost = true;
+        options.onConnection?.(true);
+      }
       const retryAfter = caught.retryAfterSeconds;
-      const delay = retryAfter === undefined ? backoffMs(failures) : retryAfterMs(retryAfter);
-      await sleep(delay, options.signal);
+      const delay =
+        retryAfter === undefined
+          ? backoffMs(outage ? outages : failures)
+          : retryAfterMs(retryAfter);
+      const network = outage && typeof window !== "undefined" ? window : undefined;
+      // Back in the network, the first attempts follow each other quickly again.
+      if (await sleep(delay, options.signal, network)) outages = 0;
     }
   }
 }

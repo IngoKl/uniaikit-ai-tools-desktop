@@ -45,9 +45,9 @@ export function NibView({ pane = "chat" }: { pane?: NibPane }) {
     void navigate({ to: "/nib", search: next === "settings" ? { pane: "settings" } : {} });
 
   if (profile.isPending) return <Spinner label={t("app.loading")} />;
-  if (profile.isError) {
-    // Refused (Nib not offered in the app): the server's sentence, nothing to retry.
-    const refused = isApiError(profile.error) && profile.error.status === 403;
+  // Refused (Nib not offered in the app): the server's sentence, nothing to retry.
+  const refused = isApiError(profile.error) && profile.error.status === 403;
+  if (refused || profile.data === undefined) {
     return (
       <div className={styles.root}>
         <PageHeader title={t("nav.nib")} />

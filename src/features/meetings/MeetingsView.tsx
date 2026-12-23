@@ -162,11 +162,12 @@ export function MeetingsView({
     document.getElementById("meetings-list")?.focus();
   }, [deleted, selected]);
   // `undefined` while the tools load; `null` when the platform offers none.
-  const recorderConfig = !config.isSuccess
-    ? undefined
-    : !switchedOn || recorder.isError
-      ? null
-      : recorder.data;
+  const recorderConfig =
+    config.data === undefined
+      ? undefined
+      : !switchedOn || (recorder.isError && recorder.data === undefined)
+        ? null
+        : recorder.data;
 
   const disabledBar = config.isSuccess && !switchedOn && (
     <MessageBar intent="info">
@@ -273,7 +274,7 @@ export function MeetingsView({
           </Subtitle2>
           {recordings.isPending ? (
             <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
-          ) : recordings.isError ? (
+          ) : recordings.data === undefined ? (
             <ErrorState error={recordings.error} onRetry={() => void recordings.refetch()} />
           ) : list.length === 0 ? (
             <Text className={styles.muted}>{t("meetings.list.empty")}</Text>
@@ -328,7 +329,7 @@ export function MeetingsView({
                 select(undefined);
               }}
               sharing={
-                platform.isSuccess
+                platform.data !== undefined
                   ? {
                       platform: summaries.find((m) => m.id === selected.share.platformId),
                       conflict: sync.conflicts.find((c) => c.recordingId === selected.id),

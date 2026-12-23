@@ -71,13 +71,65 @@ async function pickBoth(
   const toolFolders = fakeFolders(input, output, rest);
   const user = userEvent.setup();
   const app = await renderApp({ path: PATH, toolFolders, strict });
-  await screen.findByRole("group", { name: "Eingabeordner" });
-  await user.click(screen.getByRole("button", { name: "Ordner wählen" }));
+  await user.click(await screen.findByRole("button", { name: "Ganze Ordner verarbeiten" }));
+  await user.click(await screen.findByRole("button", { name: "Ordner wählen" }));
   await user.click(screen.getByRole("button", { name: "Ausgabeordner wählen" }));
   return { ...app, toolFolders, user };
 }
 
 describe("a tool page with folders", () => {
+  it("keeps the folder pickers closed until the person wants a folder", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: PATH, toolFolders: createFakeToolFolders() });
+    const disclosure = await screen.findByRole("button", { name: "Ganze Ordner verarbeiten" });
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: "Eingabeordner" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ordnerpfade und Dateiinhalte/)).not.toBeInTheDocument();
+
+    await user.click(disclosure);
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByRole("group", { name: "Eingabeordner" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Ausgabeordner" })).toBeVisible();
+
+    await user.click(disclosure);
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Eingabeordner" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it.each([
+    {
+      change: "has more files than one run takes",
+      files: pdfs("a.pdf", "b.pdf", "c.pdf", "d.pdf"),
+      says: /Für mehrere Läufe brauchst du/,
+    },
+    { change: "is empty", files: [], says: /liegen keine passenden Dateien/ },
+  ])(
+    "opens the pickers when the folder $change by now and no run can start",
+    async ({ files, says }) => {
+      const input = unsorted(pdfs("a.pdf", "b.pdf", "c.pdf"));
+      const user = userEvent.setup();
+      const { router } = await renderApp({ path: PATH, toolFolders: fakeFolders(input, sorted()) });
+      const disclosure = () => screen.findByRole("button", { name: "Ganze Ordner verarbeiten" });
+      await user.click(await disclosure());
+      await user.click(await screen.findByRole("button", { name: "Ordner wählen" }));
+      await screen.findByText(/3 passende Dateien/);
+      // The person may close it; the folder stays chosen.
+      await user.click(await disclosure());
+      expect(await disclosure()).toHaveAttribute("aria-expanded", "false");
+
+      await router.navigate({ to: "/tools" });
+      await screen.findByRole("searchbox", { name: "Werkzeuge durchsuchen" });
+      input.files = files;
+      await router.navigate({ to: "/tools/$toolId", params: { toolId: "rename-literature-v1" } });
+
+      await waitFor(async () =>
+        expect(await disclosure()).toHaveAttribute("aria-expanded", "true"),
+      );
+      expect(await screen.findByText(says)).toBeVisible();
+    },
+  );
+
   it("lists the folder's matching files, then runs them and writes the results into the output folder", async () => {
     const { toolFolders, user } = await pickBoth(unsorted(), sorted());
 
@@ -194,6 +246,47 @@ describe("a tool page with folders", () => {
     ).toBeVisible();
   });
 
+  it("goes on with the folder while the person is in another view", async () => {
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, async () => {
+        await gate;
+      }),
+    );
+    const seven = pdfs("a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf", "f.pdf", "g.pdf");
+    const { router, toolFolders, user } = await pickBoth(unsorted(seven), sorted());
+    await user.click(await screen.findByRole("button", { name: "In 3 Teilen ausführen" }));
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(summary).findByText(/^Teil 1 von 3/)).toBeVisible();
+
+    await router.navigate({ to: "/history" });
+    await screen.findByRole("heading", { level: 1, name: "Verlauf" });
+    expect(screen.queryByRole("region", { name: "Ordner-Lauf" })).not.toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(toolFolders.written).toHaveLength(7));
+
+    await router.navigate({ to: "/tools/$toolId", params: { toolId: "rename-literature-v1" } });
+    const done = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(done).findByText("7 Dateien in „sortiert“ gespeichert.")).toBeVisible();
+    expect(within(done).getByText("3 von 3 Läufen beendet.")).toBeVisible();
+  });
+
+  it("lists the folder again each time the page is opened", async () => {
+    const input = unsorted();
+    const { router } = await pickBoth(input, sorted());
+    expect(await screen.findByText(/2 passende Dateien/)).toBeVisible();
+
+    await router.navigate({ to: "/tools" });
+    await screen.findByRole("searchbox", { name: "Werkzeuge durchsuchen" });
+    input.files?.push(...pdfs("Neu.pdf"));
+    await router.navigate({ to: "/tools/$toolId", params: { toolId: "rename-literature-v1" } });
+
+    expect(await screen.findByText(/3 passende Dateien/)).toBeVisible();
+  });
+
   it("leaves a file over the size limit out by name and sends the rest", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
@@ -289,6 +382,31 @@ describe("a tool page with folders", () => {
     expect(toolFolders.written).toEqual([]);
   });
 
+  it("keeps what the finished runs answered when a later one fails", async () => {
+    let posts = 0;
+    mockServer.use(
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/`, () => {
+        posts += 1;
+        // The first one is the mock platform's to answer.
+        if (posts === 1) return undefined;
+        return HttpResponse.json(
+          { success: false, error: "insufficient_credits", detail: "Nicht genug Credits." },
+          { status: 402 },
+        );
+      }),
+    );
+    const four = pdfs("a.pdf", "b.pdf", "c.pdf", "d.pdf");
+    const { user } = await pickBoth(unsorted(four), sorted());
+    await user.click(await screen.findByRole("button", { name: "In 2 Teilen ausführen" }));
+
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(summary).findByText("d.pdf: Nicht genug Credits.")).toBeVisible();
+    const result = screen.getByRole("region", { name: "Ergebnis" });
+    expect(within(result).getByText("3 Dateien umbenannt.")).toBeVisible();
+    expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
+    expect(within(result).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("reports a result file that cannot be loaded and still writes the others", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/files/file-1/`, () =>
@@ -344,7 +462,7 @@ describe("a tool page with folders", () => {
     await user.click(screen.getByRole("button", { name: "Ausführen" }));
     const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
     await within(summary).findByText(/2 Dateien in/);
-    const panel = screen.getByRole("group", { name: "Ordner" });
+    const panel = screen.getByRole("group", { name: "Ganze Ordner verarbeiten" });
     for (const area of [panel, summary]) {
       expect(area.querySelector("a")).toBeNull();
       expect(within(area).queryAllByRole("link")).toEqual([]);
