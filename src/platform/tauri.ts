@@ -143,7 +143,7 @@ export const EVENTS = {
   agentPillChanged: "agent-pill:changed",
   agentPillShown: "agent-pill:shown",
   agentPillConfirmKey: "agent-pill:confirm-key",
-  agentPillStopKey: "agent-pill:stop",
+  agentPillStop: "agent-pill:stop",
   /** `LEVEL_EVENT` in `screen_agent/voice.rs`: the meter while the pill listens. */
   agentPillVoiceLevel: "agent-pill:voice-level",
   /** `INK_EVENT` in `screen_agent/ink.rs`; to the ink window only. */
@@ -293,10 +293,10 @@ export function createTauriBridge(): PlatformBridge {
         subscribeEvent<unknown>(EVENTS.agentPillChanged, () => listener(), PILL_WINDOW),
       onShown: (listener) =>
         subscribeEvent<unknown>(EVENTS.agentPillShown, () => listener(), PILL_WINDOW),
+      onStop: (listener) =>
+        subscribeEvent<unknown>(EVENTS.agentPillStop, () => listener(), PILL_WINDOW),
       // The event only says "look": the answer comes from the core, which
       // recorded the key press, so an emitted event alone approves nothing.
-      onStopKey: (listener) =>
-        subscribeEvent<unknown>(EVENTS.agentPillStopKey, () => listener(), PILL_WINDOW),
       onConfirmKey: (listener) =>
         subscribeEvent<unknown>(
           EVENTS.agentPillConfirmKey,

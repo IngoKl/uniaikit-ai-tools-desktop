@@ -94,8 +94,9 @@ pub const SHOWN_EVENT: &str = "agent-pill:shown";
 /// while a confirmation is pending. Carries nothing and decides nothing: the
 /// pill pulls the recorded answer with `agent_pill_confirm_key`.
 pub const CONFIRM_KEY_EVENT: &str = "agent-pill:confirm-key";
-/// Emitted to the pill when the person pressed Esc twice while a task runs.
-/// Carries nothing; the agent is already stopped then.
+/// Emitted to the pill when the core stopped the agent itself: the person
+/// pressed Esc twice while a task runs, or the pill was hidden. Carries
+/// nothing; the agent is already stopped then.
 pub const STOP_EVENT: &str = "agent-pill:stop";
 /// The temporary shortcuts while a confirmation is pending: the pill cannot
 /// take the focus then, so the keyboard answers through these (`AltGr`+Y/N
@@ -388,15 +389,27 @@ impl AgentPill {
 
     /// Takes over the pill's new state. A task that begins clears an earlier
     /// stop and gets a watcher from `watcher`, which lives until the pill no
-    /// longer works or asks.
-    fn enter(&self, state: PillState, agent: &ScreenAgent, watcher: impl FnOnce() -> EscWatcher) {
+    /// longer works or asks. `false`, with nothing changed, when a hidden
+    /// pill reports a running task: hiding it stopped that task, and its web
+    /// view may not have heard yet.
+    fn enter(
+        &self,
+        state: PillState,
+        visible: bool,
+        agent: &ScreenAgent,
+        watcher: impl FnOnce() -> EscWatcher,
+    ) -> bool {
         if state.acting() {
+            if !visible {
+                return false;
+            }
             if !self.state().acting() {
                 agent.new_turn();
             }
             self.esc().get_or_insert_with(watcher);
         }
         self.set(state);
+        true
     }
 
     /// Records a confirm shortcut's answer, only while a confirmation is
@@ -615,7 +628,10 @@ pub fn set_state<R: Runtime>(
             pill.clear_answer();
         }
         if let Some(agent) = app.try_state::<ScreenAgent>() {
-            pill.enter(state, &agent, || esc_watcher(app));
+            let visible = window.is_visible().unwrap_or(true);
+            if !pill.enter(state, visible, &agent, || esc_watcher(app)) {
+                return Ok(());
+            }
         }
     }
     confirm_keys(app, state == PillState::Confirm);
@@ -645,6 +661,8 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
         pill.clear_answer();
         pill.set(PillState::Input);
     }
+    // A turn that still runs ends too, on the platform as well.
+    let _ = app.emit_to(PILL_WINDOW, STOP_EVENT, ());
     match app.get_webview_window(PILL_WINDOW) {
         Some(window) => window.hide().map_err(|e| failed(&e)),
         None => Ok(()),
@@ -1019,10 +1037,10 @@ mod tests {
         let agent = ScreenAgent::default();
         let started = std::cell::Cell::new(0);
         let enter = |state| {
-            pill.enter(state, &agent, || {
+            pill.enter(state, true, &agent, || {
                 started.set(started.get() + 1);
                 EscWatcher::watch(|| || false, || {})
-            });
+            })
         };
         enter(PillState::Input);
         assert!(pill.esc().is_none());
@@ -1044,6 +1062,21 @@ mod tests {
         // Hiding the pill goes through `set`.
         pill.set(PillState::Input);
         assert!(pill.esc().is_none());
+    }
+
+    #[test]
+    fn a_hidden_pill_cannot_bring_a_stopped_task_back() {
+        let pill = AgentPill::default();
+        let agent = ScreenAgent::default();
+        // Hidden while the task ran: stopped, and back to the task field.
+        agent.stop();
+        for state in [PillState::Working, PillState::Confirm, PillState::WorkingSay] {
+            let taken = pill.enter(state, false, &agent, || EscWatcher::watch(|| || false, || {}));
+            assert!(!taken, "{state:?}");
+        }
+        assert_eq!(pill.state(), PillState::Input);
+        assert!(pill.esc().is_none());
+        assert!(agent.begin("r1", || (0, 0), false).is_err());
     }
 
     #[test]

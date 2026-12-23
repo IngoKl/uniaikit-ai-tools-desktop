@@ -457,7 +457,7 @@ describe("Nibdive pill", () => {
 
     await startTask(user, "Speichere den Bericht");
     await screen.findByRole("button", { name: shown });
-    act(() => agent.emitStopKey());
+    act(() => agent.emitStop());
 
     expect(await within(card()).findByText("Du hast Nibdive gestoppt.")).toBeVisible();
     await waitFor(() => expect(canceled).toHaveLength(1));

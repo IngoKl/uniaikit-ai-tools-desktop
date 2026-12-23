@@ -453,11 +453,12 @@ export interface AgentPillBridge {
    */
   onConfirmKey(listener: (yes: boolean) => void): () => void;
   /**
-   * The person pressed Esc twice while a task runs (`agent-pill:stop`, no
-   * payload). The core has stopped the agent already; the pill ends the turn.
+   * The core stopped the agent itself (`agent-pill:stop`, no payload): the
+   * person pressed Esc twice while a task runs, or the pill was hidden. The
+   * pill ends the turn.
    * Returns the unsubscribe.
    */
-  onStopKey(listener: () => void): () => void;
+  onStop(listener: () => void): () => void;
 }
 
 /** One mark in the ink window's CSS pixels (`InkItem` in the core). Texts are plain text. */

@@ -383,11 +383,11 @@ export function AgentPill() {
   // Ctrl+Alt+Y / Ctrl+Alt+N: the pill cannot take the focus while it asks.
   useEffect(() => bridge.agentPill.onConfirmKey((yes) => turn.answer(yes)), [bridge, turn.answer]);
 
-  // Esc twice, heard by the core in every phase of a task: end the turn too.
+  // The core stopped the agent itself (Esc twice, the pill hidden): end the turn too.
   const running = phase === "working" || phase === "confirm";
   useEffect(
     () =>
-      bridge.agentPill.onStopKey(() => {
+      bridge.agentPill.onStop(() => {
         if (running) turn.stop();
       }),
     [bridge, running, turn.stop],

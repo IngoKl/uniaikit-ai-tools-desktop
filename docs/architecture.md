@@ -910,7 +910,8 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   anywhere, and a takeover. The core listens for Escape for as long as a
   task runs (while the model thinks, while a question is open and while it
   acts); two presses stop the agent and tell the pill (`agent-pill:stop`, no
-  payload), which ends the turn. A stop holds until the next task starts and
+  payload), which ends the turn; hiding the pill ends it the same way. A stop
+  holds until the next task starts and
   ends a wait step at once. Each way releases held keys and removes the ink.
   A successful outcome fades after about 8 s unless the
   pointer is on it or it has the focus, then the ink goes and the pill
