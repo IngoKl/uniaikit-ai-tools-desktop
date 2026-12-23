@@ -43,8 +43,9 @@ tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-# The loopback sign-in listener (`net`, `io-util`, `time`) and the gates (`sync`).
-tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
+# The loopback sign-in listener (`net`, `io-util`, `time`; its connections as
+# tasks, `rt`, and `select!`, `macros`) and the gates (`sync`).
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "rt", "macros"] }
 url = "2"
 # The shell opens no `\\?\` paths, which Tauri's resource directory has.
 dunce = "1"

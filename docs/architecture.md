@@ -962,6 +962,9 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   so two refreshes with one token would revoke the device.
 - All platform HTTP goes through the core's HTTP permission, scoped to the
   one instance. The CSP forbids remote scripts and frames.
+- Every program on the PC can reach the sign-in's loopback port. Only a
+  redirect with this sign-in's `state` ends the wait; anything else gets a
+  404 or is dropped, and none of it holds up the redirect.
 - Model output is untrusted: rendered without raw HTML or remote images;
   links open only for http(s)/mailto, through the core. A link shows where it
   leads before it is opened, because opening it sends the whole address,

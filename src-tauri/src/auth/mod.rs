@@ -254,13 +254,10 @@ impl AuthManager {
         let redirect_uri = listener.redirect_uri().to_owned();
 
         open_browser(&url)?;
-        let (code, returned_state) = match listener.wait(SIGN_IN_TIMEOUT).await? {
-            Callback::Code { code, state } => (code, state),
-            Callback::Error { error, .. } => return Err(AppError::SignInFailed(error)),
+        let code = match listener.wait(&state, SIGN_IN_TIMEOUT).await? {
+            Callback::Code(code) => code,
+            Callback::Error(error) => return Err(AppError::SignInFailed(error)),
         };
-        if returned_state != state {
-            return Err(AppError::SignInFailed("state mismatch".into()));
-        }
 
         let tokens = self.oauth.exchange_code(&code, &redirect_uri, &pkce.verifier).await.map_err(
             |error| match error {
