@@ -1,7 +1,7 @@
 /**
  * Nibdive's pill (its own window, `agent-pill.html`): the task field with
  * its two start buttons „Machen“/„Zeigen“, Nibdive working with
- * Stopp, a confirmation with Ja/Nein, and the outcome. The window's height
+ * Stopp, a confirmation with Stopp and Ja/Nein, and the outcome. The window's height
  * follows the content (it reports its height with the state), so a long
  * notice, question or failure is never cut off. The task field and the
  * outcome take the keyboard focus (focus moves to the outcome's first
@@ -182,6 +182,8 @@ const useStyles = makeStyles({
   },
   column: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
   confirmButtons: { display: "flex", gap: tokens.spacingHorizontalS, justifyContent: "flex-end" },
+  // Stopp ends the task, Nein only declines this step: set apart from the answers.
+  apart: { marginRight: "auto" },
   footer: { display: "flex", gap: tokens.spacingHorizontalS, justifyContent: "flex-end" },
   srOnly: visuallyHidden,
 });
@@ -653,6 +655,17 @@ export function AgentPill() {
                   <Text>{confirmText}</Text>
                 </div>
                 <div className={styles.confirmButtons}>
+                  <span id={stopHintId} className={styles.srOnly}>
+                    {t("desktopAgent.stopHint")}
+                  </span>
+                  <Button
+                    className={styles.apart}
+                    icon={<StopRegular />}
+                    aria-describedby={stopHintId}
+                    onClick={turn.stop}
+                  >
+                    {t("desktopAgent.stop")}
+                  </Button>
                   <Button onClick={() => turn.answer(false)}>{t("desktopAgent.noKey")}</Button>
                   <Button appearance="primary" onClick={() => turn.answer(true)}>
                     {t("desktopAgent.yesKey")}

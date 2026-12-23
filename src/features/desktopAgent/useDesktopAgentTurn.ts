@@ -80,6 +80,7 @@ export function useDesktopAgentTurn() {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const pendingRef = useRef<PendingConfirm | null>(null);
   const [stopped, setStopped] = useState(false);
+  const stoppedRef = useRef(false);
   const [says, setSays] = useState<string[]>([]);
   const [inkLines, setInkLines] = useState<AgentInkLine[]>([]);
   const [latest, setLatest] = useState<AgentLine | null>(null);
@@ -116,9 +117,11 @@ export function useDesktopAgentTurn() {
         return;
       }
       const needsYes = request.confirm !== undefined && request.confirm !== "";
+      // A call that arrives after Stopp asks nothing; the core refuses it.
+      const asks = () => needsYes && !stoppedRef.current;
       // The person sees where the call would act, whatever its label says.
-      if (needsYes) await bridge.agentPill.previewTargets(request.args).catch(() => {});
-      const confirmed = needsYes ? await ask(request.confirm_label ?? "") : false;
+      if (asks()) await bridge.agentPill.previewTargets(request.args).catch(() => {});
+      const confirmed = asks() ? await ask(request.confirm_label ?? "") : false;
       if (needsYes) await bridge.agentPill.previewTargets(null).catch(() => {});
       await bridge.screen.execute({
         runId,
@@ -145,6 +148,7 @@ export function useDesktopAgentTurn() {
     async (task: string, mode: AgentMode, bigRisksOnly = false) => {
       taskRef.current = task;
       recordedRef.current = false;
+      stoppedRef.current = false;
       setStopped(false);
       setSays([]);
       setInkLines([]);
@@ -175,6 +179,7 @@ export function useDesktopAgentTurn() {
 
   /** Stopp: the core ends the running batch, the platform ends the turn. */
   const stop = useCallback(() => {
+    stoppedRef.current = true;
     setStopped(true);
     settlePending(false);
     void bridge.screen.stop().catch(() => {});

@@ -894,7 +894,8 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   strict argument limits, no typed line breaks or control characters, and in
   `show` mode only ink, `say` and `wait` run (the server enforces it too).
   A chat never runs a `screen_act`: the chat view answers one `unknown_tool`.
-- **Stopping:** Stopp in the pill (`screen_stop` and `cancelRun`), Esc twice
+- **Stopping:** Stopp in the pill, while Nibdive works and while it asks
+  (`screen_stop` and `cancelRun`; Nein declines only that step), Esc twice
   anywhere (the core listens), and a takeover. Each releases held keys and
   removes the ink. A successful outcome fades after about 8 s unless the
   pointer is on it or it has the focus, then the ink goes and the pill

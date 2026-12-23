@@ -422,6 +422,26 @@ describe("Nibdive pill", () => {
     await waitFor(() => expect(canceled).toHaveLength(1));
   });
 
+  it("stops from a question: Stopp ends the task, not only this step", async () => {
+    const user = userEvent.setup();
+    const canceled: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      if (request.method === "POST" && request.url.endsWith("/cancel/")) canceled.push(request.url);
+    });
+    const { agent } = await renderAgentPill();
+
+    await startTask(user, "Speichere den Bericht");
+    await screen.findByText("Soll Nibdive das tun?");
+    const stop = screen.getByRole("button", { name: "Stopp" });
+    expect(stop).toHaveAccessibleDescription("Zweimal Esc stoppt ebenfalls.");
+    await user.click(stop);
+
+    expect(await within(card()).findByText("Du hast Nibdive gestoppt.")).toBeVisible();
+    expect(agent.stops.count).toBe(1);
+    await waitFor(() => expect(canceled).toHaveLength(1));
+    expect(agent.executed.find((call) => call.callId === "s-save")?.confirmed).toBe(false);
+  });
+
   it.each([
     ["computer_use_unavailable", 409, "ist gerade nicht verfügbar"],
     ["turn_in_progress", 409, "arbeitet schon an einer anderen Aufgabe"],
