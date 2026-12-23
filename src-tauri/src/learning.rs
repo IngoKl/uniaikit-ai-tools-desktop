@@ -221,18 +221,10 @@ pub fn parse_timestamp(raw: &str) -> Option<u64> {
     u64::try_from(seconds.checked_mul(1000)?.checked_add(millis)?).ok()
 }
 
-/// How long to wait for `next`'s start, `None` when there is nothing to
-/// wait for: no session, its start already passed, or it was toasted.
-pub fn wait_for(
-    next: Option<&PlannedSession>,
-    fired: Option<&(u64, String)>,
-    now_ms: u64,
-) -> Option<Duration> {
-    let next = next?;
-    if fired == Some(&next.key()) || next.starts_at_ms <= now_ms {
-        return None;
-    }
-    Some(Duration::from_millis(next.starts_at_ms - now_ms))
+/// Whether `next`'s start is still to be waited for: not when it already
+/// passed or was toasted.
+pub fn awaited(next: &PlannedSession, fired: Option<&(u64, String)>, now_ms: u64) -> bool {
+    fired != Some(&next.key()) && next.starts_at_ms > now_ms
 }
 
 /// What the waiting task does at `now_ms`.
@@ -306,7 +298,7 @@ impl SessionReminder {
         epoch: u64,
         next: Option<PlannedSession>,
     ) {
-        self.reschedule(next, now_ms(), |generation, _, session| {
+        self.reschedule(next, now_ms(), |generation, session| {
             let reminder = self.clone();
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -340,23 +332,24 @@ impl SessionReminder {
     }
 
     /// Aborts the waiting task, if any, and starts one for `next` when
-    /// there is something to wait for. `start` gets the new generation,
-    /// the wait and the session; it runs under the lock (the task takes the
-    /// lock only after its sleep), so the next call finds its handle.
+    /// there is something to wait for. `start` gets the new generation and
+    /// the session; it runs under the lock (the task takes the lock only
+    /// after its wait), so the next call finds its handle.
     fn reschedule(
         &self,
         next: Option<PlannedSession>,
         now_ms: u64,
-        start: impl FnOnce(u64, Duration, PlannedSession) -> JoinHandle<()>,
+        start: impl FnOnce(u64, PlannedSession) -> JoinHandle<()>,
     ) {
         let mut state = lock(&self.state);
         state.generation = state.generation.wrapping_add(1);
         if let Some(task) = state.task.take() {
             task.abort();
         }
-        let wait = wait_for(next.as_ref(), state.fired.as_ref(), now_ms);
-        let (Some(wait), Some(session)) = (wait, next) else { return };
-        state.task = Some(start(state.generation, wait, session));
+        let Some(session) = next.filter(|n| awaited(n, state.fired.as_ref(), now_ms)) else {
+            return;
+        };
+        state.task = Some(start(state.generation, session));
     }
 }
 
@@ -490,10 +483,10 @@ mod tests {
         let next = session("Kapitel 3", T_MS);
         // A stand-in task that only waits; its sender drops when it is aborted.
         let start = |gone: tokio::sync::oneshot::Sender<()>| {
-            move |_generation: u64, wait: Duration, _session: PlannedSession| {
+            move |_generation: u64, _session: PlannedSession| {
                 JoinHandle::Tokio(tokio::spawn(async move {
                     let _gone = gone;
-                    tokio::time::sleep(wait).await;
+                    tokio::time::sleep(STEP).await;
                 }))
             }
         };
@@ -505,7 +498,7 @@ mod tests {
         assert!(second_rx.try_recv().is_err_and(|e| e == TryRecvError::Empty), "the second waits");
 
         // Turned off (or nothing planned): the waiting one stops, none starts.
-        reminder.reschedule(None, T_MS, |_, _, _| unreachable!("nothing to wait for"));
+        reminder.reschedule(None, T_MS, |_, _| unreachable!("nothing to wait for"));
         assert!(second_rx.await.is_err(), "the second task was aborted");
         assert!(lock(&reminder.state).task.is_none());
     }
@@ -515,17 +508,15 @@ mod tests {
     }
 
     #[test]
-    fn the_wait_runs_to_the_start_once() {
+    fn a_start_is_awaited_once() {
         let next = session("Kapitel 3", T_MS);
-        assert_eq!(wait_for(Some(&next), None, T_MS - 90_000), Some(Duration::from_secs(90)));
-        assert_eq!(wait_for(Some(&next), None, T_MS), None, "it starts now: too late");
-        assert_eq!(wait_for(Some(&next), None, T_MS + 1), None, "passed while closed");
-        assert_eq!(wait_for(None, None, 0), None);
+        assert!(awaited(&next, None, T_MS - 90_000));
+        assert!(!awaited(&next, None, T_MS), "it starts now: too late");
+        assert!(!awaited(&next, None, T_MS + 1), "passed while closed");
         let fired = next.key();
-        assert_eq!(wait_for(Some(&next), Some(&fired), T_MS - 1000), None, "toasted already");
+        assert!(!awaited(&next, Some(&fired), T_MS - 1000), "toasted already");
         // A session moved to another time is a new one.
-        let moved = session("Kapitel 3", T_MS + 60_000);
-        assert_eq!(wait_for(Some(&moved), Some(&fired), T_MS), Some(Duration::from_secs(60)));
+        assert!(awaited(&session("Kapitel 3", T_MS + 60_000), Some(&fired), T_MS));
     }
 
     #[test]
