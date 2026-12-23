@@ -341,8 +341,9 @@ impl Reminders {
         let mut fired = store.read::<Fired>(FIRED_KEY).unwrap_or_default();
         let mut changed = fired.prune(now);
         let english = store.account().is_some_and(|a| a.locale.starts_with("en"));
-        for due in due_now(appointments, lead, &fired, now) {
-            announce(app, &due, english);
+        let due = due_now(appointments, lead, &fired, now);
+        for (due, to_nib) in to_announce(due) {
+            announce(app, &due, to_nib, english);
             fired.add(&due.appointment, due.moment);
             changed = true;
         }
@@ -356,10 +357,19 @@ impl Reminders {
     }
 }
 
-/// Nib says it; with its window closed, a toast does.
-fn announce<R: Runtime>(app: &AppHandle<R>, due: &Due, english: bool) {
+/// What is due in one look, each with whether Nib may say it. Nib shows one
+/// bubble at a time, so it gets one, a start before a lead time (only the
+/// start's bubble waits for the person); the others are toasts.
+fn to_announce(mut due: Vec<Due>) -> impl Iterator<Item = (Due, bool)> {
+    due.sort_by_key(|d| d.moment != Moment::Start);
+    due.into_iter().enumerate().map(|(index, d)| (d, index == 0))
+}
+
+/// Nib says it when `to_nib`; with its window closed or a bubble waiting,
+/// and for the others, a toast does.
+fn announce<R: Runtime>(app: &AppHandle<R>, due: &Due, to_nib: bool, english: bool) {
     let say = Say::reminder(&due.appointment.title, due.minutes, None);
-    if nib_pet::say(app, say) {
+    if to_nib && nib_pet::say(app, say) {
         return;
     }
     if let Err(error) = notify::notify(app, &toast_for(due, english)) {
@@ -510,6 +520,19 @@ mod tests {
             "all-day ones are skipped; an end before the start is the start"
         );
         Ok(())
+    }
+
+    #[test]
+    fn appointments_due_together_are_all_announced() {
+        let list = [appointment("soon", T0 + 10 * MIN, 60), appointment("now", T0, 60)];
+        let due = due_now(&list, 10, &Fired::default(), T0);
+        let announced: Vec<_> =
+            to_announce(due).map(|(d, to_nib)| (d.appointment.id, to_nib)).collect();
+        assert_eq!(
+            announced,
+            [("now".to_owned(), true), ("soon".to_owned(), false)],
+            "Nib gets the start, the other is a toast"
+        );
     }
 
     #[test]

@@ -565,7 +565,8 @@ A toy: it decides nothing and reaches the platform not at all.
   windows and a reminder's title is personal. The action's route stays in
   the core (`nib_pet_bubble_act`), as with `nib_pet_open`. A bubble that
   waits for the person (`sticky`: a timer's end, an appointment at its
-  start) is never replaced by a passing one; passing ones go after
+  start) is never replaced: what comes meanwhile is a toast (a passing
+  remark about a started timer is dropped). Passing ones go after
   8 seconds. While a bubble or the menu shows, the core grows the window
   (`nib_pet_expand`) inside the work area and keeps Nib on its spot. The
   window never takes the focus.
@@ -590,7 +591,8 @@ A toy: it decides nothing and reaches the platform not at all.
   runs. **All-day appointments are skipped.** Each id and moment fires
   once: the fired set is kept as `reminders.fired` (a core namespace),
   pruned after the appointment's end, wiped with the store on sign-out.
-  With Nib's window closed, a toast says it. Titles reach the window only
+  With Nib's window closed, a toast says it; of reminders due at the same
+  moment Nib says one (a start first) and the others are toasts. Titles reach the window only
   through `nib_pet_bubble`. The app has no calendar page, so a reminder has
   no action. The scheduler reads the wall clock at least every minute, so a
   PC that wakes from sleep catches up within a minute; the next read of

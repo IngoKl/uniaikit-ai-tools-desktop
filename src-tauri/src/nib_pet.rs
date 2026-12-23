@@ -287,10 +287,10 @@ pub fn clean_text(raw: &str) -> Option<String> {
 }
 
 impl Bubbles {
-    /// Takes a new bubble; `None` when a sticky one waits and this one
-    /// would only pass by.
+    /// Takes a new bubble; `None` while a sticky one waits, which nothing
+    /// replaces: the caller says it another way.
     pub fn say(&mut self, say: Say) -> Option<BubbleSignal> {
-        if !say.sticky && self.current.as_ref().is_some_and(|(_, s)| s.sticky) {
+        if self.current.as_ref().is_some_and(|(_, s)| s.sticky) {
             return None;
         }
         let say = Say {
@@ -860,18 +860,18 @@ mod tests {
         assert_eq!(bubbles.say(Say::timer_running(5)), None);
         assert_eq!(bubbles.current().map(|b| b.kind), Some(BubbleKind::TimerDone));
         assert_eq!(
-            bubbles.say(Say::reminder("Sprechstunde", 0, None)).map(|s| s.id),
-            Some(2),
-            "one at its start waits too"
+            bubbles.say(Say::reminder("Sprechstunde", 0, None)),
+            None,
+            "another one that waits does not replace it either: the caller says it elsewhere"
         );
 
-        assert_eq!(bubbles.dismiss(1), None, "an old id changes nothing");
-        assert_eq!(bubbles.dismiss(2).map(|s| s.kind), Some(BubbleKind::Reminder));
+        assert_eq!(bubbles.dismiss(2), None, "an old id changes nothing");
+        assert_eq!(bubbles.dismiss(1).map(|s| s.kind), Some(BubbleKind::TimerDone));
         assert_eq!(bubbles.current(), None);
-        assert_eq!(bubbles.say(Say::timer_running(5)).map(|s| s.id), Some(3));
+        assert_eq!(bubbles.say(Say::timer_running(5)).map(|s| s.id), Some(2));
         assert_eq!(
             bubbles.say(Say::timer_running(10)).map(|s| s.id),
-            Some(4),
+            Some(3),
             "the newest passing one wins"
         );
     }
