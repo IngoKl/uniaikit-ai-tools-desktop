@@ -144,23 +144,6 @@ lost answer repeats the request instead of sending a second one
 app. Key points changed after the platform kept the first version are not
 saved, and the wrap-up says so.
 
-`/me` and the config are asked for again while the app runs (on focus, after
-every run). An error page replaces a window's content only while nothing was
-ever loaded (`auth/AuthGate.tsx`, and the gates of the quick bar and the
-pill); when a later answer fails, the content stays, with the texts and forms
-open in it.
-
-An expired sign-in (401) and a refusal of the account or this version (403,
-426) cover the app; it stays mounted out of sight. The same person signs in
-again and finds everything as they left it, and a refusal can be put aside to
-save open work first. When somebody else signs in, or on a sign-out, the app
-starts afresh: cached answers, open views and their texts are dropped before
-the next account sees anything.
-
-Nothing waits for Windows to report a connection (`networkMode` in
-`app/queryClient.ts`): signing out and local data work without one, and a call
-to the platform fails and says so.
-
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):
@@ -179,6 +162,26 @@ entry and its own narrow capability: the quick bar (`quick-bar.html`), the
 dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
 (`mini-timer.html`), Nib on the desktop (`nib-pet.html`) and the
 Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
+
+### The Gate Around the App
+
+`auth/AuthGate.tsx` decides whether the main window shows the app. The app
+holds open texts, forms and runs, so it goes only when it must:
+
+- `/me` and the config are asked for again while the app runs (on focus,
+  after every run). An error page stands in for the app only while nothing was
+  ever loaded; the gates of the quick bar and the pill keep the same rule.
+- An expired sign-in (401) and a refusal of the account or this version (403,
+  426) cover the app; it stays mounted out of sight. The same person signs in
+  again and finds everything as they left it, and a refusal can be put aside
+  to save open work first.
+- When somebody else signs in, or on a sign-out, the app starts afresh: cached
+  answers, open views and their texts are dropped before the next account sees
+  anything.
+
+Nothing waits for Windows to report a connection (`networkMode` in
+`app/queryClient.ts`): signing out and local data work without one, and a call
+to the platform fails and says so.
 
 ## Native Core (`src-tauri/`)
 
