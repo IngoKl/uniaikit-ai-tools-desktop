@@ -259,7 +259,8 @@ pickers (`folderZone`): a folder does not say which file is which.
   Teilen ausführen“. Several parts need an output folder (the results of the
   earlier parts have nowhere else to go). A part that fails stops the batch:
   the next would most likely fail the same way and be charged again; what was
-  written stays, the files not sent are named.
+  written stays, and so do the texts of the finished runs on the page; the
+  files not sent are named.
 - **Leaving the page.** The batch goes on, and its summary is there when the
   person comes back. Signing out or quitting ends it: a run already sent
   finishes on the platform, later parts are not sent.

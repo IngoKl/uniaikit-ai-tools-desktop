@@ -287,6 +287,31 @@ describe("a tool page with folders", () => {
     expect(toolFolders.written).toEqual([]);
   });
 
+  it("keeps what the finished runs answered when a later one fails", async () => {
+    let posts = 0;
+    mockServer.use(
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/`, () => {
+        posts += 1;
+        // The first one is the mock platform's to answer.
+        if (posts === 1) return undefined;
+        return HttpResponse.json(
+          { success: false, error: "insufficient_credits", detail: "Nicht genug Credits." },
+          { status: 402 },
+        );
+      }),
+    );
+    const four = pdfs("a.pdf", "b.pdf", "c.pdf", "d.pdf");
+    const { user } = await pickBoth(unsorted(four), sorted());
+    await user.click(await screen.findByRole("button", { name: "In 2 Teilen ausführen" }));
+
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(summary).findByText("d.pdf: Nicht genug Credits.")).toBeVisible();
+    const result = screen.getByRole("region", { name: "Ergebnis" });
+    expect(within(result).getByText("3 Dateien umbenannt.")).toBeVisible();
+    expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
+    expect(within(result).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("reports a result file that cannot be loaded and still writes the others", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/files/file-1/`, () =>
