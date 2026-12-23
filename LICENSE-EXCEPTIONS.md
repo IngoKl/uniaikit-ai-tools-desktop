@@ -9,4 +9,5 @@ The [MIT License](LICENSE) covers this repository except for the following.
 | Fonts                                                                             | `src/assets/fonts/`                                                                            | SIL Open Font License 1.1         |
 | Third-party components in the installer                                           | `src-tauri/resources/THIRD_PARTY_NOTICES.txt`                                                  | Their own licenses, listed there  |
 
-To ship a product of your own, replace the reserved material.
+You may show the reserved material unchanged when you run or distribute
+unmodified UniAiKit. To ship a product of your own, replace it.
