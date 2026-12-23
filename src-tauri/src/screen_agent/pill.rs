@@ -38,6 +38,8 @@
 //!   remembers the window that was in front before it took the focus and, when
 //!   a task starts while the pill still holds it, puts that window in front
 //!   again ([`hand_back`]), so the model sees and types into the person's app.
+//!   While it waits for a task it keeps looking ([`follow_focus`]): the
+//!   window is the last one the person was in.
 //! - **Under the pill.** The model does not see the pill, so it may aim at
 //!   what lies beneath. For a mouse step on such a point the pill lets the
 //!   pointer through, and takes it again right after ([`reaching_under`]);
@@ -45,8 +47,8 @@
 //! - **Esc Esc.** While a task runs (`working`, `working_say`, `confirm`) the
 //!   core listens for two presses of Escape ([`guard::EscWatcher`]): it stops
 //!   the agent, removes the ink and emits the payload-less `agent-pill:stop`,
-//!   on which the pill ends the turn. The event can only stop something, so it
-//!   needs no answer pulled from the core.
+//!   on which the pill ends the turn. Hiding the pill emits it too. The event
+//!   can only stop something, so it needs no answer pulled from the core.
 //! - **Confirm keys.** While a confirmation is pending, Ctrl+Alt+Y / N are
 //!   registered; the handler records the answer here and emits the
 //!   payload-less `agent-pill:confirm-key`; the pill pulls (and clears) the
@@ -215,6 +217,53 @@ type ForeignWindow = winsafe::HWND;
 #[cfg(not(windows))]
 type ForeignWindow = ();
 
+/// How often a waiting pill looks which window the person is in.
+const FOLLOW_EVERY: Duration = Duration::from_millis(200);
+
+/// One look while the pill waits for a task: the person may go to another
+/// window and come back before they start. `false` when the pill no longer
+/// waits, or is hidden.
+fn follow_step<D: Desktop>(
+    before: &mut Option<D::Window>,
+    desktop: &D,
+    state: PillState,
+    visible: bool,
+) -> bool {
+    let waits = visible && state.waiting();
+    if waits {
+        remember(before, desktop);
+    }
+    waits
+}
+
+/// Keeps the remembered window current on a thread of its own, for as long as
+/// the pill waits for a task. Idempotent.
+fn follow_focus<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>) {
+    let Some(pill) = app.try_state::<AgentPill>() else { return };
+    let Some(desktop) = PillDesktop::of(window) else { return };
+    if pill.following.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (app, window) = (app.clone(), window.clone());
+    let spawned = std::thread::Builder::new().name("agent-pill-focus".into()).spawn(move || {
+        let pill = app.state::<AgentPill>();
+        loop {
+            // Asked before the lock: the answer comes from the main thread.
+            let visible = window.is_visible().unwrap_or(false);
+            let state = pill.state();
+            if !follow_step(&mut pill.before(), &desktop, state, visible) {
+                break;
+            }
+            std::thread::sleep(FOLLOW_EVERY);
+        }
+        pill.following.store(false, Ordering::SeqCst);
+    });
+    if let Err(error) = spawned {
+        pill.following.store(false, Ordering::SeqCst);
+        log::warn!("agent pill: the focus is not followed: {error}");
+    }
+}
+
 /// The real desktop, seen from the pill's window.
 struct PillDesktop {
     #[cfg(windows)]
@@ -361,6 +410,8 @@ pub struct AgentPill {
     esc: Mutex<Option<EscWatcher>>,
     /// The window that had the focus before the pill took it.
     before: Mutex<Option<ForeignWindow>>,
+    /// Whether [`follow_focus`] runs.
+    following: AtomicBool,
 }
 
 impl AgentPill {
@@ -638,6 +689,9 @@ pub fn set_state<R: Runtime>(
     if state.focusable() && window.is_visible().unwrap_or(false) {
         window.set_focus().map_err(|e| failed(&e))?;
     }
+    if state.waiting() {
+        follow_focus(app, &window);
+    }
     Ok(())
 }
 
@@ -859,6 +913,7 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     }
     if state.state() == PillState::Input {
         window.set_focus()?;
+        follow_focus(app, &window);
     }
     window.emit_to(PILL_WINDOW, SHOWN_EVENT, ())
 }
@@ -1011,6 +1066,25 @@ mod tests {
             hand_back(before.as_ref(), &desktop, from, PillState::Working);
             assert_eq!(desktop.front.get(), 2, "{from:?}");
         }
+    }
+
+    #[test]
+    fn the_window_to_go_back_to_is_the_last_one_the_person_was_in() {
+        let desktop = FakeDesktop { front: std::cell::Cell::new(2) };
+        let mut before = None;
+        remember(&mut before, &desktop);
+        // Opened over one window, the person goes to another and comes back.
+        for front in [1, 3, 1] {
+            desktop.front.set(front);
+            assert!(follow_step(&mut before, &desktop, PillState::Input, true));
+        }
+        hand_back(before.as_ref(), &desktop, PillState::Input, PillState::Working);
+        assert_eq!(desktop.front.get(), 3);
+        // A pill that works or is hidden does not look.
+        desktop.front.set(4);
+        assert!(!follow_step(&mut before, &desktop, PillState::Working, true));
+        assert!(!follow_step(&mut before, &desktop, PillState::Input, false));
+        assert_eq!(before, Some(3));
     }
 
     #[test]

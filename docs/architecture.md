@@ -861,7 +861,8 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   (by wheel; the pill takes no focus) above its buttons.
 - **The focus goes back.** The task field takes the keyboard focus, and
   becoming not focusable does not give it away. The core remembers the window
-  that was in front before the pill took the focus and puts it in front again
+  the person was in before they started (it keeps looking while the pill
+  waits for a task) and puts it in front again
   when a task starts while the pill still holds it, so the first screenshot,
   the named controls and the first keys belong to the person's app.
 - **Speaking the task** (`screen_agent/voice.rs`). The pill's microphone
