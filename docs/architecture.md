@@ -383,8 +383,9 @@ is text as before.
   named; the others are still written. The button needs the tool's id
   (`RunResultView`'s `toolId`).
 - **The report** stays shown and is saved with „Als Datei speichern“ as
-  Markdown only: the files are not renderings of the text, so the per-type
-  document formats are not offered.
+  Markdown, or as the Word or PDF file the server lists for it in
+  `RunResult.documents`. The run's `files` are not renderings of the text and
+  are never offered there; a platform without `documents` leaves Markdown.
 - **Tool folders** with an output folder write as before; their result view
   has no files left to save (`combinedState`), so it shows the report alone.
 

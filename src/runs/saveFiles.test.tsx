@@ -64,7 +64,7 @@ async function pickInput(user: UserEvent) {
 }
 
 /** The renamer run on an input folder, without an output folder: the result is saved by hand. */
-async function runRenamer(output: FakeToolFolder, formats?: SaveFormat[][]) {
+async function runRenamer(output: FakeToolFolder, formats?: SaveFormat[][], extension?: string) {
   const toolFolders = createFakeToolFolders({
     pick: (_tool, role) => (role === "input" ? unsorted : output),
   });
@@ -74,7 +74,7 @@ async function runRenamer(output: FakeToolFolder, formats?: SaveFormat[][]) {
     toolFolders,
     chooseSaveFormat: (offered) => {
       formats?.push([...offered]);
-      return offered[0] ?? null;
+      return offered.find((format) => format.extension === extension) ?? offered[0] ?? null;
     },
   });
   await pickInput(user);
@@ -85,7 +85,7 @@ async function runRenamer(output: FakeToolFolder, formats?: SaveFormat[][]) {
 }
 
 describe("a files result", () => {
-  it("is recognized only with files, and offers Markdown only", () => {
+  it("is recognized only with files, and its text is offered as its documents, never as its files", () => {
     const files = [file("1", "Hattie 2007 - The Power of Feedback.pdf")];
     expect(isFilesResult({ kind: "files", markdown: "x", files })).toBe(true);
     expect(isFilesResult({ kind: "files", markdown: "x", files: [] })).toBe(false);
@@ -93,6 +93,10 @@ describe("a files result", () => {
     expect(
       saveFormats(t, { kind: "files", markdown: "x", files }).map((format) => format.extension),
     ).toEqual(["md"]);
+    const documents = [file("md", "Bericht.md"), file("docx", "Bericht.docx")];
+    expect(
+      saveFormats(t, { kind: "files", markdown: "x", files, documents }).map((f) => f.extension),
+    ).toEqual(["md", "docx"]);
   });
 
   it("lists each file by its new name, keeps the report and saves one file under its own name", async () => {
@@ -119,16 +123,20 @@ describe("a files result", () => {
     expect(formats.at(-1)?.map((format) => format.extension)).toEqual(["pdf"]);
   });
 
-  it("saves the report as Markdown only, never as a document format", async () => {
+  it("saves the report as Markdown or as the document the server rendered of it", async () => {
     const formats: SaveFormat[][] = [];
-    const { saveFile, user, result } = await runRenamer(sorted(), formats);
+    const { saveFile, user, result } = await runRenamer(sorted(), formats, "docx");
 
     await user.click(within(result).getByRole("button", { name: "Als Datei speichern" }));
 
-    expect(formats.at(-1)?.map((format) => format.extension)).toEqual(["md"]);
+    expect(
+      await within(result).findByText("Gespeichert als Literatur umbenennen.docx"),
+    ).toBeVisible();
+    expect(formats.at(-1)?.map((format) => format.extension)).toEqual(["md", "docx", "pdf"]);
     const [name, bytes] = saveFile.mock.calls[0] ?? [];
-    expect(name).toBe("Literatur umbenennen.md");
-    expect(decode(bytes)).toBe("2 Dateien umbenannt.");
+    expect(name).toBe("Literatur umbenennen.docx");
+    // The document's bytes, not those of a renamer's own PDF or the text.
+    expect(decode(bytes)).toBe("mock Bericht.docx");
     expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
   });
 

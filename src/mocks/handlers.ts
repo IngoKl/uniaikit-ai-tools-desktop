@@ -871,6 +871,19 @@ export function createHandlers(options: MockOptions = {}) {
           kind: "files",
           markdown: `${files.length} Dateien umbenannt.`,
           files,
+          documents: (
+            [
+              ["md", "text/markdown"],
+              ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              ["pdf", "application/pdf"],
+            ] as const
+          ).map(([id, content_type]) => ({
+            id,
+            filename: `Bericht.${id}`,
+            content_type,
+            size: null,
+            url: `/api/v1/runs/${run.id}/files/${id}/`,
+          })),
         };
         updateRun(run.id, {
           status: "succeeded",
@@ -941,7 +954,9 @@ export function createHandlers(options: MockOptions = {}) {
     http.get(`${base}/api/v1/runs/:runId/files/:fileId/`, ({ request, params }) => {
       if (!isAuthorized(request)) return unauthorized();
       const result = findRun(String(params.runId))?.result;
-      const file = result?.files.find((candidate) => candidate.id === params.fileId);
+      const file = [...(result?.files ?? []), ...(result?.documents ?? [])].find(
+        (candidate) => candidate.id === params.fileId,
+      );
       if (result === undefined || result === null || file === undefined) {
         return notFound("Diese Datei gibt es nicht.");
       }

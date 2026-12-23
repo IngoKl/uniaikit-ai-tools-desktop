@@ -12,8 +12,8 @@
  * A files run (`kind` `files`, e.g. the literature renamer) returns the
  * person's own files under new names, bytes unchanged. Each is saved on its
  * own under its own name, or all at once into a chosen folder
- * (`useSaveAllFiles`); the report text stays saveable as Markdown only, since
- * the files are not renderings of it.
+ * (`useSaveAllFiles`). The files are not renderings of the report text: that
+ * text's own files are in `RunResult.documents`.
  */
 import type { TFunction } from "i18next";
 import { useCallback } from "react";
@@ -52,10 +52,15 @@ function formatLabel(t: TFunction, extension: string): string {
   }
 }
 
-/** Markdown first, then each type the server rendered, once each (a files result: Markdown only). */
+/** The files the server renders of the result's text. */
+function renderedFiles(result: RunResult): readonly ResultFile[] {
+  return isFilesResult(result) ? (result.documents ?? []) : result.files;
+}
+
+/** Markdown first, then each type the server rendered, once each. */
 export function saveFormats(t: TFunction, result: RunResult): SaveFormat[] {
   const extensions = [MARKDOWN_EXTENSION];
-  for (const file of isFilesResult(result) ? [] : result.files) {
+  for (const file of renderedFiles(result)) {
     const extension = extensionOf(file.filename);
     if (/^[a-z0-9]{1,8}$/.test(extension) && !extensions.includes(extension)) {
       extensions.push(extension);
@@ -162,7 +167,9 @@ export function useSaveResult() {
 
   const bytesFor = useCallback(
     async (result: RunResult, extension: string): Promise<Uint8Array> => {
-      const file = result.files.find((candidate) => extensionOf(candidate.filename) === extension);
+      const file = renderedFiles(result).find(
+        (candidate) => extensionOf(candidate.filename) === extension,
+      );
       if (extension === MARKDOWN_EXTENSION || file === undefined) {
         return new TextEncoder().encode(result.markdown);
       }

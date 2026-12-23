@@ -2,8 +2,7 @@
  * The files of a files run (`RunResult.kind` `files`, e.g. the literature
  * renamer): the person's own files under new names. Each file is listed by
  * name with its own „Speichern“; „Alle speichern …“ asks for a folder and
- * writes them all. The report text above stays saveable as Markdown through
- * `ResultActions`. Nothing is written to the PC until the person saves.
+ * writes them all. The report text above is saved through `ResultActions`. Nothing is written to the PC until the person saves.
  *
  * Info and controls sit on separate rows; every action is a button.
  */
