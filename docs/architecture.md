@@ -131,7 +131,9 @@ are rated, „Erneut prüfen“ in the Lernbegleitung.
 A tool page goes on while the person is in another view
 (`app/keptViews.tsx`): it is mounted above the router, one page per tool, and
 only shown in its place. The filled-in form, an upload, a run, a folder batch
-and the result are as they were left, until the person signs out or quits.
+and the result are as they were left, until the person signs out or quits. When
+the platform changes the tool meanwhile, the form keeps what still has a place
+in it (`fitDraft`).
 
 A run belongs to the platform, not to the view that started it
 (`runs/useStreamedRun.ts`). Leaving the view ends only the reading: a request

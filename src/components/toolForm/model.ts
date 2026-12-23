@@ -47,16 +47,32 @@ function emptyValue(kind: KnownFieldType): unknown {
   }
 }
 
-export function initialValues(fields: readonly Field[]): FieldValues {
+/**
+ * What is left of an earlier value in the field as it is now: a choice the
+ * list no longer offers would not be on the screen. `undefined` for nothing.
+ */
+function stillOffered(field: Field, value: unknown): unknown {
+  const kind = fieldKind(field);
+  if (kind !== "select" && kind !== "multiselect") return value;
+  const offered = (choice: unknown) =>
+    choice === "" || (field.options ?? []).some((option) => option.value === choice);
+  if (Array.isArray(value)) return value.filter(offered);
+  return offered(value) ? value : undefined;
+}
+
+/** The server's defaults, or what was set earlier where the fields still take it. */
+export function initialValues(fields: readonly Field[], previous: FieldValues = {}): FieldValues {
   const values: FieldValues = {};
   for (const field of fields) {
-    values[field.name] = field.default ?? emptyValue(fieldKind(field));
+    const kept = stillOffered(field, previous[field.name]);
+    values[field.name] =
+      kept !== undefined ? kept : (field.default ?? emptyValue(fieldKind(field)));
   }
   return values;
 }
 
 export function initialDraft(tool: Tool, previous?: FieldValues): FormDraft {
-  return { text: "", files: [], values: { ...initialValues(tool.fields), ...previous } };
+  return { text: "", files: [], values: initialValues(tool.fields, previous) };
 }
 
 export function acceptsFiles(tool: Tool): boolean {
@@ -111,6 +127,16 @@ export function fileZones(tool: Tool): FileZone[] {
 /** The files picked for one zone. */
 export function zoneFiles(files: readonly RunFile[], zone: FileZone): File[] {
   return files.filter((picked) => picked.slot === zone.slot).map((picked) => picked.file);
+}
+
+/** The draft in the form of a tool that has changed since: what still has a place there. */
+export function fitDraft(tool: Tool, draft: FormDraft): FormDraft {
+  const slots = fileZones(tool).map((zone) => zone.slot);
+  return {
+    ...draft,
+    files: draft.files.filter((picked) => slots.includes(picked.slot)),
+    values: initialValues(tool.fields, draft.values),
+  };
 }
 
 /** `files` with the zone's own replaced by `next`. */

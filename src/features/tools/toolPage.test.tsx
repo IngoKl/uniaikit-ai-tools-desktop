@@ -7,7 +7,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Tool } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
+import { tools } from "@/mocks/fixtures";
+import { createHandlers } from "@/mocks/handlers";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 
@@ -249,6 +252,64 @@ describe("leaving a tool page", () => {
     await router.navigate(openTool("summary-v1"));
 
     expect(await textBox()).toHaveValue("Mein langer Text");
+  });
+
+  it("keeps what still fits when the platform changes the tool meanwhile", async () => {
+    const user = userEvent.setup();
+    const { router, queryClient } = await renderApp({ path: "/tools/summary-v1" });
+    await user.type(await textBox(), "Mein langer Text");
+    await user.selectOptions(screen.getByRole("combobox", { name: /Länge/ }), "short");
+    await user.click(screen.getByRole("switch", { name: /Als Stichpunkte/ }));
+    await router.navigate({ to: "/history" });
+    await screen.findByRole("heading", { level: 1, name: "Verlauf" });
+
+    // „Kurz“ is gone, and there is a language to choose.
+    const changed = tools
+      .filter((tool) => tool.id === "summary-v1")
+      .map(
+        (tool): Tool => ({
+          ...tool,
+          fields: [
+            ...tool.fields.map((field) => ({
+              ...field,
+              ...(field.options && {
+                options: field.options.filter((option) => option.value !== "short"),
+              }),
+            })),
+            {
+              name: "language",
+              type: "select",
+              label: "Sprache",
+              required: true,
+              default: "de",
+              options: [
+                { value: "en", label: "Englisch" },
+                { value: "de", label: "Deutsch" },
+              ],
+            },
+          ],
+        }),
+      );
+    let sent: unknown = null;
+    mockServer.use(
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/`, async ({ request }) => {
+        const fields = (await request.clone().formData()).get("fields");
+        sent = JSON.parse(typeof fields === "string" ? fields : ((await fields?.text()) ?? ""));
+      }),
+      ...createHandlers({ frameDelayMs: 0, catalog: changed }),
+    );
+    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.tools, type: "all" }));
+    await router.navigate(openTool("summary-v1"));
+
+    expect(await screen.findByRole("combobox", { name: /Sprache/ })).toHaveValue("de");
+    expect(screen.getByRole("combobox", { name: /Länge/ })).toHaveValue("medium");
+    expect(screen.getByRole("switch", { name: /Als Stichpunkte/ })).toBeChecked();
+    expect(await textBox()).toHaveValue("Mein langer Text");
+
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    await waitFor(() =>
+      expect(sent).toEqual({ length: "medium", bullet_points: true, language: "de" }),
+    );
   });
 
   it("takes the settings of a run to repeat and leaves the typed text", async () => {

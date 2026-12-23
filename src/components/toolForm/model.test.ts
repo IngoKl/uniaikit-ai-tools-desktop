@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type { Tool } from "@/api/types";
+import type { Field, Tool } from "@/api/types";
 import { tools } from "@/mocks/fixtures";
 import { compareTool, multiFileTools } from "@/mocks/multiFileTools";
 import {
   fieldKind,
   fileZones,
+  fitDraft,
   initialDraft,
   initialValues,
   validateDraft,
@@ -48,6 +49,74 @@ describe("initialValues", () => {
       length: "short",
       bullet_points: false,
     });
+  });
+});
+
+describe("a form that has changed since", () => {
+  const field = (name: string, type: string, more: Partial<Field> = {}): Field => ({
+    name,
+    type,
+    label: name,
+    required: false,
+    ...more,
+  });
+  const choices = (...values: string[]) => ({
+    options: values.map((value) => ({ value, label: value })),
+  });
+
+  it("keeps what is still offered and takes the defaults for the rest", () => {
+    const fields = [
+      field("length", "select", {
+        required: true,
+        default: "medium",
+        ...choices("medium", "long"),
+      }),
+      field("tone", "select", { default: "neutral", ...choices("neutral", "warm") }),
+      field("parts", "multiselect", choices("intro", "end")),
+      field("count", "number", { default: 5 }),
+      field("audience", "text"),
+      field("added", "boolean", { default: true }),
+    ];
+    const earlier = {
+      length: "short",
+      tone: "",
+      parts: ["intro", "middle"],
+      count: null,
+      audience: "Erstsemester",
+      removed: "x",
+    };
+    expect(initialValues(fields, earlier)).toEqual({
+      length: "medium",
+      tone: "",
+      parts: ["intro"],
+      count: null,
+      audience: "Erstsemester",
+      added: true,
+    });
+  });
+
+  it("keeps the text and the files that still have a place", () => {
+    const [first, second] = fileZones(compareTool);
+    if (first === undefined || second === undefined) throw new Error("fixture");
+    const draft = {
+      ...initialDraft(compareTool),
+      text: "Mein Text",
+      files: [
+        { slot: first.slot, file: new File(["a"], "a.pdf") },
+        { slot: second.slot, file: new File(["b"], "b.pdf") },
+      ],
+    };
+    const { files } = compareTool.accepts;
+    const changed: Tool = {
+      ...compareTool,
+      accepts: {
+        ...compareTool.accepts,
+        files: { ...files, slots: (files.slots ?? []).filter((slot) => slot.name === first.slot) },
+      },
+    };
+    const fitted = fitDraft(changed, draft);
+    expect(fitted.text).toBe("Mein Text");
+    expect(fitted.files).toEqual([draft.files[0]]);
   });
 });
 

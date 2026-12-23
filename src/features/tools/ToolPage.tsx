@@ -18,7 +18,7 @@ import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
-import { initialDraft } from "@/components/toolForm/model";
+import { fitDraft, initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive } from "@/runs/runState";
@@ -97,6 +97,12 @@ function ToolRunner({
     setRepeated({ run: rerunFrom, visit });
     const { values } = initialDraft(tool, rerunValues(tool, rerunFrom));
     setDraft((current) => ({ ...current, values }));
+  }
+  // The page stays for as long as the person is signed in; the tool's form may change meanwhile.
+  const [formOf, setFormOf] = useState(tool);
+  if (tool !== formOf) {
+    setFormOf(tool);
+    setDraft((current) => fitDraft(tool, current));
   }
   // Taken over once: a step back to this page finds the form as the person left it.
   useEffect(() => {
