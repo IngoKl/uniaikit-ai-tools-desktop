@@ -113,7 +113,7 @@ type FocusRequest =
   | { kind: "message"; id: string }
   | { kind: "index"; index: number; skipId?: string; waitForRow?: boolean };
 
-/** Nachrichten: the person's inbox, as on the web (tag `inbox`). */
+/** Posteingang: the person's inbox, as on the web (tag `inbox`). */
 export function InboxView({ messageId }: { messageId?: string | undefined }) {
   const { t } = useTranslation();
   const config = useClientConfig();

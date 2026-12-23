@@ -66,7 +66,7 @@ describe("the rail", () => {
 
     // Wait until the configuration has arrived (it shows the Chats entry).
     await within(nav).findByRole("tab", { name: "Chats" });
-    expect(within(nav).queryByRole("tab", { name: /Nachrichten/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("tab", { name: /Posteingang/ })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("tab", { name: "Apps" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("tab", { name: "Nib" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("tablist", { name: "Assistenten" })).not.toBeInTheDocument();
@@ -93,7 +93,7 @@ describe("the rail", () => {
     await renderApp();
     const nav = await rail();
 
-    expect(await within(nav).findByRole("tab", { name: "Nachrichten" })).toBeVisible();
+    expect(await within(nav).findByRole("tab", { name: "Posteingang" })).toBeVisible();
     expect(within(nav).getByRole("tab", { name: "Apps" })).toBeVisible();
     const assistants = within(nav).getByRole("tablist", { name: "Assistenten" });
     expect(within(assistants).getByRole("tab", { name: "Nib" })).toBeVisible();
@@ -131,20 +131,20 @@ describe("the rail", () => {
     expect(within(assistants).getByRole("tab", { name: "Lernbegleitung" })).toBeVisible();
   });
 
-  it("counts unread messages on the Nachrichten entry", async () => {
+  it("counts unread messages on the Posteingang entry", async () => {
     withFeatures({ inbox: true });
     const { events } = await renderApp();
     const nav = await rail();
-    await within(nav).findByRole("tab", { name: "Nachrichten" });
+    await within(nav).findByRole("tab", { name: "Posteingang" });
 
     act(() => events.emitUnreadCount(3));
 
-    const inbox = await within(nav).findByRole("tab", { name: "Nachrichten, 3 ungelesen" });
+    const inbox = await within(nav).findByRole("tab", { name: "Posteingang, 3 ungelesen" });
     // Fluent renders tab content twice (one copy reserves the bold width).
     expect(within(inbox).getAllByText("3")[0]).toBeVisible();
 
     act(() => events.emitUnreadCount(0));
-    expect(await within(nav).findByRole("tab", { name: "Nachrichten" })).toBeVisible();
+    expect(await within(nav).findByRole("tab", { name: "Posteingang" })).toBeVisible();
     expect(within(nav).queryByText("3")).toBeNull();
   });
 
@@ -164,11 +164,11 @@ describe("the rail", () => {
     const user = userEvent.setup();
     const { events } = await renderApp();
     const nav = await rail();
-    const inbox = await within(nav).findByRole("tab", { name: "Nachrichten" });
+    const inbox = await within(nav).findByRole("tab", { name: "Posteingang" });
     act(() => events.emitUnreadCount(3));
 
     await user.hover(inbox);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Nachrichten, 3 ungelesen");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Posteingang, 3 ungelesen");
     await user.unhover(inbox);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 
@@ -204,7 +204,7 @@ describe("the rail", () => {
 
     act(() => events.emitNavigate("/inbox"));
 
-    expect(await screen.findByRole("heading", { name: "Nachrichten" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Posteingang" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/inbox");
   });
 });

@@ -21,8 +21,8 @@
     "chats": "Chats",
     "tools": "Werkzeuge",
     "history": "Verlauf",
-    "inbox": "Nachrichten",
-    "inboxUnread": "Nachrichten, {{count}} ungelesen",
+    "inbox": "Posteingang",
+    "inboxUnread": "Posteingang, {{count}} ungelesen",
     "apps": "Apps",
     "flashcards": "Lernkarten",
     "courses": "Kurse",
@@ -550,7 +550,7 @@
     }
   },
   "inbox": {
-    "title": "Nachrichten",
+    "title": "Posteingang",
     "lead": "Nachrichten von Personen, Assistenten und dem System, wie im Web.",
     "markAllRead": "Alle gelesen",
     "unreadCount_one": "{{count}} ungelesene Nachricht",
@@ -569,7 +569,7 @@
     "openUnread": "{{subject}}, von {{sender}}, {{date}}, ungelesen",
     "openRead": "{{subject}}, von {{sender}}, {{date}}",
     "deleteOne": "„{{subject}}“ löschen",
-    "back": "Zurück zu den Nachrichten",
+    "back": "Zum Posteingang",
     "from": "Von {{sender}} · {{date}}",
     "open": "Öffnen",
     "markUnread": "Als ungelesen markieren",

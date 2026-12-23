@@ -21,8 +21,8 @@
     "chats": "Chats",
     "tools": "Tools",
     "history": "History",
-    "inbox": "Messages",
-    "inboxUnread": "Messages, {{count}} unread",
+    "inbox": "Inbox",
+    "inboxUnread": "Inbox, {{count}} unread",
     "apps": "Apps",
     "flashcards": "Flashcards",
     "courses": "Courses",
@@ -550,7 +550,7 @@
     }
   },
   "inbox": {
-    "title": "Messages",
+    "title": "Inbox",
     "lead": "Messages from people, assistants and the system, as on the web.",
     "markAllRead": "Mark All Read",
     "unreadCount_one": "{{count}} unread message",
@@ -569,7 +569,7 @@
     "openUnread": "{{subject}}, from {{sender}}, {{date}}, unread",
     "openRead": "{{subject}}, from {{sender}}, {{date}}",
     "deleteOne": "Delete “{{subject}}”",
-    "back": "Back to Messages",
+    "back": "Back to Inbox",
     "from": "From {{sender}} · {{date}}",
     "open": "Open",
     "markUnread": "Mark as Unread",

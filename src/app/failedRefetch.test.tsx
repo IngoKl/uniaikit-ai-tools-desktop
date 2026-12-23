@@ -81,7 +81,7 @@ const views: [name: string, path: string, content: () => Promise<HTMLElement>][]
     "/chats?bot=tutor-v1",
     () => screen.findByRole("form", { name: "Tutor" }),
   ],
-  ["Nachrichten", "/inbox", list("Deine Nachrichten")],
+  ["Posteingang", "/inbox", list("Deine Nachrichten")],
   ["a message", "/inbox?m=m-4", () => screen.findByRole("heading", { level: 1 })],
   ["the flashcard decks", "/karteikarten", list("Deine Stapel")],
   ["the courses", "/kurse", list("Deine Kurse")],

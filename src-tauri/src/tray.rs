@@ -24,7 +24,7 @@ pub struct TrayStatus {
     /// „Aufnahme läuft“ while the meeting recorder records.
     recording: Mutex<Option<String>>,
     timer: Mutex<Option<String>>,
-    /// „Nachrichten (3)“ while the inbox is on (`poller`).
+    /// „Posteingang (3)“ while the inbox is on (`poller`).
     inbox: Mutex<Option<String>>,
     /// „Guthaben: 12 Credits“ while the credit system is on (`activity`).
     credits: Mutex<Option<String>>,
@@ -87,9 +87,9 @@ impl Entry {
     }
 }
 
-/// The inbox entry's text: „Nachrichten“, with the unread count when there is one.
+/// The inbox entry's text: „Posteingang“, with the unread count when there is one.
 pub fn inbox_label(count: u32, english: bool) -> String {
-    let name = if english { "Messages" } else { "Nachrichten" };
+    let name = if english { "Inbox" } else { "Posteingang" };
     if count == 0 {
         name.to_owned()
     } else {
@@ -147,7 +147,7 @@ pub fn set_recording<R: Runtime>(app: &AppHandle<R>, texts: Option<(&str, &str)>
     set_texts(app, Entry::Recording, line.map(str::to_owned), stop.map(str::to_owned));
 }
 
-/// Shows the unread count in the tooltip and the menu („Nachrichten (3)“,
+/// Shows the unread count in the tooltip and the menu („Posteingang (3)“,
 /// which opens the inbox); `None` removes both (inbox off, signed out).
 pub fn set_unread<R: Runtime>(app: &AppHandle<R>, count: Option<u32>) {
     let Some(status) = app.try_state::<TrayStatus>() else { return };
@@ -294,10 +294,10 @@ mod tests {
 
     #[test]
     fn the_tray_speaks_the_accounts_language() {
-        assert_eq!(inbox_label(0, false), "Nachrichten");
-        assert_eq!(inbox_label(3, false), "Nachrichten (3)");
-        assert_eq!(inbox_label(0, true), "Messages");
-        assert_eq!(inbox_label(3, true), "Messages (3)");
+        assert_eq!(inbox_label(0, false), "Posteingang");
+        assert_eq!(inbox_label(3, false), "Posteingang (3)");
+        assert_eq!(inbox_label(0, true), "Inbox");
+        assert_eq!(inbox_label(3, true), "Inbox (3)");
         assert_eq!(fixed_labels(false).map(|(_, l)| l), ["UniAiKit öffnen", "Beenden"]);
         assert_eq!(fixed_labels(true).map(|(_, l)| l), ["Open UniAiKit", "Quit"]);
     }

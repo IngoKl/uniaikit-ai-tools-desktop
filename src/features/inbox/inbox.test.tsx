@@ -19,7 +19,7 @@ afterAll(() => mockServer.close());
 const list = () => screen.findByRole("list", { name: "Deine Nachrichten" });
 const rows = async () => within(await list()).getAllByRole("listitem");
 
-describe("Nachrichten", () => {
+describe("Posteingang", () => {
   it("lists the messages newest first with the unread count and kind chips", async () => {
     const { events } = await renderApp({ path: "/inbox" });
 
@@ -81,7 +81,7 @@ describe("Nachrichten", () => {
     expect(patches).toHaveLength(1);
     mockServer.events.removeAllListeners();
 
-    await user.click(screen.getByRole("button", { name: "Zurück zu den Nachrichten" }));
+    await user.click(screen.getByRole("button", { name: "Zum Posteingang" }));
     // Back in the list, focus is on the row of the message just left.
     const row = await screen.findByRole("button", {
       name: /^Wartung am Samstag, von [^,]+, [^,]+$/,

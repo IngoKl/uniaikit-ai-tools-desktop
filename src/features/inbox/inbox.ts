@@ -1,5 +1,5 @@
 /**
- * Data for Nachrichten (tag `inbox`): the list, one
+ * Data for the Posteingang (tag `inbox`): the list, one
  * message, and the writes (read/unread, delete, „Alle gelesen“). Every
  * write answers the unread count; it goes to the native core at once, so
  * tray and badge do not wait for the next poll. A list answer reports its
