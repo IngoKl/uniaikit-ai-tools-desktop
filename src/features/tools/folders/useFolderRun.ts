@@ -50,6 +50,8 @@ export function useFolderRun(
   const [progress, setProgress] = useState<BatchProgress | null>(null);
   const [outcome, setOutcome] = useState<BatchOutcome | null>(null);
   const canceled = useRef(false);
+  /** A part's run is going: only then is there a run to cancel. */
+  const partRunning = useRef(false);
   const mounted = useRef(true);
   // Set on every mount: React's StrictMode (dev) runs cleanup and mount again,
   // and a flag only the cleanup touched would stay false for good.
@@ -90,6 +92,7 @@ export function useFolderRun(
             const read: File[] = [];
             const problems: BatchProblem[] = [];
             for (const file of files) {
+              if (canceled.current) break;
               try {
                 const bytes = await bridge.toolFolders.read(input, file.path);
                 read.push(new File([bytes as BlobPart], file.name));
@@ -114,14 +117,20 @@ export function useFolderRun(
           files: bridge.files,
           folders: bridge.toolFolders,
           output,
-          runPart: (files) =>
-            run.start({
-              toolId: tool.id,
-              text: draft.text,
-              fields: draft.values,
-              files,
-              source: "tool_page",
-            }),
+          runPart: async (files) => {
+            partRunning.current = true;
+            try {
+              return await run.start({
+                toolId: tool.id,
+                text: draft.text,
+                fields: draft.values,
+                files,
+                source: "tool_page",
+              });
+            } finally {
+              partRunning.current = false;
+            }
+          },
           resultBytes,
           describeError: (error) => saveErrorMessage(t, error),
           describeRun: (state) => runErrorMessage(t, state.error),
@@ -155,7 +164,8 @@ export function useFolderRun(
 
   const cancel = useCallback(() => {
     canceled.current = true;
-    void run.cancel();
+    // While files are read, the run hook still holds the finished part's run.
+    if (partRunning.current) void run.cancel();
   }, [run]);
 
   const reset = useCallback(() => {

@@ -230,6 +230,9 @@ the first.
   earlier parts have nowhere else to go). A part that fails stops the batch:
   the next would most likely fail the same way and be charged again; what was
   written stays, the files not sent are named.
+- **Stopping.** „Stopp“ ends the batch after the current step. While a part's
+  files are read, nothing of that part is sent; while its run goes, the run
+  is canceled.
 - **Writing.** For each result file the core makes a place in the output
   folder (`tool_folder_target`): the server's file name reduced to its last
   part with `files::sanitize_file_name` (no directories, reserved characters

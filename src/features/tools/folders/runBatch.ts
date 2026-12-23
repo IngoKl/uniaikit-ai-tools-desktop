@@ -117,6 +117,17 @@ export async function runBatch(
     deps.onProgress({ ...progress, step: "reading" });
     const loaded = await withTimeout(part.load(), deps.stepTimeoutMs ?? STEP_TIMEOUT_MS * 5);
     outcome.problems.push(...loaded.problems);
+    // Canceled while reading: nothing of this part has been sent yet.
+    if (deps.isCanceled()) {
+      stopped = "canceled";
+      const reported = new Set(loaded.problems.map((problem) => problem.name));
+      for (const name of part.names) {
+        if (!reported.has(name)) {
+          outcome.problems.push({ name, reason: { kind: "not_run", why: stopped } });
+        }
+      }
+      continue;
+    }
     if (loaded.files.length === 0 && part.names.length > 0) {
       // Nothing of this part could be read: nothing to run.
       outcome.parts.done += 1;

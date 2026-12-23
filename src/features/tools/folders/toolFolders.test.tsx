@@ -151,6 +151,35 @@ describe("a tool page with folders", () => {
     expect(toolFolders.written).toHaveLength(5);
   });
 
+  it("starts no run and cancels none when canceled while the next part is being read", async () => {
+    const posts: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      if (request.method === "POST") posts.push(new URL(request.url).pathname);
+    });
+    const four = pdfs("a.pdf", "b.pdf", "c.pdf", "d.pdf");
+    const { toolFolders, user } = await pickBoth(unsorted(four), sorted());
+    const read = toolFolders.bridge.read;
+    const reads: string[] = [];
+    let release = () => {};
+    toolFolders.bridge.read = async (folder, path) => {
+      reads.push(path);
+      if (path === "d.pdf") await new Promise<void>((resolve) => (release = resolve));
+      return read(folder, path);
+    };
+    await user.click(await screen.findByRole("button", { name: "In 2 Teilen ausführen" }));
+    await waitFor(() => expect(reads).toContain("d.pdf"));
+    await user.click(screen.getByRole("button", { name: "Stopp" }));
+    release();
+
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(summary).findByText(/^Abgebrochen/)).toBeVisible();
+    expect(within(summary).getByText(/^d\.pdf: /)).toBeVisible();
+    expect(posts.filter((path) => path === "/api/v1/runs/")).toHaveLength(1);
+    expect(posts.filter((path) => path.endsWith("/cancel/"))).toEqual([]);
+    expect(toolFolders.written).toHaveLength(3);
+    mockServer.events.removeAllListeners();
+  });
+
   it("leaves a file over the size limit out by name and sends the rest", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>

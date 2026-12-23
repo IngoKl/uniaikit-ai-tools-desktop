@@ -100,6 +100,33 @@ describe("runBatch", () => {
     ]);
   });
 
+  it("starts no run when canceled while the files are being read", async () => {
+    let canceled = false;
+    const slow: BatchPart = {
+      names: ["a.pdf", "b.pdf", "c.pdf"],
+      load: async () => {
+        canceled = true;
+        return {
+          files: [new File(["x"], "a.pdf")],
+          problems: [{ name: "b.pdf", reason: { kind: "read_failed" } }],
+        };
+      },
+    };
+    const runPart = vi.fn();
+    const outcome = await runBatch(
+      [slow, part("d.pdf")],
+      deps({ runPart, isCanceled: () => canceled }),
+    );
+    expect(runPart).not.toHaveBeenCalled();
+    expect(outcome.canceled).toBe(true);
+    expect(outcome.problems).toEqual([
+      { name: "b.pdf", reason: { kind: "read_failed" } },
+      { name: "a.pdf", reason: { kind: "not_run", why: "canceled" } },
+      { name: "c.pdf", reason: { kind: "not_run", why: "canceled" } },
+      { name: "d.pdf", reason: { kind: "not_run", why: "canceled" } },
+    ]);
+  });
+
   it("writes nothing without an output folder", async () => {
     const outcome = await runBatch([part("a.pdf")], deps({ output: null }));
     expect(outcome.written).toEqual([]);
