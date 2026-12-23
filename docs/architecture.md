@@ -734,7 +734,7 @@ A toy: it decides nothing and reaches the platform not at all.
   poller's `CalendarTarget` reads `GET /api/v1/calendar/upcoming/?hours=6`
   every 5 minutes, only while `features.calendar_reminders` is on and the
   person turned on `settings.nib_pet_reminders` (one switch for this and
-  the two reminders below, offered in Nib's settings while any of
+  the two reminders below, offered in Einstellungen, with or without Nib, while any of
   `calendar_reminders`, `flashcards` or `courses` is on; the lead time only
   with `calendar_reminders`). A `pending` answer is asked again once with `refresh_calendar=true`, and not again until an answer is
   complete; `403` and the switch going off drop the schedule. Each
@@ -765,7 +765,7 @@ A toy: it decides nothing and reaches the platform not at all.
   (`listCourseDeadlines`: the person's own deadlines, with `days_left`
   counted by the platform in its local days) every 30 minutes, only while
   `features.courses` is on and `settings.nib_pet_reminders` is on, so it
-  shares Nib's reminders switch. A deadline that is tomorrow and one that
+  shares the reminders switch. A deadline that is tomorrow and one that
   is today each toast once („Kursfrist morgen: Statistik I“, at most three
   per poll); a click opens `/kurse/<id>`. What was told is kept as
   `reminders.course_deadlines` (`<course>|<date>|<days_left>`, core

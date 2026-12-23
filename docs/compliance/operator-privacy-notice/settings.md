@@ -59,16 +59,15 @@ The person can switch each of these on the PC; none is stored on the platform.
 | Dictation                              | Off until turned on; engine Lokal     | `dictation.settings`                                 |
 | Share new recordings with the platform | Off                                   | `settings.meeting_share`                             |
 | Usage reports                          | Asked once; nothing before the answer | `settings.telemetry`                                 |
-| Nib on the desktop, Nib's reminders    | Off                                   | `settings.nib_pet`, `settings.nib_pet_reminders`     |
+| Nib on the desktop, reminders          | Off                                   | `settings.nib_pet`, `settings.nib_pet_reminders`     |
 | Windows notifications, inbox toasts    | On                                    | `settings.notifications`, `settings.inbox_toasts`    |
 
-Nib's reminders are one switch („Anstehendes ankündigen“) for appointments, due
-flashcards and course deadlines. It sits in Nib's settings and shows while
-Nib is offered and the person has Nib switched on, and while
-`desktop_calendar_reminders_enabled`, `desktop_flashcards_enabled` or
-`desktop_courses_enabled` is on; each kind is read only while its own platform
-switch is on. Turning Nib off hides the switch but does not end reminders that
-are already on; the toast switch stops their toasts. A course reminder hands
+The reminders are one switch („Anstehendes ankündigen“) for appointments, due
+flashcards and course deadlines. It sits in Einstellungen, with or without Nib,
+and shows while `desktop_calendar_reminders_enabled`,
+`desktop_flashcards_enabled` or `desktop_courses_enabled` is on; each kind is
+read only while its own platform switch is on. The toast switch stops their
+toasts. A course reminder hands
 the course's title to Windows
 ([Accounts and Devices](../data-protection/accounts-and-devices.md#background-polling-and-toasts)).
 

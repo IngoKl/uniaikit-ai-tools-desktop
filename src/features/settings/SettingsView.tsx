@@ -37,6 +37,7 @@ import { TelemetrySettings } from "@/features/telemetry/TelemetrySettings";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { AutostartSettings } from "./AutostartSettings";
+import { RemindersSettings } from "./RemindersSettings";
 import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
 import { UpdateSettings } from "./UpdateSettings";
 
@@ -112,6 +113,7 @@ export function SettingsView() {
           <InboxNotificationSettings notificationsOn={notifications.query.data ?? true} />
         )}
       </Surface>
+      <RemindersSettings />
       <AutostartSettings />
       <QuickBarSettings />
       <DesktopAgentSettings />

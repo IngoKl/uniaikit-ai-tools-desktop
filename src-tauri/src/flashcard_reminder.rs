@@ -2,7 +2,7 @@
 //! says how many („3 Karten fällig“) and a click opens „Heute lernen“.
 //!
 //! - **What is read.** While `features.flashcards` is on and the person
-//!   turned Nib's reminders on (`settings.nib_pet_reminders`), the poller's
+//!   turned the reminders on (`settings.nib_pet_reminders`), the poller's
 //!   [`FlashcardTarget`] reads `GET /api/v1/flashcards/today/`
 //!   (`getFlashcardToday`) every [`INTERVAL`]; only `counts.due` is used
 //!   (learning plus review; new cards are not „fällig“). Otherwise it asks

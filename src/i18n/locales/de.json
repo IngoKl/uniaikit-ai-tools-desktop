@@ -525,14 +525,7 @@
       "pet": "Nib auf dem Desktop",
       "petHint": "{{name}} sitzt in einem kleinen Fenster über deinen anderen Programmen und wird müde, wenn du eine Weile nicht da bist. Ein Klick öffnet das Menü mit Chat und Timer, ein Doppelklick gleich den Chat. Gilt nur für diesen PC.",
       "wander": "Nib läuft herum",
-      "wanderHint": "Ab und zu läuft {{name}} ein paar Schritte hin und her. Während einer Lerneinheit und beim Diktieren bleibt {{name}} sitzen.",
-      "reminders": "Anstehendes ankündigen",
-      "remindersHintAppointments": "{{name}} sagt dir in einer Sprechblase Bescheid, bevor ein Termin aus deinem Kalender beginnt, und noch einmal zu Beginn.",
-      "remindersHintFlashcards": "Sind Lernkarten fällig, bekommst du einmal am Tag eine Benachrichtigung.",
-      "remindersHintDeadlines": "Ist eine Kursfrist heute oder morgen, bekommst du eine Benachrichtigung.",
-      "remindersHintScope": "Gilt nur für diesen PC.",
-      "reminderMinutes": "Wie lange vorher",
-      "reminderMinutesOption": "{{count}} Minuten vorher"
+      "wanderHint": "Ab und zu läuft {{name}} ein paar Schritte hin und her. Während einer Lerneinheit und beim Diktieren bleibt {{name}} sitzen."
     },
     "memories": {
       "title": "Erinnerungen ({{count}})",
@@ -601,6 +594,16 @@
     "notifications": "Benachrichtigungen",
     "notificationsHint": "Windows-Benachrichtigungen, etwa bei neuen Nachrichten. Gilt nur auf diesem Computer.",
     "notificationsFailed": "Die Einstellung konnte nicht gespeichert werden. Versuche es noch einmal.",
+    "reminders": {
+      "title": "Erinnerungen",
+      "switch": "Anstehendes ankündigen",
+      "appointments": "Vor einem Termin aus deinem Kalender bekommst du Bescheid, und noch einmal zu Beginn.",
+      "flashcards": "Sind Lernkarten fällig, bekommst du einmal am Tag eine Benachrichtigung.",
+      "deadlines": "Ist eine Kursfrist heute oder morgen, bekommst du eine Benachrichtigung.",
+      "scope": "Gilt nur für diesen PC.",
+      "minutes": "Wie lange vorher",
+      "minutesOption": "{{count}} Minuten vorher"
+    },
     "autostart": "Autostart",
     "autostartSwitch": "Mit Windows starten",
     "autostartHint": "Startet ohne Fenster im Infobereich der Taskleiste, damit Benachrichtigungen und Tastenkombinationen sofort funktionieren.",

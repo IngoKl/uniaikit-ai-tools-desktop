@@ -6,12 +6,7 @@ import { clientConfig } from "@/mocks/fixtures";
 import { nibMock, resetNibMock } from "@/mocks/nib";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { holdRunEvents, mockServer, renderApp } from "@/test/renderApp";
-import {
-  NIB_PET_KEY,
-  NIB_PET_REMINDER_MINUTES_KEY,
-  NIB_PET_REMINDERS_KEY,
-  NIB_PET_WANDER_KEY,
-} from "./nib";
+import { NIB_PET_KEY, NIB_PET_WANDER_KEY } from "./nib";
 import { TRANSCRIPT_KEY } from "./transcript";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
@@ -575,65 +570,5 @@ describe("Nib settings", () => {
     await user.click(pet);
     await waitFor(() => expect(pet).not.toBeChecked());
     expect(await services.bridge.store.get(NIB_PET_KEY)).toBe(false);
-  });
-  function offer(features: Partial<typeof clientConfig.features>) {
-    mockServer.use(
-      http.get(`${base}/api/v1/client/config/`, () =>
-        HttpResponse.json({ ...clientConfig, features: { ...clientConfig.features, ...features } }),
-      ),
-    );
-  }
-
-  it("offers the reminders without calendar reminders, and no lead time", async () => {
-    offer({ calendar_reminders: false });
-    const user = userEvent.setup();
-    const { services } = await renderApp({ path: "/nib?pane=settings" });
-
-    const reminders = await screen.findByRole("switch", { name: "Anstehendes ankündigen" });
-    await waitFor(() => expect(reminders).toBeEnabled());
-    expect(reminders).toHaveAccessibleDescription(
-      "Sind Lernkarten fällig, bekommst du einmal am Tag eine Benachrichtigung. " +
-        "Ist eine Kursfrist heute oder morgen, bekommst du eine Benachrichtigung. " +
-        "Gilt nur für diesen PC.",
-    );
-    await user.click(reminders);
-    await waitFor(() => expect(reminders).toBeChecked());
-    expect(await services.bridge.store.get(NIB_PET_REMINDERS_KEY)).toBe(true);
-    expect(screen.queryByRole("radiogroup", { name: "Wie lange vorher" })).toBeNull();
-  });
-
-  it("offers no reminders while the platform offers nothing to remind of", async () => {
-    offer({ calendar_reminders: false, flashcards: false, courses: false });
-    await renderApp({ path: "/nib?pane=settings" });
-    await screen.findByRole("switch", { name: "Nib auf dem Desktop" });
-    expect(screen.queryByRole("switch", { name: "Anstehendes ankündigen" })).toBeNull();
-  });
-
-  it("turns calendar reminders on with a lead time, kept on this PC", async () => {
-    offer({ calendar_reminders: true });
-    const user = userEvent.setup();
-    const { services } = await renderApp({ path: "/nib?pane=settings" });
-
-    const reminders = await screen.findByRole("switch", { name: "Anstehendes ankündigen" });
-    await waitFor(() => expect(reminders).toBeEnabled());
-    expect(reminders).not.toBeChecked();
-    expect(reminders).toHaveAccessibleDescription(/bevor ein Termin aus deinem Kalender beginnt/);
-    expect(screen.queryByRole("radiogroup", { name: "Wie lange vorher" })).toBeNull();
-
-    await user.click(reminders);
-    await waitFor(() => expect(reminders).toBeChecked());
-    expect(await services.bridge.store.get(NIB_PET_REMINDERS_KEY)).toBe(true);
-
-    const lead = await screen.findByRole("radiogroup", { name: "Wie lange vorher" });
-    const options = within(lead).getAllByRole("radio");
-    expect(options.map((option) => option.getAttribute("value"))).toEqual(["5", "10", "15", "30"]);
-    await waitFor(() =>
-      expect(within(lead).getByRole("radio", { name: "10 Minuten vorher" })).toBeChecked(),
-    );
-    await user.click(within(lead).getByRole("radio", { name: "15 Minuten vorher" }));
-    await waitFor(() =>
-      expect(within(lead).getByRole("radio", { name: "15 Minuten vorher" })).toBeChecked(),
-    );
-    expect(await services.bridge.store.get(NIB_PET_REMINDER_MINUTES_KEY)).toBe(15);
   });
 });

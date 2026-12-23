@@ -2,9 +2,9 @@
  * Nib's settings pane, as the web's settings page (`nib/profile_nib.html`):
  * Nib on/off, memories with the server's consent notice, auto-archive, tone,
  * and the memory list. „Auf diesem PC“ holds this PC's switches for Nib on
- * the desktop, and its reminders while the platform offers any of what they
- * announce (`features.calendar_reminders`, `flashcards`, `courses`). Skins and
- * the character text (`ghost.md`) stay on the web: „Im Browser öffnen“.
+ * the desktop; the reminders have their own section in Einstellungen, since
+ * they work without Nib. Skins and the character text (`ghost.md`) stay on the
+ * web: „Im Browser öffnen“.
  */
 import {
   Body1,
@@ -14,8 +14,6 @@ import {
   MessageBar,
   MessageBarBody,
   makeStyles,
-  Radio,
-  RadioGroup,
   Slider,
   Spinner,
   Subtitle2,
@@ -33,7 +31,6 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { NibMemory, NibProfile, NibSettingsUpdate } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
-import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { useOpenExternal } from "@/components/OpenLink";
@@ -42,12 +39,9 @@ import { Surface } from "@/components/Surface";
 import { errorMessage, localStoreErrorMessage } from "@/lib/errorMessage";
 import {
   NIB_PET_KEY,
-  NIB_PET_REMINDER_MINUTES,
-  NIB_PET_REMINDERS_KEY,
   NIB_PET_WANDER_KEY,
   useNibMemories,
   useNibMemoryActions,
-  useNibPetReminderMinutes,
   useNibPetSetting,
   useUpdateNibSettings,
 } from "./nib";
@@ -92,16 +86,6 @@ const useStyles = makeStyles({
   },
   memoryTitle: { flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" },
   excerpt: { overflowWrap: "anywhere" },
-  fieldset: {
-    margin: 0,
-    padding: 0,
-    border: "none",
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: tokens.spacingVerticalXXS,
-  },
-  legend: { padding: 0, marginBottom: tokens.spacingVerticalXXS },
 });
 
 /**
@@ -142,88 +126,12 @@ function SettingSwitch({
   );
 }
 
-/** What the platform offers to remind of; each has its own reminder in the core. */
-interface RemindersOffered {
-  appointments: boolean;
-  flashcards: boolean;
-  deadlines: boolean;
-}
-
-/**
- * Reminders on this PC, kept in the local store: one switch for all the core
- * announces, and the lead time, which only appointments have.
- */
-function RemindersSetting({ name, offered }: { name: string; offered: RemindersOffered }) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const reminders = useNibPetSetting(NIB_PET_REMINDERS_KEY, false);
-  const lead = useNibPetReminderMinutes();
-  const legendId = useId();
-  const failed = [reminders.mutation, lead.mutation].find((m) => m.isError);
-  const hint = [
-    offered.appointments && t("nib.settings.remindersHintAppointments", { name }),
-    offered.flashcards && t("nib.settings.remindersHintFlashcards"),
-    offered.deadlines && t("nib.settings.remindersHintDeadlines"),
-    t("nib.settings.remindersHintScope"),
-  ]
-    .filter(Boolean)
-    .join(" ");
-  return (
-    <>
-      <SettingSwitch
-        label={t("nib.settings.reminders")}
-        checked={reminders.on}
-        disabled={!reminders.ready}
-        pending={reminders.mutation.isPending}
-        onChange={(checked) => reminders.mutation.mutate(checked)}
-        hint={<Caption1 className={styles.muted}>{hint}</Caption1>}
-      />
-      {reminders.on && offered.appointments && (
-        <fieldset className={styles.fieldset}>
-          <legend id={legendId} className={styles.legend}>
-            <Text weight="semibold">{t("nib.settings.reminderMinutes")}</Text>
-          </legend>
-          <RadioGroup
-            layout="horizontal"
-            aria-labelledby={legendId}
-            value={String(lead.minutes)}
-            disabled={!lead.ready}
-            onChange={(_, data) => {
-              if (!lead.mutation.isPending) lead.mutation.mutate(Number(data.value));
-            }}
-          >
-            {NIB_PET_REMINDER_MINUTES.map((minutes) => (
-              <Radio
-                key={minutes}
-                value={String(minutes)}
-                label={t("nib.settings.reminderMinutesOption", { count: minutes })}
-              />
-            ))}
-          </RadioGroup>
-        </fieldset>
-      )}
-      {failed?.isError && (
-        <Text role="alert" className={styles.error}>
-          {localStoreErrorMessage(t, failed.error)}
-        </Text>
-      )}
-    </>
-  );
-}
-
 /** Nib on the desktop: switches of this PC, kept in the local store. */
 function DesktopSection({ name }: { name: string }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const pet = useNibPetSetting(NIB_PET_KEY, false);
   const wander = useNibPetSetting(NIB_PET_WANDER_KEY, true);
-  // A switch the server does not send counts as off.
-  const features = useClientConfig().data?.features;
-  const offered: RemindersOffered = {
-    appointments: features?.calendar_reminders === true,
-    flashcards: features?.flashcards === true,
-    deadlines: features?.courses === true,
-  };
   return (
     <Surface as="div" compact>
       <Subtitle2 as="h2">{t("nib.settings.desktop")}</Subtitle2>
@@ -257,7 +165,6 @@ function DesktopSection({ name }: { name: string }) {
           {localStoreErrorMessage(t, wander.mutation.error)}
         </Text>
       )}
-      {Object.values(offered).some(Boolean) && <RemindersSetting name={name} offered={offered} />}
     </Surface>
   );
 }

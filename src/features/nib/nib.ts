@@ -21,7 +21,7 @@ import {
 export const NIB_PET_KEY = "settings.nib_pet";
 /** `WANDER_KEY` in `src-tauri/src/nib_pet.rs`: whether Nib walks now and then, on unless turned off. */
 export const NIB_PET_WANDER_KEY = "settings.nib_pet_wander";
-/** `REMINDERS_KEY` in `src-tauri/src/nib_pet.rs`: Nib announces calendar appointments, off unless turned on. */
+/** `REMINDERS_KEY` in `src-tauri/src/nib_pet.rs`: appointments, due flashcards and course deadlines are announced, off unless turned on. */
 export const NIB_PET_REMINDERS_KEY = "settings.nib_pet_reminders";
 /** `REMINDER_MINUTES_KEY` in `src-tauri/src/nib_pet.rs`: how many minutes before. */
 export const NIB_PET_REMINDER_MINUTES_KEY = "settings.nib_pet_reminder_minutes";

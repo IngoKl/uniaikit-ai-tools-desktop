@@ -3,7 +3,7 @@
 //! click opens the course.
 //!
 //! - **What is read.** While `features.courses` is on and the person turned
-//!   Nib's reminders on (`settings.nib_pet_reminders`), the poller's
+//!   the reminders on (`settings.nib_pet_reminders`), the poller's
 //!   [`CourseDeadlineTarget`] reads `GET /api/v1/courses/deadlines/?days=1`
 //!   (`listCourseDeadlines`) every [`INTERVAL`]: the person's own deadlines
 //!   with `days_left`, counted by the platform in its local days. Otherwise

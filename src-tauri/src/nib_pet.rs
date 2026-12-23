@@ -962,7 +962,7 @@ mod tests {
         assert_eq!(reminder_lead(&store), Some(15));
         store.set(REMINDER_MINUTES_KEY, &7)?;
         assert_eq!(reminder_lead(&store), Some(REMINDER_MINUTES_DEFAULT), "unknown: the default");
-        assert!(crate::store::web_may_access(REMINDERS_KEY), "Nib's settings write them");
+        assert!(crate::store::web_may_access(REMINDERS_KEY), "Einstellungen writes them");
         assert!(crate::store::web_may_access(REMINDER_MINUTES_KEY));
         Ok(())
     }

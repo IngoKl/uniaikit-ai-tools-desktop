@@ -525,14 +525,7 @@
       "pet": "Nib on the Desktop",
       "petHint": "{{name}} sits in a small window above your other apps and gets sleepy when you are away for a while. A click opens the menu with chat and timer, a double-click opens the chat right away. Applies to this PC only.",
       "wander": "Nib Walks Around",
-      "wanderHint": "Now and then {{name}} takes a few steps back and forth. During a study session and while dictating, {{name}} stays put.",
-      "reminders": "Announce What Is Coming Up",
-      "remindersHintAppointments": "{{name}} lets you know in a speech bubble before an appointment from your calendar starts, and again when it starts.",
-      "remindersHintFlashcards": "When flashcards are due, you get a notification once a day.",
-      "remindersHintDeadlines": "When a course deadline is today or tomorrow, you get a notification.",
-      "remindersHintScope": "Applies to this PC only.",
-      "reminderMinutes": "How Long Before",
-      "reminderMinutesOption": "{{count}} Minutes Before"
+      "wanderHint": "Now and then {{name}} takes a few steps back and forth. During a study session and while dictating, {{name}} stays put."
     },
     "memories": {
       "title": "Memories ({{count}})",
@@ -601,6 +594,16 @@
     "notifications": "Notifications",
     "notificationsHint": "Windows notifications, for example for new messages. Applies to this computer only.",
     "notificationsFailed": "The setting could not be saved. Please try again.",
+    "reminders": {
+      "title": "Reminders",
+      "switch": "Announce What Is Coming Up",
+      "appointments": "You are told before an appointment from your calendar starts, and again when it starts.",
+      "flashcards": "When flashcards are due, you get a notification once a day.",
+      "deadlines": "When a course deadline is today or tomorrow, you get a notification.",
+      "scope": "Applies to this PC only.",
+      "minutes": "How Long Before",
+      "minutesOption": "{{count}} Minutes Before"
+    },
     "autostart": "Startup",
     "autostartSwitch": "Start with Windows",
     "autostartHint": "Starts without a window in the notification area of the taskbar, so that notifications and keyboard shortcuts work right away.",

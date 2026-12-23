@@ -62,17 +62,17 @@ lives only in the tray. Each poll runs only while its feature switch is on, at
 the interval the platform suggests, and backs off on errors and without a
 network.
 
-| Poll                | Asks                                                                                                                                      | Shows                                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Feature switches    | `GET /api/v1/client/config/` with the token                                                                                               | Which views are offered                                                        |
-| Account and balance | `GET /api/v1/me/`                                                                                                                         | The credit balance in the tray's tooltip and menu; one toast when it is low    |
-| Inbox               | `GET /api/v1/inbox/summary/`; after an empty inbox once `GET /api/v1/inbox/?unread=true`                                                  | The unread count; a toast with the new message's subject and the sender's name |
-| Running jobs        | The first page of `GET /api/v1/runs/`                                                                                                     | „2 Aufträge laufen“; a toast when a tool run finishes (tool name)              |
-| Lernbegleitung      | The state and overview                                                                                                                    | A toast for the planned session                                                |
-| Appointments        | `GET /api/v1/calendar/upcoming/?hours=6` every 5 minutes, only while the operator's switch is on and the person turned on Nib's reminders | Titles in Nib's bubble or a toast                                              |
-| Flashcards due      | `GET /api/v1/flashcards/today/` every 30 minutes, only while `flashcards` is on and the person turned on Nib's reminders                  | A toast with the number of cards due, at most one in 20 hours                  |
-| Course deadlines    | `GET /api/v1/courses/deadlines/?days=1` every 30 minutes, only while `courses` is on and the person turned on Nib's reminders             | A toast with the title of a course whose deadline is today or tomorrow         |
-| Dictation catalog   | `GET /api/v1/dictation/config/`                                                                                                           | The models on offer                                                            |
+| Poll                | Asks                                                                                                                                    | Shows                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Feature switches    | `GET /api/v1/client/config/` with the token                                                                                             | Which views are offered                                                        |
+| Account and balance | `GET /api/v1/me/`                                                                                                                       | The credit balance in the tray's tooltip and menu; one toast when it is low    |
+| Inbox               | `GET /api/v1/inbox/summary/`; after an empty inbox once `GET /api/v1/inbox/?unread=true`                                                | The unread count; a toast with the new message's subject and the sender's name |
+| Running jobs        | The first page of `GET /api/v1/runs/`                                                                                                   | „2 Aufträge laufen“; a toast when a tool run finishes (tool name)              |
+| Lernbegleitung      | The state and overview                                                                                                                  | A toast for the planned session                                                |
+| Appointments        | `GET /api/v1/calendar/upcoming/?hours=6` every 5 minutes, only while the operator's switch is on and the person turned on the reminders | Titles in Nib's bubble or a toast                                              |
+| Flashcards due      | `GET /api/v1/flashcards/today/` every 30 minutes, only while `flashcards` is on and the person turned on the reminders                  | A toast with the number of cards due, at most one in 20 hours                  |
+| Course deadlines    | `GET /api/v1/courses/deadlines/?days=1` every 30 minutes, only while `courses` is on and the person turned on the reminders             | A toast with the title of a course whose deadline is today or tomorrow         |
+| Dictation catalog   | `GET /api/v1/dictation/config/`                                                                                                         | The models on offer                                                            |
 
 - **What stays on the PC.** The answers are used in memory. The only things the
   core writes are the last seen inbox message id (`inbox.last_seen`), the muted
