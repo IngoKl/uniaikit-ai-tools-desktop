@@ -2,7 +2,8 @@
  * Nib's chat: the transcript the app keeps, a welcome on first open, turns
  * as runs, and the cards an answer carries (proposals, activities, tool
  * suggestions, quick replies, notices, rewards). Modeled on the web's
- * assistant surface (`utilities/static/utilities/assistants/index.js`).
+ * assistant surface (`utilities/static/utilities/assistants/index.js`). The
+ * transcript and the running turn outlive the view (`session.tsx`).
  */
 import {
   Body1,
@@ -23,7 +24,7 @@ import {
 } from "@fluentui/react-icons";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AssistantTurnRequest, NibProfile } from "@/api/types";
+import type { NibProfile } from "@/api/types";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { AiNotice } from "@/components/AiNotice";
@@ -42,30 +43,14 @@ import { ProposalCard } from "@/features/assistants/ProposalCard";
 import { QuickReplies } from "@/features/assistants/QuickReplies";
 import { useRewardToasts } from "@/features/assistants/RewardToasts";
 import { SuggestionCards } from "@/features/assistants/SuggestionCards";
-import {
-  postAssistantTurn,
-  type TurnOutcome,
-  turnProgressText,
-  useAssistantTurn,
-} from "@/features/assistants/useAssistantTurn";
+import { turnProgressText } from "@/features/assistants/useAssistantTurn";
 import { Composer } from "@/features/chats/Composer";
 import { QuestionView } from "@/features/chats/MessageView";
-import { runErrorMessage } from "@/lib/errorMessage";
-import { useNibTranscript } from "./nib";
-import {
-  answerMessage,
-  historyOf,
-  lastQuickReplies,
-  type NibAnswer,
-  type NibMessage,
-  type NibQuestion,
-  newId,
-} from "./transcript";
+import { type NibTurnEnd, useNibSession } from "./session";
+import { lastQuickReplies, type NibAnswer, type NibMessage, type NibQuestion } from "./transcript";
 
 /** Within this distance of the end, new text keeps the view at the end. */
 const STICKY_PX = 80;
-/** A welcome nobody asked for stays quiet about these (another turn already runs). */
-const QUIET_WELCOME_CODES = ["turn_in_progress", "transcript_not_empty"];
 
 const useStyles = makeStyles({
   root: {
@@ -152,20 +137,18 @@ export function NibChat({
   const styles = useStyles();
   const { t } = useTranslation();
   const name = profile.display_name || "Nib";
-  const transcript = useNibTranscript();
+  const { transcript, state, busy, notices, refusal, welcome, ask, openChat } = useNibSession();
   const { messages, update } = transcript;
   const rewards = useRewardToasts();
-  const { api, bridge } = useServices();
+  const { bridge } = useServices();
   const config = useClientConfig();
   // Nibdive, the screen agent, starts from here too (as with its shortcut).
   const nibdiveOffered = config.data?.features.computer_use === true;
   const [text, setText] = useState("");
-  const [notices, setNotices] = useState<string[]>([]);
-  const [refusal, setRefusal] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [focusKey, setFocusKey] = useState(0);
-  const pendingQuestion = useRef<string | null>(null);
-  const welcomed = useRef(false);
+  // A turn already on its way when an empty chat opens is the greeting.
+  const welcomed = useRef(busy);
   const scrollRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const startOverId = useId();
@@ -183,51 +166,20 @@ export function NibChat({
     if (!onlyIfOurs || ours) setFocusKey((key) => key + 1);
   }, []);
 
-  const onFinished = useCallback(
-    (outcome: TurnOutcome, body: AssistantTurnRequest) => {
-      const questionId = pendingQuestion.current;
-      pendingQuestion.current = null;
-      if (outcome.kind === "answered") {
-        const answer = answerMessage(outcome.answer);
-        if (answer !== null) update((current) => [...current, answer]);
-        setNotices(outcome.answer.notices);
-        rewards.show(outcome.answer.rewards);
-        setAnnouncement(
-          answer === null
-            ? ""
-            : t("nib.announceAnswer", { name, text: announcementText(answer.content) }),
-        );
-        focusComposer(true);
-        return;
-      }
-      const reason = runErrorMessage(t, { code: outcome.code, message: outcome.message });
-      if (body.kind === "welcome") {
-        if (!QUIET_WELCOME_CODES.includes(outcome.code)) setRefusal(reason);
-        return;
-      }
-      update((current) =>
-        current.map((message) =>
-          message.id === questionId && message.role === "user"
-            ? { ...message, unsent: { reason } }
-            : message,
-        ),
-      );
-      setAnnouncement(t("nib.notSent", { reason }));
-      focusComposer(true);
-    },
-    [update, rewards, t, name, focusComposer],
-  );
-
-  const turn = useAssistantTurn(
-    (body: AssistantTurnRequest, signal: AbortSignal) =>
-      postAssistantTurn(api, "nib", body, signal),
-    onFinished,
-  );
-  const busy = turn.busy;
+  const onTurnEnd = ({ answer, rewards: earned, unsent }: NibTurnEnd) => {
+    rewards.show(earned);
+    if (unsent !== null) setAnnouncement(t("nib.notSent", { reason: unsent }));
+    else if (answer === null) setAnnouncement("");
+    else {
+      setAnnouncement(t("nib.announceAnswer", { name, text: announcementText(answer.content) }));
+    }
+    focusComposer(true);
+  };
+  const onTurnEndRef = useRef(onTurnEnd);
+  onTurnEndRef.current = onTurnEnd;
+  useEffect(() => openChat((end) => onTurnEndRef.current(end)), [openChat]);
 
   const begin = useCallback(() => {
-    setNotices([]);
-    setRefusal(null);
     setAnnouncement("");
     stickToEnd.current = true;
   }, []);
@@ -237,32 +189,18 @@ export function NibChat({
     if (messages === null || messages.length > 0 || busy || welcomed.current) return;
     welcomed.current = true;
     begin();
-    void turn.send({ kind: "welcome" });
-  }, [messages, busy, turn.send, begin]);
+    welcome();
+  }, [messages, busy, welcome, begin]);
 
   const send = (content: string) => {
     const message = content.trim();
     if (message === "" || busy || messages === null) return;
     begin();
-    const question: NibQuestion = {
-      id: newId(),
-      role: "user",
-      content: message,
-      at: new Date().toISOString(),
-    };
-    pendingQuestion.current = question.id;
-    // From the newest transcript: a retry has just withdrawn the unsent copy.
-    let next: NibMessage[] = [];
-    update((current) => {
-      next = [...current, question];
-      return next;
-    });
+    ask(message);
     setText("");
     // The button that sent it (a quick reply, „Erneut senden“) goes away
     // while the turn runs: focus waits in the composer.
     setFocusKey((key) => key + 1);
-    // As the web: the history includes the question; the server drops the repeat.
-    void turn.send({ kind: "message", message, conversation: historyOf(next) });
   };
 
   const withdraw = (question: NibQuestion) =>
@@ -336,7 +274,7 @@ export function NibChat({
     );
   }
 
-  const progress = turnProgressText(t, turn.state, name);
+  const progress = turnProgressText(t, state, name);
   const replies = busy ? [] : lastQuickReplies(messages);
 
   const item = (message: NibMessage) => {

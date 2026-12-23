@@ -92,13 +92,14 @@ export function useNibMemoryActions() {
 }
 
 /**
- * The transcript: read once from the local store, then kept in the view and
- * written back after every change. A failed write costs only persistence;
- * `saveFailed` says so. A failed read is different: what is stored is
- * unknown, so nothing is written (it would overwrite the stored
- * conversation) and `messages` stays `null` until `retry` succeeds.
+ * The transcript: read from the local store when the chat first opens
+ * (`open`), then kept here and written back after every change. A failed
+ * write costs only persistence; `saveFailed` says so. A failed read is
+ * different: what is stored is unknown, so nothing is written (it would
+ * overwrite the stored conversation) and `messages` stays `null` until
+ * `retry` succeeds or the chat opens again.
  */
-export function useNibTranscript() {
+export function useNibTranscript(open: boolean) {
   const { bridge } = useServices();
   const stored = useQuery({
     queryKey: queryKeys.localStore(TRANSCRIPT_KEY),
@@ -111,6 +112,7 @@ export function useNibTranscript() {
       }
       return kept;
     },
+    enabled: open,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
@@ -141,6 +143,13 @@ export function useNibTranscript() {
     },
     [bridge],
   );
+
+  // What aged out since the chat was last open is deleted when it opens again.
+  useEffect(() => {
+    if (open && pruneTranscript(latest.current).length < latest.current.length) {
+      update((current) => current);
+    }
+  }, [open, update]);
 
   const { refetch } = stored;
   const retry = useCallback(() => void refetch(), [refetch]);

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { clientConfig } from "@/mocks/fixtures";
 import { nibMock, resetNibMock } from "@/mocks/nib";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
-import { mockServer, renderApp } from "@/test/renderApp";
+import { holdRunEvents, mockServer, renderApp } from "@/test/renderApp";
 import {
   NIB_PET_KEY,
   NIB_PET_REMINDER_MINUTES_KEY,
@@ -281,6 +281,91 @@ describe("Nib", () => {
     expect(screen.queryByText(/Nicht gesendet/)).not.toBeInTheDocument();
     // The unsent copy is not part of the history.
     expect(nibMock.turns[1]?.conversation?.filter((m) => m.role === "user")).toHaveLength(1);
+  });
+
+  it.each([
+    ["another view is", { to: "/" }],
+    ["Nib's settings are", { to: "/nib", search: { pane: "settings" } }],
+  ] as const)("keeps an answer that comes while %s open", async (_, elsewhere) => {
+    const user = userEvent.setup();
+    const { router, services } = await openWithWelcome();
+    const release = holdRunEvents();
+    await user.type(composer(), "Welche Werkzeuge gibt es?");
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    await waitFor(() => expect(nibMock.turns).toHaveLength(2));
+
+    await router.navigate(elsewhere);
+    await waitFor(() => expect(screen.queryByText("Welche Werkzeuge gibt es?")).toBeNull());
+    release();
+    await waitFor(async () => {
+      const stored = (await services.bridge.store.get(TRANSCRIPT_KEY)) as {
+        messages: { role: string }[];
+      };
+      expect(stored.messages.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+    });
+
+    await router.navigate({ to: "/nib" });
+    expect(await screen.findByRole("heading", { name: "Notiz an dich" })).toBeVisible();
+    expect(answers()).toHaveLength(2);
+    expect(nibMock.turns).toHaveLength(2);
+  });
+
+  it("offers a message again that failed while another view was open", async () => {
+    const user = userEvent.setup();
+    const { router, services } = await openWithWelcome();
+    let refuse = () => {};
+    const refused = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    mockServer.use(
+      http.post(
+        `${base}/api/v1/assistants/nib/turns/`,
+        async () => {
+          await refused;
+          return HttpResponse.json(
+            { success: false, error: "rate_limited", detail: "Versuche es gleich noch einmal." },
+            { status: 429 },
+          );
+        },
+        { once: true },
+      ),
+    );
+    await user.type(composer(), "Noch eine Frage{Enter}");
+
+    await router.navigate({ to: "/" });
+    await waitFor(() => expect(screen.queryByText("Noch eine Frage")).toBeNull());
+    refuse();
+    await waitFor(async () => {
+      const stored = (await services.bridge.store.get(TRANSCRIPT_KEY)) as {
+        messages: { unsent?: unknown }[];
+      };
+      expect(stored.messages.at(-1)?.unsent).toBeDefined();
+    });
+
+    await router.navigate({ to: "/nib" });
+    expect(
+      await screen.findByText("Nicht gesendet: Versuche es gleich noch einmal."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Erneut senden" })).toBeVisible();
+  });
+
+  it("greets once when the person looks elsewhere before the welcome is there", async () => {
+    const user = userEvent.setup();
+    const release = holdRunEvents();
+    const { router } = await renderApp({ path: "/nib" });
+    const title = { level: 1, name: "Nib" };
+    await waitFor(() => expect(nibMock.turns).toHaveLength(1));
+
+    await router.navigate({ to: "/" });
+    await waitFor(() => expect(screen.queryByRole("heading", title)).not.toBeInTheDocument());
+    await router.navigate({ to: "/nib" });
+    await screen.findByRole("heading", title);
+    release();
+
+    await waitFor(() => expect(answers()[0]).toHaveTextContent(/Schön, dass du da bist/));
+    await user.type(composer(), "Welche Werkzeuge gibt es?{Enter}");
+    await screen.findByRole("heading", { name: "Notiz an dich" });
+    expect(nibMock.turns.map((turn) => turn.kind)).toEqual(["welcome", "message"]);
   });
 
   it("neither greets nor writes while the stored transcript cannot be read", async () => {

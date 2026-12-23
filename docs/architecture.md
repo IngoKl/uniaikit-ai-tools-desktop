@@ -144,6 +144,12 @@ lost answer repeats the request instead of sending a second one
 app. Key points changed after the platform kept the first version are not
 saved, and the wrap-up says so.
 
+Leaving a view ends its state and the stream it reads; the platform finishes
+the run. What only this app can finish outlives the view in a provider in the
+shell, until sign-out: the drafts and
+analysis runs of Meetings (`features/meetings/session.tsx`) and Nib's conversation with the answer on its
+way (`features/nib/session.tsx`; the platform keeps no copy of it).
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):

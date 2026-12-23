@@ -49,6 +49,7 @@ import { useDictationActivation } from "@/features/dictation/useDictation";
 import { useGuardedSignOut } from "@/features/editor/UnsavedGuard";
 import { useLearningName } from "@/features/learning/learning";
 import { MeetingSessionProvider } from "@/features/meetings/session";
+import { NibSessionProvider } from "@/features/nib/session";
 import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
 import { useTelemetryReporter } from "@/features/telemetry/telemetry";
 import { creditCount, formatBalance } from "@/lib/format";
@@ -334,15 +335,18 @@ export function AppShell() {
       </nav>
 
       <main className={mergeClasses(surface.surface, styles.main)}>
-        {/* Transcript drafts and analysis runs outlive a switch of view. */}
+        {/* Outlive a switch to another view: transcript drafts, analysis runs and
+            Nib's conversation. */}
         <MeetingSessionProvider>
-          {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
-          <div
-            key={pathname.split("/")[1] ?? ""}
-            className={mergeClasses(styles.view, motionStyles.enter)}
-          >
-            <Outlet />
-          </div>
+          <NibSessionProvider>
+            {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
+            <div
+              key={pathname.split("/")[1] ?? ""}
+              className={mergeClasses(styles.view, motionStyles.enter)}
+            >
+              <Outlet />
+            </div>
+          </NibSessionProvider>
         </MeetingSessionProvider>
       </main>
     </div>

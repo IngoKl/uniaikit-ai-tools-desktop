@@ -58,7 +58,8 @@ export async function postAssistantTurn(
  * assistant: a turn, a check-in) and answers the run. `onFinished` is
  * called once per turn with how it ended, the input it was started with and
  * the raw `result.assistant` (for fields the shared reader leaves out); not
- * when the view is left while the turn runs.
+ * when the component is gone by then, so a transcript that exists only in
+ * this app needs its turns in the shell (`nib/session.tsx`).
  */
 export function useAssistantTurn<Input>(
   begin: (input: Input, signal: AbortSignal) => Promise<Run>,

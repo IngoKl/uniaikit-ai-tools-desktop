@@ -188,6 +188,8 @@ describe("the Lernbegleitung", () => {
     expect(accentButtons(screen.getByRole("main"))).toEqual([
       within(chat).getByRole("button", { name: first }),
     ]);
+  });
+
   it("opens on the newest message, with the message box beside it, and follows the answers", async () => {
     layOutMessages();
     const { user } = await openChat();

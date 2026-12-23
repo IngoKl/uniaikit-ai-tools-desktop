@@ -5,6 +5,7 @@
 
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
+import { http } from "msw";
 import { setupServer } from "msw/node";
 import { StrictMode } from "react";
 import { vi } from "vitest";
@@ -35,6 +36,16 @@ import type { FakeToolFolders } from "@/platform/fakeToolFolders";
 import type { MeetingsBridge } from "@/platform/meetings";
 
 export const mockServer = setupServer(...createHandlers({ frameDelayMs: 0 }));
+
+/** Holds back the events of every run until the returned function is called. */
+export function holdRunEvents(): () => void {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  mockServer.use(http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, () => held));
+  return release;
+}
 
 export interface RenderAppOptions {
   path?: string;

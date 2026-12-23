@@ -33,8 +33,10 @@ The store's keys are `namespace.name`; the web view may use only `settings.*`,
 local folders and anything the platform already keeps (messages, runs, chats)
 are never stored here. Nib's transcript is the one store value that holds
 conversation text; its messages are dropped after 30 days (the core prunes the stored
-transcript every 24 hours, and the Nib view prunes it when it reads and writes
-it; `src-tauri/src/retention.rs`) and the size cap applies as well.
+transcript every 24 hours, and the app prunes it when the Nib view opens and
+with every change; `src-tauri/src/retention.rs`, `src/features/nib/nib.ts`) and
+the size cap applies as well. An answer that arrives while another view is open
+is kept too (`src/features/nib/session.tsx`).
 
 The store also keeps what the person typed or picked and has not handed in yet
 (`ui.drafts`, `src/app/drafts.tsx`): the answers to a course's essay and
