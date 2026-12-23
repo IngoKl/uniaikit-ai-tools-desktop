@@ -38,7 +38,7 @@ describe("Start", () => {
     const first = (await within(results).findAllByRole("link", { name: /Zusammenfassung/ }))[0];
     expect(first).toHaveTextContent("Projektbericht.pdf");
     // A run that went fine wears no badge; one that did not says so.
-    expect(first).not.toHaveTextContent("Fertig");
+    expect(first).not.toHaveTextContent("Abgeschlossen");
     expect(first).toHaveAttribute("href", "/history/hist-3");
     expect(within(results).getByText("Fehlgeschlagen")).toBeVisible();
     expect(within(results).getByRole("button", { name: "Ganzer Verlauf" })).toBeVisible();

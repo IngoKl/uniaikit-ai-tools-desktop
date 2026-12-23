@@ -23,12 +23,39 @@ describe("Verlauf", () => {
       within(rows[0] as HTMLElement).getByRole("link", { name: "Zusammenfassung" }),
     ).toBeVisible();
     expect(rows[0]).toHaveTextContent("Projektbericht.pdf");
-    expect(rows[0]).toHaveTextContent("Fertig");
+    expect(rows[0]).toHaveTextContent("Abgeschlossen");
     expect(rows[0]).toHaveTextContent("1,50");
     expect(rows[1]).toHaveTextContent("Fehlgeschlagen");
     expect(rows[2]).toHaveTextContent("Abgebrochen");
     expect(screen.getByText("1–3 von 3")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Ältere" })).not.toBeInTheDocument();
+  });
+
+  it("tells a waiting run from a running one by its word and its color", async () => {
+    const run = (status: string) => ({
+      id: `r-${status}`,
+      kind: "tool",
+      status,
+      tool: { id: "quiz-v1", name: "Quiz" },
+      created_at: "2026-12-01T10:00:00Z",
+      events_url: `/api/v1/runs/r-${status}/events/`,
+    });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/`, () =>
+        HttpResponse.json({
+          success: true,
+          total: 2,
+          count: 2,
+          limit: 20,
+          offset: 0,
+          runs: [run("queued"), run("running")],
+        }),
+      ),
+    );
+    await renderApp({ path: "/history" });
+
+    const waiting = await screen.findByText("In Warteschlange");
+    expect(waiting.className).not.toBe(screen.getByText("Läuft").className);
   });
 
   it("pages through older runs", async () => {
@@ -159,7 +186,7 @@ describe("Verlauf", () => {
     const table = await screen.findByRole("table", { name: "Deine Läufe" });
     const first = within(table).getAllByRole("row")[1] as HTMLElement;
     expect(within(first).getByRole("link", { name: "Korrekturlesen" })).toBeVisible();
-    expect(first).toHaveTextContent("Fertig");
+    expect(first).toHaveTextContent("Abgeschlossen");
   });
 });
 

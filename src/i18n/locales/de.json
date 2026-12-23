@@ -242,9 +242,9 @@
     "newer": "Neuere",
     "older": "Ältere",
     "status": {
-      "queued": "Wartet",
+      "queued": "In Warteschlange",
       "running": "Läuft",
-      "succeeded": "Fertig",
+      "succeeded": "Abgeschlossen",
       "failed": "Fehlgeschlagen",
       "canceled": "Abgebrochen"
     },
