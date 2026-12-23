@@ -859,6 +859,11 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   the details keep their size and scroll). A confirmation shows the whole
   question, since the yes covers every action it names: a longer one scrolls
   (by wheel; the pill takes no focus) above its buttons.
+- **The focus goes back.** The task field takes the keyboard focus, and
+  becoming not focusable does not give it away. The core remembers the window
+  that was in front before the pill took the focus and puts it in front again
+  when a task starts while the pill still holds it, so the first screenshot,
+  the named controls and the first keys belong to the person's app.
 - **Speaking the task** (`screen_agent/voice.rs`). The pill's microphone
   button listens; opening the pill does too when the person switched on
   „Nach dem Öffnen zuhören“ (`settings.desktop_agent_voice`, **off** by

@@ -33,6 +33,11 @@
 //!   focus from the app the agent works on. Resizing keeps the pill's
 //!   anchored edges where they were (bottom positions grow upward) and
 //!   inside the work area.
+//! - **Giving the focus back.** The task field takes the keyboard focus, and
+//!   switching the pill to not focusable does not give it away. The pill
+//!   remembers the window that was in front before it took the focus and, when
+//!   a task starts while the pill still holds it, puts that window in front
+//!   again ([`hand_back`]), so the model sees and types into the person's app.
 //! - **Under the pill.** The model does not see the pill, so it may aim at
 //!   what lies beneath. For a mouse step on such a point the pill lets the
 //!   pointer through, and takes it again right after ([`reaching_under`]);
@@ -177,6 +182,90 @@ impl PillState {
     }
 }
 
+/// The windows the pill takes the focus from and gives it back to.
+trait Desktop {
+    type Window;
+    fn foreground(&self) -> Option<Self::Window>;
+    fn is_pill(&self, window: &Self::Window) -> bool;
+    fn activate(&self, window: &Self::Window);
+}
+
+/// Before the pill takes the focus: keeps the window that has it. The pill
+/// itself is not one to return to, so the earlier window stays.
+fn remember<D: Desktop>(before: &mut Option<D::Window>, desktop: &D) {
+    if let Some(front) = desktop.foreground().filter(|front| !desktop.is_pill(front)) {
+        *before = Some(front);
+    }
+}
+
+/// When a task starts, returns the focus the pill still holds. A person who
+/// has moved on to another window keeps it.
+fn hand_back<D: Desktop>(before: Option<&D::Window>, desktop: &D, from: PillState, to: PillState) {
+    let starts = to.acting() && !from.acting();
+    if starts && desktop.foreground().is_some_and(|front| desktop.is_pill(&front)) {
+        if let Some(window) = before {
+            desktop.activate(window);
+        }
+    }
+}
+
+#[cfg(windows)]
+type ForeignWindow = winsafe::HWND;
+#[cfg(not(windows))]
+type ForeignWindow = ();
+
+/// The real desktop, seen from the pill's window.
+struct PillDesktop {
+    #[cfg(windows)]
+    pill: isize,
+}
+
+impl PillDesktop {
+    #[cfg(windows)]
+    fn of<R: Runtime>(window: &tauri::WebviewWindow<R>) -> Option<Self> {
+        Some(Self { pill: window.hwnd().ok()?.0 as isize })
+    }
+
+    #[cfg(not(windows))]
+    fn of<R: Runtime>(_window: &tauri::WebviewWindow<R>) -> Option<Self> {
+        None
+    }
+}
+
+#[cfg(windows)]
+impl Desktop for PillDesktop {
+    type Window = ForeignWindow;
+
+    fn foreground(&self) -> Option<ForeignWindow> {
+        winsafe::HWND::GetForegroundWindow()
+    }
+
+    fn is_pill(&self, window: &ForeignWindow) -> bool {
+        window.ptr() as isize == self.pill
+    }
+
+    fn activate(&self, window: &ForeignWindow) {
+        if window.IsWindow() && !window.SetForegroundWindow() {
+            log::info!("agent pill: the focus could not be given back");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+impl Desktop for PillDesktop {
+    type Window = ForeignWindow;
+
+    fn foreground(&self) -> Option<ForeignWindow> {
+        None
+    }
+
+    fn is_pill(&self, _window: &ForeignWindow) -> bool {
+        false
+    }
+
+    fn activate(&self, _window: &ForeignWindow) {}
+}
+
 /// How long the pill's click-through state gets to take effect before input
 /// is sent, and the sent input gets to arrive before the pill takes the
 /// pointer again (Windows applies both asynchronously).
@@ -269,6 +358,8 @@ pub struct AgentPill {
     state: Mutex<PillState>,
     /// The Esc Esc watcher, only while a task runs.
     esc: Mutex<Option<EscWatcher>>,
+    /// The window that had the focus before the pill took it.
+    before: Mutex<Option<ForeignWindow>>,
 }
 
 impl AgentPill {
@@ -282,6 +373,10 @@ impl AgentPill {
 
     fn esc(&self) -> std::sync::MutexGuard<'_, Option<EscWatcher>> {
         self.esc.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn before(&self) -> std::sync::MutexGuard<'_, Option<ForeignWindow>> {
+        self.before.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn set(&self, state: PillState) {
@@ -505,7 +600,16 @@ pub fn set_state<R: Runtime>(
     let window = window(app).map_err(|e| failed(&e))?;
     let store = app.try_state::<AppStore>();
     reshape(&window, position(store.as_deref()), state, content).map_err(|e| failed(&e))?;
+    let desktop = PillDesktop::of(&window);
     if let Some(pill) = app.try_state::<AgentPill>() {
+        let from = pill.state();
+        if let Some(desktop) = &desktop {
+            // A finished task's pill takes the focus below.
+            if state.focusable() {
+                remember(&mut pill.before(), desktop);
+            }
+            hand_back(pill.before().as_ref(), desktop, from, state);
+        }
         // A new confirmation never sees an answer given to an earlier one.
         if pill.state() != state {
             pill.clear_answer();
@@ -722,6 +826,9 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let window = window(app)?;
     let store = app.try_state::<AppStore>();
     let anchor = position(store.as_deref());
+    if let Some(desktop) = PillDesktop::of(&window) {
+        remember(&mut state.before(), &desktop);
+    }
     if !window.is_visible()? {
         state.set(PillState::Input);
         place(&window, anchor, PillState::Input)?;
@@ -851,6 +958,59 @@ mod tests {
         let failed = reaching_under(Some(&cover), &[(960, 930)], 0, || Err(guard_stopped()));
         assert!(failed.is_err());
         assert_eq!(*cover.log.borrow(), ["through", "solid"]);
+    }
+
+    /// Window 1 is the pill; the others are the person's.
+    struct FakeDesktop {
+        front: std::cell::Cell<u8>,
+    }
+
+    impl Desktop for FakeDesktop {
+        type Window = u8;
+        fn foreground(&self) -> Option<u8> {
+            Some(self.front.get())
+        }
+        fn is_pill(&self, window: &u8) -> bool {
+            *window == 1
+        }
+        fn activate(&self, window: &u8) {
+            self.front.set(*window);
+        }
+    }
+
+    #[test]
+    fn starting_a_task_gives_the_focus_back_to_the_persons_window() {
+        let desktop = FakeDesktop { front: std::cell::Cell::new(2) };
+        let mut before = None;
+        remember(&mut before, &desktop);
+        // The pill takes the focus for the task field; asked again, the person's
+        // window stays remembered.
+        desktop.front.set(1);
+        remember(&mut before, &desktop);
+        assert_eq!(before, Some(2));
+        for from in [PillState::Input, PillState::Notice] {
+            desktop.front.set(1);
+            hand_back(before.as_ref(), &desktop, from, PillState::Working);
+            assert_eq!(desktop.front.get(), 2, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn the_focus_moves_only_as_a_task_starts_and_only_from_the_pill() {
+        let desktop = FakeDesktop { front: std::cell::Cell::new(1) };
+        for (from, to) in [
+            (PillState::Input, PillState::Notice),
+            (PillState::Working, PillState::Confirm),
+            (PillState::Confirm, PillState::Working),
+            (PillState::Working, PillState::Done),
+        ] {
+            hand_back(Some(&2), &desktop, from, to);
+            assert_eq!(desktop.front.get(), 1, "{from:?} to {to:?}");
+        }
+        // The person already clicked into another window.
+        desktop.front.set(3);
+        hand_back(Some(&2), &desktop, PillState::Input, PillState::Working);
+        assert_eq!(desktop.front.get(), 3);
     }
 
     #[test]
