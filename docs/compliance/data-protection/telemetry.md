@@ -3,12 +3,12 @@
 Audience: Operators and compliance officers
 Status: Deep dive
 Primary source files: `src/features/telemetry/telemetry.ts`, `src/features/telemetry/TelemetryConsentDialog.tsx`, `src-tauri/src/updater.rs`, `src-tauri/tauri.conf.json`, `docs/releasing.md`, `docs/architecture.md`
-Last verified: 2026-12-21
+Last verified: 2026-12-23
 
 Deep dive for [GDPR](../frameworks/gdpr.md).
 
-The only two things the app sends that no tool run or chat asks for: an opt-in
-usage report to the instance, and an update check to GitHub. The app has no
+The two reports beyond what the features themselves need: an opt-in usage
+report to the instance, and an update check to GitHub. The app has no
 crash reporter, error tracker or analytics SDK; a crash writes no report and
 sends none (`panic = "abort"` in release builds, no panic hook, no logger; see
 [Local Data](local-data.md#logs)).

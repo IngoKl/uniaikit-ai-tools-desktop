@@ -3,7 +3,7 @@
 Audience: Operators, compliance officers and legal teams
 Status: Deep dive
 Primary source files: `docs/compliance/`, `src-tauri/src/`, `src/features/`, `rest_api/models/desktop.py` (platform repository)
-Last verified: 2026-12-21
+Last verified: 2026-12-23
 
 Deep dive for [GDPR](../frameworks/gdpr.md) and [EU AI Act](../frameworks/eu-ai-act.md).
 
@@ -132,8 +132,8 @@ them.
 
 ## Local Data
 
-- **Nib's transcript and the other store values** stay until sign-out; decide
-  whether a retention rule is needed for the PC
+- **The store values** stay until sign-out, Nib's transcript messages at most
+  30 days; decide whether a further retention rule is needed for the PC
   ([Local Data](../data-protection/local-data.md)).
 - **Uninstall and handover.** Decide the process when a PC is returned or
   reassigned: sign-out wipes the store only, so recordings, grants and models

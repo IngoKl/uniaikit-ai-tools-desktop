@@ -3,7 +3,7 @@
 Audience: Operators and compliance officers
 Status: Core document
 Primary source files: `src-tauri/src/store.rs`, `src-tauri/src/screen_agent/`, `src-tauri/src/auth/`, `src-tauri/src/config.rs`, `src/features/telemetry/`, `src/i18n/locales/de.json`
-Last verified: 2026-12-21
+Last verified: 2026-12-23
 
 The General Data Protection Regulation, Regulation (EU) 2016/679, binds the
 institution that operates the platform instance; the Desktop App is software
@@ -26,7 +26,9 @@ reads, keeps and sends from the PC.
   or a log. Source: [Local Data](../data-protection/local-data.md),
   `src-tauri/src/screen_agent/capture.rs`.
 - **Information at the point of use (Art. 12 to 14).** Nibdive's first-use
-  notice (`desktopAgent.notice`), the line beside a file drop that names the
+  notice, which names the approved model and its provider
+  (`desktopAgent.noticeModel`; a platform that sends no model gets
+  `desktopAgent.notice`, which names the host alone), the line beside a file drop that names the
   instance's host (`dataLine`) and the recorder's reminder to inform
   participants (`meetings.recorder.consent`) appear in the app
   (`src/i18n/locales/de.json`). The privacy notice itself is the operator's
@@ -61,12 +63,10 @@ reads, keeps and sends from the PC.
   (`src-tauri/src/meetings/storage.rs`, `src/features/nib/transcript.ts`,
   `src-tauri/src/folders/mod.rs`). Transcripts and analyses of recordings stay
   until the person deletes the recording.
-- Nibdive's notice names the instance's host, not the model provider
-  (`desktopAgent.notice` in `src/i18n/locales/de.json`).
 - A Nibdive frame shows everything visible; the sensitive-window list covers
   the foreground window only (`src-tauri/src/screen_agent/guard.rs`,
   [Nibdive](../data-protection/nibdive.md#gaps)).
-- Toast text (subject lines, sender names, appointment titles) reaches
+- Toast text (subject lines, sender names, appointment and course titles) reaches
   Windows' notification history (`src-tauri/src/notify.rs`,
   [Accounts and Devices](../data-protection/accounts-and-devices.md#gaps)).
 - The app has no feature that uses the platform's `desktop_watched_folders_enabled`
@@ -85,7 +85,7 @@ reads, keeps and sends from the PC.
 - The privacy notice, the records of processing, the agreements with every
   provider behind the instance and what staff and students are told about the
   app are the operator's.
-- Name the model provider in the privacy notice, and tell staff to close or
+- Name the model provider in the privacy notice too, and tell staff to close or
   move sensitive windows before a Nibdive task.
 - Set a rule for transcripts and analyses of recordings on staff PCs; there is
   no setting for the 30 days.
