@@ -254,7 +254,7 @@ export function RecordingDetail({
         </div>
       )}
 
-      {recording.state === "interrupted" && (
+      {recording.state === "interrupted" && !recording.audioRemoved && (
         <MessageBar intent="info">
           <MessageBarBody>{t("meetings.detail.interrupted")}</MessageBarBody>
         </MessageBar>

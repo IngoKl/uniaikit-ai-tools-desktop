@@ -114,7 +114,8 @@ export function RecorderPanel({
   const audioRule = (
     <Text size={200} className={styles.hint}>
       {t("meetings.recorder.audioKept", {
-        date: audioDeletionDay(Date.now(), i18n.language),
+        // A running recording began at least its recorded time ago.
+        date: audioDeletionDay(Date.now() - (live?.elapsedSeconds ?? 0) * 1000, i18n.language),
         days: AUDIO_KEPT_DAYS,
       })}
     </Text>
