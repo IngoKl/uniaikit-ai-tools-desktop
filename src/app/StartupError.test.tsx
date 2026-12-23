@@ -22,6 +22,6 @@ describe("StartupErrorApp", () => {
     render(<StartupErrorApp i18n={await createI18n("en")} onRetry={() => Promise.resolve()} />);
 
     expect(screen.getByRole("heading", { name: "UniAiKit Can't Start" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeEnabled();
   });
 });
