@@ -437,7 +437,7 @@
     "open": "Open",
     "openTool": "Open {{name}}",
     "openWeb": "Open in Browser",
-    "openToolWeb": "Open {{name}} in browser",
+    "openToolWeb": "Open in Browser: {{name}}",
     "reward": "Achievement Unlocked"
   },
   "nib": {
@@ -816,7 +816,7 @@
       "done": "Completed"
     },
     "progressOf": "{{seen}} of {{total}} steps seen",
-    "openCourse": "Open course: {{title}}",
+    "openCourse": "{{label}}: {{title}}",
     "view": "View",
     "continue": "Continue",
     "courseLoading": "Loading the course …",

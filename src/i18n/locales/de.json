@@ -816,7 +816,7 @@
       "done": "Abgeschlossen"
     },
     "progressOf": "{{seen}} von {{total}} Schritten gesehen",
-    "openCourse": "Kurs öffnen: {{title}}",
+    "openCourse": "{{label}}: {{title}}",
     "view": "Ansehen",
     "continue": "Fortsetzen",
     "courseLoading": "Der Kurs wird geladen …",

@@ -109,6 +109,7 @@ function CourseCard({ course, onOpen }: { course: CourseSummary; onOpen: () => v
   const enrollment = course.enrollment;
   const done = enrollment?.status === "completed";
   const level = courseLevel(course.level, t);
+  const label = t(enrollment === null || done ? "courses.view" : "courses.continue");
   return (
     <li>
       <section
@@ -162,14 +163,10 @@ function CourseCard({ course, onOpen }: { course: CourseSummary; onOpen: () => v
         <span className={styles.actions}>
           <Button
             appearance={enrollment === null || done ? "secondary" : "primary"}
-            aria-label={t("courses.openCourse", { title: course.title })}
+            aria-label={t("courses.openCourse", { label, title: course.title })}
             onClick={onOpen}
           >
-            {enrollment === null
-              ? t("courses.view")
-              : done
-                ? t("courses.view")
-                : t("courses.continue")}
+            {label}
           </Button>
         </span>
       </section>

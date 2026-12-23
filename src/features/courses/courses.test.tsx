@@ -76,10 +76,14 @@ describe("Kurse: the list", () => {
     expect(within(science).getByText("Einführung")).toBeVisible();
     expect(within(science).getByText("45 Min.")).toBeVisible();
     expect(within(science).getByText("Noch nicht begonnen")).toBeVisible();
-    expect(within(science).getByRole("button", { name: /Kurs öffnen/ })).toBeVisible();
+    const view = within(science).getByRole("button");
+    expect(view).toHaveTextContent("Ansehen");
+    expect(view).toHaveAccessibleName("Ansehen: Wissenschaftliches Arbeiten");
 
     const methods = within(list).getByRole("region", { name: "Methoden I" });
     expect(within(methods).getByText("Abgeschlossen")).toBeVisible();
+    expect(within(methods).getByRole("button")).toHaveTextContent("Ansehen");
+    expect(within(methods).getByRole("button")).toHaveAccessibleName("Ansehen: Methoden I");
 
     const privacy = within(list).getByRole("region", { name: "Datenschutz im Studium" });
     expect(within(privacy).queryByText("Min.", { exact: false })).not.toBeInTheDocument();
@@ -91,16 +95,16 @@ describe("Kurse: the list", () => {
     const card = await screen.findByRole("region", { name: "Wissenschaftliches Arbeiten" });
     expect(within(card).getByText("1 von 6 Schritten gesehen")).toBeVisible();
     expect(within(card).getByRole("progressbar")).toHaveAccessibleName("1 von 6 Schritten gesehen");
-    expect(within(card).getByRole("button", { name: /Kurs öffnen/ })).toHaveTextContent(
-      "Fortsetzen",
-    );
+    const resume = within(card).getByRole("button");
+    expect(resume).toHaveTextContent("Fortsetzen");
+    expect(resume).toHaveAccessibleName("Fortsetzen: Wissenschaftliches Arbeiten");
   });
 
   it("opens a course from the list", async () => {
     const user = userEvent.setup();
     const { router } = await renderApp({ path: "/kurse" });
     await user.click(
-      await screen.findByRole("button", { name: "Kurs öffnen: Wissenschaftliches Arbeiten" }),
+      await screen.findByRole("button", { name: "Ansehen: Wissenschaftliches Arbeiten" }),
     );
     expect(await heading("Wissenschaftliches Arbeiten")).toBeVisible();
     expect(router.state.location.pathname).toBe(COURSE_PATH);
