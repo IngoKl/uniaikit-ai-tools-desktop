@@ -10,7 +10,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { unwrap } from "@/api/client";
 import type { Chatbot, ChatMaterial, Message, Run, RunEventToolRequest } from "@/api/types";
@@ -296,6 +296,14 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
     },
     [api, bridge, t],
   );
+  const mounted = useRef(true);
+  // Set on every mount: StrictMode (dev) runs the cleanup and mounts again.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // No `cancel`: a chat turn cannot be stopped in v1 (contract: `cancelRun`).
   const { start, state } = useStreamedRun({ onSettled: refresh, onToolRequest });
 
@@ -314,9 +322,9 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
           );
           conversationId = conversation.id;
           refresh();
-          // The person went elsewhere meanwhile: do not pull them back.
-          signal.throwIfAborted();
-          onCreated(conversationId);
+          // The person went elsewhere meanwhile: the message is still sent,
+          // but do not pull them back.
+          if (mounted.current) onCreated(conversationId);
         }
         const { run } = await unwrap(
           api.POST("/api/v1/conversations/{conversation_id}/messages/", {

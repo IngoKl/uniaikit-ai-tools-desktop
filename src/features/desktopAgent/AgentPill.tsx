@@ -438,14 +438,20 @@ export function AgentPill() {
                 : t("desktopAgent.inkAnnounce", { text: latest.text })
             : "";
   const urgent =
-    phase === "confirm" ? t("desktopAgent.confirmAnnounce", { label: openEnded(confirmText) }) : "";
+    phase === "confirm"
+      ? t("desktopAgent.confirmAnnounce", { label: openEnded(confirmText) })
+      : phase === "working" && turn.stopFailed
+        ? t("desktopAgent.stopFailed")
+        : "";
 
   const stepLabel = t("desktopAgent.step", { count: turn.steps });
-  const workingLine =
-    turn.action ??
-    (turn.progress === "looking" || turn.progress === "acting"
-      ? t(`desktopAgent.phase.${turn.progress}`)
-      : t("desktopAgent.working"));
+  const workingLine = turn.stopFailed
+    ? t("desktopAgent.stopFailed")
+    : (turn.interruption ??
+      turn.action ??
+      (turn.progress === "looking" || turn.progress === "acting"
+        ? t(`desktopAgent.phase.${turn.progress}`)
+        : t("desktopAgent.working")));
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc closes the task field; the pointer and focus handlers only pause the fade.

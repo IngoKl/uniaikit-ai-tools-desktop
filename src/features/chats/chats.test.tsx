@@ -130,6 +130,37 @@ describe("Chats", () => {
     ]);
   });
 
+  it("sends the message although the person leaves at once, and does not pull them back", async () => {
+    const user = userEvent.setup();
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let sent = 0;
+    mockServer.use(
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/`, async () => {
+        await gate;
+      }),
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/:id/messages/`, () => {
+        sent += 1;
+      }),
+    );
+    const { router } = await renderApp({ path: "/chats?bot=general" });
+    await user.type(
+      await screen.findByRole("textbox", { name: "Nachricht an Allgemeiner Assistent" }),
+      "Kommt das noch an?{Enter}",
+    );
+
+    await router.navigate({ to: "/history" });
+    await screen.findByRole("heading", { level: 1, name: "Verlauf" });
+    open();
+    await waitFor(() => expect(sent).toBe(1));
+    expect(router.state.location.pathname).toBe("/history");
+
+    await router.navigate({ to: "/chats" });
+    expect(await screen.findByRole("link", { name: /Kommt das noch an\?/ })).toBeVisible();
+  });
+
   it("keeps the draft and shows the reason when the server refuses a message", async () => {
     const user = userEvent.setup();
     mockServer.use(
@@ -336,6 +367,70 @@ describe("Chats", () => {
       "Schlag mir eine Gliederung für den Bericht vor.Projektbericht.pdf",
       "Noch etwas?",
     ]);
+  });
+
+  it("says that the answer goes on when it cannot be followed, and shows it when it is done", async () => {
+    const base = storedConversations().find((s) => s.conversation.id === "conv-2");
+    if (base === undefined) throw new Error("fixture conv-2 missing");
+    const question: Message = {
+      id: "q",
+      role: "user",
+      markdown: "Noch etwas?",
+      created_at: new Date().toISOString(),
+      attachments: [],
+      status: "done",
+    };
+    const writing: Message = {
+      ...question,
+      id: "a",
+      role: "assistant",
+      markdown: "",
+      run_id: "chat-run-y",
+      status: "writing",
+    };
+    let messages = base.messages;
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/conversations/conv-2/`, () =>
+        HttpResponse.json({ success: true, ...base, messages }),
+      ),
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/conv-2/messages/`, () => {
+        messages = [...base.messages, question, writing];
+        const run = {
+          ...sampleRun("chat-run-y", ""),
+          kind: "chat_turn",
+          conversation_id: "conv-2",
+        };
+        return HttpResponse.json({ success: true, run }, { status: 202 });
+      }),
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/chat-run-y/events/`, () =>
+        HttpResponse.json(
+          { success: false, error: "forbidden", detail: "Kein Zugriff." },
+          { status: 403 },
+        ),
+      ),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderApp({ path: "/chats?c=conv-2" });
+    await user.type(
+      await screen.findByRole("textbox", { name: "Nachricht an Allgemeiner Assistent" }),
+      "Noch etwas?{Enter}",
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Die Antwort wird dort weitergeschrieben und erscheint hier, sobald sie fertig ist.",
+    );
+    messages = [
+      ...base.messages,
+      question,
+      { ...writing, markdown: "Da ist sie.", status: "done" },
+    ];
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByText("Da ist sie.")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("follows an answer that is still being written and keeps the chat when a refresh fails", async () => {

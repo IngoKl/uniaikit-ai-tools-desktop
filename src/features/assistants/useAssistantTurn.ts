@@ -10,6 +10,7 @@ import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef } from "react";
 import { type ApiClient, unwrap } from "@/api/client";
 import type { AssistantResult, AssistantTurnRequest, Run } from "@/api/types";
+import { interruptionText } from "@/runs/interruptionText";
 import { isRunActive, type RunState } from "@/runs/runState";
 import { useStreamedRun } from "@/runs/useStreamedRun";
 import { type AssistantAnswer, readAnswer } from "./answer";
@@ -101,6 +102,8 @@ export function useAssistantTurn<Input>(
 /** What a running turn is doing, for the polite status line; `null` once it ended. */
 export function turnProgressText(t: TFunction, state: RunState, name: string): string | null {
   if (!isRunActive(state.phase)) return null;
+  const interruption = interruptionText(t, state);
+  if (interruption !== null) return interruption;
   if (state.progress?.label === "reading") {
     const step = state.activity.at(-1);
     return step === undefined ? t("assistants.status.reading", { name }) : step;

@@ -338,6 +338,47 @@ describe("Nibdive pill", () => {
     await waitFor(() => expect(canceled).toHaveLength(1));
   });
 
+  it("says that Stopp did not reach the platform, and stops when it is pressed again", async () => {
+    const user = userEvent.setup();
+    let stops = 0;
+    mockServer.use(
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/cancel/`, () => {
+        stops += 1;
+        return stops > 1
+          ? undefined
+          : HttpResponse.json(
+              { success: false, error: "server_error", detail: "" },
+              { status: 503 },
+            );
+      }),
+    );
+    await renderAgentPill({ agent: { executeMs: 60_000 } });
+
+    await startTask(user, "Mach etwas Langes");
+    await user.click(await screen.findByRole("button", { name: "Stopp" }));
+    expect(await within(card()).findByText("Stoppen hat nicht geklappt.")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Stoppen hat nicht geklappt.");
+
+    await user.click(screen.getByRole("button", { name: "Stopp" }));
+    expect(await within(card()).findByText("Du hast Nibdive gestoppt.")).toBeVisible();
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
+  it("stops the turn when the pill goes away: nothing else answers its calls", async () => {
+    const user = userEvent.setup();
+    const canceled: string[] = [];
+    mockServer.events.on("request:start", ({ request }) => {
+      if (request.method === "POST" && request.url.endsWith("/cancel/")) canceled.push(request.url);
+    });
+    const { unmount } = await renderAgentPill({ agent: { executeMs: 60_000 } });
+
+    await startTask(user, "Mach etwas Langes");
+    await screen.findByRole("button", { name: "Stopp" });
+    unmount();
+
+    await waitFor(() => expect(canceled).toHaveLength(1));
+  });
+
   it.each([
     ["computer_use_unavailable", 409, "ist gerade nicht verfügbar"],
     ["turn_in_progress", 409, "arbeitet schon an einer anderen Aufgabe"],

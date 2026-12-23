@@ -125,7 +125,8 @@ export function useFolderRun(
             }),
           resultBytes,
           describeError: (error) => saveErrorMessage(t, error),
-          describeRun: (state) => runErrorMessage(t, state.error),
+          describeRun: (state) =>
+            state.stillRunning ? t("result.stillRunning") : runErrorMessage(t, state.error),
           onProgress: (next) => {
             if (mounted.current) setProgress(next);
           },

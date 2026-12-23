@@ -6,14 +6,22 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "@/app/queryClient";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 
+// Whole runs happen here, and the full suite runs many workers at once.
+vi.setConfig({ testTimeout: 20_000 });
+
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
-afterEach(() => mockServer.resetHandlers());
+afterEach(() => {
+  mockServer.resetHandlers();
+  vi.restoreAllMocks();
+});
 afterAll(() => mockServer.close());
+
+const EVENTS = `${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`;
 
 const failCatalog = () =>
   mockServer.use(
@@ -44,6 +52,16 @@ function holdRunStart() {
 const textBox = () => screen.findByRole("textbox", { name: "Text" });
 const openTool = (toolId: string) => ({ to: "/tools/$toolId", params: { toolId } }) as const;
 
+/** Opens the Zusammenfassung and runs it with a text. */
+async function runSummary() {
+  const user = userEvent.setup();
+  const app = await renderApp({ path: "/tools/summary-v1" });
+  await user.type(await textBox(), "Mein langer Text");
+  await user.selectOptions(screen.getByRole("combobox", { name: /Länge/ }), "short");
+  await user.click(screen.getByRole("button", { name: "Ausführen" }));
+  return { ...app, user };
+}
+
 describe("a catalog that cannot be loaded again", () => {
   it("leaves the open tool page and what is typed in it alone", async () => {
     const user = userEvent.setup();
@@ -62,6 +80,89 @@ describe("a catalog that cannot be loaded again", () => {
     failCatalog();
     await renderApp({ path: "/tools/summary-v1" });
     expect(await screen.findByRole("alert")).toHaveTextContent("Wartungsarbeiten.");
+  });
+});
+
+describe("a run on the tool page", () => {
+  it("goes on after the connection was gone for a while, and says so meanwhile", async () => {
+    let tries = 0;
+    mockServer.use(
+      http.get(EVENTS, () => {
+        tries += 1;
+        return tries <= 2 ? HttpResponse.error() : undefined;
+      }),
+    );
+    await runSummary();
+
+    const result = await screen.findByRole("region", { name: "Ergebnis" });
+    expect(await within(result).findByText("Verbindung wird wiederhergestellt …")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stopp" })).toBeVisible();
+    expect(await within(result).findByText("wichtigsten Ergebnisse")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers Verlauf when it cannot follow the run to its end", async () => {
+    mockServer.use(
+      http.get(EVENTS, () =>
+        HttpResponse.json(
+          { success: false, error: "forbidden", detail: "Kein Zugriff." },
+          { status: 403 },
+        ),
+      ),
+    );
+    const { router, user } = await runSummary();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Der Lauf geht dort weiter");
+    await user.click(within(alert).getByRole("button", { name: "Im Verlauf ansehen" }));
+    expect(await screen.findByText(/^Dieser Lauf ist noch nicht fertig/)).toBeVisible();
+    expect(router.state.location.pathname).toMatch(/^\/history\/./);
+  });
+
+  it("says that Stopp did not reach the platform, and stops when it is pressed again", async () => {
+    let end = () => {};
+    const gate = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    let stops = 0;
+    mockServer.use(
+      http.get(EVENTS, async () => {
+        await gate;
+        return new HttpResponse(
+          [
+            'id: 1\nevent: error\ndata: {"type":"error","code":"canceled","message":""}\n\n',
+            'id: 2\nevent: done\ndata: {"type":"done","status":"canceled"}\n\n',
+          ].join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      }),
+      http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/cancel/`, () => {
+        stops += 1;
+        if (stops > 1) {
+          end();
+          return undefined;
+        }
+        return HttpResponse.json(
+          { success: false, error: "server_error", detail: "Kurz nicht erreichbar." },
+          { status: 503 },
+        );
+      }),
+    );
+    const { user } = await runSummary();
+
+    await user.click(await screen.findByRole("button", { name: "Stopp" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Der Lauf ließ sich nicht stoppen und geht weiter. Kurz nicht erreichbar.",
+    );
+    // Changes inside of a busy element may not be read out.
+    expect(alert.closest("[aria-busy]")).toBeNull();
+    expect(screen.queryByText("Abgebrochen.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Stopp" }));
+    expect(await screen.findByText("Abgebrochen.")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ausführen" })).toBeVisible();
   });
 });
 

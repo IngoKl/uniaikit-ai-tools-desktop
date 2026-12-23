@@ -246,6 +246,7 @@ function ToolRunner({
         errorText={runErrorMessage(t, run.state.error)}
         fileName={tool.name}
         toolId={tool.id}
+        onShowRun={(runId) => void navigate({ to: "/history/$runId", params: { runId } })}
       />
     </div>
   );

@@ -1,27 +1,31 @@
 /**
  * The result of a run while it streams and after it ends.
  *
- * Shared by the tool page and the quick bar. Progress is
- * announced politely to screen readers; the streamed text itself is not, so
- * Narrator is not flooded with every chunk.
+ * Shared by the tool page and the quick bar. Progress and the arrival of the
+ * result are announced politely to screen readers; the streamed text itself
+ * is not, so Narrator is not flooded with every chunk.
  */
 import {
   Accordion,
   AccordionHeader,
   AccordionItem,
   AccordionPanel,
+  Button,
   Caption1,
   MessageBar,
+  MessageBarActions,
   MessageBarBody,
   makeStyles,
   Spinner,
   Subtitle2,
   tokens,
 } from "@fluentui/react-components";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
+import { runErrorMessage } from "@/lib/errorMessage";
+import { interruptionText } from "@/runs/interruptionText";
 import { isRunActive, type RunState } from "@/runs/runState";
 import { isFilesResult, isPictureResult } from "@/runs/saveResult";
 import { AiNotice } from "./AiNotice";
@@ -57,6 +61,8 @@ const useStyles = makeStyles({
 export function useProgressText(state: RunState): string | null {
   const { t } = useTranslation();
   if (!isRunActive(state.phase)) return null;
+  const interruption = interruptionText(t, state);
+  if (interruption !== null) return interruption;
   const label = state.progress?.label;
   if (label === "extracting")
     return t("result.phase.extracting", { filename: state.progress?.filename ?? "" });
@@ -72,6 +78,7 @@ export function RunResultView({
   errorText,
   fileName,
   toolId,
+  onShowRun,
 }: {
   state: RunState;
   errorText: string | null;
@@ -79,34 +86,53 @@ export function RunResultView({
   fileName?: string | undefined;
   /** The tool that ran, for „Alle speichern …“ of a files result. */
   toolId?: string | undefined;
+  /** Opens a run in Verlauf, where a run this view lost ends up; for views that can go there. */
+  onShowRun?: ((runId: string) => void) | undefined;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const sectionRef = useRef<HTMLElement>(null);
+  const { phase, runId, stillRunning } = state;
 
   // Bring a new run's result into view; the form above can be long.
   useEffect(() => {
-    if (state.phase === "starting") {
+    if (phase === "starting") {
       sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [state.phase]);
+  }, [phase]);
 
-  if (state.phase === "idle") return null;
+  if (phase === "idle") return null;
 
   return (
-    <section
-      ref={sectionRef}
-      className={styles.root}
-      aria-label={t("result.title")}
-      aria-busy={isRunActive(state.phase)}
-    >
-      <div className={styles.header}>
-        <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
-        <ProgressStatus state={state} />
-      </div>
-      <RunBody state={state} errorText={errorText} fileName={fileName} toolId={toolId} />
-      {state.phase === "succeeded" && <AiNotice kind="result" />}
-    </section>
+    <>
+      {/* Below the form with its Stop button, and outside of the busy element. */}
+      <StopFailed state={state} />
+      <section
+        ref={sectionRef}
+        className={styles.root}
+        aria-label={t("result.title")}
+        aria-busy={isRunActive(phase)}
+      >
+        <div className={styles.header}>
+          <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
+          <ProgressStatus state={state} />
+        </div>
+        <RunBody
+          state={state}
+          errorText={stillRunning ? t("result.stillRunning") : errorText}
+          errorAction={
+            stillRunning &&
+            runId !== null &&
+            onShowRun !== undefined && (
+              <Button onClick={() => onShowRun(runId)}>{t("result.showInHistory")}</Button>
+            )
+          }
+          fileName={fileName}
+          toolId={toolId}
+        />
+        {phase === "succeeded" && <AiNotice kind="result" />}
+      </section>
+    </>
   );
 }
 
@@ -128,12 +154,15 @@ export function ProgressStatus({ state }: { state: RunState }) {
 export function RunBody({
   state,
   errorText,
+  errorAction,
   fileName,
   toolId,
   actionsSize = "medium",
 }: {
   state: RunState;
   errorText: string | null;
+  /** A button beside the error. */
+  errorAction?: ReactNode;
   fileName: string | undefined;
   toolId?: string | undefined;
   actionsSize?: "small" | "medium";
@@ -178,8 +207,13 @@ export function RunBody({
         </MessageBar>
       )}
       {state.phase === "failed" && errorText !== null && (
-        <MessageBar intent="error" role="alert">
+        <MessageBar
+          intent={state.stillRunning ? "warning" : "error"}
+          layout="multiline"
+          role="alert"
+        >
           <MessageBarBody>{errorText}</MessageBarBody>
+          {errorAction && <MessageBarActions>{errorAction}</MessageBarActions>}
         </MessageBar>
       )}
 
@@ -210,6 +244,19 @@ export function RunBody({
           />
         ))}
     </>
+  );
+}
+
+/** Says that a running run could not be stopped; its Stop button is still there. */
+export function StopFailed({ state }: { state: RunState }) {
+  const { t } = useTranslation();
+  if (state.cancelError === null) return null;
+  return (
+    <MessageBar intent="error" layout="multiline" role="alert">
+      <MessageBarBody>
+        {t("result.stopFailed", { reason: runErrorMessage(t, state.cancelError) })}
+      </MessageBarBody>
+    </MessageBar>
   );
 }
 

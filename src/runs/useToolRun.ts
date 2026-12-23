@@ -1,6 +1,7 @@
 /**
- * Starts a tool run (`POST /api/v1/runs/`) and follows it. Leaving the page
- * aborts the stream; the run continues on the server and shows up in Verlauf.
+ * Starts a tool run (`POST /api/v1/runs/`) and follows it. When the view goes
+ * away, only the reading ends: the upload is let through, the run continues
+ * on the server and shows up in Verlauf.
  */
 import { useCallback } from "react";
 import { unwrap } from "@/api/client";

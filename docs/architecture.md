@@ -131,6 +131,17 @@ A tool page goes on while the person is in another view
 only shown in its place. The filled-in form, an upload, a run, a folder batch
 and the result are as they were left, until the person signs out or quits.
 
+A run belongs to the platform, not to the view that started it
+(`runs/useStreamedRun.ts`). Leaving the view ends only the reading: a request
+still on its way, with its files, is let through, and the run is in Verlauf.
+While the platform cannot be reached the reader waits, and the view says so
+(„Verbindung wird wiederhergestellt …“); only answers of the platform that
+bring nothing new use its attempts up. A run the reader has to give up is not
+called failed: the view says that it goes on and offers Verlauf. Stopp asks
+the platform, also for a run whose request is still on its way, and the run is
+over when its stream says so; a Stopp that did not get through says so and can
+be pressed again.
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):

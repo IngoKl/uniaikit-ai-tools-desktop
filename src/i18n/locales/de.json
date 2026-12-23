@@ -124,6 +124,11 @@
     "saveAllFailed_other": "{{count}} Dateien konnten nicht gespeichert werden: {{names}}",
     "queued": "In der Warteschlange …",
     "running": "Läuft …",
+    "reconnecting": "Verbindung wird wiederhergestellt …",
+    "stopping": "Wird gestoppt …",
+    "stopFailed": "Der Lauf ließ sich nicht stoppen und geht weiter. {{reason}}",
+    "stillRunning": "Die Verbindung zu UniAiKit ist abgerissen. Der Lauf geht dort weiter; das Ergebnis findest du danach im Verlauf.",
+    "showInHistory": "Im Verlauf ansehen",
     "phase": {
       "extracting": "Text wird aus {{filename}} gelesen …",
       "preparing": "Wird vorbereitet …",
@@ -275,6 +280,7 @@
     "startHintFiles": "Stell eine Frage oder ziehe Dateien hierher, um den Chat zu beginnen.",
     "stillWriting": "Die Antwort wird noch geschrieben …",
     "noAnswer": "Auf diese Nachricht gibt es keine Antwort.",
+    "answerContinues": "Die Verbindung zu UniAiKit ist abgerissen. Die Antwort wird dort weitergeschrieben und erscheint hier, sobald sie fertig ist.",
     "openInBrowser": "Im Browser öffnen",
     "material": {
       "lead": "{{name}} arbeitet mit deinem Material. Wähle es aus, dann beginnt der Chat.",
@@ -1718,6 +1724,7 @@
     "doneWith": "Fertig. {{text}}",
     "doneNoSummary": "Nibdive ist fertig.",
     "stopped": "Du hast Nibdive gestoppt.",
+    "stopFailed": "Stoppen hat nicht geklappt.",
     "details": "Details",
     "detailsTitle": "Was Nibdive getan hat",
     "noSteps": "Nibdive hat nichts ausgeführt.",
