@@ -173,11 +173,11 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     userSelect: "text",
   },
-  clamp: {
-    display: "-webkit-box",
-    WebkitLineClamp: 3,
-    WebkitBoxOrient: "vertical",
-    overflow: "hidden",
+  // The whole question, never cut: a yes covers every action it names. A very
+  // long one scrolls, and the answers below it stay on the screen.
+  question: {
+    maxHeight: "360px",
+    overflowY: "auto",
     overflowWrap: "anywhere",
   },
   column: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS },
@@ -649,7 +649,9 @@ export function AgentPill() {
             {phase === "confirm" && (
               <>
                 <Subtitle2>{t("desktopAgent.confirmTitle")}</Subtitle2>
-                <Text className={styles.clamp}>{confirmText}</Text>
+                <div className={styles.question}>
+                  <Text>{confirmText}</Text>
+                </div>
                 <div className={styles.confirmButtons}>
                   <Button onClick={() => turn.answer(false)}>{t("desktopAgent.noKey")}</Button>
                   <Button appearance="primary" onClick={() => turn.answer(true)}>

@@ -849,8 +849,10 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   control, so Details, Neue Aufgabe, Schließen and the step log are
   reachable by keyboard. The window's width and least height follow the
   state; its height grows to the content the pill measures and reports
-  with `agent_pill_set_state` (at most 360 px; the details keep their size
-  and scroll), so a notice, question or failure is never cut off.
+  with `agent_pill_set_state` (at most 360 px, 480 px for a confirmation;
+  the details keep their size and scroll). A confirmation shows the whole
+  question, since the yes covers every action it names: a longer one scrolls
+  (by wheel; the pill takes no focus) above its buttons.
 - **Speaking the task** (`screen_agent/voice.rs`). The pill's microphone
   button listens; opening the pill does too when the person switched on
   „Nach dem Öffnen zuhören“ (`settings.desktop_agent_voice`, **off** by

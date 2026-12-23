@@ -37,6 +37,30 @@ function recordTurns() {
   return bodies;
 }
 
+/** A turn whose one call waits for a yes to `label`; its stream stays open. */
+function renderConfirm(label: string) {
+  const event = {
+    type: "tool_request",
+    call_id: "s-long",
+    tool: "screen_act",
+    grant: "screen",
+    args: { actions: [{ type: "key", keys: "enter" }] },
+    timeout_seconds: 120,
+    confirm: "always",
+    confirm_label: label,
+  };
+  mockServer.use(
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, () => {
+      const frame = `id: 1\nevent: tool_request\ndata: ${JSON.stringify(event)}\n\n`;
+      const body = new ReadableStream({
+        start: (controller) => controller.enqueue(new TextEncoder().encode(frame)),
+      });
+      return new HttpResponse(body, { headers: { "Content-Type": "text/event-stream" } });
+    }),
+  );
+  return renderAgentPill();
+}
+
 describe("Nibdive pill", () => {
   it("goes from the task field through working and a confirmation to the result (Ja)", async () => {
     const user = userEvent.setup();
@@ -102,6 +126,25 @@ describe("Nibdive pill", () => {
     ).toEqual(["Klickt auf „Datei“", "Notiz: Speichern mit Strg+S"]);
     await user.click(screen.getByRole("button", { name: "Neue Aufgabe" }));
     expect(await screen.findByRole("textbox", { name: "Aufgabe" })).toHaveValue("");
+  });
+
+  it("shows the whole question: nothing is clamped, a long one scrolls", async () => {
+    const last = "Soll das Modell das tun?";
+    const label = `${"Das Modell möchte Text eingeben und Enter drücken. ".repeat(20)}${last}`;
+    const user = userEvent.setup();
+    const { agent } = await renderConfirm(label);
+
+    await startTask(user, "Speichere den Bericht");
+
+    const question = await within(card()).findByText((text) => text.endsWith(last));
+    expect(question).toHaveTextContent(label);
+    for (let element: HTMLElement | null = question; element; element = element.parentElement) {
+      expect(["", "none"]).toContain(
+        getComputedStyle(element).getPropertyValue("-webkit-line-clamp"),
+      );
+    }
+    expect(getComputedStyle(question.parentElement as HTMLElement).overflowY).toBe("auto");
+    await waitFor(() => expect(agent.states.at(-1)).toBe("confirm"));
   });
 
   it("answers Nein: the call runs without the yes and nothing is changed", async () => {

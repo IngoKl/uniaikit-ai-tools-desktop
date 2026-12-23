@@ -23,8 +23,8 @@
 //!   tasks and answers.
 //! - **States** ([`PillState`]) decide width, least height and focus; the
 //!   pill's web view reports how tall its content is and the window grows
-//!   to it, up to [`MAX_FIT_HEIGHT`] (a long notice, failure or question is
-//!   never cut off). States: `input` and `notice`
+//!   to it, up to [`MAX_FIT_HEIGHT`] ([`MAX_CONFIRM_HEIGHT`] for a question;
+//!   a longer question scrolls above its buttons, so it is never cut off). States: `input` and `notice`
 //!   take the focus (a text field), and so do `done` and `done_details` (the
 //!   agent has finished, so taking the focus from the app is harmless and
 //!   their buttons and step log must be reachable by keyboard); `working`
@@ -85,6 +85,9 @@ pub const CONFIRM_NO: &str = "Ctrl+Alt+N";
 
 /// The tallest the pill grows to fit its content (logical px).
 pub const MAX_FIT_HEIGHT: f64 = 360.0;
+/// The same for a confirmation: the person answers for every action the
+/// question names, so it gets room before it has to scroll.
+pub const MAX_CONFIRM_HEIGHT: f64 = 480.0;
 
 /// The combos the settings offer; the first is the default. None of them
 /// types a character with `AltGr` on a German keyboard or is a Windows shortcut.
@@ -126,14 +129,16 @@ impl PillState {
     }
 
     /// The logical size for content `content` px tall (the pill's own
-    /// measure): at least [`Self::size`], at most [`MAX_FIT_HEIGHT`]. The
+    /// measure): at least [`Self::size`], at most [`MAX_FIT_HEIGHT`]
+    /// ([`MAX_CONFIRM_HEIGHT`] for a confirmation). The
     /// details keep their size; their log scrolls. A missing or unusable
     /// measure keeps the least size.
     pub fn fitted(self, content: Option<f64>) -> (f64, f64) {
         let (width, least) = self.size();
+        let most = if self == Self::Confirm { MAX_CONFIRM_HEIGHT } else { MAX_FIT_HEIGHT };
         let height = match content {
             Some(h) if h.is_finite() && self != Self::DoneDetails => {
-                h.ceil().clamp(least, MAX_FIT_HEIGHT.max(least))
+                h.ceil().clamp(least, most.max(least))
             }
             _ => least,
         };
@@ -673,7 +678,8 @@ mod tests {
         // Taller content grows the window; shorter never shrinks it below the state's size.
         assert_eq!(PillState::Notice.fitted(Some(230.4)), (560.0, 231.0));
         assert_eq!(PillState::Done.fitted(Some(40.0)), (420.0, 80.0));
-        assert_eq!(PillState::Confirm.fitted(Some(9000.0)), (420.0, MAX_FIT_HEIGHT));
+        assert_eq!(PillState::Confirm.fitted(Some(9000.0)), (420.0, MAX_CONFIRM_HEIGHT));
+        assert_eq!(PillState::Notice.fitted(Some(9000.0)), (560.0, MAX_FIT_HEIGHT));
         assert_eq!(PillState::Done.fitted(None), PillState::Done.size());
         assert_eq!(PillState::Done.fitted(Some(f64::NAN)), PillState::Done.size());
         // The details keep their size; their log scrolls.
