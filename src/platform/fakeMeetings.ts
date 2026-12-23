@@ -198,19 +198,22 @@ export function createFakeMeetings(options: FakeMeetingsOptions = {}): MeetingsB
     );
     const total = Math.max(1, Math.ceil(recording.durationSeconds / partSeconds));
     const parts: string[] = [];
+    // An earlier transcript stays until the new one is complete.
+    const previous = recording.transcript.status === "done" ? transcripts.get(id) : undefined;
+    const stopped = previous === undefined ? undefined : ("done" as const);
     recording.transcript = {
       status: "running",
       partsDone: 0,
       partsTotal: total,
-      chars: 0,
-      edited: false,
+      chars: previous?.length ?? 0,
+      edited: previous !== undefined && recording.transcript.edited,
     };
     changed(id);
     for (let index = 0; index < total; index += 1) {
       if (canceled.delete(id)) {
         recording.transcript = {
           ...recording.transcript,
-          status: index === 0 ? "none" : "partial",
+          status: index === 0 ? (stopped ?? "none") : "partial",
           errorCode: "canceled",
         };
         changed(id);
@@ -222,19 +225,26 @@ export function createFakeMeetings(options: FakeMeetingsOptions = {}): MeetingsB
         const detail = (error as { detail?: unknown }).detail;
         recording.transcript = {
           ...recording.transcript,
-          status: index === 0 ? "failed" : "partial",
+          status: index === 0 ? (stopped ?? "failed") : "partial",
           errorCode: (error as { code?: string }).code ?? "run_failed",
           ...(typeof detail === "string" && { errorDetail: detail }),
         };
         changed(id);
         return;
       }
-      const text = parts.join("\n\n");
+      const text = previous ?? parts.join("\n\n");
       transcripts.set(id, text);
       recording.transcript = { ...recording.transcript, partsDone: index + 1, chars: text.length };
       changed(id);
     }
-    recording.transcript = { ...recording.transcript, status: "done" };
+    const text = parts.join("\n\n");
+    transcripts.set(id, text);
+    recording.transcript = {
+      ...recording.transcript,
+      status: "done",
+      chars: text.length,
+      edited: false,
+    };
     changed(id);
   };
 

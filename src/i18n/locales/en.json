@@ -1545,7 +1545,7 @@
       "again": "Transcribe Again",
       "cancel": "Cancel",
       "restartTitle": "Transcribe again?",
-      "restartText": "The current transcript and your edits to it are replaced. This costs credits again if your platform charges them.",
+      "restartText": "The new transcription replaces the current transcript and your edits to it once it is complete. This costs credits again if your platform charges them.",
       "textLabel": "Text",
       "textHint": "You can fix mistakes right here. Analyses use the saved text.",
       "saveEdit": "Save Changes",
@@ -1554,7 +1554,8 @@
       "place": "Where to transcribe?",
       "placeLocal": "On this PC ({{model}})",
       "placePlatform": "On the Platform",
-      "privacyLocal": "The audio stays on this PC: {{model}} transcribes it here. Depending on the PC this takes a little longer, and it costs no credits."
+      "privacyLocal": "The audio stays on this PC: {{model}} transcribes it here. Depending on the PC this takes a little longer, and it costs no credits.",
+      "kept": "The new transcription did not finish. Your previous transcript is kept."
     },
     "transcriptErrors": {
       "insufficient_credits": "Your balance is too low. Finished parts are kept; resume once you have credits again.",

@@ -354,7 +354,9 @@ handles the audio, so it never enters the web view.
   the transcription tool, its fields and the largest part (bytes, seconds).
   The core cuts the audio into such parts and sends each as a normal run;
   finished parts are kept, so a failed or canceled transcription
-  **resumes** where it stopped. The joined transcript can be edited.
+  **resumes** where it stopped. The joined transcript can be edited. A new
+  run over an existing transcript replaces it only once every part is done;
+  if it fails or is canceled, the old text and its corrections stay.
 - **On this PC.** When dictation's platform settings are there and a model
   is installed, the view offers „Auf diesem PC“ (the default) beside „Auf
   der Plattform“. The request then carries `local: true`; the core runs

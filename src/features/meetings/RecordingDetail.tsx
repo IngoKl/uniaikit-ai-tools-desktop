@@ -434,6 +434,8 @@ function TranscriptSection({
           ? t("meetings.transcript.running", { done: info.partsDone, total: info.partsTotal })
           : t("meetings.transcript.starting");
       case "done":
+        // An error on a finished transcript: a new run failed and the old text stayed.
+        if (info.errorCode !== undefined) return t("meetings.transcript.kept");
         return info.edited ? t("meetings.transcript.edited") : t("meetings.transcript.done");
       case "partial":
         return t("meetings.transcript.partial", { done: info.partsDone, total: info.partsTotal });

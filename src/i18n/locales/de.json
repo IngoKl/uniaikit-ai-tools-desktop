@@ -1545,7 +1545,7 @@
       "again": "Erneut verschriftlichen",
       "cancel": "Abbrechen",
       "restartTitle": "Neu verschriftlichen?",
-      "restartText": "Das bisherige Transkript und deine Änderungen daran werden ersetzt. Das kostet erneut Credits, falls deine Plattform welche berechnet.",
+      "restartText": "Die neue Verschriftlichung ersetzt das bisherige Transkript und deine Änderungen daran, sobald sie vollständig ist. Das kostet erneut Credits, falls deine Plattform welche berechnet.",
       "textLabel": "Text",
       "textHint": "Du kannst Fehler direkt hier korrigieren. Auswertungen nutzen den gespeicherten Text.",
       "saveEdit": "Änderungen speichern",
@@ -1554,7 +1554,8 @@
       "place": "Wo verschriftlichen?",
       "placeLocal": "Auf diesem PC ({{model}})",
       "placePlatform": "Auf der Plattform",
-      "privacyLocal": "Das Audio bleibt auf diesem PC: {{model}} verschriftlicht es hier. Das dauert je nach PC etwas länger und kostet keine Credits."
+      "privacyLocal": "Das Audio bleibt auf diesem PC: {{model}} verschriftlicht es hier. Das dauert je nach PC etwas länger und kostet keine Credits.",
+      "kept": "Die neue Verschriftlichung ist nicht fertig geworden. Dein bisheriges Transkript ist erhalten."
     },
     "transcriptErrors": {
       "insufficient_credits": "Dein Guthaben reicht nicht. Die fertigen Teile bleiben erhalten; setz die Verschriftlichung fort, sobald du wieder Credits hast.",

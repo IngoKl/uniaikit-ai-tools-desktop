@@ -249,6 +249,18 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// Whether there is a transcript with words in it: the finished one of a
+/// run, or the person's.
+fn has_transcript(dir: &Path) -> std::io::Result<bool> {
+    Ok(storage::read_transcript(dir)?.is_some_and(|text| !text.trim().is_empty()))
+}
+
+/// Notes where the transcript came from.
+fn set_origin(transcript: &mut storage::TranscriptFile, request: &TranscribeMeeting) {
+    transcript.engine = Some(if request.local { "local" } else { "platform" }.into());
+    transcript.tool_id = (!request.local).then(|| request.tool_id.clone());
+}
+
 /// What the UI sees of a recording.
 fn view(dir: &Path, meeting: &MeetingFile) -> MeetingRecording {
     let (bytes, samples) = storage::audio_size(dir);
@@ -470,13 +482,14 @@ impl Meetings {
         if orphaned_recording {
             storage::repair_audio(dir);
         }
+        let has_text = has_transcript(dir).map_err(|e| read_failed(&e))?;
         let meeting = self.update(dir, |m| {
             if orphaned_recording {
                 m.state = State::Interrupted;
             }
             if orphaned_job {
                 m.transcript.status =
-                    transcribe::end_status(m.transcript.plan.as_ref(), true, false);
+                    transcribe::end_status(m.transcript.plan.as_ref(), has_text, true, false);
                 m.transcript.error_code = Some("interrupted".into());
                 m.transcript.error_detail = None;
             }
@@ -782,20 +795,27 @@ impl Meetings {
             }
         }
         std::fs::create_dir_all(dir.join(storage::TRANSCRIPT_DIR)).map_err(|e| write_failed(&e))?;
-        match std::fs::remove_file(dir.join(storage::TRANSCRIPT_FILE)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(write_failed(&error))
+        // An earlier transcript, corrected or not, stays until the new one is
+        // complete (`finish_transcription`); an empty file holds nothing.
+        let has_text = has_transcript(dir).map_err(|e| read_failed(&e))?;
+        if !has_text {
+            match std::fs::remove_file(dir.join(storage::TRANSCRIPT_FILE)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(write_failed(&error))
+                }
+                _ => {}
             }
-            _ => {}
         }
         self.update(dir, |m| {
             m.transcript.status = TranscriptStatus::Running;
             m.transcript.plan = Some(plan);
             m.transcript.error_code = None;
             m.transcript.error_detail = None;
-            m.transcript.edited = false;
-            m.transcript.engine = Some(if request.local { "local" } else { "platform" }.into());
-            m.transcript.tool_id = (!request.local).then(|| request.tool_id.clone());
+            // Until then, these describe the text that is there.
+            if !has_text {
+                m.transcript.edited = false;
+                set_origin(&mut m.transcript, request);
+            }
             Ok(())
         })
     }
@@ -832,13 +852,26 @@ impl Meetings {
         app: &AppHandle,
         dir: &Path,
         id: &str,
+        request: &TranscribeMeeting,
         failure: Option<&Failure>,
     ) {
+        self.save_outcome(dir, request, failure);
+        self.keep_document(dir);
+        lock(&self.0.jobs).remove(id);
+        changed(app, id, None);
+    }
+
+    /// The new transcript replaces the earlier one only when every part is done.
+    fn save_outcome(&self, dir: &Path, request: &TranscribeMeeting, failure: Option<&Failure>) {
         let result = self.update(dir, |m| {
             let canceled = failure.is_some_and(|f| f.code == "canceled");
-            let status =
-                transcribe::end_status(m.transcript.plan.as_ref(), failure.is_some(), canceled);
-            if status == TranscriptStatus::Done {
+            let has_text = has_transcript(dir).map_err(|e| read_failed(&e))?;
+            let complete = failure.is_none()
+                && m.transcript
+                    .plan
+                    .as_ref()
+                    .is_some_and(|p| !p.pieces.is_empty() && p.pieces.iter().all(|x| x.done));
+            if complete {
                 let plan = m.transcript.plan.as_ref().ok_or(MeetingCode::FileReadFailed)?;
                 let pieces = storage::read_pieces(dir, plan).map_err(|e| read_failed(&e))?;
                 storage::write_atomic(
@@ -846,8 +879,15 @@ impl Meetings {
                     storage::join_pieces(&pieces).as_bytes(),
                 )
                 .map_err(|e| write_failed(&e))?;
+                m.transcript.edited = false;
+                set_origin(&mut m.transcript, request);
             }
-            m.transcript.status = status;
+            m.transcript.status = transcribe::end_status(
+                m.transcript.plan.as_ref(),
+                has_text,
+                failure.is_some(),
+                canceled,
+            );
             m.transcript.error_code = failure.map(|f| f.code.clone());
             m.transcript.error_detail = failure.and_then(|f| f.detail.clone());
             Ok(())
@@ -855,9 +895,6 @@ impl Meetings {
         if let Err(code) = result {
             log::warn!("a finished transcription could not be saved: {}", code.as_str());
         }
-        self.keep_document(dir);
-        lock(&self.0.jobs).remove(id);
-        changed(app, id, None);
     }
 
     pub fn cancel_transcription(&self, id: &str) -> Result<(), MeetingCode> {
@@ -1446,6 +1483,57 @@ mod tests {
         meeting.transcript.engine = Some("local".into());
         storage::write_meeting(&dir, &meeting).unwrap_or_default();
         dir
+    }
+
+    #[test]
+    fn a_new_run_keeps_the_corrected_transcript_until_it_is_complete() {
+        let temp = TempDir::new();
+        let (meetings, root) = meetings_in(&temp);
+        let dir = with_transcript(&root, "again", "Von Hand korrigiert.");
+        std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&[0; 16_000]))
+            .unwrap_or_default();
+        let _ = meetings.update(&dir, |m| {
+            m.transcript.edited = true;
+            Ok(())
+        });
+        let request = TranscribeMeeting {
+            tool_id: "t".into(),
+            fields: serde_json::json!({}),
+            max_part_bytes: 1_000_000,
+            max_part_seconds: 600,
+            restart: true,
+            local: false,
+        };
+        let text = || Meetings::transcript(&root, "again").ok().flatten().unwrap_or_default();
+        let state = || storage::read_meeting(&dir).unwrap_or_else(|_| unreachable!()).transcript;
+
+        meetings.prepare_transcription(&dir, &request).unwrap_or_else(|_| unreachable!());
+        assert_eq!(text(), "Von Hand korrigiert.");
+        let offline = Failure { code: "network_error".into(), detail: None, retry: true };
+        meetings.save_outcome(&dir, &request, Some(&offline));
+        assert_eq!(text(), "Von Hand korrigiert.");
+        assert_eq!(state().status, TranscriptStatus::Done);
+        assert!(state().edited);
+        assert_eq!(state().engine.as_deref(), Some("local"));
+        assert_eq!(state().error_code.as_deref(), Some("network_error"));
+
+        // A run that finishes every part replaces it.
+        meetings.prepare_transcription(&dir, &request).unwrap_or_else(|_| unreachable!());
+        std::fs::write(
+            dir.join(storage::TRANSCRIPT_DIR).join(storage::piece_name(0)),
+            "Neu verschriftlicht.",
+        )
+        .unwrap_or_default();
+        let _ = meetings.update(&dir, |m| {
+            for piece in m.transcript.plan.iter_mut().flat_map(|p| p.pieces.iter_mut()) {
+                piece.done = true;
+            }
+            Ok(())
+        });
+        meetings.save_outcome(&dir, &request, None);
+        assert_eq!(text(), "Neu verschriftlicht.");
+        assert!(!state().edited);
+        assert_eq!(state().engine.as_deref(), Some("platform"));
     }
 
     #[test]

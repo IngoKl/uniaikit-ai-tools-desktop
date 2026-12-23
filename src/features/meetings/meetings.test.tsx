@@ -148,6 +148,22 @@ describe("Meetings view", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Das Mikrofon ist nicht erreichbar/);
   });
 
+  it("keeps the old transcript when a new run fails", async () => {
+    const user = userEvent.setup();
+    const meetings = createFakeMeetings({
+      recordings: [recording({ durationSeconds: 300 })],
+      transcripts: { "rec-1": "Von Hand korrigiert." },
+      transcribePart: () => Promise.reject({ code: "network_error" }),
+    });
+    await meetings.setTranscript("rec-1", "Von Hand korrigiert.");
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    await user.click(await screen.findByRole("button", { name: "Erneut verschriftlichen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Neu beginnen" }));
+    expect(await screen.findByText(/bisheriges Transkript ist erhalten/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /^Text/ })).toHaveValue("Von Hand korrigiert.");
+  });
+
   it("needs at least one source", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/meetings?view=new" });

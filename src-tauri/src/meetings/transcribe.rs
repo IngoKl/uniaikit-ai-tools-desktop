@@ -489,7 +489,7 @@ pub async fn run_job(
     cancel: Arc<AtomicBool>,
 ) {
     let failure = transcribe_parts(&app, &meetings, &dir, &id, &request, &cancel).await.err();
-    meetings.finish_transcription(&app, &dir, &id, failure.as_ref());
+    meetings.finish_transcription(&app, &dir, &id, &request, failure.as_ref());
 }
 
 async fn transcribe_parts(
@@ -556,14 +556,22 @@ async fn transcribe_parts(
     Ok(())
 }
 
-/// The status a transcription ends in.
-pub fn end_status(plan: Option<&Plan>, failed: bool, canceled: bool) -> TranscriptStatus {
+/// The status a transcription ends in. `has_text`: a transcript from before
+/// the run is still there, and stands when the run finished no part.
+pub fn end_status(
+    plan: Option<&Plan>,
+    has_text: bool,
+    failed: bool,
+    canceled: bool,
+) -> TranscriptStatus {
     let done = plan.map_or(0, |p| p.pieces.iter().filter(|piece| piece.done).count());
     let all = plan.is_some_and(|p| !p.pieces.is_empty() && p.pieces.iter().all(|piece| piece.done));
     if all && !failed {
         TranscriptStatus::Done
     } else if done > 0 {
         TranscriptStatus::Partial
+    } else if has_text {
+        TranscriptStatus::Done
     } else if canceled {
         TranscriptStatus::None
     } else {
@@ -699,9 +707,14 @@ mod tests {
             total_samples: 1,
             pieces: done.iter().map(|d| Piece { start: 0, end: 1, done: *d }).collect(),
         };
-        assert_eq!(end_status(Some(&plan(&[true, true])), false, false), TranscriptStatus::Done);
-        assert_eq!(end_status(Some(&plan(&[true, false])), true, false), TranscriptStatus::Partial);
-        assert_eq!(end_status(Some(&plan(&[false])), true, false), TranscriptStatus::Failed);
-        assert_eq!(end_status(Some(&plan(&[false])), true, true), TranscriptStatus::None);
+        let status = |done: &[bool], has_text, canceled, failed| {
+            end_status(Some(&plan(done)), has_text, failed, canceled)
+        };
+        assert_eq!(status(&[true, true], false, false, false), TranscriptStatus::Done);
+        assert_eq!(status(&[true, false], false, false, true), TranscriptStatus::Partial);
+        assert_eq!(status(&[false], false, false, true), TranscriptStatus::Failed);
+        assert_eq!(status(&[false], false, true, true), TranscriptStatus::None);
+        assert_eq!(status(&[false], true, false, true), TranscriptStatus::Done);
+        assert_eq!(status(&[false], true, true, true), TranscriptStatus::Done);
     }
 }
