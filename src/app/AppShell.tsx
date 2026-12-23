@@ -53,6 +53,7 @@ import { useTelemetryReporter } from "@/features/telemetry/telemetry";
 import { creditCount, formatBalance } from "@/lib/format";
 import { useNavigateEvents, useUnreadCount } from "./appEvents";
 import { PAGE_GRAIN, useAtmosphereStyles } from "./atmosphere";
+import { KeptViewsProvider } from "./keptViews";
 import { useMotionStyles } from "./motion";
 import { fonts, useThemeMode } from "./theme";
 
@@ -333,15 +334,17 @@ export function AppShell() {
       </nav>
 
       <main className={mergeClasses(surface.surface, styles.main)}>
-        {/* The editor's open documents outlive a switch to another view. */}
+        {/* The editor's open documents and the tool pages outlive a switch to another view. */}
         <EditorSessionProvider>
-          {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
-          <div
-            key={pathname.split("/")[1] ?? ""}
-            className={mergeClasses(styles.view, motionStyles.enter)}
-          >
-            <Outlet />
-          </div>
+          <KeptViewsProvider>
+            {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
+            <div
+              key={pathname.split("/")[1] ?? ""}
+              className={mergeClasses(styles.view, motionStyles.enter)}
+            >
+              <Outlet />
+            </div>
+          </KeptViewsProvider>
         </EditorSessionProvider>
       </main>
     </div>

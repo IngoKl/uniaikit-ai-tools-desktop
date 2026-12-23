@@ -44,6 +44,8 @@ export function useToolCatalog() {
       return { tools, groups, groupBy };
     },
     staleTime: 5 * 60_000,
+    // Never dropped: an open tool page is found again even while the platform cannot be reached.
+    gcTime: Number.POSITIVE_INFINITY,
   });
 }
 

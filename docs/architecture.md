@@ -121,6 +121,16 @@ state) live in one store in the core (`store.rs`):
 Server state lives in TanStack Query; local UI state stays in components.
 **Nothing is persisted in the web view.**
 
+Queries load again in the background (when the window comes to the front, after
+a run). When that fails, the view keeps what it shows: it puts an error in the
+place of its content only while there is no data (`data === undefined`, not
+`isError`), so a dropped connection never takes a form or a result away.
+
+A tool page goes on while the person is in another view
+(`app/keptViews.tsx`): it is mounted above the router, one page per tool, and
+only shown in its place. The filled-in form, an upload, a run, a folder batch
+and the result are as they were left, until the person signs out or quits.
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):
@@ -226,7 +236,8 @@ pickers (`folderZone`): a folder does not say which file is which.
   levels; at most 5000 files. Only the tool's extensions; other files, hidden
   and temporary files (`.x`, `~$x`, `Thumbs.db`, `desktop.ini`, the hidden
   and system attributes) are counted, not listed. A link or junction is
-  never followed and is reported as skipped.
+  never followed and is reported as skipped. The folder is listed again each
+  time the page is opened.
 - **Limits and parts.** A file over `config.upload.max_file_bytes` is left
   out by name. The rest is split into runs of at most
   `min(accepts.files.max_count, upload.max_files_per_run)` files and run one
@@ -238,6 +249,9 @@ pickers (`folderZone`): a folder does not say which file is which.
   earlier parts have nowhere else to go). A part that fails stops the batch:
   the next would most likely fail the same way and be charged again; what was
   written stays, the files not sent are named.
+- **Leaving the page.** The batch goes on, and its summary is there when the
+  person comes back. Signing out or quitting ends it: a run already sent
+  finishes on the platform, later parts are not sent.
 - **Writing.** For each result file the core makes a place in the output
   folder (`tool_folder_target`): the server's file name reduced to its last
   part with `files::sanitize_file_name` (no directories, reserved characters

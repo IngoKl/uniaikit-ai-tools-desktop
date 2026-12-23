@@ -124,7 +124,7 @@ export async function renderApp({
 
   const app = <App services={services} queryClient={queryClient} router={router} />;
   const result = render(strict ? <StrictMode>{app}</StrictMode> : app);
-  return { ...result, router, services, storage, restart, saveFile, events };
+  return { ...result, router, services, queryClient, storage, restart, saveFile, events };
 }
 
 /**

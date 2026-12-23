@@ -4,7 +4,9 @@
  *
  * Folders are tokens the native core handed out; the UI never holds a path
  * it could send back (docs/architecture.md#tool-folders). The last pair per
- * tool is remembered by the core and offered again when the page opens.
+ * tool is remembered by the core and offered again when the page opens. The
+ * input folder is listed again on each `visit` of the page, which stays
+ * mounted in between: its files may have changed.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServices } from "@/app/services";
@@ -36,6 +38,7 @@ export function useFolderSelection(
   toolId: string,
   extensions: readonly string[],
   enabled: boolean,
+  visit: symbol,
 ): FolderSelection {
   const { bridge } = useServices();
   const [input, setInput] = useState<ToolFolder | null>(null);
@@ -67,8 +70,9 @@ export function useFolderSelection(
 
   const listRun = useRef(0);
   useEffect(() => {
-    // `refreshCount` only re-runs this effect: a listing is read again on demand.
+    // These only re-run the effect: a listing is read again on demand and on a visit.
     void refreshCount;
+    void visit;
     if (input === null) {
       setListing(null);
       setListingError(null);
@@ -93,7 +97,7 @@ export function useFolderSelection(
           setLoading(false);
         },
       );
-  }, [bridge, input, recursive, extensionKey, refreshCount]);
+  }, [bridge, input, recursive, extensionKey, refreshCount, visit]);
 
   useEffect(() => {
     if (input === null || output === null) {

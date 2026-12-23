@@ -151,6 +151,47 @@ describe("a tool page with folders", () => {
     expect(toolFolders.written).toHaveLength(5);
   });
 
+  it("goes on with the folder while the person is in another view", async () => {
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, async () => {
+        await gate;
+      }),
+    );
+    const seven = pdfs("a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf", "f.pdf", "g.pdf");
+    const { router, toolFolders, user } = await pickBoth(unsorted(seven), sorted());
+    await user.click(await screen.findByRole("button", { name: "In 3 Teilen ausführen" }));
+    const summary = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(summary).findByText(/^Teil 1 von 3/)).toBeVisible();
+
+    await router.navigate({ to: "/history" });
+    await screen.findByRole("heading", { level: 1, name: "Verlauf" });
+    expect(screen.queryByRole("region", { name: "Ordner-Lauf" })).not.toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(toolFolders.written).toHaveLength(7));
+
+    await router.navigate({ to: "/tools/$toolId", params: { toolId: "rename-literature-v1" } });
+    const done = await screen.findByRole("region", { name: "Ordner-Lauf" });
+    expect(await within(done).findByText("7 Dateien in „sortiert“ gespeichert.")).toBeVisible();
+    expect(within(done).getByText("3 von 3 Läufen beendet.")).toBeVisible();
+  });
+
+  it("lists the folder again each time the page is opened", async () => {
+    const input = unsorted();
+    const { router } = await pickBoth(input, sorted());
+    expect(await screen.findByText(/2 passende Dateien/)).toBeVisible();
+
+    await router.navigate({ to: "/tools" });
+    await screen.findByRole("searchbox", { name: "Werkzeuge durchsuchen" });
+    input.files?.push(...pdfs("Neu.pdf"));
+    await router.navigate({ to: "/tools/$toolId", params: { toolId: "rename-literature-v1" } });
+
+    expect(await screen.findByText(/3 passende Dateien/)).toBeVisible();
+  });
+
   it("leaves a file over the size limit out by name and sends the rest", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
