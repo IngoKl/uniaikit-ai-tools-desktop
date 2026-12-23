@@ -130,6 +130,23 @@ describe("Chats", () => {
     ]);
   });
 
+  it("keeps a new chat's draft out of the chat started before it", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/chats?bot=didactics" });
+    const box = () => screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
+    await user.type(await box(), "Erster neuer Chat{Enter}");
+    await screen.findByText("1 Credit verbraucht");
+
+    await user.click(screen.getByRole("button", { name: "Neuer Chat" }));
+    await user.click(await screen.findByRole("link", { name: "Didaktik-Coach" }));
+    expect(await screen.findByText("Stell eine Frage, um den Chat zu beginnen.")).toBeVisible();
+    await user.type(await box(), "Entwurf für den zweiten");
+    await user.click(await screen.findByRole("link", { name: /Erster neuer Chat/ }));
+
+    await waitFor(() => expect(questions()).toHaveLength(1));
+    expect(await box()).toHaveValue("");
+  });
+
   it("keeps the draft and shows the reason when the server refuses a message", async () => {
     const user = userEvent.setup();
     mockServer.use(

@@ -71,6 +71,15 @@ export function ChatsView({
   // Shares the pane's query: tells which view a stored conversation belongs to.
   const opened = useConversation(conversationId);
 
+  // Each new chat has a pane of its own: leaving a conversation for a new
+  // chat counts on, so nothing of the conversation (messages, draft, folders)
+  // carries over.
+  const [shownId, setShownId] = useState(conversationId);
+  const [newChats, setNewChats] = useState(0);
+  if (shownId !== conversationId) {
+    setShownId(conversationId);
+    if (conversationId === undefined) setNewChats(newChats + 1);
+  }
   // A new chat is stored with its first message and the address moves to
   // it. The pane keeps its key through that, so the answer keeps streaming.
   const [adopted, setAdopted] = useState<{ id: string; key: string } | null>(null);
@@ -80,7 +89,7 @@ export function ChatsView({
         ? adopted.key
         : conversationId
       : chatbotId !== undefined
-        ? `new:${chatbotId}`
+        ? `new:${chatbotId}:${newChats}`
         : null;
   const belongsTo = opened.data ? chatPathFor(opened.data.conversation.chatbot.id) : path;
   const paneKeyRef = useRef(paneKey);

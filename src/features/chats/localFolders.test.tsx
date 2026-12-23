@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createI18n } from "@/i18n";
 import { mockServer, renderApp } from "@/test/renderApp";
@@ -8,6 +8,20 @@ import { activityLine, lineDiff } from "./localFolders";
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
+
+const folderBar = () => screen.findByRole("region", { name: "Ordner auf diesem PC" });
+const messageBox = () => screen.findByRole("textbox", { name: "Nachricht an KI-Chat" });
+
+/** Gives the open chat the browser's sample folder „Scans“, to read and to change. */
+async function addScans(user: UserEvent): Promise<HTMLElement> {
+  const bar = await folderBar();
+  await user.click(within(bar).getByRole("button", { name: "Ordner hinzufügen" }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: "Neuer Ordner – lesen und ändern …" }),
+  );
+  await within(bar).findByText("Scans");
+  return bar;
+}
 
 describe("KI-Chat on local folders", () => {
   it("tells the person once when their saved folders had to be reset", async () => {
@@ -90,6 +104,25 @@ describe("KI-Chat on local folders", () => {
     expect(await screen.findByText("Speichert „Übersicht.docx“")).toBeVisible();
     expect(await screen.findByText("Verschiebt 1 Datei in den Papierkorb")).toBeVisible();
     expect(screen.queryByRole("region", { name: /Der Chat/ })).not.toBeInTheDocument();
+  });
+
+  it("starts a new chat empty: no exchange, no draft, no folders", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/ki-chat" });
+    const bar = await addScans(user);
+    await user.click(within(bar).getByRole("radio", { name: "Automatisch" }));
+    await user.type(await messageBox(), "Sortiere die Scans.{Enter}");
+    await screen.findByText("Verschiebt 1 Datei in den Papierkorb");
+    await user.type(await messageBox(), "Und jetzt die Fotos");
+
+    await user.click(screen.getByRole("button", { name: "Neuer KI-Chat" }));
+
+    expect(await screen.findByText(/um den Chat zu beginnen/)).toBeVisible();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(await messageBox()).toHaveValue("");
+    expect(within(await folderBar()).queryByText("Scans")).not.toBeInTheDocument();
+    // The next folder starts with asking again.
+    expect(within(await addScans(user)).getByRole("radio", { name: "Nachfragen" })).toBeChecked();
   });
 
   it("words a delete the person did not confirm", async () => {

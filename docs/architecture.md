@@ -1011,6 +1011,8 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   after. The names of the place decide, resolved on disk, so a folder that
   takes such a name counts too, whatever it holds. A script anywhere else is
   written without a question: it runs only when somebody starts it.
+- A folder counts in the chat it was chosen for and nowhere else: a new chat
+  starts without folders and in „Nachfragen“.
 - A grants file that cannot be parsed is never overwritten: it is moved to
   `<account>.json.damaged` (then `.damaged-2`, …) and the folders are empty.
   The core remembers it, and the KI-Chat tells the person once, through
