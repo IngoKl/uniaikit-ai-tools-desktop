@@ -372,7 +372,9 @@ handles the audio, so it never enters the web view.
   chosen analysis tool and the analysis runs live in a provider in the shell
   (`features/meetings/session.tsx`), per recording: leaving for another
   recording or view loses no typing, and a run that finishes meanwhile is
-  still kept with its recording. Signing out or quitting drops them.
+  still kept with its recording. A draft whose saved transcript changed
+  underneath (the platform's version, further parts) says so before it can
+  replace it. Signing out or quitting drops drafts and runs.
 
 #### Shared Meetings
 

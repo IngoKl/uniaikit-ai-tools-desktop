@@ -1544,6 +1544,7 @@
       "textHint": "You can fix mistakes right here. Analyses use the saved text.",
       "saveEdit": "Save Changes",
       "discardEdit": "Discard",
+      "overtaken": "The saved transcript changed after you started editing. “Save Changes” replaces it with your text; “Discard” shows the new version.",
       "place": "Where to transcribe?",
       "placeLocal": "On this PC ({{model}})",
       "placePlatform": "On the Platform",

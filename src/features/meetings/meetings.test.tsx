@@ -359,6 +359,72 @@ describe("Meetings view", () => {
     expect(await meetings.transcript("rec-1")).toBe("Herr Meier kommt. Frau Kaya auch.");
   });
 
+  it("warns that a kept correction would replace a transcript changed meanwhile", async () => {
+    const user = userEvent.setup();
+    const done = { status: "done", partsDone: 1, partsTotal: 1, chars: 17, edited: false } as const;
+    const meetings = createFakeMeetings({
+      recordings: [
+        recording({ transcript: done }),
+        recording({ id: "rec-2", title: "Planung", createdAtMs: CREATED - 1000 }),
+      ],
+      transcripts: { "rec-1": "Herr Meier kommt." },
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    const text = await screen.findByRole("textbox", { name: /^Text/ });
+    await waitFor(() => expect(text).toHaveValue("Herr Meier kommt."));
+    await user.type(text, " Frau Kaya auch.");
+    expect(screen.queryByText(/hat sich geändert, seit du/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /Planung/ }));
+    await meetings.setTranscript("rec-1", "Herr Maier kommt später.");
+    await user.click(screen.getByRole("button", { name: /Jour fixe/ }));
+
+    expect(await screen.findByText(/hat sich geändert, seit du/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Verwerfen" }));
+    expect(screen.getByRole("textbox", { name: /^Text/ })).toHaveValue("Herr Maier kommt später.");
+  });
+
+  it("opens on the work when a result could not be kept while the person was away", async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, async () => {
+        await gate;
+      }),
+    );
+    const meetings = createFakeMeetings({
+      recordings: [
+        recording({
+          transcript: { status: "done", partsDone: 1, partsTotal: 1, chars: 15, edited: false },
+          analyses: [
+            { id: "a1", toolId: "", toolName: "Notiz", runId: null, createdAtMs: CREATED },
+          ],
+        }),
+        recording({ id: "rec-2", title: "Planung", createdAtMs: CREATED - 1000 }),
+      ],
+      transcripts: { "rec-1": "Wir besprechen." },
+    });
+    vi.spyOn(meetings, "analysis").mockResolvedValue("Text");
+    const save = vi.spyOn(meetings, "saveAnalysis").mockRejectedValue(new Error("disk"));
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    await user.click(await screen.findByRole("tab", { name: "Bearbeiten" }));
+    await user.click(await screen.findByRole("button", { name: "Auswerten" }));
+
+    await user.click(screen.getByRole("button", { name: /Planung/ }));
+    finish();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: /Jour fixe/ }));
+
+    expect(await screen.findByRole("tab", { name: "Bearbeiten" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
   it("keeps an analysis that finishes after the person left the recording", async () => {
     const user = userEvent.setup();
     let finish = () => {};

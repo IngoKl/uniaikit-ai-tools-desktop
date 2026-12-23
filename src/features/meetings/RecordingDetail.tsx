@@ -122,11 +122,11 @@ export function RecordingDetail({
   const [notice, setNotice] = useState<string | null>(null);
   const session = useMeetingSession();
   // A recording with analyses opens on what came of it; otherwise, or while
-  // something is in hand there, on the work.
+  // a draft or an unsettled run waits there, on the work.
   const [step, setStep] = useState<Step>(() =>
     recording.analyses.length > 0 &&
     !session.drafts.has(recording.id) &&
-    !session.running(recording.id)
+    !session.unsettled(recording.id)
       ? "view"
       : "edit",
   );
@@ -352,7 +352,7 @@ export function RecordingDetail({
                 transcribeRequest(recorder, place, true),
               );
               // The new transcript replaces the corrections, as the dialog says.
-              session.setDraft(recording.id, null);
+              session.dropDraft(recording.id);
             });
           }
         }}
@@ -405,17 +405,20 @@ function TranscriptSection({
   const { bridge } = useServices();
   const info = recording.transcript;
   const transcript = useTranscript(recording.id, info.chars);
-  const { drafts, setDraft, draftSaved } = useMeetingSession();
-  const draft = drafts.get(recording.id) ?? null;
+  const { drafts, setDraft, dropDraft, draftSaved } = useMeetingSession();
+  const entry = drafts.get(recording.id);
+  const draft = entry?.text ?? null;
   const running = info.status === "running";
   const text = transcript.data ?? "";
   const dirty = draft !== null && draft !== text;
+  // Another writer (the web's version, further parts) since the typing began.
+  const overtaken = dirty && transcript.isSuccess && entry?.base !== text;
   const problem = transcriptErrorMessage(t, info);
 
   // A new transcript (another part done) replaces an unchanged draft.
   useEffect(() => {
-    if (transcript.isSuccess && draft === text) setDraft(recording.id, null);
-  }, [transcript.isSuccess, draft, text, setDraft, recording.id]);
+    if (transcript.isSuccess && draft === text) dropDraft(recording.id);
+  }, [transcript.isSuccess, draft, text, dropDraft, recording.id]);
 
   const transcribe = (restart: boolean) => {
     if (place === null) return;
@@ -543,9 +546,14 @@ function TranscriptSection({
             value={draft ?? text}
             readOnly={running}
             resize="vertical"
-            onChange={(_, data) => setDraft(recording.id, data.value)}
+            onChange={(_, data) => setDraft(recording.id, data.value, text)}
           />
         </Field>
+      )}
+      {overtaken && !running && (
+        <MessageBar intent="warning" layout="multiline">
+          <MessageBarBody>{t("meetings.transcript.overtaken")}</MessageBarBody>
+        </MessageBar>
       )}
       {dirty && !running && (
         <div className={styles.row}>
@@ -562,7 +570,7 @@ function TranscriptSection({
           >
             {t("meetings.transcript.saveEdit")}
           </Button>
-          <Button onClick={() => setDraft(recording.id, null)}>
+          <Button onClick={() => dropDraft(recording.id)}>
             {t("meetings.transcript.discardEdit")}
           </Button>
         </div>

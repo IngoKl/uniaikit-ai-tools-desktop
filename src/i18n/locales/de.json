@@ -1544,6 +1544,7 @@
       "textHint": "Du kannst Fehler direkt hier korrigieren. Auswertungen nutzen den gespeicherten Text.",
       "saveEdit": "Änderungen speichern",
       "discardEdit": "Verwerfen",
+      "overtaken": "Das gespeicherte Transkript hat sich geändert, seit du mit deiner Korrektur begonnen hast. „Änderungen speichern“ ersetzt es durch deinen Text, „Verwerfen“ zeigt die neue Fassung.",
       "place": "Wo verschriftlichen?",
       "placeLocal": "Auf diesem PC ({{model}})",
       "placePlatform": "Auf der Plattform",

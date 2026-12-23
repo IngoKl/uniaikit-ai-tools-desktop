@@ -38,10 +38,18 @@ export interface AnalysisRunHandle {
   cancel(): Promise<void>;
 }
 
+export interface TranscriptDraft {
+  text: string;
+  /** The saved transcript the typing started from. */
+  base: string;
+}
+
 export interface MeetingSession {
   /** Unsaved transcript corrections, by recording. */
-  drafts: ReadonlyMap<string, string>;
-  setDraft(recordingId: string, text: string | null): void;
+  drafts: ReadonlyMap<string, TranscriptDraft>;
+  /** `base` is kept from the first keystroke of a draft. */
+  setDraft(recordingId: string, text: string, base: string): void;
+  dropDraft(recordingId: string): void;
   /**
    * How often each recording's transcript was saved by hand. A correction can
    * keep the length, so the sync cannot tell from the recording alone.
@@ -55,7 +63,8 @@ export interface MeetingSession {
   /** The run of one tool on one recording; `undefined` until `openRun`. */
   run(recordingId: string, toolId: string): AnalysisRunHandle | undefined;
   openRun(recordingId: string, tool: Tool): void;
-  running(recordingId: string): boolean;
+  /** A run of this recording is active, failed or could not be stored. */
+  unsettled(recordingId: string): boolean;
   /** The recording is gone: drops its draft and runs. */
   forget(recordingId: string): void;
 }
@@ -77,7 +86,7 @@ function withEntry<V>(map: ReadonlyMap<string, V>, key: string, value: V | null)
 }
 
 export function MeetingSessionProvider({ children }: { children: ReactNode }) {
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, TranscriptDraft>>(new Map());
   const [edits, setEdits] = useState<ReadonlyMap<string, number>>(new Map());
   const [toolIds, setToolIds] = useState<ReadonlyMap<string, string>>(new Map());
   const [slots, setSlots] = useState<ReadonlyMap<string, Slot>>(new Map());
@@ -88,12 +97,27 @@ export function MeetingSessionProvider({ children }: { children: ReactNode }) {
     [],
   );
   const setDraft = useCallback(
-    (recordingId: string, text: string | null) =>
-      setDrafts((all) => withEntry(all, recordingId, text)),
+    (recordingId: string, text: string, base: string) =>
+      setDrafts((all) =>
+        withEntry(all, recordingId, { text, base: all.get(recordingId)?.base ?? base }),
+      ),
+    [],
+  );
+  const dropDraft = useCallback(
+    (recordingId: string) => setDrafts((all) => withEntry(all, recordingId, null)),
     [],
   );
   const draftSaved = useCallback((recordingId: string, text: string) => {
-    setDrafts((all) => (all.get(recordingId) === text ? withEntry(all, recordingId, null) : all));
+    setDrafts((all) => {
+      const draft = all.get(recordingId);
+      if (draft === undefined) return all;
+      // Typing that went on is now a correction of what was just saved.
+      return withEntry(
+        all,
+        recordingId,
+        draft.text === text ? null : { text: draft.text, base: text },
+      );
+    });
     setEdits((all) => withEntry(all, recordingId, (all.get(recordingId) ?? 0) + 1));
   }, []);
   const chooseTool = useCallback(
@@ -115,19 +139,24 @@ export function MeetingSessionProvider({ children }: { children: ReactNode }) {
     () => ({
       drafts,
       setDraft,
+      dropDraft,
       edits,
       draftSaved,
       toolIds,
       chooseTool,
       run: (recordingId, toolId) => runs.get(runKey(recordingId, toolId)),
       openRun,
-      running: (recordingId) =>
+      unsettled: (recordingId) =>
         [...runs.values()].some(
-          (run) => run.recordingId === recordingId && isRunActive(run.state.phase),
+          (run) =>
+            run.recordingId === recordingId &&
+            (isRunActive(run.state.phase) ||
+              run.state.phase === "failed" ||
+              run.saveError !== null),
         ),
       forget,
     }),
-    [drafts, setDraft, edits, draftSaved, toolIds, chooseTool, runs, openRun, forget],
+    [drafts, setDraft, dropDraft, edits, draftSaved, toolIds, chooseTool, runs, openRun, forget],
   );
 
   return (
