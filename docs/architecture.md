@@ -884,7 +884,9 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   name before it is joined onto that folder.
 - Local folders: the core checks every `folder_execute` request itself
   (plain run and call ids, a known tool, the contract's argument shapes,
-  every path inside the grant) before anything runs. A delete or a write
+  every path inside the grant) before anything runs. No name is created with
+  a bidi override or isolate, which would show one file type as another;
+  files already named so stay reachable. A delete or a write
   onto an existing file always waits for the person's yes in a dialog the
   core shows, in every folder mode, also `Automatisch` (owner decision on
   BUG-0351): the web view could be wrong or misled, and it cannot answer

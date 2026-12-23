@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value};
 
 use super::{string_arg, version_of, ToolOutput};
 use crate::folders::grants::GrantRoot;
-use crate::folders::resolve::{check_inside, relative, resolve, segments};
+use crate::folders::resolve::{check_inside, check_new_names, relative, resolve, segments};
 use crate::folders::{ToolCode, ToolError};
 
 /// Largest text `write_file` writes.
@@ -85,6 +85,7 @@ pub(super) fn write_file(
         return Err(ToolError::bad_arguments("`path` names no file"));
     }
     let root = &grant.root;
+    check_new_names(root, &parts)?;
     let path = resolve(root, &parts)?;
     let parent = path.parent().ok_or_else(|| ToolError::outside_grant("no parent"))?;
     fs::create_dir_all(parent).map_err(|e| ToolError::io(&e))?;

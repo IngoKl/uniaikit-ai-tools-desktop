@@ -9,14 +9,18 @@
 //!   streams), no reserved device names, no characters Windows refuses, no
 //!   segment ending in a dot or a space (Windows strips them, so they alias
 //!   another name).
+//! - No name is created with a bidi override or isolate, which would show
+//!   `…fdp.cmd` as `…dmc.pdf` ([`check_new_names`]).
 //! - The deepest part of the path that exists is canonicalised and must
 //!   stay under the canonical grant root, so a junction or symbolic link
 //!   inside the folder cannot lead out of it.
 
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::ToolError;
+use crate::dictation::paste::is_hidden_control;
 
 /// Longest relative path accepted, in characters.
 const MAX_PATH_CHARS: usize = 1024;
@@ -90,6 +94,19 @@ pub fn resolve(root: &Path, segments: &[String]) -> Result<PathBuf, ToolError> {
     Ok(path)
 }
 
+/// Refuses a bidi override or isolate in a name the call would create under
+/// `root`. What is on disk already keeps its name and stays reachable.
+pub fn check_new_names(root: &Path, segments: &[String]) -> Result<(), ToolError> {
+    let mut path = root.to_path_buf();
+    for part in segments {
+        path.push(part);
+        if part.chars().any(is_hidden_control) && fs::symlink_metadata(&path).is_err() {
+            return Err(ToolError::bad_arguments("character not allowed in a new file name"));
+        }
+    }
+    Ok(())
+}
+
 /// Fails unless the deepest existing ancestor of `path` (or `path`
 /// itself) canonicalises to a place under `root`.
 pub fn check_inside(root: &Path, path: &Path) -> Result<(), ToolError> {
@@ -106,7 +123,7 @@ pub fn check_inside(root: &Path, path: &Path) -> Result<(), ToolError> {
 pub fn real_anchor(root: &Path, path: &Path) -> Result<PathBuf, ToolError> {
     let mut probe = path;
     loop {
-        match std::fs::canonicalize(probe) {
+        match fs::canonicalize(probe) {
             Ok(real) => return Ok(real),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 probe = probe

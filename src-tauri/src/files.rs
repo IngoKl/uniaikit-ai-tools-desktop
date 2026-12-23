@@ -19,6 +19,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
+use crate::dictation::paste::is_hidden_control;
 use crate::error::{AppError, AppResult};
 
 /// A file type the person may save as, e.g. `{extension: "md", label: "Markdown"}`.
@@ -120,12 +121,12 @@ pub fn validate_formats(formats: &[SaveFormat]) -> AppResult<()> {
 }
 
 /// Turns a suggested name (from the server or a tool name) into a stem
-/// Windows accepts: no reserved characters, no trailing dots or spaces, no
-/// device names, not too long.
+/// Windows accepts: no reserved characters, no control characters or bidi
+/// overrides, no trailing dots or spaces, no device names, not too long.
 pub fn sanitize_stem(name: &str, fallback: &str) -> String {
     let replaced: String = name
         .chars()
-        .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c })
+        .map(|c| if is_hidden_control(c) || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c })
         .collect();
     let collapsed = replaced.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut stem: String = collapsed.chars().take(MAX_STEM_CHARS).collect();
@@ -253,6 +254,7 @@ mod tests {
         assert_eq!(sanitize_stem("com1", "x"), "com1_");
         assert_eq!(sanitize_stem("Computer", "x"), "Computer");
         assert_eq!(sanitize_stem("???", "Ergebnis"), "Ergebnis");
+        assert_eq!(sanitize_stem("Rechnung_\u{202E}fdp\u{2066}", "x"), "Rechnung_ fdp");
         assert_eq!(sanitize_stem(&"a".repeat(300), "x").chars().count(), MAX_STEM_CHARS);
     }
 

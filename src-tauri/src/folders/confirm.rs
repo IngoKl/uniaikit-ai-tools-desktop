@@ -5,12 +5,14 @@
 //! itself (`commands::folder_execute`). The web view cannot answer it or
 //! hand in a yes: the answer never leaves the core.
 //!
-//! Item names come from the model: they are shown as plain text in a native
-//! dialog, a few at most, and never logged.
+//! Item names come from the model or the disk: they are shown as plain text
+//! in a native dialog, a few at most, without bidi overrides (which would
+//! reorder what is read), and never logged.
 
 use std::path::Path;
 
 use super::tools::Destructive;
+use crate::dictation::paste::is_hidden_control;
 
 /// Most item names the dialog lists; the rest are counted.
 const MAX_LISTED: usize = 8;
@@ -31,7 +33,7 @@ pub fn prompt(what: &Destructive, root: &Path, english: bool) -> Prompt {
     match what {
         Destructive::Delete(items) => {
             let shown: Vec<String> =
-                items.iter().take(MAX_LISTED).map(|i| format!("• {i}")).collect();
+                items.iter().take(MAX_LISTED).map(|i| format!("• {}", as_it_is(i))).collect();
             let rest = items.len().saturating_sub(MAX_LISTED);
             let (lead, more, folder_line) = if english {
                 (
@@ -66,18 +68,26 @@ pub fn prompt(what: &Destructive, root: &Path, english: bool) -> Prompt {
                 no,
             }
         }
-        Destructive::Replace(path) => Prompt {
-            title: if english { "Confirm Overwrite" } else { "Überschreiben bestätigen" }
-                .to_owned(),
-            message: if english {
-                format!("The chat wants to overwrite “{path}” in “{folder}”.")
-            } else {
-                format!("Der Chat möchte „{path}“ in „{folder}“ überschreiben.")
-            },
-            yes: if english { "Overwrite" } else { "Überschreiben" }.to_owned(),
-            no,
-        },
+        Destructive::Replace(path) => {
+            let path = as_it_is(path);
+            Prompt {
+                title: if english { "Confirm Overwrite" } else { "Überschreiben bestätigen" }
+                    .to_owned(),
+                message: if english {
+                    format!("The chat wants to overwrite “{path}” in “{folder}”.")
+                } else {
+                    format!("Der Chat möchte „{path}“ in „{folder}“ überschreiben.")
+                },
+                yes: if english { "Overwrite" } else { "Überschreiben" }.to_owned(),
+                no,
+            }
+        }
     }
+}
+
+/// `name` in the order it is stored: what would reorder it shows as `�`.
+fn as_it_is(name: &str) -> String {
+    name.chars().map(|c| if is_hidden_control(c) { '\u{FFFD}' } else { c }).collect()
 }
 
 fn count(n: usize, one: &str, many: &str) -> String {
@@ -103,6 +113,13 @@ mod tests {
         assert!(p.message.contains("… und 2 weitere"));
         assert!(p.message.ends_with("In „Belege“"));
         assert_eq!((p.yes.as_str(), p.no.as_str()), ("In den Papierkorb", "Abbrechen"));
+    }
+
+    #[test]
+    fn a_reordering_character_shows_as_a_mark() {
+        let what = Destructive::Replace("Rechnung_\u{202E}fdp.cmd".into());
+        let p = prompt(&what, &PathBuf::from("/x/Docs"), true);
+        assert!(p.message.contains("Rechnung_\u{FFFD}fdp.cmd"), "{}", p.message);
     }
 
     #[test]

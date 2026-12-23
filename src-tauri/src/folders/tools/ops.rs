@@ -29,7 +29,9 @@ use serde_json::{json, Map, Value};
 
 use super::{string_arg, walk, ToolOutput};
 use crate::folders::grants::GrantRoot;
-use crate::folders::resolve::{check_inside, real_anchor, relative, resolve, segments};
+use crate::folders::resolve::{
+    check_inside, check_new_names, real_anchor, relative, resolve, segments,
+};
 use crate::folders::{ToolCode, ToolError};
 
 /// Most items one call takes.
@@ -146,6 +148,7 @@ fn transfer(
     if from_parts.is_empty() || to_parts.is_empty() {
         return Err(ToolError::bad_arguments("the granted folder itself cannot be moved"));
     }
+    check_new_names(root, &to_parts)?;
     let from = resolve(root, &from_parts)?;
     let to = resolve(root, &to_parts)?;
     let meta = fs::symlink_metadata(&from).map_err(|e| ToolError::io(&e))?;
@@ -269,6 +272,7 @@ fn make_folder(root: &Path, raw: &str) -> Result<String, ToolError> {
     if parts.is_empty() {
         return Err(ToolError::bad_arguments("no folder named"));
     }
+    check_new_names(root, &parts)?;
     let path = resolve(root, &parts)?;
     if fs::metadata(&path).is_ok_and(|m| !m.is_dir()) {
         return Err(ToolError::new(ToolCode::FileExists, "a file has that name"));
@@ -377,5 +381,66 @@ mod tests {
         let refused = call_unconfirmed(&f, "delete_files", json!({"paths": ["notiz.md"]}));
         assert_eq!(code_of(refused), Some("not_confirmed"));
         assert!(f.grant.root.join("notiz.md").exists());
+    }
+
+    #[test]
+    fn renames_only_the_capitalization() {
+        let f = fixture(true);
+        let root = &f.grant.root;
+        let renamed = call(
+            &f,
+            "move_files",
+            json!({"moves": [
+                {"from": "notiz.md", "to": "Notiz.md"},
+                {"from": "Scans/a.txt", "to": "scans/A.txt"},
+                {"from": "Scans", "to": "SCANS"}
+            ]}),
+        )
+        .map(|o| o.result)
+        .unwrap_or_default();
+        assert_eq!(renamed["failed"], json!([]));
+        let names = |dir: &std::path::Path| -> Vec<String> {
+            let mut names: Vec<_> = fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(root), ["Notiz.md", "SCANS"]);
+        assert_eq!(names(&root.join("SCANS")), ["A.txt"]);
+        // A copy in another capitalization would be the file itself.
+        let copied =
+            call(&f, "copy_files", json!({"copies": [{"from": "Notiz.md", "to": "notiz.md"}]}))
+                .map(|o| o.result)
+                .unwrap_or_default();
+        assert_eq!(copied["failed"][0]["code"], json!("file_exists"));
+    }
+
+    #[test]
+    fn creates_no_name_that_reads_as_another() {
+        let f = fixture(true);
+        let root = &f.grant.root;
+        let spoof = "Rechnung_\u{202E}fdp.cmd";
+        let written = call(&f, "write_file", json!({"path": spoof, "content": "x"}));
+        assert_eq!(code_of(written), Some("bad_arguments"));
+        let result = |tool, args| call(&f, tool, args).map(|o| o.result).unwrap_or_default();
+        let moved = result("move_files", json!({"moves": [{"from": "notiz.md", "to": spoof}]}));
+        assert_eq!(moved["failed"][0]["code"], json!("bad_arguments"));
+        let copied = result("copy_files", json!({"copies": [{"from": "notiz.md", "to": spoof}]}));
+        assert_eq!(copied["failed"][0]["code"], json!("bad_arguments"));
+        let made = result("make_folders", json!({"paths": ["a\u{2066}b"]}));
+        assert_eq!(made["failed"][0]["code"], json!("bad_arguments"));
+        assert!(!root.join(spoof).exists() && !root.join("a\u{2066}b").exists());
+
+        // What is on disk already can still be read, renamed and written.
+        fs::write(root.join(spoof), "x").unwrap_or_default();
+        let replaced = call(&f, "write_file", json!({"path": spoof, "content": "y"}));
+        assert!(replaced.is_ok());
+        let renamed =
+            result("move_files", json!({"moves": [{"from": spoof, "to": "Rechnung.cmd"}]}));
+        assert_eq!(renamed["failed"], json!([]));
     }
 }
