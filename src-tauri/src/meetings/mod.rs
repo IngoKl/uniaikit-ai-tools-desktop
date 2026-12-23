@@ -330,8 +330,10 @@ fn changed(app: &AppHandle, id: &str, stop_reason: Option<StopReason>) {
     let _ = app.emit_to(tray::MAIN_WINDOW, CHANGED_EVENT, payload);
 }
 
-fn toast_stopped(app: &AppHandle, reason: StopReason) {
-    let (title, body) = match (reason, german(app)) {
+/// Title and body of the toast when the core stopped a recording. Signing
+/// out covers a deliberate one and a sign-in the platform rejected.
+fn stop_toast(reason: StopReason, german: bool) -> (&'static str, &'static str) {
+    match (reason, german) {
         (StopReason::LowDisk, true) => (
             "Aufnahme beendet",
             "Der Speicherplatz wird knapp. Die Aufnahme ist bis hierhin gespeichert.",
@@ -345,8 +347,17 @@ fn toast_stopped(app: &AppHandle, reason: StopReason) {
         (StopReason::MaxDuration, false) => {
             ("Recording stopped", "The recording reached its maximum length and is saved.")
         }
-        (StopReason::SignedOut, _) => return,
-    };
+        (StopReason::SignedOut, true) => {
+            ("Aufnahme beendet", "Du bist abgemeldet. Die Aufnahme ist bis hierhin gespeichert.")
+        }
+        (StopReason::SignedOut, false) => {
+            ("Recording stopped", "You are signed out. The recording is saved up to here.")
+        }
+    }
+}
+
+fn toast_stopped(app: &AppHandle, reason: StopReason) {
+    let (title, body) = stop_toast(reason, german(app));
     let toast = Toast { title: title.into(), body: body.into(), action: Some(ROUTE.into()) };
     if let Err(error) = notify::notify(app, &toast) {
         log::warn!("the recording toast failed: {}", error.code());
@@ -1367,6 +1378,17 @@ mod tests {
             Meetings::transcript(&root, "halfway").ok().flatten().as_deref(),
             Some("Erster Teil.")
         );
+    }
+
+    #[test]
+    fn every_stop_by_itself_is_told_also_a_sign_out() {
+        for reason in [StopReason::LowDisk, StopReason::MaxDuration, StopReason::SignedOut] {
+            for german in [true, false] {
+                let (title, body) = stop_toast(reason, german);
+                assert!(!title.is_empty() && !body.is_empty(), "{reason:?}");
+            }
+        }
+        assert!(stop_toast(StopReason::SignedOut, true).1.contains("abgemeldet"));
     }
 
     #[test]
