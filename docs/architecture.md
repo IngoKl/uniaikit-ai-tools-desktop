@@ -305,10 +305,11 @@ cursor in any app.
 - **Privacy.** Recordings stay in memory; audio never reaches the web view,
   a log or the disk.
 - **Paste** puts the text on the clipboard (excluded from clipboard
-  history), sends Ctrl+V and restores the previous text. If the focused
-  window changed meanwhile, or UI Automation says the focused element is a
-  password field, it does not paste: the text stays on the clipboard and a
-  toast says why.
+  history), sends Ctrl+V and restores the previous text. Line breaks at the
+  end of the text are dropped: one there is an Enter, which sends a chat
+  message or runs a console line. If the focused window changed meanwhile, or
+  UI Automation says the focused element is a password field, it does not
+  paste: the text stays on the clipboard and a toast says why.
 - **The DLLs.** sherpa-onnx and ONNX Runtime ship as DLLs next to the exe;
   Windows' own, older `onnxruntime.dll` would load otherwise. `build.rs`
   checks them against pinned SHA-256 hashes (x64 only).

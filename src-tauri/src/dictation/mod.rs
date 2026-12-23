@@ -882,7 +882,7 @@ impl Dictation {
         if text.trim().is_empty() {
             return Ok("empty");
         }
-        let text = paste::sanitize(&self.clean_up(app, text, source).await);
+        let text = pipeline::to_paste(&self.clean_up(app, text, source).await);
         let outcome =
             tauri::async_runtime::spawn_blocking(move || paste::paste(&text, window.as_deref()))
                 .await

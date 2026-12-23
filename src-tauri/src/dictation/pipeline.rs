@@ -10,7 +10,7 @@ use std::pin::Pin;
 use serde::{Deserialize, Serialize};
 
 use super::engine::Benchmark;
-use super::DictationCode;
+use super::{paste, DictationCode};
 
 /// The person's choice of engine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +94,14 @@ pub async fn clean_or_raw(remote: &dyn RemoteSpeech, tool_id: &str, text: String
             text
         }
     }
+}
+
+/// `text` as it is pasted: cleaned ([`paste::sanitize`]) and without line
+/// breaks or spaces at its end. A last line break is an Enter: it sends the
+/// chat message or runs the console line the person only meant to write.
+/// Breaks inside the text stay.
+pub fn to_paste(text: &str) -> String {
+    paste::sanitize(text).trim_end().to_owned()
 }
 
 #[cfg(test)]
@@ -190,6 +198,17 @@ mod tests {
         ] {
             assert_eq!(clean_or_raw(&FakeRemote(Err(code)), tool, raw()).await, raw());
         }
+    }
+
+    #[tokio::test]
+    async fn the_pasted_text_never_ends_in_an_enter() {
+        let tool = "dictation-cleanup-v1";
+        let cleaned = FakeRemote(Ok("git status\r\n \n".into()));
+        let text = clean_or_raw(&cleaned, tool, "git status".to_owned()).await;
+        assert_eq!(to_paste(&text), "git status");
+        let failed = FakeRemote(Err(DictationCode::ServerFailed));
+        let text = clean_or_raw(&failed, tool, "Hallo Nib,\nbis gleich.\n".to_owned()).await;
+        assert_eq!(to_paste(&text), "Hallo Nib,\nbis gleich.");
     }
 
     #[test]
