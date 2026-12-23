@@ -58,10 +58,16 @@ export function useFolderTree(folderId: string | null) {
   });
 }
 
-export async function readFolderFile(api: ApiClient, folderId: string, path: string) {
+export async function readFolderFile(
+  api: ApiClient,
+  folderId: string,
+  path: string,
+  signal?: AbortSignal,
+) {
   const answer = await unwrap(
     api.GET("/api/v1/folders/{folder_id}/files/", {
       params: { path: { folder_id: folderId }, query: { path } },
+      ...(signal && { signal }),
     }),
   );
   return answer.file;

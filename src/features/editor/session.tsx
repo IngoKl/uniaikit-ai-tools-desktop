@@ -9,6 +9,10 @@
  * platform), so a file somebody else changed in the meantime is never
  * overwritten silently: the document goes to `conflict` and the person
  * decides.
+ *
+ * A slow answer never undoes typing. It comes back with the document as it
+ * was when it was asked for (`asked`), and the reducer applies only what
+ * still holds: `asked.text` is what is saved now, `text` stays as it is.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -83,8 +87,18 @@ type Action =
   | { type: "add"; doc: Omit<EditorDocument, "key"> }
   | { type: "activate"; id: string }
   | { type: "text"; id: string; text: string }
-  | { type: "patch"; id: string; patch: Partial<Omit<EditorDocument, "id" | "key">> }
-  | { type: "reload"; id: string; text: string; source: DocumentSource }
+  | { type: "saving"; id: string }
+  | { type: "saved"; asked: EditorDocument; source: DocumentSource }
+  /** Saved as a new file; `id` is for the file the Notizblock was saved as. */
+  | {
+      type: "savedAs";
+      asked: EditorDocument;
+      id: string;
+      title: string;
+      source: DocumentSource;
+    }
+  | { type: "failed"; asked: EditorDocument; error: unknown }
+  | { type: "reload"; asked: EditorDocument; text: string; source: DocumentSource }
   | { type: "close"; id: string };
 
 const scratch: EditorDocument = {
@@ -101,6 +115,7 @@ const scratch: EditorDocument = {
 const initialState: State = { docs: [scratch], activeId: SCRATCH_ID, nextKey: 1 };
 
 function sameFile(a: DocumentSource, b: DocumentSource): boolean {
+  if (a.kind === "local") return b.kind === "local" && a.handle === b.handle;
   return (
     a.kind === "platform" && b.kind === "platform" && a.folderId === b.folderId && a.path === b.path
   );
@@ -111,6 +126,12 @@ function reducer(state: State, action: Action): State {
     ...state,
     docs: state.docs.map((doc) => (doc.id === id ? change(doc) : doc)),
   });
+  /** For an answer about `asked`: dropped when the document was loaded anew since. */
+  const answer = (asked: EditorDocument, change: (doc: EditorDocument) => EditorDocument) =>
+    update(asked.id, (doc) => (doc.key === asked.key ? change(doc) : doc));
+  /** For an answer about its file: dropped, too, when the document holds another one by now. */
+  const fileAnswer = (asked: EditorDocument, change: (doc: EditorDocument) => EditorDocument) =>
+    answer(asked, (doc) => (sameFile(doc.source, asked.source) ? change(doc) : doc));
   switch (action.type) {
     case "add": {
       const existing = state.docs.find((doc) => sameFile(doc.source, action.doc.source));
@@ -124,19 +145,54 @@ function reducer(state: State, action: Action): State {
         : state;
     case "text":
       return update(action.id, (doc) => ({ ...doc, text: action.text }));
-    case "patch":
-      return update(action.id, (doc) => ({ ...doc, ...action.patch }));
+    case "saving":
+      return update(action.id, (doc) => ({ ...doc, status: "saving", error: null }));
+    case "saved":
+      return fileAnswer(action.asked, (doc) => ({
+        ...doc,
+        source: action.source,
+        savedText: action.asked.text,
+        status: "idle",
+        error: null,
+      }));
+    case "savedAs": {
+      const { asked, id, title, source } = action;
+      const saved = { title, source, savedText: asked.text, status: "idle", error: null } as const;
+      if (asked.id !== SCRATCH_ID) return answer(asked, (doc) => ({ ...doc, ...saved }));
+      // The Notizblock stays: the text opens as the new file and the pad is
+      // cleared. Typed in since, it keeps its text and stays in front.
+      const untouched = state.docs.some((doc) => doc.id === SCRATCH_ID && doc.text === asked.text);
+      const docs = untouched
+        ? update(SCRATCH_ID, (doc) => ({ ...doc, text: "" })).docs
+        : state.docs;
+      return {
+        docs: [...docs, { ...asked, ...saved, id, key: state.nextKey }],
+        activeId: untouched && state.activeId === SCRATCH_ID ? id : state.activeId,
+        nextKey: state.nextKey + 1,
+      };
+    }
+    case "failed":
+      return fileAnswer(action.asked, (doc) => ({
+        ...doc,
+        status: conflictOf(action.error) ? "conflict" : "error",
+        error: action.error,
+      }));
     case "reload":
       return {
-        ...update(action.id, (doc) => ({
-          ...doc,
-          key: state.nextKey,
-          text: action.text,
-          savedText: action.text,
-          source: action.source,
-          status: "idle",
-          error: null,
-        })),
+        ...fileAnswer(action.asked, (doc) =>
+          // What was typed since the click was never given up.
+          doc.text === action.asked.text
+            ? {
+                ...doc,
+                key: state.nextKey,
+                text: action.text,
+                savedText: action.text,
+                source: action.source,
+                status: "idle",
+                error: null,
+              }
+            : doc,
+        ),
         nextKey: state.nextKey + 1,
       };
     case "close": {
@@ -165,7 +221,7 @@ export interface EditorSession {
   /** Shows the open dialog; resolves `false` when canceled. Throws the core's error. */
   openLocal(filterLabel: string): Promise<boolean>;
   /** Opens a file of a platform folder (or shows it when already open). Throws the API error. */
-  openPlatform(folder: PlatformFolder, path: string): Promise<void>;
+  openPlatform(folder: PlatformFolder, path: string, signal: AbortSignal): Promise<void>;
   /** Saves back where the document came from; `overwrite` skips the change check. */
   save(id: string, options?: { overwrite?: boolean }): Promise<void>;
   /** Saves as a new file on this PC; resolves `false` when canceled. */
@@ -191,56 +247,33 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
   const docOf = useCallback((id: string) => stateRef.current.docs.find((doc) => doc.id === id), []);
 
-  const fail = useCallback((id: string, error: unknown) => {
-    dispatch({
-      type: "patch",
-      id,
-      patch: { status: conflictOf(error) ? "conflict" : "error", error },
-    });
-  }, []);
-
   const save = useCallback(
     async (id: string, options: { overwrite?: boolean } = {}) => {
-      const doc = stateRef.current.docs.find((candidate) => candidate.id === id);
-      if (doc === undefined || doc.source.kind === "scratch" || isReadOnly(doc)) return;
-      const text = doc.text;
-      dispatch({ type: "patch", id, patch: { status: "saving", error: null } });
+      const asked = docOf(id);
+      if (asked === undefined || asked.source.kind === "scratch" || isReadOnly(asked)) return;
+      const { source, text } = asked;
+      dispatch({ type: "saving", id });
       try {
-        if (doc.source.kind === "local") {
-          const saved = await bridge.documents.save(
-            doc.source.handle,
-            text,
-            options.overwrite ? null : doc.source.stamp,
-          );
-          dispatch({
-            type: "patch",
-            id,
-            patch: {
-              savedText: text,
-              status: "idle",
-              source: { ...doc.source, handle: saved.handle, stamp: saved.stamp },
-            },
-          });
+        if (source.kind === "local") {
+          const expected = options.overwrite ? null : source.stamp;
+          const { stamp } = await bridge.documents.save(source.handle, text, expected);
+          dispatch({ type: "saved", asked, source: { ...source, stamp } });
         } else {
-          const saved = await writeFolderFile(api, doc.source.folderId, doc.source.path, text, {
-            expectedUpdatedAt: options.overwrite ? null : doc.source.updatedAt,
+          const saved = await writeFolderFile(api, source.folderId, source.path, text, {
+            expectedUpdatedAt: options.overwrite ? null : source.updatedAt,
           });
           dispatch({
-            type: "patch",
-            id,
-            patch: {
-              savedText: text,
-              status: "idle",
-              source: { ...doc.source, updatedAt: saved.updated_at ?? null },
-            },
+            type: "saved",
+            asked,
+            source: { ...source, updatedAt: saved.updated_at ?? null },
           });
           void queryClient.invalidateQueries({ queryKey: queryKeys.folders });
         }
       } catch (error) {
-        fail(id, error);
+        dispatch({ type: "failed", asked, error });
       }
     },
-    [api, bridge, queryClient, fail],
+    [api, bridge, queryClient, docOf],
   );
 
   const session = useMemo<EditorSession>(() => {
@@ -267,7 +300,7 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         });
         return true;
       },
-      async openPlatform(folder, path) {
+      async openPlatform(folder, path, signal) {
         const existing = stateRef.current.docs.find(
           (doc) =>
             doc.source.kind === "platform" &&
@@ -278,7 +311,7 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "activate", id: existing.id });
           return;
         }
-        const file = await readFolderFile(api, folder.id, path);
+        const file = await readFolderFile(api, folder.id, path, signal);
         dispatch({
           type: "add",
           doc: {
@@ -303,39 +336,34 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
       },
       save,
       async saveAsLocal(id, formats, fallbackName) {
-        const doc = docOf(id);
-        if (doc === undefined) return false;
-        const like = doc.source.kind === "local" ? doc.source.handle : null;
+        const asked = docOf(id);
+        if (asked === undefined) return false;
+        const like = asked.source.kind === "local" ? asked.source.handle : null;
         const stem =
-          doc.source.kind === "scratch" ? fallbackName : doc.title.replace(/\.[^.]+$/, "");
-        const saved = await bridge.documents.saveAs(stem, formats, doc.text, like);
+          asked.source.kind === "scratch" ? fallbackName : asked.title.replace(/\.[^.]+$/, "");
+        const saved = await bridge.documents.saveAs(stem, formats, asked.text, like);
         if (saved === null) return false;
-        const fields = {
+        dispatch({
+          type: "savedAs",
+          asked,
+          id: `local:${saved.handle}`,
           title: saved.fileName,
-          source: { kind: "local", handle: saved.handle, stamp: saved.stamp } as const,
-          text: doc.text,
-          savedText: doc.text,
-          status: "idle" as const,
-          error: null,
-        };
-        if (doc.source.kind === "scratch") {
-          // The Notizblock stays; the saved text opens as the new file and the pad is cleared.
-          dispatch({ type: "add", doc: { id: `local:${saved.handle}`, ...fields } });
-          dispatch({ type: "text", id: SCRATCH_ID, text: "" });
-        } else {
-          dispatch({ type: "patch", id, patch: fields });
-        }
+          source: { kind: "local", handle: saved.handle, stamp: saved.stamp },
+        });
         return true;
       },
       async saveToFolder(id, folder, path) {
-        const doc = docOf(id);
-        if (doc === undefined) return;
-        const saved = await writeFolderFile(api, folder.id, path, doc.text, {
+        const asked = docOf(id);
+        if (asked === undefined) return;
+        const saved = await writeFolderFile(api, folder.id, path, asked.text, {
           expectedUpdatedAt: null,
           createOnly: true,
         });
         void queryClient.invalidateQueries({ queryKey: queryKeys.folders });
-        const fields = {
+        dispatch({
+          type: "savedAs",
+          asked,
+          id: `platform:${folder.id}:${saved.path}`,
           title: fileNameOf(saved.path),
           source: {
             kind: "platform",
@@ -346,32 +374,23 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
             canEdit: folder.can_edit,
             writingHelp: folder.writing_help,
             webUrl: folder.web_url,
-          } as const,
-          text: doc.text,
-          savedText: doc.text,
-          status: "idle" as const,
-          error: null,
-        };
-        if (doc.source.kind === "scratch") {
-          dispatch({ type: "add", doc: { id: `platform:${folder.id}:${saved.path}`, ...fields } });
-          dispatch({ type: "text", id: SCRATCH_ID, text: "" });
-        } else {
-          dispatch({ type: "patch", id, patch: fields });
-        }
+          },
+        });
       },
       async reload(id) {
-        const doc = docOf(id);
-        if (doc === undefined || doc.source.kind !== "platform") return;
+        const asked = docOf(id);
+        if (asked === undefined || asked.source.kind !== "platform") return;
+        const { source } = asked;
         try {
-          const file = await readFolderFile(api, doc.source.folderId, doc.source.path);
+          const file = await readFolderFile(api, source.folderId, source.path);
           dispatch({
             type: "reload",
-            id,
+            asked,
             text: file.content,
-            source: { ...doc.source, updatedAt: file.updated_at ?? null },
+            source: { ...source, updatedAt: file.updated_at ?? null },
           });
         } catch (error) {
-          fail(id, error);
+          dispatch({ type: "failed", asked, error });
         }
       },
       close(id) {
@@ -380,7 +399,7 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "close", id });
       },
     };
-  }, [state, api, bridge, queryClient, save, fail, docOf]);
+  }, [state, api, bridge, queryClient, save, docOf]);
 
   return <EditorSessionContext.Provider value={session}>{children}</EditorSessionContext.Provider>;
 }

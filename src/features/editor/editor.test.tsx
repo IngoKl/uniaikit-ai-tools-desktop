@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -44,6 +44,69 @@ function captureWritingRuns() {
     }),
   );
   return sent;
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+function fieldOf(title: string) {
+  return screen.findByRole<HTMLTextAreaElement>("textbox", { name: `Text von ${title}` });
+}
+
+/** The folder dialog, in „Seminar Medienbildung“; hidden elements as in the tests below. */
+async function seminarDialog(user: User, button: string, item: string) {
+  await user.click(await screen.findByRole("button", { name: button }));
+  await user.click(await screen.findByRole("menuitem", { name: item }));
+  const dialog = within(await screen.findByRole("dialog", { hidden: true }));
+  await user.click(
+    await dialog.findByRole("button", { name: /Seminar Medienbildung/, hidden: true }),
+  );
+  return dialog;
+}
+
+async function openFromFolder(user: User, file: string) {
+  const dialog = await seminarDialog(user, "Öffnen", "Aus einem Ordner auf der Plattform …");
+  await user.click(await dialog.findByRole("button", { name: file, hidden: true }));
+  return fieldOf(file);
+}
+
+/** Starts „Speichern unter“ into the folder and hands back the dialog, still open. */
+async function saveToFolder(user: User, name: string) {
+  const dialog = await seminarDialog(
+    user,
+    "Speichern unter",
+    "In einem Ordner auf der Plattform …",
+  );
+  const field = await dialog.findByRole("textbox", { name: "Dateiname", hidden: true });
+  await user.clear(field);
+  await user.type(field, name);
+  await user.click(dialog.getByRole("button", { name: "Speichern", hidden: true }));
+  return dialog;
+}
+
+/**
+ * Holds back the platform's answer to the next `method` request for a folder
+ * file; the function returned lets it go and waits until the app has read it.
+ */
+function holdFolderFile(method: "get" | "put") {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  mockServer.use(
+    http[method](
+      `${base}/api/v1/folders/:folderId/files/`,
+      async () => {
+        await released;
+        return undefined;
+      },
+      { once: true },
+    ),
+  );
+  return () =>
+    act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
 }
 
 describe("Texteditor", () => {
@@ -372,5 +435,140 @@ describe("Texteditor", () => {
       "aria-selected",
       "true",
     );
+  });
+});
+
+describe("a folder dialog closed before the platform answered", () => {
+  it("does not open its file under somebody who types on", async () => {
+    const user = userEvent.setup();
+    const { text } = await openEditor();
+    await user.type(text, "alt");
+    const answer = holdFolderFile("get");
+    const dialog = await seminarDialog(user, "Öffnen", "Aus einem Ordner auf der Plattform …");
+    await user.click(await dialog.findByRole("button", { name: "Ablaufplan.md", hidden: true }));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen", hidden: true }));
+    await user.type(await fieldOf("Notizblock"), " und neu");
+
+    await answer();
+    expect(await fieldOf("Notizblock")).toHaveValue("alt und neu");
+    expect(screen.queryByRole("tab", { name: "Ablaufplan.md" })).not.toBeInTheDocument();
+  });
+
+  it("leaves a dialog opened after it alone", async () => {
+    const user = userEvent.setup();
+    const { text } = await openEditor();
+    await user.type(text, "alt");
+    const answer = holdFolderFile("put");
+    const saving = await saveToFolder(user, "Danach.md");
+    await user.click(saving.getByRole("button", { name: "Abbrechen", hidden: true }));
+    await seminarDialog(user, "Öffnen", "Aus einem Ordner auf der Plattform …");
+
+    await answer();
+    const dialog = within(screen.getByRole("dialog", { hidden: true }));
+    expect(dialog.getByRole("button", { name: "Ablaufplan.md", hidden: true })).toBeInTheDocument();
+  });
+});
+
+describe("typing while a save is still running", () => {
+  it("stays in the Notizblock when it was saved into a folder", async () => {
+    const user = userEvent.setup();
+    const { text } = await openEditor();
+    await user.type(text, "alt");
+    const answer = holdFolderFile("put");
+    const dialog = await saveToFolder(user, "Langsam.md");
+    await user.click(dialog.getByRole("button", { name: "Abbrechen", hidden: true }));
+    await user.type(await fieldOf("Notizblock"), " und neu");
+
+    await answer();
+    // The file is there, but the pad stays in front: somebody is typing in it.
+    const file = await screen.findByRole("tab", { name: "Langsam.md" });
+    expect(await fieldOf("Notizblock")).toHaveValue("alt und neu");
+    await user.click(file);
+    expect(await fieldOf("Langsam.md")).toHaveValue("alt");
+    expect(screen.getByText("Gespeichert")).toBeInTheDocument();
+  });
+
+  it("stays in the Notizblock when it was saved on this PC", async () => {
+    const user = userEvent.setup();
+    const { text, services } = await openEditor();
+    const documents = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
+    const write = documents.saveAs;
+    let answer = () => {};
+    vi.spyOn(documents, "saveAs").mockImplementation(async (...args) => {
+      const saved = await write(...args);
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return saved;
+    });
+    await user.type(text, "alt");
+    await user.keyboard("{Control>}s{/Control}");
+    await user.type(text, " und neu");
+
+    answer();
+    await screen.findByRole("tab", { name: "Notizen.md" });
+    expect(await fieldOf("Notizblock")).toHaveValue("alt und neu");
+    expect(documents.disk.files.get("Notizen.md")).toBe("alt");
+  });
+
+  it("stays in a file that was saved under a new name", async () => {
+    const user = userEvent.setup();
+    await openEditor();
+    await user.type(await openFromFolder(user, "Aufgabe 1.md"), "alt");
+    const answer = holdFolderFile("put");
+    const dialog = await saveToFolder(user, "Aufgabe 2.md");
+    await user.click(dialog.getByRole("button", { name: "Abbrechen", hidden: true }));
+    await user.type(await fieldOf("Aufgabe 1.md"), " und neu");
+
+    await answer();
+    expect(await screen.findByRole("tab", { name: "Aufgabe 2.md •" })).toBeInTheDocument();
+    expect((await fieldOf("Aufgabe 2.md")).value).toMatch(/alt und neu$/);
+  });
+
+  it("goes to the new file, also when the save of the old one answers last", async () => {
+    const user = userEvent.setup();
+    const { services } = await openEditor();
+    const documents = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
+    await user.type(await openFromFolder(user, "Aufgabe 1.md"), "Nur hier.");
+    const answer = holdFolderFile("put");
+    await user.keyboard("{Control>}s{/Control}");
+    await user.click(screen.getByRole("button", { name: "Speichern unter" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Auf diesem PC …" }));
+    await screen.findByText("Datei auf diesem PC");
+
+    await answer();
+    expect(screen.getByText("Datei auf diesem PC")).toBeInTheDocument();
+    await user.type(await fieldOf("Aufgabe 1.md"), " Mehr.");
+    await user.keyboard("{Control>}s{/Control}");
+    await screen.findByText("Gespeichert");
+    expect(documents.disk.files.get("Aufgabe 1.md")).toMatch(/Nur hier\. Mehr\.$/);
+  });
+
+  it("is not replaced by a reload asked for before", async () => {
+    const user = userEvent.setup();
+    await openEditor();
+    const text = await openFromFolder(user, "Aufgabe 1.md");
+    mockServer.use(
+      http.put(
+        `${base}/api/v1/folders/:folderId/files/`,
+        () =>
+          HttpResponse.json(
+            { success: false, error: "file_changed", detail: "Die Datei wurde geändert." },
+            { status: 409 },
+          ),
+        { once: true },
+      ),
+    );
+    await user.type(text, "Meins.");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    const answer = holdFolderFile("get");
+    await user.click(await screen.findByRole("button", { name: "Neu laden" }));
+    await user.type(text, " Mehr.");
+
+    await answer();
+    expect(text.value).toMatch(/Meins\. Mehr\.$/);
+    // Asked again, the file comes and the changes go, as the button says.
+    await user.click(screen.getByRole("button", { name: "Neu laden" }));
+    await waitFor(() => expect(text.value).not.toMatch(/Meins/));
   });
 });

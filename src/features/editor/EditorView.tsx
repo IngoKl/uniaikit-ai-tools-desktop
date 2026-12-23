@@ -414,7 +414,7 @@ export function EditorView() {
         open={dialog !== null}
         suggestedName={doc.id === SCRATCH_ID ? t("editor.defaultName") : doc.title}
         onClose={() => setDialog(null)}
-        onOpenFile={(folder, path) => session.openPlatform(folder, path)}
+        onOpenFile={(folder, path, signal) => session.openPlatform(folder, path, signal)}
         onSave={(folder, path) => session.saveToFolder(doc.id, folder, path)}
       />
       <ConfirmDialog

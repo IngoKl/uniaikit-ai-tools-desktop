@@ -27,7 +27,7 @@ import {
   DocumentTextRegular,
   FolderRegular,
 } from "@fluentui/react-icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PlatformFolder } from "@/api/types";
 import { useDebounced } from "@/features/apps/apps";
@@ -67,8 +67,8 @@ export interface FolderDialogProps {
   /** For saving: the name to suggest. */
   suggestedName?: string;
   onClose: () => void;
-  /** Opening: resolves when the file is open; a rejection is shown in the dialog. */
-  onOpenFile: (folder: PlatformFolder, path: string) => Promise<void>;
+  /** Opening: resolves when the file is open; a rejection is shown in the dialog. Closing it aborts. */
+  onOpenFile: (folder: PlatformFolder, path: string, signal: AbortSignal) => Promise<void>;
   /** Saving: resolves when saved; a rejection is shown in the dialog. */
   onSave: (folder: PlatformFolder, path: string) => Promise<void>;
 }
@@ -81,23 +81,29 @@ export function FolderDialog(props: FolderDialogProps) {
   const [name, setName] = useState(props.suggestedName ?? "");
   const [error, setError] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
+  const pending = useRef<AbortController | null>(null);
   const search = useDebounced(query, 300);
   const folders = useFolders(search, props.open);
   const tree = useFolderTree(props.open ? (folder?.id ?? null) : null);
   const saving = props.mode === "save";
 
   const close = () => {
+    pending.current?.abort();
     setFolder(null);
     setError(null);
     props.onClose();
   };
 
-  const act = async (work: () => Promise<void>) => {
+  const act = async (work: (signal: AbortSignal) => Promise<void>) => {
+    const controller = new AbortController();
+    pending.current = controller;
     setWorking(true);
     setError(null);
     try {
-      await work();
-      close();
+      await work(controller.signal);
+      // After „Abbrechen“ a save still goes through; its answer must not
+      // close the dialog that is open by then.
+      if (!controller.signal.aborted) close();
     } catch (failure) {
       setError(failure);
     } finally {
@@ -205,7 +211,9 @@ export function FolderDialog(props: FolderDialogProps) {
                         className={styles.entry}
                         icon={isText ? <DocumentTextRegular /> : <DocumentRegular />}
                         disabled={!isText || working}
-                        onClick={() => void act(() => props.onOpenFile(folder, entry.path))}
+                        onClick={() =>
+                          void act((signal) => props.onOpenFile(folder, entry.path, signal))
+                        }
                       >
                         {label}
                       </Button>
