@@ -1,8 +1,8 @@
 //! The question the core asks before some folder calls (BUG-0351).
 //!
 //! Automatic mode stays automatic, but a delete, a write onto an existing
-//! file and something new that would run by itself always ask the person
-//! first, in a dialog the core shows itself (`commands::folder_execute`).
+//! file, something new that would run by itself and a new program always ask
+//! the person first, in a dialog the core shows itself (`commands::folder_execute`).
 //! The web view cannot answer it or hand in a yes: the answer never leaves
 //! the core.
 //!
@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use super::tools::Destructive;
+use super::tools::{autorun, Destructive};
 use crate::dictation::paste::is_hidden_control;
 
 /// Most item names the dialog lists; the rest are counted.
@@ -52,18 +52,24 @@ pub fn prompt(what: &Destructive, root: &Path, english: bool) -> Prompt {
             }
         }
         Destructive::Autorun(items) => {
-            let (lead, only_if) = if english {
-                (
+            let lead = match (autorun::only_programs(items), items.len(), english) {
+                (true, 1, true) => "The chat wants to save a program:",
+                (true, _, true) => "The chat wants to save programs:",
+                (true, 1, false) => "Der Chat möchte ein Programm ablegen:",
+                (true, _, false) => "Der Chat möchte Programme ablegen:",
+                (false, _, true) => {
                     "The chat wants to save something that can start programs on your PC \
-                     unnoticed:",
-                    "Allow this only if you asked for it.",
-                )
-            } else {
-                (
+                     unnoticed:"
+                }
+                (false, _, false) => {
                     "Der Chat möchte etwas ablegen, das auf deinem PC unbemerkt Programme \
-                     starten kann:",
-                    "Lass das nur zu, wenn du darum gebeten hast.",
-                )
+                     starten kann:"
+                }
+            };
+            let only_if = if english {
+                "Allow this only if you asked for it."
+            } else {
+                "Lass das nur zu, wenn du darum gebeten hast."
             };
             Prompt {
                 title: if english { "Confirm Save" } else { "Ablegen bestätigen" }.to_owned(),
@@ -159,6 +165,20 @@ mod tests {
              Allow this only if you asked for it."
         );
         assert_eq!((english.yes.as_str(), english.no.as_str()), ("Allow", "Cancel"));
+    }
+
+    #[test]
+    fn asks_about_a_new_program() {
+        let one = Destructive::Autorun(vec!["setup.exe".into()]);
+        let german = prompt(&one, &PathBuf::from("C:/Nutzer/Dokumente"), false);
+        assert_eq!(
+            german.message,
+            "Der Chat möchte ein Programm ablegen:\n\n• setup.exe\n\nIn „Dokumente“\n\n\
+             Lass das nur zu, wenn du darum gebeten hast."
+        );
+        let two = Destructive::Autorun(vec!["setup.exe".into(), "b.dll".into()]);
+        let english = prompt(&two, &PathBuf::from("/x/Docs"), true);
+        assert!(english.message.starts_with("The chat wants to save programs:"));
     }
 
     #[test]

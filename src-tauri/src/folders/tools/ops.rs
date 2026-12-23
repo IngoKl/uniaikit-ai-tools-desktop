@@ -14,8 +14,8 @@
 //! copied into itself, whatever the case of the names (Windows names are
 //! case-insensitive).
 //!
-//! **Never plants unasked.** An item whose target would run by itself
-//! (`autorun.rs`) fails with `not_confirmed` unless the person agreed to
+//! **Never plants unasked.** An item whose target would run by itself or
+//! become a program (`autorun.rs`) fails with `not_confirmed` unless the person agreed to
 //! that target. Judged as its turn comes: an earlier item can have moved a
 //! link that leads there.
 //!
@@ -166,7 +166,9 @@ fn transfer(
     if meta.file_type().is_symlink() {
         return Err(ToolError::bad_arguments("links are not moved or copied"));
     }
-    autorun::check(root, &to, target, confirmed)?;
+    // A folder is no program, whatever its name ends in.
+    let from_file = (!meta.is_dir()).then_some(from.as_path());
+    autorun::check(root, &to, from_file, target, confirmed)?;
     // Before the checks below: the taken target is the item itself.
     if matches!(kind, Transfer::Move) && only_case_differs(&from, &to) {
         fs::rename(&from, &to).map_err(|e| ToolError::io(&e))?;
@@ -430,6 +432,20 @@ mod tests {
         assert_eq!(copied["failed"], json!([{"from": "Scans", "code": "not_confirmed"}]));
         assert!(root.join("notiz.md").exists());
         assert!(!root.join(".git").exists() && !root.join(".vscode").exists());
+    }
+
+    #[test]
+    fn makes_no_program_unconfirmed_but_moves_one() {
+        let f = fixture(true);
+        let root = &f.grant.root;
+        fs::write(root.join("setup.exe"), "MZ").unwrap_or_default();
+        let batch = json!({"moves": [
+            {"from": "notiz.md", "to": "notiz.exe"},
+            {"from": "setup.exe", "to": "Programme/setup.exe"}
+        ]});
+        let moved = call_unconfirmed(&f, "move_files", batch).map(|o| o.result).unwrap_or_default();
+        assert_eq!(moved["failed"], json!([{"from": "notiz.md", "code": "not_confirmed"}]));
+        assert_eq!(moved["done"], json!([{"from": "setup.exe", "to": "Programme/setup.exe"}]));
     }
 
     /// Before the call `b/tor` is no place on disk; after its first item it

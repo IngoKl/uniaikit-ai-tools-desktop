@@ -94,12 +94,13 @@ the result) and for how long is in
   ids, a known tool, the contract's argument shapes and every path inside the
   grant. Links (symbolic links and junctions) are never followed while
   listing, searching or copying.
-- A delete, a write onto an existing file and something new that would run by
-  itself always wait for the person's yes in a dialog the core shows, also in
+- A delete, a write onto an existing file, something new that would run by
+  itself and a new program (`.exe`, `.msi`, `.dll` and the like) always wait for the person's yes in a dialog the core shows, also in
   „auto“ mode; the web view cannot answer it. Without a yes the call is
   answered `not_confirmed`.
 - What would run by itself: anything in `.git`, `tasks.json` in `.vscode`, a
-  profile or a module in a PowerShell folder, and a file whose ending Explorer
+  profile or a module in a PowerShell folder, `.Rprofile` and MATLAB's
+  `startup.m`, and a file whose ending Explorer
   never shows (shortcuts such as `.lnk` and `.url`, `.pif` programs). A script
   anywhere else is written without a question
   (`src-tauri/src/folders/tools/autorun.rs`).

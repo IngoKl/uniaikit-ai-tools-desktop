@@ -21,13 +21,13 @@
 //!
 //! **Some calls need the person (BUG-0351).** A delete, a write onto an
 //! existing file, and a write, move or copy to a place where it would run
-//! by itself (`autorun.rs`) run only as `confirmed`: what the person said
+//! by itself or be a new program (`autorun.rs`) run only as `confirmed`: what the person said
 //! yes to in a dialog the core showed ([`destructive`] says which calls
 //! need it). Without that yes a delete is refused whole, and a write that
 //! would replace a file (one that appeared after the check, too) or an item
 //! that would run by itself is refused with `not_confirmed`.
 
-mod autorun;
+pub(super) mod autorun;
 mod ops;
 mod read;
 mod write;
@@ -144,7 +144,8 @@ pub enum Destructive {
     /// `write_file` onto a file that exists.
     Replace(String),
     /// `write_file`, `move_files` or `copy_files` to a place where it would
-    /// run by itself: those targets, as the call names them.
+    /// run by itself, or that makes a new program (`autorun.rs`): those
+    /// targets, as the call names them.
     Autorun(Vec<String>),
 }
 
@@ -177,21 +178,25 @@ pub fn destructive(
                 let new_only = args.get("expected_version").is_some_and(Value::is_null);
                 return (!new_only).then(|| Destructive::Replace(raw.to_owned()));
             }
-            autorun::lands(&grant.root, &path).then(|| Destructive::Autorun(vec![raw.to_owned()]))
+            autorun::needs_yes(&grant.root, &path, None)
+                .then(|| Destructive::Autorun(vec![raw.to_owned()]))
         }
         Tool::MoveFiles | Tool::CopyFiles => {
-            let lands = |to: &str| {
-                segments(to)
-                    .and_then(|parts| resolve(&grant.root, &parts))
-                    .is_ok_and(|path| autorun::lands(&grant.root, &path))
+            let place = |raw: &str| segments(raw).and_then(|parts| resolve(&grant.root, &parts));
+            let asks = |from: Option<&str>, to: &str| {
+                // A folder is no program, whatever its name ends in.
+                let from = from.and_then(|raw| place(raw).ok()).filter(|path| !path.is_dir());
+                place(to).is_ok_and(|to| autorun::needs_yes(&grant.root, &to, from.as_deref()))
             };
             let items: Vec<String> = args
                 .get(transfer_key(tool))?
                 .as_array()?
                 .iter()
-                .filter_map(|item| item.get("to")?.as_str())
-                .filter(|to| lands(to))
-                .map(str::to_owned)
+                .filter_map(|item| {
+                    let to = item.get("to")?.as_str()?;
+                    let from = item.get("from").and_then(Value::as_str);
+                    asks(from, to).then(|| to.to_owned())
+                })
                 .collect();
             (!items.is_empty()).then_some(Destructive::Autorun(items))
         }
@@ -488,6 +493,20 @@ mod tests {
                 json!({"copies": [{"from": "notiz.md", "to": "Rechnung.pdf.lnk"}]})
             ),
             autorun(&["Rechnung.pdf.lnk"])
+        );
+        assert_eq!(
+            asks(Tool::WriteFile, json!({"path": "setup.exe", "content": "x"})),
+            autorun(&["setup.exe"])
+        );
+        assert_eq!(
+            asks(
+                Tool::MoveFiles,
+                json!({"moves": [
+                    {"from": "notiz.md", "to": "notiz.exe"},
+                    {"from": "alt.exe", "to": "Programme/alt.exe"}
+                ]})
+            ),
+            autorun(&["notiz.exe"])
         );
     }
 

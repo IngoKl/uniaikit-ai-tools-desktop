@@ -10,7 +10,7 @@
 //!
 //! Replacing needs the person's confirmation (`confirmed`); without it a
 //! file present at the time of writing is refused with `not_confirmed`. So
-//! is a new file that would run by itself (`autorun.rs`).
+//! is a new file that would run by itself or is a program (`autorun.rs`).
 //!
 //! A new file is created with `create_new`, so it never replaces one that
 //! appeared in between. A replaced file's old content is copied to the
@@ -121,7 +121,7 @@ pub(super) fn write_file(
             return Err(ToolError::not_confirmed());
         }
         (Expected::New | Expected::Any, None) => {
-            autorun::check(root, &path, raw, confirmed)?;
+            autorun::check(root, &path, None, raw, confirmed)?;
             create_new(&path, &content)?;
             true
         }
@@ -303,6 +303,10 @@ mod tests {
         assert_eq!(code_of(refused), Some("not_confirmed"));
         assert!(!f.grant.root.join("PowerShell").join("profile.ps1").exists());
         assert!(call(&f, "write_file", profile).is_ok());
+        let program = json!({"path": "setup.exe", "content": "x"});
+        let refused = call_unconfirmed(&f, "write_file", program);
+        assert_eq!(code_of(refused), Some("not_confirmed"));
+        assert!(!f.grant.root.join("setup.exe").exists());
     }
 
     #[test]
