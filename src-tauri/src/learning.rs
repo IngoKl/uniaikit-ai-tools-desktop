@@ -14,9 +14,13 @@
 //! time, no rule of its own: the toast says the session starts, at the
 //! start the server named.
 //!
-//! A session is toasted once; one whose start passed while the app was
-//! closed is not toasted afterwards. A sign-out in between drops the toast
-//! (the store's epoch moved on).
+//! The wait is measured against the wall clock, at least every [`STEP`], so
+//! a PC that sleeps past the start catches up on waking.
+//!
+//! A session is toasted once; one whose start passed by more than
+//! [`LATE_GRACE`] (the app was closed, the PC asleep) is not toasted
+//! afterwards. A sign-out in between drops the toast (the store's epoch
+//! moved on).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -38,6 +42,10 @@ pub const STATE_PATH: &str = "api/v1/assistants/learning_assistant/";
 pub const OVERVIEW_PATH: &str = "api/v1/assistants/learning_assistant/overview/";
 /// How often the overview is read again while the feature is on.
 pub const INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// The longest the wait sleeps before it reads the wall clock again.
+const STEP: Duration = Duration::from_secs(60);
+/// How long after its start a session is still announced as starting now.
+pub const LATE_GRACE: Duration = Duration::from_secs(2 * 60);
 /// The planned session's label as a toast shows it.
 const LABEL_MAX_CHARS: usize = 80;
 
@@ -227,6 +235,27 @@ pub fn wait_for(
     Some(Duration::from_millis(next.starts_at_ms - now_ms))
 }
 
+/// What the waiting task does at `now_ms`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Sleep(Duration),
+    Toast,
+    /// The start is too long ago to say „beginnt jetzt“.
+    Missed,
+}
+
+/// One look at the wall clock while waiting for `starts_at_ms`.
+pub fn look(starts_at_ms: u64, now_ms: u64) -> Look {
+    if now_ms < starts_at_ms {
+        return Look::Sleep(Duration::from_millis(starts_at_ms - now_ms).min(STEP));
+    }
+    if Duration::from_millis(now_ms - starts_at_ms) <= LATE_GRACE {
+        Look::Toast
+    } else {
+        Look::Missed
+    }
+}
+
 /// The toast at the start, in the person's language.
 pub fn toast_for(session: &PlannedSession, english: bool) -> Toast {
     let (title, body) = match (english, session.label.is_empty()) {
@@ -277,17 +306,26 @@ impl SessionReminder {
         epoch: u64,
         next: Option<PlannedSession>,
     ) {
-        self.reschedule(next, now_ms(), |generation, wait, session| {
+        self.reschedule(next, now_ms(), |generation, _, session| {
             let reminder = self.clone();
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(wait).await;
+                let on_time = loop {
+                    match look(session.starts_at_ms, now_ms()) {
+                        Look::Sleep(wait) => tokio::time::sleep(wait).await,
+                        Look::Toast => break true,
+                        Look::Missed => break false,
+                    }
+                };
                 {
                     let mut state = lock(&reminder.state);
                     if state.generation != generation {
                         return;
                     }
                     state.fired = Some(session.key());
+                }
+                if !on_time {
+                    return;
                 }
                 let Some(store) = app.try_state::<AppStore>() else { return };
                 if store.epoch() != epoch || !store.is_bound() {
@@ -424,6 +462,17 @@ mod tests {
             assert_eq!(parse_timestamp(bad), None, "{bad:?}");
         }
         assert_eq!(parse_timestamp("2026-12-14T09:30:00.123456789Z"), Some(T_MS + 123));
+    }
+
+    #[test]
+    fn a_start_slept_through_is_not_announced() {
+        let minute = 60_000;
+        assert_eq!(look(T_MS, T_MS - 90 * minute), Look::Sleep(Duration::from_secs(60)));
+        assert_eq!(look(T_MS, T_MS - 5_000), Look::Sleep(Duration::from_secs(5)));
+        assert_eq!(look(T_MS, T_MS), Look::Toast);
+        assert_eq!(look(T_MS, T_MS + 2 * minute), Look::Toast);
+        assert_eq!(look(T_MS, T_MS + 2 * minute + 1), Look::Missed);
+        assert_eq!(look(T_MS, T_MS + 4 * 60 * minute), Look::Missed, "opened four hours late");
     }
 
     #[test]
