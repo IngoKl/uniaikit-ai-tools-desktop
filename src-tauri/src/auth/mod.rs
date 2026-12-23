@@ -206,7 +206,11 @@ impl AuthManager {
             Ok(tokens) => Ok(Some(self.accept(tokens).await)),
             Err(TokenError::GrantRejected(code)) => {
                 log::info!("device grant rejected ({code}); signing out locally");
-                self.forget()?;
+                // A token that cannot be deleted is dead all the same; the
+                // person must get to the sign-in, not to that error.
+                if let Err(error) = self.forget() {
+                    log::warn!("the rejected grant could not be deleted: {error}");
+                }
                 Ok(None)
             }
             Err(TokenError::Other(error)) => Err(error),
@@ -264,13 +268,13 @@ impl AuthManager {
         };
         let code = match callback {
             Callback::Code(code) => code,
+            Callback::Error(error) if error == "access_denied" => {
+                return Err(AppError::SignInDeclined)
+            }
             Callback::Error(error) => return Err(AppError::SignInFailed(error)),
         };
 
         let tokens = self.oauth.exchange_code(&code, &redirect_uri, &pkce.verifier).await.map_err(
-            Callback::Error(error) if error == "access_denied" => {
-                return Err(AppError::SignInDeclined)
-            }
             |error| match error {
                 TokenError::GrantRejected(code) => AppError::SignInFailed(code),
                 TokenError::Other(error) => error,
@@ -287,10 +291,6 @@ impl AuthManager {
         Ok(())
     }
 
-    /// Keeps the grant of a finished sign-in. When one was stored already
-    /// (a sign-in over a live session, perhaps of another account), that
-    /// session is forgotten first: the sign-out hook wipes the local store,
-    /// stops the poller and clears the timer and dictation, so nothing of
     /// Ends a sign-in that waits for the browser; it returns
     /// `sign_in_canceled`. Nothing happens when none waits.
     pub fn cancel_sign_in(&self) {
@@ -301,6 +301,10 @@ impl AuthManager {
         *self.sign_in_waits.lock().unwrap_or_else(PoisonError::into_inner) = waits;
     }
 
+    /// Keeps the grant of a finished sign-in. When one was stored already
+    /// (a sign-in over a live session, perhaps of another account), that
+    /// session is forgotten first: the sign-out hook wipes the local store,
+    /// stops the poller and clears the timer and dictation, so nothing of
     /// it carries over to the new one. Returns the replaced refresh token.
     async fn accept_sign_in(&self, tokens: TokenResponse) -> Option<String> {
         let previous = self.refresh_token().ok().flatten();
@@ -317,21 +321,22 @@ impl AuthManager {
     }
 
     /// Forgets the grant locally, then revokes it on the server (best
-    /// effort). The grant is revoked even when the Credential Manager
-    /// cannot delete the stored token, so a token left behind is dead on
-    /// the server and the next start is signed out; that error is returned
-    /// after the revoke.
+    /// effort). Neither depends on the Credential Manager: a stored token
+    /// that cannot be read is deleted all the same, and one that cannot be
+    /// deleted is dead on the server, so the next start is signed out
+    /// either way. Its error is returned at the end.
     pub async fn sign_out(&self) -> AppResult<()> {
         let _gate = self.refresh_gate.lock().await;
-        let refresh_token = self.refresh_token()?;
+        let loaded = self.refresh_token();
         let forgotten = self.forget();
-        if let Some(token) = refresh_token {
-            self.oauth.revoke(&token).await;
+        if let Ok(Some(token)) = &loaded {
+            self.oauth.revoke(token).await;
         }
-        if let Err(error) = &forgotten {
-            log::warn!("the stored grant could not be deleted on sign-out: {error}");
+        let result = loaded.and(forgotten);
+        if let Err(error) = &result {
+            log::warn!("the credential store failed on sign-out: {error}");
         }
-        forgotten
+        result
     }
 }
 
@@ -463,6 +468,68 @@ mod tests {
         Ok(())
     }
 
+    /// A store that cannot be read, but still deletes.
+    #[derive(Default)]
+    struct UnreadableStore {
+        deletes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl RefreshTokenStore for UnreadableStore {
+        fn load(&self) -> AppResult<Option<String>> {
+            Err(AppError::CredentialStore("read refused".into()))
+        }
+        fn save(&self, _token: &str) -> AppResult<()> {
+            Ok(())
+        }
+        fn delete(&self) -> AppResult<()> {
+            self.deletes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn signing_out_forgets_a_token_that_cannot_be_read() -> AppResult<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let store = UnreadableStore::default();
+        let deletes = store.deletes.clone();
+        let manager = manager_with(store)?;
+        manager.set_cached(Some(CachedToken::new("a1".into(), 900, Instant::now())));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        manager.on_signed_out(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+
+        let result = manager.sign_out().await;
+
+        assert!(matches!(result, Err(AppError::CredentialStore(_))));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(manager.cached().is_none());
+        assert_eq!(deletes.load(Ordering::SeqCst), 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_rejected_grant_leads_to_the_sign_in_even_when_it_cannot_be_deleted() -> AppResult<()>
+    {
+        let port = crate::http::test_server::serve_once(
+            "HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\nconnection: close",
+            vec![br#"{"error":"invalid_grant"}"#.to_vec()],
+        )
+        .await;
+        let platform =
+            Url::parse(&format!("http://127.0.0.1:{port}")).unwrap_or_else(|_| unreachable!());
+        let store = UndeletableStore::default();
+        store.save("r1")?;
+        let manager =
+            AuthManager::new(platform, "desktop/0.0.0 (test; caps=)".into(), Box::new(store))?;
+
+        assert_eq!(manager.access_token().await?, None);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn signing_in_over_a_live_session_forgets_it_first() -> AppResult<()> {
         use std::sync::atomic::{AtomicUsize, Ordering};
@@ -589,11 +656,6 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn device_name_is_never_empty() {
-        assert!(!device_name().is_empty());
-    }
-}
     /// No browser on this PC: ends a sign-in before its wait.
     fn no_browser(_: &Url) -> AppResult<()> {
         Err(AppError::BrowserUnavailable("none installed".into()))
@@ -660,3 +722,8 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn device_name_is_never_empty() {
+        assert!(!device_name().is_empty());
+    }
+}
