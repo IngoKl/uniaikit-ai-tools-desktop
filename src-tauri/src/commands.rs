@@ -204,8 +204,9 @@ pub fn notices_open(app: AppHandle) -> AppResult<()> {
         .path()
         .resolve("THIRD_PARTY_NOTICES.txt", BaseDirectory::Resource)
         .map_err(|e| AppError::Internal(e.to_string()))?;
+    // The resource directory is a `\\?\` path, which the shell does not open.
     app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
+        .open_path(dunce::simplified(&path).to_string_lossy(), None::<&str>)
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 

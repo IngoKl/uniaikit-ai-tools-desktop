@@ -6291,6 +6291,7 @@ dependencies = [
  "clipboard-win",
  "cpal",
  "device_query",
+ "dunce",
  "enigo",
  "fs4",
  "image",

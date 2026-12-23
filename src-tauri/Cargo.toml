@@ -43,6 +43,8 @@ thiserror = "2"
 # The loopback sign-in listener (`net`, `io-util`, `time`) and the gates (`sync`).
 tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
 url = "2"
+# The shell opens no `\\?\` paths, which Tauri's resource directory has.
+dunce = "1"
 sha2 = "0.10"
 base64 = "0.22"
 rand = "0.9"
