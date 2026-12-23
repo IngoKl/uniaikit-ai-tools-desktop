@@ -518,6 +518,10 @@ impl Dictation {
         if let Err(code) = self.apply(app) {
             log::info!("the dictation button is not active: {}", code.as_str());
         }
+        // Closing the field is a new attempt; the settings show its outcome.
+        if !capturing {
+            let _ = app.emit_to(tray::MAIN_WINDOW, STATE_EVENT, self.state(app));
+        }
     }
 
     pub fn microphones() -> Vec<Microphone> {

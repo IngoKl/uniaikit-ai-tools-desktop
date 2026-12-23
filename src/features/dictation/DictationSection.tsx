@@ -173,9 +173,11 @@ export function DictationSection({ state }: DictationSectionProps) {
           {t("dictation.enableHint")}
         </Caption1>
         {settings.enabled && state.bindingError !== undefined && (
-          <Text role="alert">
-            {dictationErrorMessage(t, { code: state.bindingError, message: "" })}
-          </Text>
+          <MessageBar intent="warning" layout="multiline" role="alert">
+            <MessageBarBody>
+              {dictationErrorMessage(t, { code: state.bindingError, message: "" })}
+            </MessageBarBody>
+          </MessageBar>
         )}
         {settings.enabled && state.bindingError === undefined && (
           <Body1 role="status">
