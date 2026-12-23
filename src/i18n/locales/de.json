@@ -92,6 +92,7 @@
     "required": "Pflichtfeld",
     "choose": "Bitte wählen",
     "run": "Ausführen",
+    "runShortcut": "{{label}} (Strg+Eingabe)",
     "cancel": "Abbrechen",
     "stop": "Stopp",
     "needInput": "Gib einen Text ein oder wähle eine Datei aus.",

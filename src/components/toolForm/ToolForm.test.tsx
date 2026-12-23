@@ -156,6 +156,34 @@ describe("running a tool", () => {
     await waitFor(() => expect(runs.stops).toBe(1));
   });
 
+  it("runs once per Strg+Eingabe, from the text as from a field, and never beside a run", async () => {
+    const { user, text, sent } = await openTool(EVENT_FIELDS);
+    const runs = holdRuns();
+    await user.type(text, "{Control>}{Enter}{/Control}");
+    await screen.findByRole("button", { name: "Stopp" });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(text).toHaveValue("Treffen mit der Fachschaft");
+
+    await user.type(text, "{Control>}{Enter}{/Control}");
+    runs.end();
+    await expectResult();
+    expect(sent).toHaveLength(1);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Titel des Termins" }),
+      "Projekttreffen{Control>}{Enter}{/Control}",
+    );
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ event_title: "Projekttreffen" });
+  });
+
+  it("does not run on Strg+Eingabe while a word is being composed", async () => {
+    const { text, sent } = await openTool([]);
+    fireEvent.keyDown(text, { key: "Enter", ctrlKey: true, isComposing: true });
+    expect(screen.queryByRole("button", { name: "Stopp" })).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   it("does not start again when a double-click on Stopp meets the end of the run", async () => {
     const { user, sent } = await openTool([]);
     await user.click(screen.getByRole("button", { name: "Ausführen" }));

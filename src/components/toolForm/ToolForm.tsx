@@ -19,7 +19,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { PlayRegular, StopRegular } from "@fluentui/react-icons";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Field, Tool } from "@/api/types";
 import { formatBytes } from "@/lib/format";
@@ -144,8 +144,17 @@ export function ToolForm({
     onRun(draft);
   };
 
+  // Strg+Eingabe runs the tool from every field of the form, as on the web.
+  const runByKey = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    if (event.nativeEvent.isComposing || event.repeat || running || runBlocked) return;
+    event.preventDefault();
+    event.currentTarget.requestSubmit();
+  };
+  const runText = runLabel ?? t("form.run");
+
   return (
-    <form className={styles.form} onSubmit={submit} noValidate>
+    <form className={styles.form} onSubmit={submit} onKeyDown={runByKey} noValidate>
       {tool.accepts.text && !fieldsOnly && (
         <FluentField label={t("form.text")}>
           <Textarea
@@ -232,8 +241,10 @@ export function ToolForm({
               if (event.detail > 1) event.preventDefault();
             }}
             disabledFocusable={runBlocked}
+            aria-keyshortcuts="Control+Enter"
+            title={t("form.runShortcut", { label: runText })}
           >
-            {runLabel ?? t("form.run")}
+            {runText}
           </Button>
         )}
       </div>

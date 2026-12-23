@@ -92,6 +92,7 @@
     "required": "Required",
     "choose": "Please select",
     "run": "Run",
+    "runShortcut": "{{label}} (Ctrl+Enter)",
     "cancel": "Cancel",
     "stop": "Stop",
     "needInput": "Enter some text or choose a file.",
