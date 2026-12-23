@@ -76,7 +76,7 @@ describe("Nachrichten", () => {
     const heading = await screen.findByRole("heading", { level: 1, name: "Wartung am Samstag" });
     await waitFor(() => expect(heading).toHaveFocus());
     // The body is Markdown, rendered as untrusted text: its link goes through the bridge.
-    expect(screen.getByRole("link", { name: "Mehr dazu" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Mehr dazu (status.example.org)" })).toBeVisible();
     await waitFor(async () => expect(await events.unreadCount()).toBe(2));
     expect(patches).toHaveLength(1);
     mockServer.events.removeAllListeners();

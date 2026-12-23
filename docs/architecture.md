@@ -895,7 +895,10 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
 - All platform HTTP goes through the core's HTTP permission, scoped to the
   one instance. The CSP forbids remote scripts and frames.
 - Model output is untrusted: rendered without raw HTML or remote images;
-  links open only for http(s)/mailto, through the core.
+  links open only for http(s)/mailto, through the core. A link shows where it
+  leads before it is opened, because opening it sends the whole address,
+  which the model wrote, and the web view has no status bar: the host follows
+  a text that is not the address itself, the tooltip shows all of it.
 - The app reads only files the person picks or drops, and writes only where
   the person pointed in a save dialog (a one-time token, never a path from
   the web view). The text editor is the one exception, described above.

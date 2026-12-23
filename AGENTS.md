@@ -59,7 +59,8 @@ is listed in [docs/development.md](docs/development.md#scripts).
   device.
 - **UI never imports `@tauri-apps/*`** outside `src/platform/`.
 - **Untrusted output:** model text renders only through `MarkdownView` (no
-  raw HTML, no remote images, links only http(s)/mailto via the bridge).
+  raw HTML, no remote images, links only http(s)/mailto via the bridge and
+  with their host shown).
 - **Strings** go in `src/i18n/locales/de.json` and `en.json`, with the same
   keys and placeholders (`src/i18n/locales.test.ts`). Wording rules:
   [.claude/rules/i18n.md](.claude/rules/i18n.md).
