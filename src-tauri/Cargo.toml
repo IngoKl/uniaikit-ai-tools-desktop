@@ -28,7 +28,10 @@ tar = "0.4"
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-http = "2"
+# All HTTP to the platform, the web view's and the core's (`http.rs`). It
+# trusts Windows' certificate store beside the built-in Mozilla roots, so an
+# instance behind an institution's own CA or its TLS inspection is reachable.
+tauri-plugin-http = { version = "2", features = ["rustls-tls-native-roots"] }
 # Windows toasts, raised from Rust only (the web view gets no `notification:*`).
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"

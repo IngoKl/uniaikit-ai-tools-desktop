@@ -8,7 +8,9 @@
 //!
 //! The clients never follow redirects: the core keeps talking to the
 //! address it checked, and a bearer token is never carried to another place.
-//! Plain `http://` is refused for an `https://` instance.
+//! Plain `http://` is refused for an `https://` instance. A certificate is
+//! trusted when it leads to a Mozilla root or to one in Windows' certificate
+//! store, where an institution keeps its own (`Cargo.toml`).
 //!
 //! Never log a URL with its query or a body: they can hold codes or tokens
 //! (`reqwest::Error::without_url`).
@@ -271,6 +273,17 @@ mod tests {
             header,
             format!("desktop/1.2.3 ({}; caps=local_folders,computer_use)", os_description())
         );
+    }
+
+    /// Compiles only while both root stores are linked in: losing Windows'
+    /// would cut off an instance behind an institution's own CA.
+    #[test]
+    fn trusts_the_windows_store_beside_the_mozilla_roots() {
+        let both = reqwest::Client::builder()
+            .tls_built_in_native_certs(true)
+            .tls_built_in_webpki_certs(true)
+            .build();
+        assert!(both.is_ok());
     }
 
     #[test]

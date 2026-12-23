@@ -76,7 +76,9 @@ how it may change are in [AGENTS.md](../AGENTS.md#rules).
 UniAiKit runs at many institutions; the app talks to **one instance at a
 time**. At first start the person enters an address; the core checks it
 with `GET /api/v1/client/config/` (no redirects followed) and keeps it in
-`instance.json`. `https://` is required except for `localhost`.
+`instance.json`. `https://` is required except for `localhost`. Its
+certificate may lead to a Mozilla root or to one in Windows' certificate
+store, so an institution's own CA or TLS inspection works as in the browser.
 
 - Switching signs out and **restarts the app**: the web view's HTTP
   permission is scoped to one instance at startup and cannot be narrowed
