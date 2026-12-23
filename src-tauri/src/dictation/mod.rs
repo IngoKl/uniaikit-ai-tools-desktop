@@ -58,7 +58,7 @@ use binding::{Action, PressLogic, Trigger, MIN_HOLD};
 use capture::{Microphone, Recording};
 use catalog::{CatalogModel, DictationConfig};
 use engine::{Benchmark, EngineWorker, SpeechEngine};
-use hotkey::Hotkeys;
+use hotkey::{Hotkeys, Refused};
 use models::{ModelManager, ModelState, ModelStatus};
 use overlay::OverlayState;
 use paste::PasteOutcome;
@@ -425,8 +425,8 @@ impl Dictation {
             // creation there can dead-lock on Windows).
             overlay::prepare(app);
         }
-        if let Err(code) = self.apply(app) {
-            log::info!("the dictation button is not active: {}", code.as_str());
+        if let Err(refused) = self.apply(app) {
+            log::info!("the dictation button is not active: {}", refused.code.as_str());
         }
         let _ = app.emit_to(tray::MAIN_WINDOW, STATE_EVENT, self.state(app));
     }
@@ -450,9 +450,9 @@ impl Dictation {
 
     /// Watches the bound button when [`Self::wants_button`], else nothing,
     /// and keeps the outcome for the settings.
-    fn apply(&self, app: &AppHandle) -> Result<(), DictationCode> {
+    fn apply(&self, app: &AppHandle) -> Result<(), Refused> {
         let result = self.watch_button(app);
-        self.note_button(result);
+        self.note_button(result.as_ref().copied().map_err(|refused| refused.code));
         result
     }
 
@@ -460,7 +460,7 @@ impl Dictation {
         *lock(&self.0.button_error) = result.err();
     }
 
-    fn watch_button(&self, app: &AppHandle) -> Result<(), DictationCode> {
+    fn watch_button(&self, app: &AppHandle) -> Result<(), Refused> {
         if !self.wants_button(store(app).is_some()) {
             self.0.hotkeys.deactivate(app);
             return Ok(());
@@ -484,8 +484,11 @@ impl Dictation {
         self.0.hotkeys.activate(app, watched)
     }
 
-    /// Saves new settings. A button that cannot be watched (taken by another
-    /// app) is refused and the old settings stay.
+    /// Saves new settings. A newly chosen button that cannot be watched
+    /// (taken by another app) is refused and the old settings stay, and so is
+    /// turning dictation on with one. A button that was already set never
+    /// holds up the other settings: they are saved, and the state says why
+    /// it is not watched.
     pub fn set_settings(
         &self,
         app: &AppHandle,
@@ -495,10 +498,13 @@ impl Dictation {
         let store = store(app).ok_or(DictationCode::NotConfigured)?;
         let old = std::mem::replace(&mut *lock(&self.0.settings), new.clone());
         let microphone_changed = old.microphone != new.microphone;
-        if let Err(code) = self.apply(app) {
-            *lock(&self.0.settings) = old;
-            let _ = self.apply(app);
-            return Err(code.into());
+        if let Err(refused) = self.apply(app) {
+            if old.asks_anew_for(&refused.binding) {
+                *lock(&self.0.settings) = old;
+                let _ = self.apply(app);
+                return Err(refused.code.into());
+            }
+            log::info!("the dictation button is not active: {}", refused.code.as_str());
         }
         if new.enabled && self.config().is_some() {
             overlay::prepare(app);
@@ -515,8 +521,8 @@ impl Dictation {
     /// so pressing the current button records it instead of dictating.
     pub fn set_capturing(&self, app: &AppHandle, capturing: bool) {
         *lock(&self.0.capturing) = capturing;
-        if let Err(code) = self.apply(app) {
-            log::info!("the dictation button is not active: {}", code.as_str());
+        if let Err(refused) = self.apply(app) {
+            log::info!("the dictation button is not active: {}", refused.code.as_str());
         }
         // Closing the field is a new attempt; the settings show its outcome.
         if !capturing {

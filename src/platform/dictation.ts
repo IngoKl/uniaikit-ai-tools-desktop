@@ -180,7 +180,11 @@ export interface DictationBridge {
    */
   refreshConfig(): Promise<DictationState>;
   state(): Promise<DictationState>;
-  /** Saves settings; refuses a button another app holds (`shortcut_taken`). */
+  /**
+   * Saves settings; refuses a newly chosen button another app holds, and
+   * turning dictation on with one (`shortcut_taken`). One already set shows
+   * as `bindingError` and does not hold up the other settings.
+   */
   setSettings(settings: DictationSettings): Promise<DictationState>;
   /** The capture field opened or closed: the current button rests meanwhile. */
   capture(active: boolean): Promise<void>;

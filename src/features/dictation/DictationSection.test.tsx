@@ -249,6 +249,41 @@ describe("Einstellungen › Diktieren", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("saves every other setting while another program holds the button", async () => {
+    const user = userEvent.setup();
+    const takenShortcuts: string[] = [];
+    const { dictation } = await renderSection({ takenShortcuts });
+    const { settings } = await dictation.state();
+    await dictation.setSettings({
+      ...settings,
+      enabled: true,
+      binding: { kind: "shortcut", value: "Ctrl+Alt+D" },
+    });
+    takenShortcuts.push("Ctrl+Alt+D");
+    act(() => dictation.setPlatformConfig(CONFIG));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/schon ein anderes Programm/);
+
+    await user.click(screen.getByRole("combobox", { name: /Mikrofon/ }));
+    await user.click(await screen.findByRole("option", { name: "Headset (USB)" }));
+    await waitFor(async () =>
+      expect((await dictation.state()).settings.microphone).toBe("wasapi:headset"),
+    );
+    // The reason stays, once: as the state of the button, not as a refused change.
+    expect(await screen.findByRole("alert")).toHaveTextContent(/schon ein anderes Programm/);
+
+    const toggle = screen.getByRole("switch", { name: "Diktieren einschalten" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await waitFor(async () => expect((await dictation.state()).settings.enabled).toBe(false));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+
+    // Turning it on asks for the button again.
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    expect(await screen.findAllByText(/schon ein anderes Programm/)).not.toHaveLength(0);
+    expect((await dictation.state()).settings.enabled).toBe(false);
+  });
+
   it("keeps cleanup off while the instance does not offer it", async () => {
     await renderSection();
     expect(screen.getByRole("switch", { name: "Text von UniAiKit glätten lassen" })).toBeDisabled();

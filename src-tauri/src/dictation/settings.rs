@@ -66,6 +66,13 @@ impl DictationSettings {
         self.model_id = self.model_id.filter(|id| !id.is_empty() && id.len() <= 128);
         Ok(self)
     }
+
+    /// Whether a change from these settings is what asks for `binding`: it
+    /// was not one of the buttons, or dictation was off.
+    pub fn asks_anew_for(&self, binding: &Binding) -> bool {
+        !self.enabled
+            || (self.binding != *binding && self.cleanup_binding.as_ref() != Some(binding))
+    }
 }
 
 /// Where settings are kept; the local store in the app, memory in tests.
@@ -176,6 +183,24 @@ mod tests {
             serde_json::from_value(serde_json::json!({"overlayPosition": "top_right"}))
                 .unwrap_or_default();
         assert_eq!(top.overlay_position, OverlayPosition::TopRight);
+    }
+
+    #[test]
+    fn only_a_new_button_or_turning_on_asks_for_it() {
+        let taken = Binding::Shortcut("Ctrl+Alt+D".into());
+        let second = Binding::Shortcut("Ctrl+Alt+G".into());
+        let on = DictationSettings {
+            enabled: true,
+            binding: taken.clone(),
+            cleanup_binding: Some(second.clone()),
+            ..DictationSettings::default()
+        };
+        // Any other field changes while one of the set buttons is taken.
+        assert!(!on.asks_anew_for(&taken));
+        assert!(!on.asks_anew_for(&second));
+        assert!(on.asks_anew_for(&Binding::LoneKey(LoneKey::RightAlt)), "a new button");
+        let off = DictationSettings { enabled: false, ..on };
+        assert!(off.asks_anew_for(&taken), "turning dictation on");
     }
 
     #[test]

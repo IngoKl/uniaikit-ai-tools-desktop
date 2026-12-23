@@ -27,6 +27,13 @@ const POLL_EVERY: Duration = Duration::from_millis(15);
 /// Called with every press and release of the bound button.
 pub type OnTrigger = Arc<dyn Fn(Trigger) + Send + Sync>;
 
+/// A button that cannot be watched, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub binding: Binding,
+    pub code: DictationCode,
+}
+
 enum Active {
     Shortcut(Shortcut),
     Poller(Arc<AtomicBool>),
@@ -46,7 +53,7 @@ impl Hotkeys {
         &self,
         app: &AppHandle<R>,
         bindings: Vec<(Binding, OnTrigger)>,
-    ) -> Result<(), DictationCode> {
+    ) -> Result<(), Refused> {
         self.deactivate(app);
         let mut started = Vec::new();
         for (binding, on) in bindings {
@@ -56,7 +63,7 @@ impl Hotkeys {
                     for active in started {
                         stop(app, active);
                     }
-                    return Err(code);
+                    return Err(Refused { binding, code });
                 }
             }
         }

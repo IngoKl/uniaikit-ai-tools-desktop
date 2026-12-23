@@ -24,7 +24,7 @@ import { checkBinding } from "./dictationBinding";
 
 export interface FakeDictationOptions {
   microphones?: Microphone[];
-  /** Combos another app "holds": saving one answers `shortcut_taken`. */
+  /** Combos another app "holds": choosing one answers `shortcut_taken`. */
   takenShortcuts?: string[];
   /** Milliseconds between download steps; 0 in tests. */
   stepMs?: number;
@@ -113,9 +113,20 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
       };
     });
 
+  /** The first button of `of` another app holds, as `watch_button` in the core finds it. */
+  const takenButton = (of: DictationSettings): string | undefined => {
+    if (config === null || !of.enabled || capturing) return undefined;
+    const cleanup = config.cleanup.available && config.cleanup.tool_id !== "";
+    return [of.binding, cleanup ? of.cleanupBinding : null]
+      .flatMap((button) => (button?.kind === "shortcut" ? [button.value] : []))
+      .find((combo) => options.takenShortcuts?.includes(combo));
+  };
+
   const state = (): DictationState => ({
     configured: config !== null,
-    active: config !== null && settings.enabled && !capturing,
+    active:
+      config !== null && settings.enabled && !capturing && takenButton(settings) === undefined,
+    ...(takenButton(settings) !== undefined && { bindingError: "shortcut_taken" }),
     settings,
     models: models(),
     serverAvailable: config?.server.available === true && config.server.tool_id !== "",
@@ -140,13 +151,6 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
     setSettings: async (next) => {
       const check = checkBinding(next.binding);
       if (!check.ok) throw bridgeError(check.code);
-      if (
-        next.enabled &&
-        check.binding.kind === "shortcut" &&
-        options.takenShortcuts?.includes(check.binding.value)
-      ) {
-        throw bridgeError("shortcut_taken");
-      }
       let cleanupBinding = null;
       if (next.cleanupBinding !== null) {
         const second = checkBinding(next.cleanupBinding);
@@ -157,7 +161,14 @@ export function createFakeDictation(options: FakeDictationOptions = {}): FakeDic
         }
         cleanupBinding = second.binding;
       }
-      settings = { ...next, binding: check.binding, cleanupBinding };
+      const checked = { ...next, binding: check.binding, cleanupBinding };
+      const taken = takenButton(checked);
+      // `asks_anew_for` in the core: a button already set holds nothing up.
+      const known = [settings.binding, settings.cleanupBinding].some(
+        (button) => button?.kind === "shortcut" && button.value === taken,
+      );
+      if (taken !== undefined && !(settings.enabled && known)) throw bridgeError("shortcut_taken");
+      settings = checked;
       return state();
     },
     capture: async (active) => {
