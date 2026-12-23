@@ -84,6 +84,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use change::{LastSent, Sent};
+use guard::Front;
 
 use crate::folders::ToolError;
 
@@ -95,6 +96,9 @@ pub struct Ticket {
     pub cursor: Option<(i32, i32)>,
     /// What the platform last received in this run.
     pub last: Option<Sent>,
+    /// The window in front when the platform last got an answer: the one the
+    /// model knows of.
+    pub front: Option<Front>,
 }
 
 #[derive(Default)]
@@ -103,6 +107,7 @@ struct Run {
     anchor: (i32, i32),
     cursor: Option<(i32, i32)>,
     last: LastSent,
+    front: Option<Front>,
 }
 
 /// Managed state: the current run, the stop flag and the mask for the agent's
@@ -153,7 +158,21 @@ impl ScreenAgent {
         if fresh_hands {
             run.cursor = None;
         }
-        Ok(Ticket { anchor: run.anchor, cursor: run.cursor, last: run.last.get(run_id).cloned() })
+        Ok(Ticket {
+            anchor: run.anchor,
+            cursor: run.cursor,
+            last: run.last.get(run_id).cloned(),
+            front: run.front.clone(),
+        })
+    }
+
+    /// Remembers the window that was in front when the platform got an
+    /// answer, whether or not a new frame went with it.
+    pub fn saw(&self, run_id: &str, front: Option<Front>) {
+        let mut run = self.run.lock().unwrap_or_else(PoisonError::into_inner);
+        if run.id.as_deref() == Some(run_id) {
+            run.front = front;
+        }
     }
 
     /// Remembers the outcome of a call: the frame the platform now has (if
@@ -230,6 +249,17 @@ mod tests {
         agent.commit("r1", Some(sent()), Some((3, 3)));
         let next = agent.begin("r2", || (2, 2), false).ok();
         assert!(next.is_some_and(|t| t.last.is_none() && t.cursor.is_none() && t.anchor == (2, 2)));
+    }
+
+    #[test]
+    fn the_window_the_platform_last_heard_of_is_kept_for_its_run() {
+        let agent = ScreenAgent::default();
+        agent.begin("r1", || (1, 1), false).ok();
+        let front = Front { window: "HWND(1)".into(), process: 7 };
+        agent.saw("r1", Some(front.clone()));
+        agent.saw("r0", None);
+        assert!(agent.begin("r1", || (1, 1), true).is_ok_and(|t| t.front == Some(front)));
+        assert!(agent.begin("r2", || (1, 1), false).is_ok_and(|t| t.front.is_none()));
     }
 
     #[test]

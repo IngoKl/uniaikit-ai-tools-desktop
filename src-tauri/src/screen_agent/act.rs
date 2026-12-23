@@ -17,7 +17,10 @@
 //! 4. On a blocking thread, a batch the person just confirmed first waits
 //!    until their hands are off the mouse and keyboard
 //!    ([`guard::UserWatch::wait_for_rest`]): answering in the pill is no
-//!    takeover. Then [`run_batch`]: a sensitive foreground window
+//!    takeover. It runs only while the window that was in front at the last
+//!    answer still is ([`window_check`]): the yes was for what the model saw.
+//!    Otherwise, or when the window is unknown, nothing runs and the answer is
+//!    `app_changed`. Then [`run_batch`]: a sensitive foreground window
 //!    ends the call before anything is captured, and is looked for again
 //!    between actions and once more on the settled frame before it is
 //!    encoded; each action runs between two guard checks (stop, Esc Esc,
@@ -61,7 +64,7 @@ use super::aim;
 use super::capture::{self, encode_jpeg};
 use super::change::{self, differs, Captured, Clock, RealClock, Sent};
 use super::controls::{self, Controls, FrameControl};
-use super::guard::{self, UserWatch};
+use super::guard::{self, Front, UserWatch};
 use super::ink::{InkOp, InkTarget};
 use super::input::{self, Driver, Pointer, PAUSE_BETWEEN};
 use super::keys;
@@ -108,6 +111,8 @@ struct Reply {
     sent: Option<Sent>,
     /// The foreground window's executable after the screen settled.
     app: Option<String>,
+    /// The window in front after the screen settled.
+    front: Option<Front>,
     /// Where the call's time went on this PC.
     timing: Timing,
     /// The named controls in the frame (`controls.rs`); only with a frame.
@@ -135,12 +140,22 @@ impl Timing {
     }
 }
 
+/// The window the model knew when it asked for a confirmation; `None` when
+/// that is unknown.
+#[derive(Clone, Debug)]
+struct Asked(Option<Front>);
+
 /// What [`run_batch`] needs from the PC; the real one is [`Live`].
 trait Machine {
     /// Whether a sensitive window is in front.
     fn sensitive(&self) -> bool;
     /// The foreground window's executable (`guard::foreground_app`), if known.
     fn foreground_app(&self) -> Option<String>;
+    /// The window in front (`guard::front_window`), if known.
+    fn front_window(&self) -> Option<Front>;
+    /// For a batch the person confirmed: the window the model knew when it
+    /// asked (empty when that is unknown).
+    fn confirmed_on(&self) -> Option<Asked>;
     fn capture(&mut self) -> Result<Captured, ToolError>;
     /// `Err` when the person stopped the agent or took over.
     fn check_user(&mut self) -> Result<(), ToolError>;
@@ -181,6 +196,7 @@ fn batch(
     expect_app: Option<&str>,
 ) -> Result<Reply, ToolError> {
     sensitive_check(machine)?;
+    window_check(machine, steps)?;
     let check_expected = |machine: &mut _| match expect_app {
         Some(expected) => app_check(machine, expected),
         None => Ok(()),
@@ -240,6 +256,7 @@ fn batch(
     // Stopped meanwhile: the frame stays here.
     machine.check_stop()?;
     let app = machine.foreground_app();
+    let front = machine.front_window();
     let changed = last.is_none_or(|sent| differs(&sent.fingerprint, &frame.fingerprint));
     if !changed {
         return Ok(Reply {
@@ -249,6 +266,7 @@ fn batch(
             jpeg: None,
             sent: None,
             app,
+            front,
             timing,
             controls: Vec::new(),
         });
@@ -265,6 +283,7 @@ fn batch(
         jpeg: Some(jpeg),
         sent: Some(Sent { fingerprint: frame.fingerprint, geometry: frame.geometry }),
         app,
+        front,
         timing,
         controls,
     })
@@ -287,6 +306,21 @@ fn app_checks(steps: &[Step]) -> Vec<bool> {
                 || (!clicked && matches!(step, Step::Keys(_) | Step::Type(_)))
         })
         .collect()
+}
+
+/// A confirmed batch with real input starts only in the window the person
+/// was asked about: they may have switched to another one before saying yes,
+/// and the keys and clicks would land there. The platform looks again.
+fn window_check(machine: &impl Machine, steps: &[Step]) -> Result<(), ToolError> {
+    let acts = steps.iter().any(|step| !step.is_ink() && !matches!(step, Step::Wait(_)));
+    let Some(seen) = machine.confirmed_on().filter(|_| acts) else { return Ok(()) };
+    if seen.0.is_some() && seen.0 == machine.front_window() {
+        return Ok(());
+    }
+    Err(ToolError::new(
+        ToolCode::AppChanged,
+        "another window is in front than when the person was asked; nothing was done",
+    ))
 }
 
 /// Whether the program in front is the one the platform expects. An
@@ -340,6 +374,7 @@ struct Live {
     pill: Option<Box<dyn Cover + Send>>,
     /// Whether this batch's first mark already replaced the old ink.
     replaced: bool,
+    confirmed_on: Option<Asked>,
 }
 
 impl Machine for Live {
@@ -349,6 +384,14 @@ impl Machine for Live {
 
     fn foreground_app(&self) -> Option<String> {
         pane::refine_app(guard::foreground_app(), &pane::Uia)
+    }
+
+    fn front_window(&self) -> Option<Front> {
+        guard::front_window()
+    }
+
+    fn confirmed_on(&self) -> Option<Asked> {
+        self.confirmed_on.clone()
     }
 
     fn capture(&mut self) -> Result<Captured, ToolError> {
@@ -479,14 +522,14 @@ pub async fn execute(
     if !upload::is_plain_id(&request.run_id) || !upload::is_plain_id(&request.call_id) {
         return Ok(outcome(false, Some(ToolCode::BadArguments.as_str())));
     }
-    let (answer, sent, cursor) =
+    let (answer, sent, cursor, front) =
         match run(agent, &request, anchor, pointer, Arc::clone(&ink), pill).await? {
-            Ok((output, sent, cursor)) => (Answer::Ok(output), sent, cursor),
+            Ok((output, sent, cursor, front)) => (Answer::Ok(output), sent, cursor, Some(front)),
             Err((error, cursor)) => {
                 if removes_ink(error.code) {
                     ink.clear();
                 }
-                (Answer::Error(error), None, cursor)
+                (Answer::Error(error), None, cursor, None)
             }
         };
     let (ok, code) = match &answer {
@@ -505,6 +548,9 @@ pub async fn execute(
     Ok(match posted {
         Ok(()) => {
             agent.commit(&request.run_id, sent, cursor);
+            if let Some(front) = front {
+                agent.saw(&request.run_id, front);
+            }
             LocalToolOutcome { ok, code, path: None }
         }
         Err(upload_code) => {
@@ -525,7 +571,7 @@ fn outcome(ok: bool, code: Option<&str>) -> LocalToolOutcome {
 }
 
 type Cursor = Option<(i32, i32)>;
-type Ran = Result<(ToolOutput, Option<Sent>, Cursor), (ToolError, Cursor)>;
+type Ran = Result<(ToolOutput, Option<Sent>, Cursor, Option<Front>), (ToolError, Cursor)>;
 
 async fn run(
     agent: &ScreenAgent,
@@ -570,6 +616,7 @@ async fn run(
             ink,
             pill,
             replaced: false,
+            confirmed_on: confirmed.then_some(Asked(ticket.front)),
         };
         // The person just answered in the pill: their hand is still on the
         // mouse or on Ctrl+Alt+Y. That is no takeover; wait until it is off.
@@ -609,7 +656,7 @@ async fn run(
                 file: reply.jpeg.map(|bytes| (FRAME_NAME.to_owned(), bytes)),
                 path: None,
             };
-            Ok((output, reply.sent, cursor))
+            Ok((output, reply.sent, cursor, reply.front))
         }
         Err(error) => Err((error, cursor)),
     })
@@ -641,6 +688,8 @@ mod tests {
         /// `check_user` fails on this call (1-based).
         user_leaves_at: Option<usize>,
         checks: usize,
+        front: Option<Front>,
+        confirmed_on: Option<Asked>,
         /// The person presses Stopp after this many captures.
         stop_after_captures: Option<usize>,
         capture_fails: bool,
@@ -660,6 +709,8 @@ mod tests {
                 user_leaves_at: None,
                 checks: 0,
                 stop_after_captures: None,
+                front: Some(window(1)),
+                confirmed_on: None,
                 capture_fails: false,
             }
         }
@@ -683,6 +734,12 @@ mod tests {
         }
         fn foreground_app(&self) -> Option<String> {
             self.app.clone()
+        }
+        fn front_window(&self) -> Option<Front> {
+            self.front.clone()
+        }
+        fn confirmed_on(&self) -> Option<Asked> {
+            self.confirmed_on.clone()
         }
         fn capture(&mut self) -> Result<Captured, ToolError> {
             self.log.borrow_mut().push("capture".into());
@@ -736,6 +793,10 @@ mod tests {
             }];
             controls::in_frame(&found, geometry)
         }
+    }
+
+    fn window(id: u64) -> Front {
+        Front { window: format!("HWND({id})"), process: id }
     }
 
     fn sent_of(fake: &Fake) -> Sent {
@@ -1140,6 +1201,43 @@ mod tests {
         assert!(mouse_points(&Step::Type("a".into()), &geometry).is_empty());
         // 1920 px of screen on a 1280 px frame: aiming reaches 24 × 1.5.
         assert_eq!(aim_reach(&geometry), 36);
+    }
+
+    #[test]
+    fn a_confirmed_batch_runs_nothing_once_another_window_is_in_front() {
+        let steps = [click(), Step::Type("Hallo".into())];
+        // Switched while the question was open, or unknown then or now.
+        for (seen, front) in [
+            (Some(window(1)), Some(window(2))),
+            (None, Some(window(1))),
+            (Some(window(1)), None),
+            (None, None),
+        ] {
+            let mut fake = Fake::new();
+            fake.confirmed_on = Some(Asked(seen));
+            fake.front = front;
+            let last = sent_of(&fake);
+            let reply =
+                run_batch(&mut fake, &mut FakeClock::default(), &steps, 70, Some(&last), None);
+            assert_eq!(reply.err().map(|e| e.code), Some(ToolCode::AppChanged));
+            assert_eq!(fake.log(), ["release_all"], "nothing done, nothing captured");
+        }
+    }
+
+    #[test]
+    fn a_confirmed_batch_runs_in_the_window_the_person_was_asked_about() {
+        let mut fake = Fake::new();
+        fake.confirmed_on = Some(Asked(Some(window(1))));
+        let last = sent_of(&fake);
+        let reply =
+            run_batch(&mut fake, &mut FakeClock::default(), &[click()], 70, Some(&last), None).ok();
+        assert_eq!(reply.map(|r| (r.done, r.front)), Some((1, Some(window(1)))));
+        // Without a confirmation the window may be any.
+        fake.confirmed_on = None;
+        fake.front = Some(window(2));
+        let reply =
+            run_batch(&mut fake, &mut FakeClock::default(), &[click()], 70, Some(&last), None).ok();
+        assert_eq!(reply.map(|r| r.done), Some(1));
     }
 
     #[test]

@@ -1100,7 +1100,11 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   Alt (text goes through `type`). Otherwise this check only guards against
   a buggy pill, not a compromised one. Longer term the core should fetch
   the pending call's arguments and confirmation from the platform instead
-  of taking them from the web view. The sensitive-window check runs before
+  of taking them from the web view. A confirmed batch also runs only while
+  the window that was in front at the last answer still is (handle and
+  process): the person may have switched windows before saying yes. Else,
+  or when it is unknown, nothing runs and the answer is `app_changed`. The
+  sensitive-window check runs before
   the batch, between actions and on the settled frame before it is encoded.
   When the platform relaxes its confirmation inside a document editor, it
   names that program in the call (`expect_app`); the core checks the

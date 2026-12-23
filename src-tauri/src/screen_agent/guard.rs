@@ -8,6 +8,9 @@
 //!   button between actions, so one that is still down after
 //!   [`RELEASE_GRACE`] is the person's. Either ends the run with
 //!   `user_took_over`.
+//! - **Same window after a yes.** The window in front is remembered with
+//!   every answer the platform got; a confirmed batch runs only while that
+//!   window ([`Front`]) is still in front (`act.rs`).
 //! - **Hands off after a yes.** A batch the person just confirmed starts
 //!   only once their hands are off: no key or button down (Ctrl+Alt+Y may
 //!   still be held, the click on „Ja“ just released) and the cursor resting
@@ -207,6 +210,20 @@ pub fn foreground_app() -> Option<String> {
     let window = active_win_pos_rs::get_active_window().ok()?;
     let file_name = window.process_path.file_name()?.to_string_lossy().into_owned();
     app_name(&file_name)
+}
+
+/// Which window is in front: its handle and its process. Compared, never
+/// sent or logged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Front {
+    pub window: String,
+    pub process: u64,
+}
+
+/// The window in front now, if the query answers.
+pub fn front_window() -> Option<Front> {
+    let window = active_win_pos_rs::get_active_window().ok()?;
+    Some(Front { window: window.window_id, process: window.process_id })
 }
 
 /// The cursor now, in physical desktop pixels.
