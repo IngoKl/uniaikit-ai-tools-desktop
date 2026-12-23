@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
@@ -10,7 +11,17 @@ const TAURI_PORT = 1420;
 const MOCK_PORT = 1430;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // The mock platform's worker sits in public/ for `dev:mock`; the app never
+    // loads it, so no build carries it into the installer.
+    {
+      name: "leave-out-mock-worker",
+      apply: "build" as const,
+      closeBundle: () =>
+        rmSync(new URL("./dist/mockServiceWorker.js", import.meta.url), { force: true }),
+    },
+  ],
   define: {
     "import.meta.env.PACKAGE_VERSION": JSON.stringify(pkg.version),
   },
