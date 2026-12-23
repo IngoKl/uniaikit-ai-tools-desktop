@@ -22,6 +22,8 @@ It is not a legal assessment.
 | A tool run's result                                             | „Dieses Ergebnis wurde von einer KI erzeugt und kann Fehler enthalten.“                                                                                            | `result.aiNotice`; `RunResultView.tsx`                                                    |
 | The text editor's „KI-Hilfe“ result                             | „Dieses Ergebnis hat ein Modell erzeugt; es kann Fehler enthalten.“                                                                                                | `editor.ai.aiNotice`; `AiPanel.tsx`                                                       |
 | Nibdive, the first time the pill opens                          | „Nibdive wird von einem Sprachmodell gesteuert. Während einer Aufgabe sieht Nibdive deinen Bildschirm …“; the settings repeat that a language model drives Nibdive | `desktopAgent.notice`, `desktopAgent.settingsAiNote`                                      |
+| A meeting's saved analysis, and a note of a platform meeting that a tool wrote | „Dieses Ergebnis wurde von einer KI erzeugt und kann Fehler enthalten.“ | `result.aiNotice`; `AiNotice` in `MeetingResults.tsx`, `PlatformMeetingView.tsx` |
+| A course block the model wrote | The platform's own notice for the block, shown as sent | the block's `notice`; `BlockFrame.tsx` |
 
 The line does not travel with text the person copies or saves from an answer
 (`AiNotice` renders in the view only).

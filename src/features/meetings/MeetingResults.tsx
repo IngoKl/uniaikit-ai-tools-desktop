@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
+import { AiNotice } from "@/components/AiNotice";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MarkdownView } from "@/components/MarkdownView";
 import { ResultActions } from "@/components/ResultActions";
@@ -263,6 +264,8 @@ function SavedAnalysisItem({
         ) : (
           <>
             <MarkdownView markdown={body.data} />
+            {/* A typed note taken from the platform names no tool. */}
+            {analysis.toolId !== "" && <AiNotice kind="result" />}
             <ResultActions
               result={{ markdown: body.data, files: [] }}
               fileName={name}

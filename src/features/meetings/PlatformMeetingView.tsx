@@ -16,6 +16,7 @@ import {
 import { OpenRegular } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
+import { AiNotice } from "@/components/AiNotice";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { useOpenExternal } from "@/components/OpenLink";
@@ -88,6 +89,8 @@ export function PlatformMeetingView({ summary }: { summary: MeetingSummary }) {
             <section key={note.id} className={styles.inset} aria-label={note.title}>
               <Subtitle2 as="h3">{note.title}</Subtitle2>
               <MarkdownView markdown={note.markdown} />
+              {/* Only a note a tool wrote names one; a typed note has none. */}
+              {Boolean(note.tool_id) && <AiNotice kind="result" />}
             </section>
           ))}
           <section className={styles.inset} aria-labelledby={`platform-transcript-${summary.id}`}>

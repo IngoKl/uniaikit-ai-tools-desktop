@@ -330,6 +330,29 @@ describe("Meetings view", () => {
     expect(await screen.findByText(/kein Werkzeug zum Verschriftlichen/)).toBeInTheDocument();
   });
 
+  it("marks a saved analysis a tool wrote as AI text, not a typed note", async () => {
+    const analysis = { toolName: "Protokoll-Generator", runId: null, createdAtMs: CREATED };
+    const meetings = createFakeMeetings({
+      recordings: [recording({ analyses: [{ ...analysis, id: "a1", toolId: "summary-v1" }] })],
+    });
+    vi.spyOn(meetings, "analysis").mockResolvedValue("## Beschlüsse");
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    const saved = await screen.findByRole("article", { name: "Protokoll-Generator" });
+    expect(await within(saved).findByText(/von einer KI erzeugt/)).toBeInTheDocument();
+  });
+
+  it("shows no AI line under a typed note taken from the platform", async () => {
+    const analysis = { toolName: "Notiz", runId: null, createdAtMs: CREATED };
+    const meetings = createFakeMeetings({
+      recordings: [recording({ analyses: [{ ...analysis, id: "a1", toolId: "" }] })],
+    });
+    vi.spyOn(meetings, "analysis").mockResolvedValue("Kaffee holen");
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    const saved = await screen.findByRole("article", { name: "Notiz" });
+    expect(await within(saved).findByText("Kaffee holen")).toBeInTheDocument();
+    expect(within(saved).queryByText(/von einer KI erzeugt/)).toBeNull();
+  });
+
   it("deletes a recording after confirmation", async () => {
     const user = userEvent.setup();
     const meetings = createFakeMeetings({ recordings: [recording()] });
@@ -402,6 +425,7 @@ describe("Shared meetings", () => {
     expect(await screen.findByText("Der Entwurf ist bis Freitag fertig.")).toBeInTheDocument();
     expect(screen.getByText("Ben")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Protokoll" })).toBeInTheDocument();
+    expect(screen.getByText(/von einer KI erzeugt/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Im Browser öffnen" }));
     expect(open).toHaveBeenCalledWith(`${MOCK_PLATFORM_URL}/meetings/${webMeeting().header.id}/`);
