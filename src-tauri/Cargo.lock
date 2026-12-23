@@ -6292,6 +6292,7 @@ dependencies = [
  "cpal",
  "device_query",
  "dunce",
+ "encoding_rs",
  "enigo",
  "fs4",
  "image",

@@ -72,6 +72,9 @@ active-win-pos-rs = "0.11"
 xcap = "0.10"
 # Downscaling and JPEG/PNG encoding of those frames; no other formats.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# `search_files` reads Windows-1252 and UTF-16 text files (`folders/tools/read.rs`).
+# Already in the tree through `reqwest`.
+encoding_rs = "0.8"
 # Model archives: pure-Rust bzip2 (libbz2-rs-sys, no C compiler) and tar.
 bzip2 = "0.6"
 tar = "0.4"

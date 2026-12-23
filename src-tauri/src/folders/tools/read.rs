@@ -1,10 +1,12 @@
 //! Tools that only read: `list_files`, `read_file`, `search_files`, and the
 //! text of a file for the diff on an approval card ([`read_text`]).
 
+use std::borrow::Cow;
 use std::fs;
 use std::ops::ControlFlow;
 use std::path::Path;
 
+use encoding_rs::WINDOWS_1252;
 use serde_json::{json, Map, Value};
 
 use super::{existing, optional_string_arg, string_arg, version_of, walk, ToolOutput};
@@ -114,9 +116,20 @@ fn is_text(path: &Path) -> bool {
 /// The first line containing `needle`, cut to `MAX_EXCERPT_CHARS`.
 fn excerpt(path: &Path, needle: &str) -> Option<String> {
     let bytes = fs::read(path).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = decode(&bytes);
     let line = text.lines().find(|line| line.to_lowercase().contains(needle))?;
     Some(line.trim().chars().take(MAX_EXCERPT_CHARS).collect())
+}
+
+/// A file's text: UTF-8, or UTF-16 by its byte order mark, or else
+/// Windows-1252, which German Excel and older editors write. A UTF-8 byte
+/// order mark is removed.
+fn decode(bytes: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Cow::Borrowed(text.strip_prefix('\u{FEFF}').unwrap_or(text)),
+        // `decode` follows a byte order mark over the encoding it is called on.
+        Err(_) => WINDOWS_1252.decode(bytes).0,
+    }
 }
 
 /// The text of a file in `root`, for the diff on an approval card; `None`
@@ -177,5 +190,26 @@ mod tests {
         assert_eq!(read_text(&f.grant.root, "notiz.md").as_deref(), Some("# Notiz"));
         assert_eq!(read_text(&f.grant.root, "fehlt.md"), None);
         assert_eq!(read_text(&f.grant.root, "../notiz.md"), None);
+    }
+
+    #[test]
+    fn searches_windows_1252_and_utf_16_files() {
+        let f = fixture(false);
+        let root = &f.grant.root;
+        // As German Excel writes a CSV.
+        std::fs::write(root.join("liste.csv"), b"Name;Ort\r\nM\xFCller;K\xF6ln\r\n")
+            .unwrap_or_default();
+        let utf16: Vec<u8> =
+            "\u{FEFF}Herr Jäger".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        std::fs::write(root.join("wide.txt"), utf16).unwrap_or_default();
+        std::fs::write(root.join("bom.txt"), "\u{FEFF}Frau Öz").unwrap_or_default();
+        let excerpt = |query: &str| {
+            call(&f, "search_files", json!({"query": query}))
+                .map(|o| o.result["matches"][0]["excerpt"].clone())
+                .ok()
+        };
+        assert_eq!(excerpt("müller"), Some(json!("Müller;Köln")));
+        assert_eq!(excerpt("jäger"), Some(json!("Herr Jäger")));
+        assert_eq!(excerpt("öz"), Some(json!("Frau Öz")));
     }
 }
