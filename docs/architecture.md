@@ -344,7 +344,9 @@ handles the audio, so it never enters the web view.
   that ends it: WASAPI also reports glitches through cpal's error callback
   (`Xrun` for every data discontinuity, which loopback sends right after
   start; `DeviceChanged`; `RealtimeDenied`), and treating those as fatal
-  would leave a source silent.
+  would leave a source silent. A stop or pause writes what the recorder's
+  200 ms cushion still held back. Time the PC slept counts like a pause
+  (`mixer::MAX_TICK_GAP`), so waking does not write hours of silence.
 - **Transcription in parts.** `getMeetingRecorder` names
   the transcription tool, its fields and the largest part (bytes, seconds).
   The core cuts the audio into such parts and sends each as a normal run;

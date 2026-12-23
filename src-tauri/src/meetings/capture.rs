@@ -307,6 +307,10 @@ fn run(
         lock(shared).lost = false;
         loop {
             if stop.load(Ordering::SeqCst) {
+                // What already arrived is still part of the recording.
+                while let Ok(chunk) = incoming.try_recv() {
+                    push(shared, stream.resampler.process(&chunk, false));
+                }
                 return;
             }
             if events.failed.load(Ordering::SeqCst) {

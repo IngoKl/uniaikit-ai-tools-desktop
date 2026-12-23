@@ -8,6 +8,7 @@
 //! source that has fewer with silence and trims a queue that ran ahead.
 
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use super::wav::RATE;
 
@@ -15,6 +16,26 @@ use super::wav::RATE;
 pub const CUSHION_SAMPLES: u64 = RATE as u64 / 5;
 /// The most a source may run ahead before its oldest samples are dropped (2 s).
 pub const MAX_QUEUE_SAMPLES: usize = 2 * RATE as usize;
+
+/// The most one tick adds to the recorded time; the queues hold no more. A
+/// longer gap means the PC slept, and sleep counts like a pause.
+pub const MAX_TICK_GAP: Duration = Duration::from_secs(2);
+
+/// The recorded time after a tick that came `gap` after the last one.
+pub fn recorded_after(recorded: Duration, gap: Duration) -> Duration {
+    recorded + gap.min(MAX_TICK_GAP)
+}
+
+/// The recorded time in samples.
+pub fn clock_samples(recorded: Duration) -> u64 {
+    u64::try_from(recorded.as_millis()).unwrap_or(u64::MAX).saturating_mul(u64::from(RATE)) / 1000
+}
+
+/// Samples still missing when the recording stops or pauses: everything the
+/// clock says, without the cushion.
+pub fn tail(clock_samples: u64, written: u64) -> usize {
+    usize::try_from(clock_samples.saturating_sub(written)).unwrap_or(0)
+}
 
 /// Samples due now: the clock minus the cushion minus what was written.
 pub fn due(clock_samples: u64, written: u64) -> usize {
@@ -63,6 +84,16 @@ mod tests {
         assert_eq!(due(CUSHION_SAMPLES + 1600, 0), 1600);
         assert_eq!(due(CUSHION_SAMPLES + 1600, 1000), 600);
         assert_eq!(due(100, 5000), 0);
+    }
+
+    #[test]
+    fn a_sleeping_pc_counts_like_a_pause() {
+        let before = Duration::from_secs(60);
+        let after = recorded_after(before, Duration::from_secs(3600));
+        assert_eq!(after, before + MAX_TICK_GAP);
+        assert_eq!(recorded_after(before, Duration::from_millis(100)), Duration::from_millis(60_100));
+        // What the first tick after waking writes stays a few seconds.
+        assert!(due(clock_samples(after), clock_samples(before)) <= MAX_QUEUE_SAMPLES);
     }
 
     #[test]
