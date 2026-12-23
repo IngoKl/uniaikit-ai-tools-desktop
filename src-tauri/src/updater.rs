@@ -37,6 +37,7 @@ use crate::config;
 use crate::error::{AppError, AppResult};
 use crate::meetings::Meetings;
 use crate::notify::{self, Toast};
+use crate::store::AppStore;
 use crate::tray;
 
 /// Emitted to the main window with [`UpdateAvailable`] when a check finds a
@@ -263,20 +264,29 @@ fn announce(app: &AppHandle, info: &UpdateInfo) {
     if !app.state::<Updates>().first_announcement(&info.version, info.published) {
         return;
     }
-    if let Err(error) = notify::notify(app, &toast(info)) {
+    let english = app
+        .try_state::<AppStore>()
+        .and_then(|store| store.account())
+        .is_some_and(|account| account.locale.starts_with("en"));
+    if let Err(error) = notify::notify(app, &toast(info, english)) {
         log::warn!("cannot announce the update: {error}");
     }
 }
 
-fn toast(info: &UpdateInfo) -> Toast {
-    Toast {
-        title: "Update verfügbar".to_owned(),
-        body: format!(
-            "UniAiKit {} ist bereit. In den Einstellungen kannst du es installieren.",
-            info.version
-        ),
-        action: Some(SETTINGS_ROUTE.to_owned()),
-    }
+/// In the account's language; German while nobody is signed in.
+fn toast(info: &UpdateInfo, english: bool) -> Toast {
+    let version = &info.version;
+    let (title, body) = if english {
+        ("Update available", format!("UniAiKit {version} is ready. Install it in Settings."))
+    } else {
+        (
+            "Update verfügbar",
+            format!(
+                "UniAiKit {version} ist bereit. In den Einstellungen kannst du es installieren."
+            ),
+        )
+    };
+    Toast { title: title.to_owned(), body, action: Some(SETTINGS_ROUTE.to_owned()) }
 }
 
 /// Starts the background checks; does nothing in a locked build.
@@ -348,7 +358,10 @@ mod tests {
 
     #[test]
     fn the_toast_leads_to_the_settings() {
-        let toast = toast(&info("0.2.0"));
+        let english = toast(&info("0.2.0"), true);
+        assert_eq!(english.title, "Update available");
+        let toast = toast(&info("0.2.0"), false);
+        assert_eq!(toast.title, "Update verfügbar");
         assert!(toast.body.contains("0.2.0"));
         assert_eq!(toast.action.as_deref(), Some(SETTINGS_ROUTE));
         assert!(notify::valid_route(SETTINGS_ROUTE));
