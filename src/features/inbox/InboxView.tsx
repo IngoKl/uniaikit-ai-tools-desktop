@@ -25,6 +25,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InboxKind, InboxMessage } from "@/api/types";
+import { useKeptState } from "@/app/keptViews";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -144,7 +145,10 @@ function InboxList({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<InboxFilter>({ kind: null, unread: false });
+  const [filter, setFilter] = useKeptState<InboxFilter>("inbox/filter", {
+    kind: null,
+    unread: false,
+  });
   const list = useInboxList(filter);
   const markAll = useMarkAllRead();
   const remove = useDeleteMessage();

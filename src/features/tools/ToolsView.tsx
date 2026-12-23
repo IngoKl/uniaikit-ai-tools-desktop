@@ -17,10 +17,11 @@ import {
 } from "@fluentui/react-components";
 import { CheckmarkRegular } from "@fluentui/react-icons";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
+import { useKeptState } from "@/app/keptViews";
 import { staggerClass, useMotionStyles } from "@/app/motion";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -103,8 +104,8 @@ export function ToolsView() {
   const styles = useStyles();
   const { t } = useTranslation();
   const catalog = useToolCatalog();
-  const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<string>(ALL);
+  const [query, setQuery] = useKeptState("tools/query", "");
+  const [chosenGroup, setGroup] = useKeptState<string>("tools/group", ALL);
 
   if (catalog.isPending) return <Spinner label={t("app.loading")} />;
   // A failed refetch keeps the list, the search and the filter.
@@ -112,6 +113,8 @@ export function ToolsView() {
     return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
 
   const { tools, groups, groupBy } = catalog.data;
+  // The catalog may have lost the group since the person chose it.
+  const group = groups.some(({ id }) => id === chosenGroup) ? chosenGroup : ALL;
   const visible = filterTools(tools, { query, group: group === ALL ? null : group, groupBy });
   const sections = sectionTools(visible, groups, groupBy);
   const headed = sections.some((section) => section.chip !== null);

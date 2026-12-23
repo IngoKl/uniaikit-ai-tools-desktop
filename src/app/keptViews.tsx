@@ -7,11 +7,15 @@
  * and stays mounted until the person signs out. `KeptView` puts the element
  * where the view stands in the page and takes it out when the person leaves;
  * the view itself does not notice.
+ *
+ * A list needs less: `useKeptState` keeps its search or filter for the next
+ * visit, equally until the person signs out.
  */
 import { CatchBoundary } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -26,6 +30,8 @@ interface KeptViews {
   elementOf(id: string): HTMLElement;
   /** What the view shows from now on. */
   show(id: string, content: ReactNode): void;
+  /** What `useKeptState` keeps, by id. */
+  values: Map<string, unknown>;
 }
 
 const KeptViewsContext = createContext<KeptViews | null>(null);
@@ -41,6 +47,7 @@ export function KeptViewsProvider({ children }: { children: ReactNode }) {
         return element;
       },
       show: (id, content) => setContents((all) => new Map(all).set(id, content)),
+      values: new Map(),
     }),
     [],
   );
@@ -78,4 +85,20 @@ export function KeptView({ id, children }: { id: string; children: ReactNode }) 
   }, [views, id]);
   useLayoutEffect(() => views.show(id, children), [views, id, children]);
   return <div ref={place} />;
+}
+
+/** `useState` whose value is found again under `id` when the view is next opened. */
+export function useKeptState<T>(id: string, initial: T): [T, (next: T) => void] {
+  const views = useContext(KeptViewsContext);
+  if (views === null) throw new Error("useKeptState outside KeptViewsProvider");
+  const { values } = views;
+  const [value, setValue] = useState(() => (values.has(id) ? (values.get(id) as T) : initial));
+  const keep = useCallback(
+    (next: T) => {
+      values.set(id, next);
+      setValue(next);
+    },
+    [values, id],
+  );
+  return [value, keep];
 }

@@ -159,6 +159,9 @@ and the result are as they were left, until the person signs out or quits. When
 the platform changes the tool meanwhile, the form keeps what still has a place
 in it (`fitDraft`).
 
+A list keeps its search and filter the same way (`useKeptState`: tools, inbox);
+Verlauf keeps its tool and page in the route.
+
 A run belongs to the platform, not to the view that started it
 (`runs/useStreamedRun.ts`). Leaving the view ends only the reading: a request
 still on its way, with its files, is let through, and the run is in Verlauf.
