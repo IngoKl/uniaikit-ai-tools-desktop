@@ -31,7 +31,7 @@ import {
   SparkleRegular,
 } from "@fluentui/react-icons";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -51,6 +51,7 @@ import {
 import type { Selection } from "./writingHelp";
 
 const NARROW = "@media (max-width: 900px)";
+const NO_SELECTION: Selection = { from: 0, to: 0 };
 
 const useStyles = makeStyles({
   root: {
@@ -113,6 +114,11 @@ export function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
+/** „KI-Hilfe“ works where the text may change and the folder does not rule it out. */
+function allowsHelp(doc: EditorDocument): boolean {
+  return !isReadOnly(doc) && (doc.source.kind !== "platform" || doc.source.writingHelp);
+}
+
 function sourceLine(t: TFunction, doc: EditorDocument): string {
   switch (doc.source.kind) {
     case "scratch":
@@ -133,8 +139,11 @@ export function EditorView() {
   const editorOn = config.data?.features.editor === true;
   const writingHelp = useWritingHelp(editorOn);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [selection, setSelection] = useState<Selection>({ from: 0, to: 0 });
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
   const [panelOpen, setPanelOpen] = useState(false);
+  /** How often the person opened the help. */
+  const [openings, setOpenings] = useState(0);
   const [preview, setPreview] = useState(false);
   const [dialog, setDialog] = useState<FolderDialogMode | null>(null);
   const [closing, setClosing] = useState<EditorDocument | null>(null);
@@ -142,9 +151,8 @@ export function EditorView() {
 
   const readOnly = isReadOnly(doc);
   const help = writingHelp.data ?? null;
-  const helpAllowed =
-    help !== null && !readOnly && (doc.source.kind !== "platform" || doc.source.writingHelp);
-  const showPanel = panelOpen && helpAllowed && !preview && help !== null;
+  const helpAllowed = help !== null && allowsHelp(doc);
+  const showPanel = panelOpen && helpAllowed && !preview;
   const formats = SAVE_FORMATS({
     markdown: t("editor.formats.markdown"),
     text: t("editor.formats.text"),
@@ -155,10 +163,18 @@ export function EditorView() {
   useEffect(() => {
     const element = textareaRef.current;
     setSelection(
-      element ? { from: element.selectionStart, to: element.selectionEnd } : { from: 0, to: 0 },
+      element ? { from: element.selectionStart, to: element.selectionEnd } : NO_SELECTION,
     );
     setFailure(null);
   }, [doc.id, doc.key]);
+
+  // Opening the help puts focus on the first task the selection allows; a
+  // document that comes to front with its help open leaves focus alone.
+  useEffect(() => {
+    if (openings === 0) return;
+    const tasks = "section:not([hidden]) > fieldset";
+    bodyRef.current?.querySelector<HTMLElement>(`${tasks} button:not(:disabled)`)?.focus();
+  }, [openings]);
 
   const readSelection = () => {
     const element = textareaRef.current;
@@ -183,8 +199,13 @@ export function EditorView() {
   // (or stays open); otherwise it toggles.
   const toggleHelp = () => {
     setPreview(false);
-    setPanelOpen((open) => !(open && !preview));
+    setPanelOpen(!showPanel);
+    if (!showPanel) setOpenings((count) => count + 1);
   };
+  const closeHelp = useCallback(() => {
+    setPanelOpen(false);
+    textareaRef.current?.focus();
+  }, []);
 
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.ctrlKey || event.metaKey;
@@ -330,7 +351,7 @@ export function EditorView() {
         </MessageBar>
       )}
 
-      <div className={mergeClasses(styles.body, showPanel && styles.withPanel)}>
+      <div ref={bodyRef} className={mergeClasses(styles.body, showPanel && styles.withPanel)}>
         {preview ? (
           <section className={styles.preview} aria-label={t("editor.previewLabel")}>
             <MarkdownView markdown={doc.text} />
@@ -352,19 +373,21 @@ export function EditorView() {
             onSelect={readSelection}
           />
         )}
-        {showPanel && help !== null && (
-          <AiPanel
-            writingHelp={help}
-            value={doc.text}
-            documentKey={doc.key}
-            selection={selection}
-            textarea={() => textareaRef.current}
-            onClose={() => {
-              setPanelOpen(false);
-              textareaRef.current?.focus();
-            }}
-          />
-        )}
+        {help !== null &&
+          session.docs
+            .filter(allowsHelp)
+            .map((item) => (
+              <AiPanel
+                key={item.id}
+                writingHelp={help}
+                value={item.text}
+                documentKey={item.key}
+                selection={item.id === doc.id ? selection : NO_SELECTION}
+                visible={showPanel && item.id === doc.id}
+                textareaRef={textareaRef}
+                onClose={closeHelp}
+              />
+            ))}
       </div>
 
       <div className={styles.status}>

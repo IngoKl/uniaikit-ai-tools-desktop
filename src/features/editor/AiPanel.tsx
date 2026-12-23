@@ -4,6 +4,9 @@
  * `createRun` and the suggestion streams in. Nothing changes the text
  * without a click, and a suggestion goes in only where it was asked for
  * (`insertion`); otherwise the panel says so and only „Kopieren“ helps.
+ *
+ * Every open document has a panel of its own, hidden while it is not in
+ * front, so a suggestion waits for the person whatever they look at first.
  */
 import {
   Body1,
@@ -23,7 +26,16 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DismissRegular, SparkleRegular } from "@fluentui/react-icons";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  memo,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { WritingHelp } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
@@ -63,6 +75,8 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground3,
     backgroundImage: SURFACE_GRAIN,
     [NARROW]: { maxHeight: "50vh" },
+    // `display: flex` would beat the browser's `[hidden] { display: none }`.
+    "&[hidden]": { display: "none" },
   },
   head: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   title: { flexGrow: 1, display: "flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
@@ -121,20 +135,24 @@ const useStyles = makeStyles({
 
 export interface AiPanelProps {
   writingHelp: WritingHelp;
-  /** The open document's text and its load counter (`EditorDocument.key`). */
+  /** The document's text and its load counter (`EditorDocument.key`). */
   value: string;
   documentKey: number;
   selection: Selection;
-  textarea: () => HTMLTextAreaElement | null;
+  /** The document is in front and the help open. */
+  visible: boolean;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
   onClose: () => void;
 }
 
-export function AiPanel({
+/** Memoized, so typing renders only the panel of the document in front. */
+export const AiPanel = memo(function AiPanel({
   writingHelp,
   value,
   documentKey,
   selection,
-  textarea,
+  visible,
+  textareaRef,
   onClose,
 }: AiPanelProps) {
   const styles = useStyles();
@@ -151,7 +169,6 @@ export function AiPanel({
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const suggestionRef = useRef<HTMLElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
   const headingId = useId();
   const busy = isRunActive(state.phase);
   const limits = {
@@ -161,18 +178,13 @@ export function AiPanel({
   const target = targetOf(value, selection, limits.maxChars);
   const selected = Math.abs(selection.to - selection.from);
 
-  // A newly loaded document drops the suggestion: it was asked for elsewhere.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new document resets
+  // A text loaded anew drops the suggestion: it was asked for on the old one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a load resets
   useEffect(() => {
     reset();
     setAnchor(null);
     setMessage(null);
   }, [documentKey]);
-
-  // Opening the panel puts focus on the first task the selection allows.
-  useEffect(() => {
-    panelRef.current?.querySelector<HTMLButtonElement>("fieldset button:not(:disabled)")?.focus();
-  }, []);
 
   const succeeded = state.phase === "succeeded" && anchor !== null && state.error === null;
   const suggestion = useMemo(() => {
@@ -181,6 +193,7 @@ export function AiPanel({
     return succeeded ? fitSuggestion(raw, anchor) : raw;
   }, [anchor, state.result, state.text, succeeded]);
 
+  // Hidden, it cannot take the focus from the document in front.
   useEffect(() => {
     if (succeeded) suggestionRef.current?.focus();
   }, [succeeded]);
@@ -231,7 +244,7 @@ export function AiPanel({
   };
 
   const apply = (mode: "replace" | "below") => {
-    const element = textarea();
+    const element = textareaRef.current;
     if (element === null || anchor === null || suggestion === "") return;
     const edit = insertion(element.value, documentKey, anchor, suggestion, mode);
     if (edit === null) {
@@ -249,7 +262,7 @@ export function AiPanel({
     reset();
     setAnchor(null);
     setMessage(null);
-    textarea()?.focus();
+    textareaRef.current?.focus();
   };
 
   const copy = async () => {
@@ -261,16 +274,17 @@ export function AiPanel({
     }
   };
 
-  // Closing stops a run still writing: its text could no longer be applied.
+  // A finished suggestion is there when the help is opened again. Anything
+  // else ends here: a run still writing stops.
   const close = () => {
-    if (busy) void cancel();
+    if (!succeeded) discard();
     onClose();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.ctrlKey || event.metaKey;
     // Escape, and Ctrl+Alt+K from inside the panel (the editor's toggle would
-    // unmount it with focus in it), close it and put focus back in the text.
+    // hide it with focus in it), close it and put focus back in the text.
     if (event.key === "Escape" || (mod && event.altKey && event.key.toLowerCase() === "k")) {
       event.preventDefault();
       event.stopPropagation();
@@ -296,7 +310,7 @@ export function AiPanel({
 
   return (
     <section
-      ref={panelRef}
+      hidden={!visible}
       className={styles.panel}
       aria-labelledby={headingId}
       onKeyDown={onKeyDown}
@@ -540,4 +554,4 @@ export function AiPanel({
       </Body1>
     </section>
   );
-}
+});

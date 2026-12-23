@@ -98,18 +98,21 @@ async function saveToFolder(user: User, name: string) {
   return dialog;
 }
 
+const FOLDER_FILE = "/api/v1/folders/:folderId/files/";
+const RUN_EVENTS = "/api/v1/runs/:runId/events/";
+
 /**
- * Holds back the platform's answer to the next `method` request for a folder
- * file; the function returned lets it go and waits until the app has read it.
+ * Holds back the platform's answer to the next such request; the function
+ * returned lets it go and waits until the app has read it.
  */
-function holdFolderFile(method: "get" | "put") {
+function hold(method: "get" | "put", path: string) {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   mockServer.use(
     http[method](
-      `${base}/api/v1/folders/:folderId/files/`,
+      `${base}${path}`,
       async () => {
         await released;
         return undefined;
@@ -263,6 +266,65 @@ describe("Texteditor", () => {
       aktion: "umformulieren",
       bisheriger_vorschlag: "Neu formuliert: Ein Satz.",
     });
+  });
+
+  it("keeps a suggestion while another document or the preview is in front", async () => {
+    const user = userEvent.setup();
+    const sent = captureWritingRuns();
+    const { text } = await openEditor();
+    await openFromPc(user);
+    await fieldOf("Projektskizze.md");
+    const [pad, file] = screen.getAllByRole("tab", { name: /Notizblock|Projektskizze/ });
+    if (!pad || !file) throw new Error("both documents have a tab");
+    await user.click(pad);
+    fireEvent.change(text, { target: { value: "Ein Satz." } });
+    select(text, 0, 9);
+    await user.click(screen.getByRole("button", { name: /KI-Hilfe/ }));
+    const help = () => within(screen.getByRole("region", { name: "KI-Hilfe" }));
+    const write = hold("get", RUN_EVENTS);
+    await user.click(help().getByRole("button", { name: "Umformulieren" }));
+
+    // It is still being written when the other document comes to front.
+    await user.click(file);
+    expect(help().queryByRole("region", { name: "Vorschlag" })).not.toBeInTheDocument();
+    expect(file).toHaveFocus();
+    await write();
+    await user.click(pad);
+    expect(help().getByText("Neu formuliert: Ein Satz.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Vorschau" }));
+    expect(screen.queryByRole("region", { name: "KI-Hilfe" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Vorschau" }));
+
+    await user.click(help().getByRole("button", { name: "Ersetzen" }));
+    expect((await fieldOf("Notizblock")).value).toBe("Neu formuliert: Ein Satz.");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps a finished suggestion when the help is closed and stops one being written", async () => {
+    const user = userEvent.setup();
+    const canceled = vi.fn();
+    mockServer.use(http.post(`${base}/api/v1/runs/:runId/cancel/`, canceled));
+    const { text } = await openEditor();
+    fireEvent.change(text, { target: { value: "Ein Satz." } });
+    select(text, 0, 9);
+    const toggle = await screen.findByRole("button", { name: /KI-Hilfe/ });
+    const help = () => within(screen.getByRole("region", { name: "KI-Hilfe" }));
+    await user.click(toggle);
+    await user.click(help().getByRole("button", { name: "Umformulieren" }));
+    await help().findByText("Neu formuliert: Ein Satz.");
+    await user.click(help().getByRole("button", { name: "KI-Hilfe schließen" }));
+    await user.click(toggle);
+    expect(help().getByText("Neu formuliert: Ein Satz.")).toBeInTheDocument();
+    expect(canceled).not.toHaveBeenCalled();
+
+    const write = hold("get", RUN_EVENTS);
+    await user.click(help().getByRole("button", { name: "Neuer Vorschlag" }));
+    expect(help().getByText("Wird geschrieben …")).toBeInTheDocument();
+    await user.click(help().getByRole("button", { name: "KI-Hilfe schließen" }));
+    await waitFor(() => expect(canceled).toHaveBeenCalledOnce());
+    await write();
+    await user.click(toggle);
+    expect(help().queryByRole("region", { name: "Vorschlag" })).not.toBeInTheDocument();
   });
 
   it("shows the platform's refusal, such as missing credits", async () => {
@@ -551,7 +613,7 @@ describe("a folder dialog closed before the platform answered", () => {
     const user = userEvent.setup();
     const { text } = await openEditor();
     await user.type(text, "alt");
-    const answer = holdFolderFile("get");
+    const answer = hold("get", FOLDER_FILE);
     const dialog = await seminarDialog(user, "Öffnen", "Aus einem Ordner auf der Plattform …");
     await user.click(await dialog.findByRole("button", { name: "Ablaufplan.md", hidden: true }));
     await user.click(dialog.getByRole("button", { name: "Abbrechen", hidden: true }));
@@ -566,7 +628,7 @@ describe("a folder dialog closed before the platform answered", () => {
     const user = userEvent.setup();
     const { text } = await openEditor();
     await user.type(text, "alt");
-    const answer = holdFolderFile("put");
+    const answer = hold("put", FOLDER_FILE);
     const saving = await saveToFolder(user, "Danach.md");
     await user.click(saving.getByRole("button", { name: "Abbrechen", hidden: true }));
     await seminarDialog(user, "Öffnen", "Aus einem Ordner auf der Plattform …");
@@ -582,7 +644,7 @@ describe("typing while a save is still running", () => {
     const user = userEvent.setup();
     const { text } = await openEditor();
     await user.type(text, "alt");
-    const answer = holdFolderFile("put");
+    const answer = hold("put", FOLDER_FILE);
     const dialog = await saveToFolder(user, "Langsam.md");
     await user.click(dialog.getByRole("button", { name: "Abbrechen", hidden: true }));
     await user.type(await fieldOf("Notizblock"), " und neu");
@@ -623,7 +685,7 @@ describe("typing while a save is still running", () => {
     const user = userEvent.setup();
     await openEditor();
     await user.type(await openFromFolder(user, "Aufgabe 1.md"), "alt");
-    const answer = holdFolderFile("put");
+    const answer = hold("put", FOLDER_FILE);
     const dialog = await saveToFolder(user, "Aufgabe 2.md");
     await user.click(dialog.getByRole("button", { name: "Abbrechen", hidden: true }));
     await user.type(await fieldOf("Aufgabe 1.md"), " und neu");
@@ -638,7 +700,7 @@ describe("typing while a save is still running", () => {
     const { services } = await openEditor();
     const documents = services.bridge.documents as ReturnType<typeof createFakeDocuments>;
     await user.type(await openFromFolder(user, "Aufgabe 1.md"), "Nur hier.");
-    const answer = holdFolderFile("put");
+    const answer = hold("put", FOLDER_FILE);
     await user.keyboard("{Control>}s{/Control}");
     await user.click(screen.getByRole("button", { name: "Speichern unter" }));
     await user.click(await screen.findByRole("menuitem", { name: "Auf diesem PC …" }));
@@ -669,7 +731,7 @@ describe("typing while a save is still running", () => {
     );
     await user.type(text, "Meins.");
     await user.click(screen.getByRole("button", { name: "Speichern" }));
-    const answer = holdFolderFile("get");
+    const answer = hold("get", FOLDER_FILE);
     await user.click(await screen.findByRole("button", { name: "Neu laden" }));
     await user.type(text, " Mehr.");
 
