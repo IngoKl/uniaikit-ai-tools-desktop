@@ -77,9 +77,23 @@ pub fn endpoint(base: &Url, path: &str) -> Option<Url> {
     Url::parse(&format!("{}/{}", base_string(base), path.trim_start_matches('/'))).ok()
 }
 
+/// The bundle's settings, for tests of what they promise.
+#[cfg(test)]
+pub fn bundle_settings() -> serde_json::Value {
+    serde_json::from_str(include_str!("../tauri.conf.json")).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Else a redirect would carry a request's files and text to any host.
+    #[test]
+    fn the_web_views_requests_follow_no_redirect_out_of_the_instance() {
+        let http = bundle_settings()["plugins"]["http"].take();
+        let config = serde_json::from_value::<tauri_plugin_http::Config>(http).unwrap_or_default();
+        assert!(config.scope_redirects);
+    }
 
     fn parsed(raw: &str) -> String {
         parse_platform_url(raw).map_or_else(|e| format!("{e:?}"), |u| base_string(&u))

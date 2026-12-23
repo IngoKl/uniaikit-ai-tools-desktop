@@ -984,7 +984,8 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
 - Refresh is single-flight in both layers: the server has no grace period,
   so two refreshes with one token would revoke the device.
 - All platform HTTP goes through the core's HTTP permission, scoped to the
-  one instance. The CSP forbids remote scripts and frames.
+  one instance, redirects included (`plugins.http.scopeRedirects`). The CSP
+  forbids remote scripts and frames.
 - Every program on the PC can reach the sign-in's loopback port. Only a
   redirect with this sign-in's `state` ends the wait; anything else gets a
   404 or is dropped, and none of it holds up the redirect.
