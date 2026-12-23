@@ -124,7 +124,9 @@ Server state lives in TanStack Query; local UI state stays in components.
 Queries load again in the background (when the window comes to the front, after
 a run). When that fails, the view keeps what it shows: it puts an error in the
 place of its content only while there is no data (`data === undefined`, not
-`isError`), so a dropped connection never takes a form or a result away.
+`isError`), so a dropped connection never takes a form or a result away. A load
+the person asks for says when it fails: the next flashcards once those at hand
+are rated, „Erneut prüfen“ in the Lernbegleitung.
 
 A tool page goes on while the person is in another view
 (`app/keptViews.tsx`): it is mounted above the router, one page per tool, and

@@ -493,7 +493,8 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
       </div>
     );
   }
-  if (session.data === undefined) {
+  // Loaded again only for the next cards: those at hand are rated by then.
+  if (session.isError) {
     return (
       <div className={styles.root}>
         {backButton}

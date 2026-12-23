@@ -1,13 +1,15 @@
 /**
  * Queries load again in the background. A dropped connection then takes
  * nothing off the screen: not the list being read, not the form being
- * filled in.
+ * filled in. A load the person asked for says that it failed.
  */
 import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { MOCK_COURSE_ID, resetCourses, seedCourseRun } from "@/mocks/courses";
 import { MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
+import { learningStateFixture } from "@/mocks/learning";
 import { webMeeting } from "@/mocks/meetings";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
@@ -21,6 +23,18 @@ afterEach(() => {
 afterAll(() => mockServer.close());
 
 const COURSE = `/kurse/${MOCK_COURSE_ID}`;
+
+/** From now on nothing can be loaded from the platform. */
+function failLoads() {
+  mockServer.use(
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/*`, () =>
+      HttpResponse.json(
+        { success: false, error: "unavailable", detail: "Wartungsarbeiten." },
+        { status: 503 },
+      ),
+    ),
+  );
+}
 
 const heading = (name: string) => () => screen.findByRole("heading", { level: 1, name });
 const list = (name: string) => () => screen.findByRole("list", { name });
@@ -53,7 +67,6 @@ const views: [name: string, path: string, content: () => Promise<HTMLElement>][]
   ["Nachrichten", "/inbox", list("Deine Nachrichten")],
   ["a message", "/inbox?m=m-4", () => screen.findByRole("heading", { level: 1 })],
   ["the flashcard decks", "/karteikarten", list("Deine Stapel")],
-  ["a study session", `/karteikarten?deck=${MOCK_DECK_ID}`, text("Mitochondrien")],
   ["the courses", "/kurse", list("Deine Kurse")],
   ["a course", COURSE, heading("Wissenschaftliches Arbeiten")],
   ["a course's learners", `${COURSE}?ansicht=lernende`, text("Ben Muster")],
@@ -78,14 +91,7 @@ it.each(views)("keeps %s when it cannot be loaded again", async (_name, path, co
   const { queryClient } = await renderApp({ path });
   const shown = await content();
 
-  mockServer.use(
-    http.get(`${MOCK_PLATFORM_URL}/api/v1/*`, () =>
-      HttpResponse.json(
-        { success: false, error: "unavailable", detail: "Wartungsarbeiten." },
-        { status: 503 },
-      ),
-    ),
-  );
+  failLoads();
   // Everything but the account, on which the whole app stands (`AuthGate`).
   await act(() =>
     queryClient.refetchQueries({
@@ -95,4 +101,38 @@ it.each(views)("keeps %s when it cannot be loaded again", async (_name, path, co
   );
 
   expect(shown).toBeInTheDocument();
+});
+
+it("says that the next flashcards did not load, and shows no rated one again", async () => {
+  const user = userEvent.setup();
+  await renderApp({ path: `/karteikarten?deck=${MOCK_DECK_ID}` });
+  await screen.findByText("Mitochondrien");
+
+  failLoads();
+  for (const card of [1, 2, 3]) {
+    await screen.findByRole("region", { name: `Karte ${card} von 3` });
+    await user.keyboard(" ");
+    await user.keyboard("4");
+  }
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wartungsarbeiten.");
+  expect(screen.queryByText("Mitochondrien")).not.toBeInTheDocument();
+});
+
+it("says that it could not check whether the Lernbegleitung is set up by now", async () => {
+  mockServer.use(
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/assistants/learning_assistant/`, () =>
+      HttpResponse.json({ ...learningStateFixture(), set_up: false, name: "" }),
+    ),
+  );
+  const user = userEvent.setup();
+  await renderApp({ path: "/lernen" });
+  const check = await screen.findByRole("button", { name: "Erneut prüfen" });
+
+  failLoads();
+  await user.click(check);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wartungsarbeiten.");
+  expect(check).toBeVisible();
+  expect(screen.getByRole("button", { name: "Im Browser einrichten" })).toBeVisible();
 });

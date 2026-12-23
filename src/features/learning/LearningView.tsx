@@ -50,10 +50,13 @@ export function learningTitle(state: LearningAssistantState | undefined, fallbac
 function NotSetUp({
   state,
   title,
+  error,
   onCheck,
 }: {
   state: LearningAssistantState;
   title: string;
+  /** Why the last check failed, or `null`. */
+  error: unknown;
   onCheck: () => void;
 }) {
   const styles = useStyles();
@@ -62,6 +65,7 @@ function NotSetUp({
   return (
     <Surface className={styles.setup} aria-label={t("learning.setup.title")}>
       <Body1>{t("learning.setup.body", { name: title })}</Body1>
+      {error !== null && <ErrorState error={error} />}
       <div className={styles.actions}>
         <Button
           appearance="primary"
@@ -152,7 +156,12 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
     return (
       <div className={styles.root}>
         <PageHeader title={title} lead={t("learning.setup.lead")} />
-        <NotSetUp state={data} title={title} onCheck={() => void state.refetch()} />
+        <NotSetUp
+          state={data}
+          title={title}
+          error={state.error}
+          onCheck={() => void state.refetch()}
+        />
       </div>
     );
   }
