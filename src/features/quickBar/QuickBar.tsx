@@ -40,6 +40,7 @@ import type { Tool } from "@/api/types";
 import { useClientConfig } from "@/auth/session";
 import { ErrorState } from "@/components/ErrorState";
 import { RunResultView } from "@/components/RunResultView";
+import { rowMark } from "@/components/rowMark";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
@@ -96,6 +97,7 @@ const useStyles = makeStyles({
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
   },
   active: {
+    ...rowMark,
     backgroundColor: tokens.colorNeutralBackground1Selected,
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Selected },
   },

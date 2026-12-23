@@ -30,6 +30,7 @@ import { useClientConfig } from "@/auth/session";
 import { currentEntryBar } from "@/components/currentEntryBar";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
+import { rowMark } from "@/components/rowMark";
 import { Surface } from "@/components/Surface";
 import { errorMessage } from "@/lib/errorMessage";
 import type { MeetingRecording } from "@/platform/meetings";
@@ -78,6 +79,7 @@ const useStyles = makeStyles({
     minWidth: 0,
   },
   current: {
+    ...rowMark,
     backgroundColor: tokens.colorNeutralBackground1Selected,
     ...shorthands.borderColor(tokens.colorNeutralStroke1),
     ...currentEntryBar,

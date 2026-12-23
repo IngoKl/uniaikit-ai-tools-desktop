@@ -38,8 +38,8 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
   (raised card; `useSurfaceStyles` for elements that need their own tag),
   `ToolIconChip`, `ErrorState`, `MarkdownView` (the only way model text is
   rendered), `ResultActions` (Kopieren, Als Datei speichern, credits; for
-  tool results and chat answers alike), `visuallyHidden` for
-  screen-reader-only text.
+  tool results and chat answers alike), `rowMark` (the open or picked row of a
+  list), `visuallyHidden` for screen-reader-only text.
 - **Layout:** the view sits on the main card in `AppShell`; nested panels are
   inset (`colorNeutralBackground3`), not raised again. The window never
   scrolls, only the rail's groups and the view; a box in the view that scrolls

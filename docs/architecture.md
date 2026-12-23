@@ -1034,6 +1034,9 @@ are two warm layers, a contact shadow and a faint ambient one.
   minus or the mouse wheel, so a view has to work at 320 × 240 px (the
   smallest window at 200 %). The other small windows do not zoom: the core
   computes their size.
+- **Marked rows** (`components/rowMark.ts`): the picked tool in the quick bar
+  and the open recording have a bar at their start. Windows' contrast themes
+  drop backgrounds and shadows, so there the row gets an outline.
 - **Empty states** (`components/EmptyState.tsx`): a sketch that draws
   itself once, a title in the italic display serif and one sentence.
   The sketches (`components/Sketch.tsx`) are read from their SVG files at
