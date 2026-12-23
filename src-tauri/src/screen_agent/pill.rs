@@ -33,6 +33,10 @@
 //!   focus from the app the agent works on. Resizing keeps the pill's
 //!   anchored edges where they were (bottom positions grow upward) and
 //!   inside the work area.
+//! - **Under the pill.** The model does not see the pill, so it may aim at
+//!   what lies beneath. For a mouse step on such a point the pill lets the
+//!   pointer through, and takes it again right after ([`reaching_under`]);
+//!   it stays where it is, and Stopp is clickable between the steps.
 //! - **Esc Esc.** While a task runs (`working`, `working_say`, `confirm`) the
 //!   core listens for two presses of Escape ([`guard::EscWatcher`]): it stops
 //!   the agent, removes the ink and emits the payload-less `agent-pill:stop`,
@@ -56,6 +60,7 @@
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -69,6 +74,7 @@ use super::ink;
 use super::ScreenAgent;
 use crate::dictation::overlay::{corner, OverlayPosition};
 use crate::error::{AppError, AppResult};
+use crate::folders::{ToolCode, ToolError};
 use crate::store::{keys, AppStore};
 
 /// The window's label; its capability is `capabilities/agent-pill.json`.
@@ -169,6 +175,85 @@ impl PillState {
     pub const fn waiting(self) -> bool {
         matches!(self, Self::Input | Self::Notice)
     }
+}
+
+/// How long the pill's click-through state gets to take effect before input
+/// is sent, and the sent input gets to arrive before the pill takes the
+/// pointer again (Windows applies both asynchronously).
+const THROUGH_BEFORE: Duration = Duration::from_millis(30);
+const THROUGH_AFTER: Duration = Duration::from_millis(150);
+
+/// A window of ours that lies above what the agent operates.
+pub trait Cover {
+    /// Position and size in physical desktop pixels, if it is on screen.
+    fn rect(&self) -> Option<((i32, i32), (u32, u32))>;
+    /// Lets the pointer through (`true`) or takes it again; whether that worked.
+    fn click_through(&self, on: bool) -> bool;
+}
+
+impl<R: Runtime> Cover for tauri::WebviewWindow<R> {
+    fn rect(&self) -> Option<((i32, i32), (u32, u32))> {
+        if !self.is_visible().unwrap_or(true) {
+            return None;
+        }
+        let at = self.outer_position().ok()?;
+        let size = self.outer_size().ok()?;
+        Some(((at.x, at.y), (size.width, size.height)))
+    }
+
+    fn click_through(&self, on: bool) -> bool {
+        self.set_ignore_cursor_events(on)
+            .map_err(|error| log::warn!("agent pill: click-through: {error}"))
+            .is_ok()
+    }
+}
+
+/// Whether `point` lies within `margin` pixels of the rectangle.
+fn near(rect: ((i32, i32), (u32, u32)), point: (i32, i32), margin: i32) -> bool {
+    let ((x, y), (w, h)) = rect;
+    let inside = |at: i32, from: i32, size: u32| {
+        let low = i64::from(from) - i64::from(margin);
+        let high = i64::from(from) + i64::from(size) + i64::from(margin);
+        (low..high).contains(&i64::from(at))
+    };
+    inside(point.0, x, w) && inside(point.1, y, h)
+}
+
+/// Takes the pointer again when dropped.
+struct TakeBack<'a>(&'a dyn Cover);
+
+impl Drop for TakeBack<'_> {
+    fn drop(&mut self) {
+        self.0.click_through(false);
+    }
+}
+
+/// Runs `act`, which sends mouse input to `points`, so that it reaches what
+/// lies under `cover`: when a point is within `margin` of the cover, the
+/// cover lets the pointer through for that long. `Err` without running `act`
+/// when it cannot: the input would hit the cover.
+pub fn reaching_under(
+    cover: Option<&dyn Cover>,
+    points: &[(i32, i32)],
+    margin: i32,
+    act: impl FnOnce() -> Result<(), ToolError>,
+) -> Result<(), ToolError> {
+    let under = cover.filter(|cover| {
+        cover.rect().is_some_and(|rect| points.iter().any(|point| near(rect, *point, margin)))
+    });
+    let Some(cover) = under else { return act() };
+    // Taken back however `act` ends.
+    let _take_back = TakeBack(cover);
+    if !cover.click_through(true) {
+        return Err(ToolError::new(
+            ToolCode::IoError,
+            "the target lies under Nibdive's own window, which could not be moved out of the way",
+        ));
+    }
+    std::thread::sleep(THROUGH_BEFORE);
+    let result = act();
+    std::thread::sleep(THROUGH_AFTER);
+    result
 }
 
 /// Managed state: whether the platform offers the agent, the registered
@@ -659,6 +744,10 @@ mod tests {
     use crate::folders::tests::TempDir;
     use crate::store::tests::store_in;
 
+    fn guard_stopped() -> ToolError {
+        crate::screen_agent::guard::stopped()
+    }
+
     #[test]
     fn every_state_has_the_planned_size_and_only_a_working_pill_refuses_focus() {
         assert_eq!(PillState::Input.size(), (560.0, 56.0));
@@ -699,6 +788,69 @@ mod tests {
         assert!(pill.record_answer(true));
         pill.clear_answer();
         assert_eq!(pill.take_answer(), None);
+    }
+
+    /// A pill at the bottom center of a 1920×1080 screen that logs.
+    #[derive(Default)]
+    struct FakeCover {
+        log: std::cell::RefCell<Vec<&'static str>>,
+        stuck: bool,
+    }
+
+    impl Cover for FakeCover {
+        fn rect(&self) -> Option<((i32, i32), (u32, u32))> {
+            Some(((780, 900), (360, 60)))
+        }
+        fn click_through(&self, on: bool) -> bool {
+            self.log.borrow_mut().push(if on { "through" } else { "solid" });
+            !self.stuck
+        }
+    }
+
+    fn reach(cover: &FakeCover, points: &[(i32, i32)], margin: i32) -> Result<(), ToolError> {
+        reaching_under(Some(cover), points, margin, || {
+            cover.log.borrow_mut().push("input");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn input_under_the_pill_passes_through_it() {
+        let cover = FakeCover::default();
+        assert!(reach(&cover, &[(960, 930)], 0).is_ok());
+        assert_eq!(*cover.log.borrow(), ["through", "input", "solid"]);
+        // A drag that only ends under it, and a click right next to it that
+        // may be aimed into it.
+        for (points, margin) in [(vec![(10, 10), (800, 910)], 0), (vec![(960, 890)], 24)] {
+            cover.log.borrow_mut().clear();
+            assert!(reach(&cover, &points, margin).is_ok());
+            assert_eq!(*cover.log.borrow(), ["through", "input", "solid"], "{points:?}");
+        }
+    }
+
+    #[test]
+    fn input_elsewhere_leaves_the_pill_alone() {
+        let cover = FakeCover::default();
+        for point in [(960, 890), (779, 930), (1140, 930), (-960, 930)] {
+            assert!(reach(&cover, &[point], 0).is_ok());
+        }
+        assert_eq!(*cover.log.borrow(), ["input"; 4]);
+    }
+
+    #[test]
+    fn nothing_is_sent_when_the_pill_cannot_get_out_of_the_way() {
+        let cover = FakeCover { stuck: true, ..FakeCover::default() };
+        let error = reach(&cover, &[(960, 930)], 0).err();
+        assert_eq!(error.map(|e| e.code), Some(ToolCode::IoError));
+        assert_eq!(*cover.log.borrow(), ["through", "solid"]);
+    }
+
+    #[test]
+    fn the_pill_takes_the_pointer_again_after_a_failed_step() {
+        let cover = FakeCover::default();
+        let failed = reaching_under(Some(&cover), &[(960, 930)], 0, || Err(guard_stopped()));
+        assert!(failed.is_err());
+        assert_eq!(*cover.log.borrow(), ["through", "solid"]);
     }
 
     #[test]

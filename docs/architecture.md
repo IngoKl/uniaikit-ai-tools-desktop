@@ -788,6 +788,12 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   (`screen_agent/input.rs`, via the shared `elevation.rs` that dictation
   uses). A higher level ends the step with `elevated_window` and sends
   nothing; an unreadable level never blocks.
+- **Under the pill.** The pill is excluded from capture, so the model may
+  aim at what it covers. When a click, move, drag or wheel step points at
+  the pill (or within the aiming radius of it), the core makes the pill
+  click-through for that step only, so the input reaches the window beneath
+  and Stopp stays in place for the person (`pill::reaching_under`). When
+  the pill cannot be made click-through, the step sends nothing.
 - **Aimed clicks.** On a high-resolution monitor the model sees the screen
   scaled down (a 4K monitor at a third), so a small target such as a
   taskbar button is a few frame pixels wide. A click carries its `label`

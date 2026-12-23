@@ -649,7 +649,10 @@ pub async fn screen_execute(
     };
     let pointer = Box::new(screen_agent::input::WindowPointer(window));
     let ink = Arc::new(AppInk { app: app.clone() });
-    screen_agent::execute(&agent, &client, &folders.base, anchor, pointer, ink, request).await
+    let pill = app
+        .get_webview_window(PILL_WINDOW)
+        .map(|window| Box::new(window) as Box<dyn pill::Cover + Send>);
+    screen_agent::execute(&agent, &client, &folders.base, anchor, pointer, ink, pill, request).await
 }
 
 /// Stops Nibdive: the running batch ends at its next action

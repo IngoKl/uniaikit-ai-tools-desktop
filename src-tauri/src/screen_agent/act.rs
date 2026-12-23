@@ -67,6 +67,7 @@ use super::input::{self, Driver, Pointer, PAUSE_BETWEEN};
 use super::keys;
 use super::mapping::Geometry;
 use super::pane;
+use super::pill::{self, Cover};
 use super::ScreenAgent;
 use crate::error::{AppError, AppResult};
 use crate::folders::tools::ToolOutput;
@@ -335,6 +336,8 @@ struct Live {
     anchor: (i32, i32),
     max_edge: u32,
     ink: Arc<dyn InkTarget>,
+    /// The pill: mouse input beneath it passes through.
+    pill: Option<Box<dyn Cover + Send>>,
     /// Whether this batch's first mark already replaced the old ink.
     replaced: bool,
 }
@@ -384,16 +387,23 @@ impl Machine for Live {
     }
 
     fn perform(&mut self, step: &Step, geometry: &Geometry) -> Result<(), ToolError> {
-        // Before any input: a window with administrator rights would drop it.
-        input::check_elevation(step, geometry, &crate::elevation::System)?;
-        // A labelled click may be aimed at the one element of that name
-        // right next to its point (`aim.rs`); otherwise the point it is.
-        if let (Step::Click { button, count, .. }, Some(at)) =
-            (step, aim::aim(step, geometry, &aim::Uia))
-        {
-            return self.driver.click_at(at, *button, *count);
-        }
-        self.driver.perform(step, geometry)
+        let points = mouse_points(step, geometry);
+        let Self { pill, driver, .. } = self;
+        let cover = pill.as_deref().map(|pill| pill as &dyn Cover);
+        // Around all of it: the elevation check and the aiming too must see
+        // the window under the pill, not the pill.
+        pill::reaching_under(cover, &points, aim_reach(geometry), || {
+            // Before any input: a window with administrator rights would drop it.
+            input::check_elevation(step, geometry, &crate::elevation::System)?;
+            // A labelled click may be aimed at the one element of that name
+            // right next to its point (`aim.rs`); otherwise the point it is.
+            if let (Step::Click { button, count, .. }, Some(at)) =
+                (step, aim::aim(step, geometry, &aim::Uia))
+            {
+                return driver.click_at(at, *button, *count);
+            }
+            driver.perform(step, geometry)
+        })
     }
 
     fn release_all(&mut self) {
@@ -406,6 +416,25 @@ impl Machine for Live {
             .map(|found| controls::in_frame(&found, geometry))
             .unwrap_or_default()
     }
+}
+
+/// The desktop pixels a step puts the pointer on; none for keys and text.
+fn mouse_points(step: &Step, geometry: &Geometry) -> Vec<(i32, i32)> {
+    let at = |x, y| geometry.screen_point(x, y);
+    match step {
+        Step::Click { x, y, .. } | Step::Move { x, y } | Step::Scroll { x, y, .. } => {
+            vec![at(*x, *y)]
+        }
+        Step::Drag { from, to } => vec![at(from.0, from.1), at(to.0, to.1)],
+        _ => Vec::new(),
+    }
+}
+
+/// How far aiming may move a click (`aim.rs`), in desktop pixels.
+#[allow(clippy::cast_possible_truncation)]
+fn aim_reach(geometry: &Geometry) -> i32 {
+    let scale = f64::from(geometry.physical_width) / f64::from(geometry.frame_width.max(1));
+    (aim::SNAP_RADIUS_FRAME_PX * scale).ceil() as i32
 }
 
 /// Checks what the web view handed on, without trusting it.
@@ -434,7 +463,9 @@ fn confirm_gate(steps: &[Step], confirmed: bool) -> Result<(), ToolError> {
 /// Runs `request` and answers the platform. `Err` only when the thread of
 /// the batch could not run at all. `anchor` names a point on the monitor to
 /// work on (used at a run's first call); `pointer` places the cursor; `ink`
-/// shows the marks (and is emptied when the person stops or takes over).
+/// shows the marks (and is emptied when the person stops or takes over);
+/// `pill` lets mouse input through where it would hit the pill.
+#[allow(clippy::too_many_arguments)]
 pub async fn execute(
     agent: &ScreenAgent,
     client: &Authorized<'_>,
@@ -442,13 +473,14 @@ pub async fn execute(
     anchor: impl FnOnce() -> (i32, i32),
     pointer: Box<dyn Pointer + Send>,
     ink: Arc<dyn InkTarget>,
+    pill: Option<Box<dyn Cover + Send>>,
     request: ScreenRequest,
 ) -> AppResult<LocalToolOutcome> {
     if !upload::is_plain_id(&request.run_id) || !upload::is_plain_id(&request.call_id) {
         return Ok(outcome(false, Some(ToolCode::BadArguments.as_str())));
     }
     let (answer, sent, cursor) =
-        match run(agent, &request, anchor, pointer, Arc::clone(&ink)).await? {
+        match run(agent, &request, anchor, pointer, Arc::clone(&ink), pill).await? {
             Ok((output, sent, cursor)) => (Answer::Ok(output), sent, cursor),
             Err((error, cursor)) => {
                 if removes_ink(error.code) {
@@ -501,6 +533,7 @@ async fn run(
     anchor: impl FnOnce() -> (i32, i32),
     pointer: Box<dyn Pointer + Send>,
     ink: Arc<dyn InkTarget>,
+    pill: Option<Box<dyn Cover + Send>>,
 ) -> AppResult<Ran> {
     let args = match admit(request) {
         Ok(args) => args,
@@ -535,6 +568,7 @@ async fn run(
             anchor: ticket.anchor,
             max_edge: args.capture.max_edge,
             ink,
+            pill,
             replaced: false,
         };
         // The person just answered in the pill: their hand is still on the
@@ -1094,6 +1128,18 @@ mod tests {
         let reply =
             run_batch(&mut fake, &mut FakeClock::default(), &[click()], 70, Some(&last), None);
         assert_eq!(reply.err().map(|e| e.code), Some(ToolCode::Stopped));
+    }
+
+    #[test]
+    fn mouse_steps_name_the_desktop_pixels_they_touch() {
+        let geometry = sent_of(&Fake::new()).geometry;
+        let at = |x, y| geometry.screen_point(x, y);
+        assert_eq!(mouse_points(&click(), &geometry), [at(10, 10)]);
+        let drag = Step::Drag { from: (1, 2), to: (30, 40) };
+        assert_eq!(mouse_points(&drag, &geometry), [at(1, 2), at(30, 40)]);
+        assert!(mouse_points(&Step::Type("a".into()), &geometry).is_empty());
+        // 1920 px of screen on a 1280 px frame: aiming reaches 24 × 1.5.
+        assert_eq!(aim_reach(&geometry), 36);
     }
 
     #[test]
