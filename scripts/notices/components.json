@@ -12,6 +12,12 @@
   },
   "linked": [
     {
+      "name": "darts-clone (in sherpa-onnx)",
+      "license": "BSD-2-Clause",
+      "url": "https://github.com/s-yata/darts-clone",
+      "texts": ["darts-clone.txt"]
+    },
+    {
       "name": "Eigen (in sherpa-onnx)",
       "license": "MPL-2.0",
       "url": "https://gitlab.com/libeigen/eigen/-/tree/5.0.1",

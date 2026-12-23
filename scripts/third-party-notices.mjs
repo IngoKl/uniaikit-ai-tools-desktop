@@ -21,12 +21,17 @@ export const NOTICES_PATH = "src-tauri/resources/THIRD_PARTY_NOTICES.txt";
 const LICENSE_FILE = /^(licen[sc]e|copying|copyright|notice|unlicense)/i;
 const SOURCE_FILE = /\.(rs|[cm]?[jt]sx?|json)$/i;
 
-/** The license and notice files a package publishes, in a stable order. */
-export function licenseFiles(dir) {
+/**
+ * The license and notice files a package publishes, in a stable order. With
+ * `nested`, also those of the code it vendors in subdirectories.
+ */
+export function licenseFiles(dir, { nested = false } = {}) {
   return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => LICENSE_FILE.test(entry.name) && !SOURCE_FILE.test(entry.name))
     .flatMap((entry) => {
       const path = join(dir, entry.name);
+      if (!LICENSE_FILE.test(entry.name) || SOURCE_FILE.test(entry.name)) {
+        return nested && entry.isDirectory() ? licenseFiles(path, { nested }) : [];
+      }
       if (!entry.isDirectory()) return [path];
       return readdirSync(path)
         .sort()
@@ -111,6 +116,8 @@ function cargoPackages(root) {
       license: crate.license ?? "see text",
       url: `https://crates.io/crates/${crate.name}/${crate.version}`,
       files: [...new Set([...licenseFiles(dir), ...named])],
+      // Crates compile in vendored code (zstd in zstd-sys, fiat-crypto in ring).
+      vendored: licenseFiles(dir, { nested: true }),
     };
   });
 }
@@ -174,7 +181,7 @@ function collect(root) {
       ? found.files
       : (config.withoutLicenseFile[found.key] ?? []).map(stored);
     if (files.length === 0) missing.push(`${found.key} ${found.version} (${found.license})`);
-    return { ...found, texts: read(files) };
+    return { ...found, texts: read([...new Set([...files, ...(found.vendored ?? [])])]) };
   });
   const listed = THIRD_PARTY_NOTICES.map((notice) => {
     const files = config.listed[notice.name] ?? [];

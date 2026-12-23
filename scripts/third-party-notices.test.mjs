@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { THIRD_PARTY_NOTICES } from "../src/features/settings/thirdPartyNotices";
-import { NOTICES_PATH, npmPackages, renderNotices, shippedCrates } from "./third-party-notices.mjs";
+import {
+  licenseFiles,
+  NOTICES_PATH,
+  npmPackages,
+  renderNotices,
+  shippedCrates,
+} from "./third-party-notices.mjs";
 
 let root;
 const write = (path, text) => {
@@ -44,6 +50,18 @@ test("npm: an install that differs from the lock file is refused", () => {
   install("node_modules/a", "1.0.1");
   const lock = { packages: { "node_modules/a": { version: "1.0.0" } } };
   expect(() => npmPackages(lock, root)).toThrow(/npm ci/);
+});
+
+test("cargo: the licenses of vendored code count too", () => {
+  write("crate/LICENSE", "own");
+  write("crate/vendor/zstd/COPYING", "vendored");
+  write("crate/src/license.rs", "not a license text");
+  const dir = join(root, "crate");
+  expect(licenseFiles(dir)).toEqual([join(dir, "LICENSE")]);
+  expect(licenseFiles(dir, { nested: true })).toEqual([
+    join(dir, "LICENSE"),
+    join(dir, "vendor/zstd/COPYING"),
+  ]);
 });
 
 test("cargo: only crates linked into the app", () => {
@@ -103,4 +121,7 @@ test("the shipped file names the app's libraries and the hand-kept components", 
   for (const name of Object.keys(pkg.dependencies)) expect(notices).toContain(`\n${name} `);
   for (const name of ["tauri", "tokio", "serde_json"]) expect(notices).toContain(`\n${name} `);
   for (const { name } of THIRD_PARTY_NOTICES) expect(notices).toContain(`\n${name}\n`);
+  // Code vendored inside a crate (ring) and inside the speech DLL.
+  expect(notices).toContain("the fiat-crypto authors");
+  expect(notices).toContain("Susumu Yata");
 });

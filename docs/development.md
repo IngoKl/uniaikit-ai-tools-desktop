@@ -65,7 +65,8 @@ After adding, removing or updating an npm or cargo dependency, run
 `npm run notices` and commit
 `src-tauri/resources/THIRD_PARTY_NOTICES.txt` with the lock file. The script
 reads the license files of the npm production packages (from `node_modules`)
-and of the crates linked into the Windows build (through `cargo metadata`).
+and of the crates linked into the Windows build (through `cargo metadata`),
+including those of the code a crate vendors in subdirectories.
 
 A package that publishes no license file stops it: copy the project's own
 license text into `scripts/notices/texts/` and name it under
