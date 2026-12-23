@@ -64,6 +64,9 @@ const useStyles = makeStyles({
   toolbar: { flexWrap: "wrap", padding: 0 },
   spacer: { flexGrow: 1 },
   info: { display: "flex", gap: tokens.spacingHorizontalM, color: tokens.colorNeutralForeground3 },
+  // Below the text the help takes the height it needs, and the view scrolls
+  // when the window has no room for both.
+  rootWithPanel: { [NARROW]: { height: "auto", minHeight: "100%" } },
   body: {
     flexGrow: 1,
     minHeight: "320px",
@@ -73,7 +76,10 @@ const useStyles = makeStyles({
   },
   withPanel: {
     gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 380px)",
-    [NARROW]: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "1fr auto" },
+    [NARROW]: {
+      gridTemplateColumns: "minmax(0, 1fr)",
+      gridTemplateRows: "minmax(max(160px, 30vh), 1fr) auto",
+    },
   },
   text: {
     width: "100%",
@@ -95,6 +101,7 @@ const useStyles = makeStyles({
       outlineOffset: "1px",
     },
   },
+  textWithPanel: { [NARROW]: { minHeight: 0 } },
   preview: {
     overflowY: "auto",
     padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXL}`,
@@ -244,7 +251,10 @@ export function EditorView() {
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the shortcuts work anywhere in the editor
-    <div className={styles.root} onKeyDown={onKeyDown}>
+    <div
+      className={mergeClasses(styles.root, showPanel && styles.rootWithPanel)}
+      onKeyDown={onKeyDown}
+    >
       <TabList
         size="small"
         selectedValue={doc.id}
@@ -359,7 +369,7 @@ export function EditorView() {
         ) : (
           <textarea
             ref={textareaRef}
-            className={styles.text}
+            className={mergeClasses(styles.text, showPanel && styles.textWithPanel)}
             aria-label={t("editor.textLabel", { title: title(doc) })}
             placeholder={doc.id === SCRATCH_ID ? t("editor.scratchPlaceholder") : undefined}
             value={doc.text}

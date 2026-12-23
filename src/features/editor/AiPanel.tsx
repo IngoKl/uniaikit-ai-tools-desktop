@@ -59,7 +59,6 @@ import {
   writingTasks,
 } from "./writingHelp";
 
-const NARROW = "@media (max-width: 900px)";
 /** Tasks whose suggestion is best read as the changes it makes. */
 const DIFF_FIRST = new Set(["korrigieren"]);
 
@@ -74,7 +73,6 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusXLarge,
     backgroundColor: tokens.colorNeutralBackground3,
     backgroundImage: SURFACE_GRAIN,
-    [NARROW]: { maxHeight: "50vh" },
     // `display: flex` would beat the browser's `[hidden] { display: none }`.
     "&[hidden]": { display: "none" },
   },
