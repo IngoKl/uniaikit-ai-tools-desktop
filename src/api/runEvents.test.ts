@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { networkError } from "./errors";
-import type { FetchLike } from "./http";
+import { createHttp, type FetchLike } from "./http";
 import { parseRunEvent, readRunEvents } from "./runEvents";
 import type { RunEvent } from "./types";
 
@@ -168,6 +168,29 @@ describe("readRunEvents", () => {
 
     expect(events.map((e) => e.type)).toEqual(["delta", "delta", "done"]);
     expect(requests[1]?.headers.get("Last-Event-ID")).toBe("1");
+  });
+
+  it("resumes when the core cannot refresh the token for a moment", async () => {
+    const responses = [
+      sseResponse([frame(1, "delta", { text: "A" })]),
+      sseResponse([frame(2, "done", { status: "succeeded" })]),
+    ];
+    const http = createHttp({
+      clientHeader: "desktop/1.0.0 (test; caps=)",
+      getLocale: () => "de",
+      fetch: async () => responses.shift() ?? new Response(null, { status: 404 }),
+      tokens: {
+        getAccessToken: vi
+          .fn(async () => "token")
+          .mockResolvedValueOnce("token")
+          .mockRejectedValueOnce({ code: "network_error", message: "for the log" }),
+        refreshAccessToken: async () => null,
+      },
+    });
+
+    const events = await collect(readRunEvents({ http, url: URL_, backoffMs: noDelay }));
+
+    expect(events.map((e) => e.type)).toEqual(["delta", "done"]);
   });
 
   it("does not retry a programming error outside reading the stream", async () => {

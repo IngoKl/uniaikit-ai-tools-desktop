@@ -133,6 +133,66 @@ describe("createHttp", () => {
   });
 });
 
+describe("createHttp when the token cannot be had", () => {
+  const url = "https://platform.test/api/v1/me/";
+  /** What the native core rejects with. */
+  const coreError = (code: string) => ({ code, message: "for the log" });
+  const http = (source: TokenSource, status = 200) =>
+    createHttp({
+      ...options,
+      fetch: async () => new Response(null, { status }),
+      tokens: source,
+    });
+
+  it("is a network error when the core has no connection to refresh it", async () => {
+    const source = tokens("abc");
+    vi.mocked(source.getAccessToken).mockRejectedValue(coreError("network_error"));
+
+    await expect(http(source)(new Request(url))).rejects.toMatchObject({
+      name: "ApiError",
+      code: "network_error",
+      isNetwork: true,
+    });
+  });
+
+  it("is a server error when the token endpoint answers without a token", async () => {
+    const source = tokens("abc");
+    vi.mocked(source.getAccessToken).mockRejectedValue(coreError("invalid_response"));
+
+    await expect(http(source)(new Request(url))).rejects.toMatchObject({
+      name: "ApiError",
+      status: 503,
+    });
+  });
+
+  it("is a network error for every request that waits for the same refresh", async () => {
+    const source = tokens("old");
+    vi.mocked(source.refreshAccessToken).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      throw coreError("network_error");
+    });
+    const send = http(source, 401);
+
+    const results = await Promise.allSettled([1, 2].map(() => send(new Request(url))));
+
+    expect(source.refreshAccessToken).toHaveBeenCalledTimes(1);
+    for (const result of results) {
+      expect(result).toMatchObject({
+        status: "rejected",
+        reason: { name: "ApiError", code: "network_error" },
+      });
+    }
+  });
+
+  it("leaves a failing credential store to be worded as one", async () => {
+    const source = tokens("abc");
+    const error = coreError("credential_store_error");
+    vi.mocked(source.getAccessToken).mockRejectedValue(error);
+
+    await expect(http(source)(new Request(url))).rejects.toBe(error);
+  });
+});
+
 describe("clientHeaderValue", () => {
   it("formats version, os and capabilities", () => {
     expect(clientHeaderValue("1.2.3", "windows 10.0.26100", ["a", "b"])).toBe(
