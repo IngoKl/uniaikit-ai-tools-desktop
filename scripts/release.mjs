@@ -32,74 +32,107 @@
 // as UNIAIKIT_RELEASE_DATE (Unix seconds), so an app never sees its own
 // release as newer, and a later release of the same version is.
 //
-// publish refuses a version that is not newer than the latest release (it
+// The tag must name the code inside the installer: build refuses uncommitted
+// changes and records the commit it built in `latest.commit` beside
+// latest.json (not uploaded), and publish tags that commit, only while it is
+// still HEAD and GitHub has it.
+//
+// publish also refuses a version that is not newer than the latest release (it
 // would become "latest" and hold everyone back) unless --replace republishes
-// exactly that version, and a commit GitHub does not have yet (the tag must
-// point at the code that was built).
+// exactly that version.
 //
 // A build locked to one instance (UNIAIKIT_PLATFORM_URL) is never released
 // here: it does not update itself, and its installer must not become the
 // public one.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-const ROOT = resolve(import.meta.dirname, "..");
 const TARGET = "x86_64-pc-windows-msvc";
 const PLATFORM_KEY = "windows-x86_64";
+const USAGE =
+  "Usage: node scripts/release.mjs build [--notes <file>] | publish [--draft] [--replace]";
 
-const [command, ...rest] = process.argv.slice(2);
-const options = parseOptions(rest);
-const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
-const tag = `v${version}`;
-const repo = releaseRepo();
-const bundleDir = join(targetDir(), TARGET, "release", "bundle", "nsis");
-const installerName = `UniAiKit_${version}_x64-setup.exe`;
-const installer = join(bundleDir, installerName);
-const signature = `${installer}.sig`;
-const manifest = join(bundleDir, "latest.json");
+/** Why a release was not built or published. */
+export class ReleaseError extends Error {}
 
-switch (command) {
-  case "build":
-    build();
-    break;
-  case "publish":
-    publish();
-    break;
-  default:
-    fail("Usage: node scripts/release.mjs build [--notes <file>] | publish [--draft] [--replace]");
+/**
+ * Runs one command of this script on the checkout at `root`. `exec(cmd, args,
+ * { show })` runs a program there and answers `{ status, stdout }`; with
+ * `show` its output goes to the console instead.
+ */
+export function release(argv, { root, env, exec }) {
+  const [command, ...rest] = argv;
+  if (command !== "build" && command !== "publish") fail(USAGE);
+  const options = parseOptions(command, rest);
+  const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+  const bundleDir = join(targetDir(root, env), TARGET, "release", "bundle", "nsis");
+  const installerName = `UniAiKit_${version}_x64-setup.exe`;
+  const installer = join(bundleDir, installerName);
+  const context = {
+    root,
+    env,
+    exec,
+    options,
+    version,
+    tag: `v${version}`,
+    repo: releaseRepo(root),
+    bundleDir,
+    installerName,
+    installer,
+    signature: `${installer}.sig`,
+    manifest: join(bundleDir, "latest.json"),
+    builtCommit: join(bundleDir, "latest.commit"),
+  };
+  if (command === "build") build(context);
+  else publish(context);
 }
 
 // ------------------------------------------------------------------ build
 
-function build() {
-  if (process.env.UNIAIKIT_PLATFORM_URL?.trim()) {
+function build(context) {
+  const { root, env, tag, repo, installer, signature, manifest, builtCommit } = context;
+  if (env.UNIAIKIT_PLATFORM_URL?.trim()) {
     fail("UNIAIKIT_PLATFORM_URL is set: a locked build is never a public release.");
   }
-  if (!process.env.TAURI_SIGNING_PRIVATE_KEY) {
+  if (!env.TAURI_SIGNING_PRIVATE_KEY) {
     fail(
       "TAURI_SIGNING_PRIVATE_KEY is not set (the updater key or a path to it); see docs/releasing.md.",
     );
   }
+  const changes = context.exec("git", ["status", "--porcelain"]);
+  if (changes.status !== 0 || changes.stdout.trim()) {
+    fail("The working tree has uncommitted changes. Commit or remove them, then build.");
+  }
+  const commit = output(context, "git", ["rev-parse", "HEAD"]);
+  if (!commit) fail("Cannot read the commit to build (git rev-parse HEAD).");
+  // A build that fails halfway must leave nothing to publish.
+  for (const file of [manifest, builtCommit]) rmSync(file, { force: true });
   console.log(`Release ${tag} for ${repo}`);
   // One instant for the app and for latest.json, whole seconds as pub_date has.
   const published = Math.floor(Date.now() / 1000);
-  process.env.UNIAIKIT_RELEASE_DATE = String(published);
-  run("node", ["scripts/build-windows.mjs", "--config", "src-tauri/tauri.updater.conf.json"]);
+  env.UNIAIKIT_RELEASE_DATE = String(published);
+  run(context, "node", [
+    "scripts/build-windows.mjs",
+    "--config",
+    "src-tauri/tauri.updater.conf.json",
+  ]);
   for (const file of [installer, signature]) {
-    if (!existsSync(file)) fail(`Missing after the build: ${relative(ROOT, file)}`);
+    if (!existsSync(file)) fail(`Missing after the build: ${relative(root, file)}`);
   }
-  writeFileSync(manifest, `${JSON.stringify(updateManifest(published), null, 2)}\n`);
+  writeFileSync(manifest, `${JSON.stringify(updateManifest(context, published), null, 2)}\n`);
+  writeFileSync(builtCommit, `${commit}\n`);
   console.log("\nRelease files:");
-  for (const file of [installer, signature, manifest]) console.log(`  ${relative(ROOT, file)}`);
+  for (const file of [installer, signature, manifest]) console.log(`  ${relative(root, file)}`);
   console.log("\nNext: npm run release:publish");
 }
 
 /** The updater's `latest.json` (tauri-plugin-updater's static format). */
-function updateManifest(published) {
+function updateManifest(context, published) {
+  const { version, signature, repo, tag, installerName } = context;
   return {
     version,
-    notes: releaseNotes(),
+    notes: releaseNotes(context),
     pub_date: new Date(published * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
     platforms: {
       [PLATFORM_KEY]: {
@@ -112,22 +145,24 @@ function updateManifest(published) {
 
 // ---------------------------------------------------------------- publish
 
-function publish() {
-  for (const file of [installer, signature, manifest]) {
+function publish(context) {
+  const { root, options, version, tag, repo, bundleDir } = context;
+  const { installer, signature, manifest, builtCommit } = context;
+  for (const file of [installer, signature, manifest, builtCommit]) {
     if (!existsSync(file))
-      fail(`Missing: ${relative(ROOT, file)}. Run npm run release:build first.`);
+      fail(`Missing: ${relative(root, file)}. Run npm run release:build first.`);
   }
   const built = JSON.parse(readFileSync(manifest, "utf8"));
   if (built.version !== version) {
     fail(`latest.json is for ${built.version}, package.json says ${version}. Build again.`);
   }
-  const exists = succeeds("gh", ["release", "view", tag, "--repo", repo]);
+  const exists = context.exec("gh", ["release", "view", tag, "--repo", repo]).status === 0;
   if (exists && !options.replace) {
     fail(
       `${repo} already has a release ${tag}. Raise the version in package.json, or publish it again with --replace.`,
     );
   }
-  const latest = output("gh", [
+  const latest = output(context, "gh", [
     "release",
     "view",
     "--repo",
@@ -151,13 +186,16 @@ function publish() {
     );
   }
   // Tags the commit that was built; GitHub must have it, or the tag would point elsewhere.
-  const head = output("git", ["rev-parse", "HEAD"]);
-  if (!head || !output("git", ["branch", "--remotes", "--contains", head])) {
-    fail("The current commit is not pushed. Commit and push, then publish.");
+  const commit = readFileSync(builtCommit, "utf8").trim();
+  if (commit !== output(context, "git", ["rev-parse", "HEAD"])) {
+    fail(`The installer was built from ${commit}, which is not the current commit. Build again.`);
+  }
+  if (!output(context, "git", ["branch", "--remotes", "--contains", commit])) {
+    fail("The built commit is not pushed. Push it, then publish.");
   }
   if (exists) {
     // Only now, after every check: the old release and its tag go, the new one takes the tag.
-    run("gh", ["release", "delete", tag, "--repo", repo, "--cleanup-tag", "--yes"]);
+    run(context, "gh", ["release", "delete", tag, "--repo", repo, "--cleanup-tag", "--yes"]);
   }
   const notesFile = join(bundleDir, "release-notes.md");
   writeFileSync(notesFile, `${built.notes ?? `UniAiKit Desktop ${version}`}\n`);
@@ -175,10 +213,19 @@ function publish() {
     "--notes-file",
     notesFile,
     "--target",
-    head,
+    commit,
   ];
   if (options.draft) args.push("--draft");
-  run("gh", args);
+  try {
+    run(context, "gh", args);
+  } catch (error) {
+    if (!exists || !(error instanceof ReleaseError)) throw error;
+    fail(
+      `${error.message}\nThe old release ${tag} is already deleted, so the version before it is the latest again. ` +
+        `Publish again without --replace (in the Release workflow: untick "replace"). ` +
+        `If GitHub shows a draft ${tag}, delete it first.`,
+    );
+  }
   console.log(
     options.draft
       ? `\nDraft ${tag} created; installed apps see it once it is published.`
@@ -188,7 +235,7 @@ function publish() {
 
 // ---------------------------------------------------------------- helpers
 
-function parseOptions(args) {
+function parseOptions(command, args) {
   const parsed = { notes: undefined, draft: false, replace: false };
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--draft" && command === "publish") parsed.draft = true;
@@ -199,7 +246,7 @@ function parseOptions(args) {
   return parsed;
 }
 
-function releaseNotes() {
+function releaseNotes({ options, version }) {
   const written = options.notes ? readFileSync(resolve(options.notes), "utf8").trim() : "";
   return written || `UniAiKit Desktop ${version}`;
 }
@@ -215,8 +262,8 @@ function isNewer(a, b) {
 }
 
 /** `owner/name` from the updater endpoint, so the two never disagree. */
-function releaseRepo() {
-  const config = JSON.parse(readFileSync(join(ROOT, "src-tauri", "tauri.conf.json"), "utf8"));
+function releaseRepo(root) {
+  const config = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
   const endpoint = config.plugins?.updater?.endpoints?.[0] ?? "";
   const match =
     /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/latest\/download\/latest\.json$/.exec(
@@ -226,28 +273,43 @@ function releaseRepo() {
   return match[1];
 }
 
-function targetDir() {
-  return process.env.CARGO_TARGET_DIR
-    ? resolve(process.env.CARGO_TARGET_DIR)
-    : join(ROOT, "src-tauri", "target");
+function targetDir(root, env) {
+  return env.CARGO_TARGET_DIR ? resolve(env.CARGO_TARGET_DIR) : join(root, "src-tauri", "target");
 }
 
-function succeeds(cmd, args) {
-  return spawnSync(cmd, args, { cwd: ROOT, stdio: "ignore" }).status === 0;
-}
-
-function output(cmd, args) {
-  const result = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8" });
+/** A program's trimmed output, or "" when it failed. */
+function output({ exec }, cmd, args) {
+  const result = exec(cmd, args);
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
-function run(cmd, args) {
+function run({ exec }, cmd, args) {
   console.log(`\n> ${cmd} ${args.join(" ")}`);
-  const result = spawnSync(cmd, args, { cwd: ROOT, stdio: "inherit" });
-  if (result.status !== 0) fail(`${cmd} failed (exit ${result.status ?? result.signal}).`);
+  const result = exec(cmd, args, { show: true });
+  if (result.status !== 0) fail(`${cmd} failed (exit ${result.status}).`);
 }
 
 function fail(message) {
-  console.error(`\n${message}`);
-  process.exit(1);
+  throw new ReleaseError(message);
+}
+
+// -------------------------------------------------------------- command line
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  const root = resolve(import.meta.dirname, "..");
+  const exec = (cmd, args, { show = false } = {}) => {
+    const result = spawnSync(cmd, args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: show ? "inherit" : "pipe",
+    });
+    return { status: result.status ?? result.signal, stdout: result.stdout ?? "" };
+  };
+  try {
+    release(process.argv.slice(2), { root, env: process.env, exec });
+  } catch (error) {
+    if (!(error instanceof ReleaseError)) throw error;
+    console.error(`\n${error.message}`);
+    process.exit(1);
+  }
 }

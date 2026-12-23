@@ -167,10 +167,13 @@ again until they are reinstalled.
 The script refuses:
 
 - a locked build (`UNIAIKIT_PLATFORM_URL` set);
+- a build from a working tree with uncommitted or untracked files;
 - a version that already has a release, or is not newer than the latest one.
   It would become „latest“ and hold everyone on it;
-- a commit that is not pushed, because the tag must point at the code that
-  was built.
+- publishing when `HEAD` is no longer the commit that was built, or when
+  that commit is not pushed, because the tag must point at the code inside
+  the installer. `release:build` records the commit in `latest.commit` beside
+  `latest.json`; if you committed since, build again.
 
 ### Publishing a Version Again
 
@@ -181,6 +184,11 @@ version update because the new `pub_date` is later than the one baked into
 their build. Only the latest release can be replaced, never as a draft.
 Apps built before the date comparison (0.5.0 as first released) compare
 versions only and do not take a replaced release.
+
+The old release is deleted before the new one is uploaded. If the upload
+fails, the version before it is the latest again, so publish once more
+**without** `--replace` (in CI: untick _replace_). If GitHub shows a draft of
+that version, delete it first.
 
 The release notes go into `latest.json` (the app shows them as plain text)
 and onto the GitHub release, so both say the same.
