@@ -59,7 +59,11 @@ export function SettingsView() {
   const styles = useStyles();
   const { t } = useTranslation();
   const { appInfo, bridge } = useServices();
-  const openNotices = useMutation({ mutationFn: () => bridge.openNotices() });
+  // A file on this computer: it opens without a network too.
+  const openNotices = useMutation({
+    mutationFn: () => bridge.openNotices(),
+    networkMode: "always",
+  });
   const me = useMe();
   const signOut = useSignOut();
   const config = useClientConfig();
