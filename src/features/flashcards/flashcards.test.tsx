@@ -161,6 +161,25 @@ describe("Lernkarten", () => {
     expect(ratings[0]).toMatchObject({ key: "c-mito", rating: 2 });
   });
 
+  it("rates nothing by a digit pressed outside the card", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    await user.keyboard(" ");
+
+    screen.getByRole("button", { name: "Zurück zu den Stapeln" }).focus();
+    await user.keyboard("3");
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("3");
+    expect(screen.getByText("Mitochondrien")).toBeVisible();
+    expect(ratings).toHaveLength(0);
+
+    screen.getByRole("button", { name: /^Gut/ }).focus();
+    await user.keyboard("3");
+    await waitFor(() => expect(ratings).toHaveLength(1));
+  });
+
   it("asks for the session again when a deck is reopened", async () => {
     const user = userEvent.setup();
     let fetched = 0;
@@ -269,8 +288,9 @@ describe("Lernkarten", () => {
     await screen.findByText("Mitochondrien");
     await user.keyboard(" ");
     // Both arrive before the view could show that the first is on its way.
-    fireEvent.keyDown(document.body, { key: "3" });
-    fireEvent.keyDown(document.body, { key: "4" });
+    const good = screen.getByRole("button", { name: /^Gut/ });
+    fireEvent.keyDown(good, { key: "3" });
+    fireEvent.keyDown(good, { key: "4" });
 
     expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
     expect(ratings).toEqual([expect.objectContaining({ key: "c-mito", rating: 3 })]);

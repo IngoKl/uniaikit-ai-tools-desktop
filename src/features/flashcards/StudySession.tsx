@@ -113,7 +113,7 @@ const useStyles = makeStyles({
   doneIcon: { fontSize: "32px", color: tokens.colorBrandForeground1 },
 });
 
-/** Space and 1–4 act on the card, not while the person types or holds a modifier. */
+/** Space and 1–4 are not for the card while the person types or holds a modifier. */
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
@@ -450,6 +450,9 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
         reveal();
         return;
       }
+      // A digit rates only from inside the card, where focus moves by itself: a
+      // stray key or dictated text elsewhere must not change its schedule (WCAG 2.1.4).
+      if (!(event.target instanceof Node) || !cardRef.current?.contains(event.target)) return;
       const rating = Number(event.key);
       if (revealed && RATINGS.includes(rating as FlashcardRatingValue)) {
         event.preventDefault();
