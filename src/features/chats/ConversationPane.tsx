@@ -60,7 +60,7 @@ import {
   type SentAttachment,
   StoredMessageView,
 } from "./MessageView";
-import { NO_FOLDERS, useChatSession } from "./session";
+import { NO_FOLDERS, useChatSession, withoutFolder } from "./session";
 
 const NARROW = "@media (max-width: 900px)";
 /** Within this distance of the end, new text keeps the view at the end. */
@@ -307,6 +307,18 @@ export function ConversationPane({
     }
   };
 
+  const revokeFolder = async (grant: string) => {
+    setFolderError(null);
+    try {
+      await bridge.folders.remove(grant);
+      setNewChatFolders((current) => withoutFolder(current, grant));
+      session.forgetFolder(grant);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.localFolders });
+    } catch {
+      setFolderError(t("chats.folders.revokeFailed"));
+    }
+  };
+
   // The card goes once the server has the decision. Refused (another answer
   // still running, no credits, no connection), it stays and can be pressed again.
   const markDecided = (id: string) => setDecided((current) => new Set(current).add(id));
@@ -488,12 +500,8 @@ export function ConversationPane({
               onUse={(grant) =>
                 choose((current) => ({ ...current, folders: [...current.folders, grant] }))
               }
-              onRemove={(grant) =>
-                choose((current) => ({
-                  ...current,
-                  folders: current.folders.filter((folder) => folder.grant !== grant),
-                }))
-              }
+              onRemove={(grant) => choose((current) => withoutFolder(current, grant))}
+              onRevoke={(grant) => void revokeFolder(grant)}
               onModeChange={(mode) => choose((current) => ({ ...current, mode }))}
               sampleOnly={bridge.kind === "browser" && bridge.folders.pickerAvailable === false}
             />

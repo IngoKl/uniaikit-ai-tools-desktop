@@ -166,6 +166,49 @@ describe("KI-Chat on local folders", () => {
     expect(screen.queryByRole("region", { name: /Der Chat/ })).not.toBeInTheDocument();
   });
 
+  it("takes a folder's grant back, in every chat that uses it", async () => {
+    const user = userEvent.setup();
+    const { router, services } = await renderApp({ path: "/ki-chat" });
+    await router.navigate({ to: "/ki-chat", search: { c: "conv-ki-1" } });
+    await addScans(user);
+    await router.navigate({ to: "/ki-chat", search: {} });
+    await waitFor(async () =>
+      expect(within(await folderBar()).queryByText("Scans")).not.toBeInTheDocument(),
+    );
+    const bar = await folderBar();
+    const add = within(bar).getByRole("button", { name: "Ordner hinzufügen" });
+    await user.click(add);
+    await user.click(await screen.findByRole("menuitem", { name: "„Scans“ verwenden" }));
+    expect(await within(bar).findByText("Scans")).toBeVisible();
+
+    await user.click(add);
+    await user.click(await screen.findByRole("menuitem", { name: /„Scans“ nicht mehr freigeben/ }));
+
+    await waitFor(() => expect(within(bar).queryByText("Scans")).not.toBeInTheDocument());
+    expect(await services.bridge.folders.list()).toEqual([]);
+    // The other chat lost it too, and it is no longer offered.
+    await router.navigate({ to: "/ki-chat", search: { c: "conv-ki-1" } });
+    await screen.findAllByRole("article");
+    expect(within(await folderBar()).queryByText("Scans")).not.toBeInTheDocument();
+    await user.click(within(await folderBar()).getByRole("button", { name: "Ordner hinzufügen" }));
+    await screen.findByRole("menuitem", { name: /Neuer Ordner – nur lesen/ });
+    expect(screen.queryByRole("menuitem", { name: /Scans/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the folder and says so when the grant cannot be taken back", async () => {
+    const user = userEvent.setup();
+    const { services } = await renderApp({ path: "/ki-chat" });
+    const bar = await addScans(user);
+    vi.spyOn(services.bridge.folders, "remove").mockRejectedValueOnce({
+      code: "io_error",
+      message: "io_error",
+    });
+    await user.click(within(bar).getByRole("button", { name: "Ordner hinzufügen" }));
+    await user.click(await screen.findByRole("menuitem", { name: /„Scans“ nicht mehr freigeben/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/konnte nicht entzogen werden/);
+    expect(within(bar).getByText("Scans")).toBeVisible();
+  });
+
   it("starts a new chat empty: no exchange, no draft, no folders", async () => {
     const user = userEvent.setup();
     await renderApp({ path: "/ki-chat" });

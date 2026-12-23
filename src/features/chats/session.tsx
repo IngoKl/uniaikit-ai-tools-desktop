@@ -24,8 +24,15 @@ interface ChatSession {
   /** The folders chosen for each stored chat; a missing one has none. */
   folders: ReadonlyMap<string, FolderChoice>;
   chooseFolders: (conversationId: string, change: (current: FolderChoice) => FolderChoice) => void;
+  /** A folder is no longer granted: no chat uses it any more. */
+  forgetFolder: (grant: string) => void;
   /** Takes over a turn whose view is left; `stop` ends it with the session. */
   keepTurn: (stop: () => void) => void;
+}
+
+/** `choice` without the folder `grant`. */
+export function withoutFolder(choice: FolderChoice, grant: string): FolderChoice {
+  return { ...choice, folders: choice.folders.filter((folder) => folder.grant !== grant) };
 }
 
 const ChatSessionContext = createContext<ChatSession | null>(null);
@@ -50,6 +57,13 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
       ),
     [],
   );
+  const forgetFolder = useCallback(
+    (grant: string) =>
+      setFolders(
+        (all) => new Map([...all].map(([chat, choice]) => [chat, withoutFolder(choice, grant)])),
+      ),
+    [],
+  );
   const keepTurn = useCallback((stop: () => void) => {
     // Signing out ends the session before its views are left.
     if (kept.current === null) stop();
@@ -57,8 +71,8 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const session = useMemo(
-    () => ({ folders, chooseFolders, keepTurn }),
-    [folders, chooseFolders, keepTurn],
+    () => ({ folders, chooseFolders, forgetFolder, keepTurn }),
+    [folders, chooseFolders, forgetFolder, keepTurn],
   );
   return <ChatSessionContext.Provider value={session}>{children}</ChatSessionContext.Provider>;
 }

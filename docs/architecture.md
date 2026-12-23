@@ -1132,6 +1132,8 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   (`features/chats/chats.ts`). The core itself knows the grants, not which
   chat uses them. The choice stays with the chat in memory, and its turn goes
   on when the person opens another view; signing out ends both.
+  „Zugriff entziehen“ in the folder menu takes the grant itself back, for
+  every chat: the core forgets it and refuses later calls.
 - A grants file that cannot be parsed is never overwritten: it is moved to
   `<account>.json.damaged` (then `.damaged-2`, …) and the folders are empty.
   The core remembers it, and the KI-Chat tells the person once, through

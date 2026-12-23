@@ -1,7 +1,7 @@
 /**
  * The KI-Chat's working-folder bar for folders on this PC:
- * the folders this chat may use as chips, „Ordner hinzufügen“ and whether
- * the chat asks before it acts. The paths stay in the native core; the bar
+ * the folders this chat may use as chips, „Ordner hinzufügen“ (whose menu
+ * also takes a grant back) and whether the chat asks before it acts. The paths stay in the native core; the bar
  * knows only each grant's name and whether it may be changed.
  */
 import {
@@ -81,7 +81,10 @@ export interface FolderBarProps {
   busy: boolean;
   onAdd: (writable: boolean) => void;
   onUse: (grant: LocalFolderGrant) => void;
+  /** This chat stops using the folder; it stays granted. */
   onRemove: (grant: string) => void;
+  /** Takes the grant back, for every chat. */
+  onRevoke: (grant: string) => void;
   onModeChange: (mode: FolderMode) => void;
   /** The browser cannot open real folders: „Ordner hinzufügen“ adds a sample folder. */
   sampleOnly?: boolean;
@@ -95,6 +98,7 @@ export function FolderBar({
   onAdd,
   onUse,
   onRemove,
+  onRevoke,
   onModeChange,
   sampleOnly = false,
 }: FolderBarProps) {
@@ -155,6 +159,27 @@ export function FolderBar({
               )}
               <MenuItem onClick={() => onAdd(false)}>{t("chats.folders.addReadOnly")}</MenuItem>
               <MenuItem onClick={() => onAdd(true)}>{t("chats.folders.addWritable")}</MenuItem>
+              {grants.length > 0 && (
+                <>
+                  <MenuDivider />
+                  <MenuGroup>
+                    <MenuGroupHeader>{t("chats.folders.revokeTitle")}</MenuGroupHeader>
+                    {grants.map((folder) => (
+                      <MenuItem
+                        key={folder.grant}
+                        secondaryContent={
+                          folder.writable
+                            ? t("chats.folders.writable")
+                            : t("chats.folders.readOnly")
+                        }
+                        onClick={() => onRevoke(folder.grant)}
+                      >
+                        {t("chats.folders.revoke", { label: folder.label })}
+                      </MenuItem>
+                    ))}
+                  </MenuGroup>
+                </>
+              )}
             </MenuList>
           </MenuPopover>
         </Menu>
