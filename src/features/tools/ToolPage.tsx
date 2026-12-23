@@ -17,7 +17,7 @@ import { useOpenExternal } from "@/components/OpenLink";
 import { PageHeader } from "@/components/PageHeader";
 import { RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
-import { acceptsFiles, type FieldValues, initialDraft } from "@/components/toolForm/model";
+import { type FieldValues, initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive } from "@/runs/runState";
@@ -27,7 +27,7 @@ import { formatRunDate, rerunValues, useRun } from "../history/history";
 import { useToolCatalog } from "./catalog";
 import { FolderPanel } from "./folders/FolderPanel";
 import { FolderSummary } from "./folders/FolderSummary";
-import { filesPerRun, planBatch } from "./folders/plan";
+import { filesPerRun, folderZone, planBatch } from "./folders/plan";
 import { combinedState, useFolderRun } from "./folders/useFolderRun";
 import { useFolderSelection } from "./folders/useFolderSelection";
 
@@ -91,8 +91,9 @@ function ToolRunner({
   const config = useClientConfig();
   const [draft, setDraft] = useState(() => initialDraft(tool, previous));
   const run = useToolRun();
-  const folderTool = acceptsFiles(tool);
-  const selection = useFolderSelection(tool.id, tool.accepts.files.extensions, folderTool);
+  const zone = folderZone(tool);
+  const folderTool = zone !== null;
+  const selection = useFolderSelection(tool.id, zone?.extensions ?? [], folderTool);
   const perRun = filesPerRun(tool, config.data?.upload.max_files_per_run);
   const maxFileBytes = config.data?.upload.max_file_bytes;
   const plan = useMemo(
@@ -180,7 +181,7 @@ function ToolRunner({
                 plan={plan}
                 perRun={perRun}
                 maxFileBytes={maxFileBytes}
-                extensions={tool.accepts.files.extensions}
+                extensions={zone.extensions}
                 busy={running}
               />
               {needsOutput && (

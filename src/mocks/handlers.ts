@@ -12,6 +12,7 @@ import type {
   ProposalCard,
   Run,
   RunEventTiming,
+  Tool,
   UpcomingAppointments,
 } from "@/api/types";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
@@ -42,6 +43,7 @@ import { flashcardHandlers } from "./flashcards";
 import { createInboxHandlers } from "./inbox";
 import { learningHandlers } from "./learning";
 import { meetingHandlers, meetingToolIds } from "./meetings";
+import { compareTool } from "./multiFileTools";
 import { nibHandlers } from "./nib";
 import { samplePicture } from "./samplePicture";
 
@@ -49,6 +51,8 @@ export interface MockOptions {
   baseUrl?: string;
   /** Delay between streamed frames; 0 in tests. */
   frameDelayMs?: number;
+  /** The tools of the desktop catalog; the sample tools by default. */
+  catalog?: Tool[];
 }
 
 function sseFrames(
@@ -242,10 +246,38 @@ async function uploadedName(file: File): Promise<string> {
   return file.name === "blob" ? await file.text() : file.name;
 }
 
+function refused(error: string, detail: string) {
+  return HttpResponse.json({ success: false, error, detail }, { status: 400 });
+}
+
+/**
+ * The files of a run's form, or the refusal the platform's run door answers
+ * (`_gate_files` in its `rest_api/runs/views.py`): a tool with slots takes
+ * files only as `files[<slot>]` with a slot it names, any other tool only as
+ * `files`, and none more than `max_count`.
+ */
+function runFiles(form: FormData, tool: Tool | undefined): File[] | Response {
+  const slots = new Set((tool?.accepts.files.slots ?? []).map((slot) => slot.name));
+  const files: File[] = [];
+  for (const [part, value] of form) {
+    // A part that is not text is a file (the global `File` may be jsdom's or Node's).
+    if (typeof value === "string" || part === "fields") continue;
+    const slot = /^files\[([^\]]+)\]$/.exec(part)?.[1];
+    if (slot === undefined ? part !== "files" || slots.size > 0 : !slots.has(slot)) {
+      return refused("unknown_slot", "Dieses Werkzeug kennt dieses Dateifeld nicht.");
+    }
+    files.push(value);
+  }
+  return files.length > Math.max(1, tool?.accepts.files.max_count ?? 1)
+    ? refused("too_many_files", "Dieses Werkzeug nimmt nur eine Datei.")
+    : files;
+}
+
 export function createHandlers(options: MockOptions = {}) {
   const base = options.baseUrl ?? MOCK_PLATFORM_URL;
   const frameDelayMs = options.frameDelayMs ?? 120;
   let nextRunId = 1;
+  const offered = options.catalog ?? [...tools, imageTool, agenticTool, renameTool, compareTool];
   // The person's runs, as the server keeps them; newest first.
   const runs: Run[] = historyRuns();
   const findRun = (id: string) => runs.find((run) => run.id === id);
@@ -645,7 +677,6 @@ export function createHandlers(options: MockOptions = {}) {
 
     http.get(`${base}/api/v1/tools/`, ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
-      const offered = [...tools, imageTool, agenticTool, renameTool];
       return HttpResponse.json({
         success: true,
         total: offered.length,
@@ -662,19 +693,15 @@ export function createHandlers(options: MockOptions = {}) {
       if (!isAuthorized(request)) return unauthorized();
       const form = await request.formData();
       const toolId = form.get("tool_id");
+      const tool = offered.find((candidate) => candidate.id === toolId);
       const known =
-        tools.some((t) => t.id === toolId) ||
-        toolId === imageTool.id ||
-        toolId === agenticTool.id ||
-        toolId === renameTool.id ||
-        toolId === writingTool.id ||
-        meetingToolIds.includes(String(toolId));
+        tool !== undefined || toolId === writingTool.id || meetingToolIds.includes(String(toolId));
       if (typeof toolId !== "string" || !known) {
         return notFound("Dieses Werkzeug gibt es nicht.");
       }
+      const files = runFiles(form, tool);
+      if (files instanceof Response) return files;
       const fields = form.get("fields");
-      // A part that is not text is a file (the global `File` may be jsdom's or Node's).
-      const files = form.getAll("files").filter((part): part is File => typeof part !== "string");
       const run: Run = {
         ...sampleRun(`run-${nextRunId++}`, toolId),
         input_filenames:

@@ -12,7 +12,7 @@ import { runErrorMessage, saveErrorMessage } from "@/lib/errorMessage";
 import type { RunState } from "@/runs/runState";
 import { useResultFileBytes } from "@/runs/saveResult";
 import type { useToolRun } from "@/runs/useToolRun";
-import type { BatchPlan } from "./plan";
+import { type BatchPlan, folderZone } from "./plan";
 import {
   type BatchOutcome,
   type BatchPart,
@@ -102,12 +102,13 @@ export function useFolderRun(
         }));
       } else {
         // The files the person added: one run, as the form checked it.
-        const files = [...draft.files];
+        const files = draft.files.map((picked) => picked.file);
         parts = [
           { names: files.map((file) => file.name), load: async () => ({ files, problems: [] }) },
         ];
       }
 
+      const slot = folderZone(tool)?.slot ?? null;
       let result: BatchOutcome;
       try {
         result = await runBatch(parts, {
@@ -119,7 +120,7 @@ export function useFolderRun(
               toolId: tool.id,
               text: draft.text,
               fields: draft.values,
-              files,
+              files: files.map((file) => ({ slot, file })),
               source: "tool_page",
             }),
           resultBytes,
@@ -150,7 +151,7 @@ export function useFolderRun(
       setRunning(false);
       setOutcome({ ...result, problems: [...listed, ...result.problems] });
     },
-    [selection, plan, maxFileBytes, bridge, run, tool.id, tool.name, resultBytes, t],
+    [selection, plan, maxFileBytes, bridge, run, tool, resultBytes, t],
   );
 
   const cancel = useCallback(() => {

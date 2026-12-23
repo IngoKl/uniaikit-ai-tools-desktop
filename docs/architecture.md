@@ -129,6 +129,13 @@ in an alert, never kept to fail at submit. Next to the zone and the
 composer one line says which instance the files go to, by host name, and
 that the model processes them there.
 
+A tool may name its uploads (`Tool.accepts.files.slots`). It then takes files
+only there, each as `files[<slot>]`; plain `files` is for a tool without
+slots (`buildRunForm`). `fileZones` in `components/toolForm/model.ts` turns
+the slots into the form: a single slot takes any number of files and looks
+like the zone of every other tool; several slots are different documents (an
+original and the version to compare) and get a named zone each, for one file.
+
 A link the core refuses (not http, https or mailto) or cannot open says so in
 a toast (`useOpenExternal`, `components/OpenLink.tsx`); a failure while the
 app starts shows a message with a retry (`app/StartupError.tsx`) instead of a
@@ -201,7 +208,8 @@ result files (`RunResult.files`) into the output folder. It needs no
 contract change: the types come from `Tool.accepts.files`, the limits from
 `accepts.files.max_count` and `config.upload`. It works for any tool that
 accepts files and returns result files; the platform's literature renamer is
-the first.
+the first. A tool that asks for several different documents has no folder
+pickers (`folderZone`): a folder does not say which file is which.
 
 - **Where it lives.** `src-tauri/src/tool_folders.rs` (picking, listing,
   reading, the folders' relation, remembering), `src/features/tools/folders/`

@@ -94,6 +94,7 @@
     "cancel": "Abbrechen",
     "stop": "Stopp",
     "needInput": "Gib einen Text ein oder wähle eine Datei aus.",
+    "needFile": "Wähle eine Datei aus.",
     "tooManyFiles_one": "Höchstens {{count}} Datei.",
     "tooManyFiles_other": "Höchstens {{count}} Dateien.",
     "fileType": "{{file}}: Dieser Dateityp wird nicht unterstützt.",

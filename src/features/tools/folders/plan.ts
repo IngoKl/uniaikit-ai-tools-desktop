@@ -8,6 +8,7 @@
  * each, in order.
  */
 import type { Tool } from "@/api/types";
+import { type FileZone, fileZones } from "@/components/toolForm/model";
 import type { ToolFolderFile } from "@/platform/bridge";
 
 export interface BatchLimits {
@@ -26,6 +27,16 @@ export interface BatchPlan {
   count: number;
   /** Their total size. */
   bytes: number;
+}
+
+/**
+ * The place a folder's files go to: the tool's only upload. `null` for a tool
+ * that takes no files and for one that asks for several different documents:
+ * a folder does not say which file is which.
+ */
+export function folderZone(tool: Tool): FileZone | null {
+  const zones = fileZones(tool);
+  return zones.length === 1 ? (zones[0] ?? null) : null;
 }
 
 /** The files one run of the tool takes: its own limit and the platform's, whichever is lower. */

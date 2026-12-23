@@ -6,6 +6,7 @@
  * this client does not know is shown as a text field.
  */
 import type { Field, Tool } from "@/api/types";
+import type { RunFile } from "@/runs/useToolRun";
 
 export const KNOWN_FIELD_TYPES = [
   "text",
@@ -27,7 +28,7 @@ export type FieldValues = Record<string, unknown>;
 
 export interface FormDraft {
   text: string;
-  files: File[];
+  files: RunFile[];
   values: FieldValues;
 }
 
@@ -60,13 +61,71 @@ export function acceptsFiles(tool: Tool): boolean {
   return tool.accepts.files.extensions.length > 0 && tool.accepts.files.max_count > 0;
 }
 
+/** One place of the form that takes files. */
+export interface FileZone {
+  /** The slot its files are sent in; `null` for a tool without slots. */
+  slot: string | null;
+  /** The document's name where a tool asks for several; `null` when one zone takes every file. */
+  label: string | null;
+  /** Only for a named document: the run needs it. */
+  required: boolean;
+  extensions: readonly string[];
+  maxCount: number;
+}
+
+/**
+ * Where the tool takes files, in the form's order. Several slots are
+ * different documents (the original and the version to compare), one file
+ * each. A single slot is a repeated upload: it takes every file, like the
+ * one zone of a tool without slots.
+ */
+export function fileZones(tool: Tool): FileZone[] {
+  if (!acceptsFiles(tool)) return [];
+  const { extensions, max_count: maxCount, slots = [] } = tool.accepts.files;
+  // A slot that names no types takes the tool's.
+  const typesOf = (slot: { extensions: string[] } | undefined) =>
+    slot !== undefined && slot.extensions.length > 0 ? slot.extensions : extensions;
+  if (slots.length <= 1) {
+    const [only] = slots;
+    return [
+      {
+        slot: only?.name ?? null,
+        label: null,
+        required: false,
+        extensions: typesOf(only),
+        maxCount,
+      },
+    ];
+  }
+  return slots.map((slot) => ({
+    slot: slot.name,
+    label: slot.label,
+    required: slot.required,
+    extensions: typesOf(slot),
+    maxCount: 1,
+  }));
+}
+
+/** The files picked for one zone. */
+export function zoneFiles(files: readonly RunFile[], zone: FileZone): File[] {
+  return files.filter((picked) => picked.slot === zone.slot).map((picked) => picked.file);
+}
+
+/** `files` with the zone's own replaced by `next`. */
+export function withZoneFiles(
+  files: readonly RunFile[],
+  zone: FileZone,
+  next: readonly File[],
+): RunFile[] {
+  return [
+    ...files.filter((picked) => picked.slot !== zone.slot),
+    ...next.map((file) => ({ slot: zone.slot, file })),
+  ];
+}
+
 export function fileExtension(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? "" : name.slice(dot).toLowerCase();
-}
-
-export function isAcceptedFile(tool: Tool, file: File): boolean {
-  return tool.accepts.files.extensions.includes(fileExtension(file.name));
 }
 
 function isEmpty(value: unknown): boolean {
@@ -78,6 +137,7 @@ function isEmpty(value: unknown): boolean {
 
 export type FormProblem =
   | { kind: "missing_input" }
+  | { kind: "missing_file"; slot: string | null }
   | { kind: "required"; field: string }
   | { kind: "too_many_files"; max: number }
   | { kind: "file_type"; file: string }
@@ -96,18 +156,28 @@ export function validateDraft(
   options: ValidateOptions = {},
 ): FormProblem[] {
   const problems: FormProblem[] = [];
+  const zones = fileZones(tool);
   const hasText = tool.accepts.text && draft.text.trim() !== "";
   const hasFiles = draft.files.length > 0 || (options.extraFiles ?? 0) > 0;
-  const needsInput = tool.accepts.text || acceptsFiles(tool);
-  if (needsInput && !hasText && !hasFiles) problems.push({ kind: "missing_input" });
-
-  if (draft.files.length > tool.accepts.files.max_count) {
-    problems.push({ kind: "too_many_files", max: tool.accepts.files.max_count });
+  const needsInput = tool.accepts.text || zones.length > 0;
+  const missing = zones.filter(
+    (zone) => zone.required && zoneFiles(draft.files, zone).length === 0,
+  );
+  for (const zone of missing) problems.push({ kind: "missing_file", slot: zone.slot });
+  if (needsInput && missing.length === 0 && !hasText && !hasFiles) {
+    problems.push({ kind: "missing_input" });
   }
-  for (const file of draft.files) {
-    if (!isAcceptedFile(tool, file)) problems.push({ kind: "file_type", file: file.name });
-    if (options.maxFileBytes !== undefined && file.size > options.maxFileBytes) {
-      problems.push({ kind: "file_too_large", file: file.name, maxBytes: options.maxFileBytes });
+
+  for (const zone of zones) {
+    const files = zoneFiles(draft.files, zone);
+    if (files.length > zone.maxCount) problems.push({ kind: "too_many_files", max: zone.maxCount });
+    for (const file of files) {
+      if (!zone.extensions.includes(fileExtension(file.name))) {
+        problems.push({ kind: "file_type", file: file.name });
+      }
+      if (options.maxFileBytes !== undefined && file.size > options.maxFileBytes) {
+        problems.push({ kind: "file_too_large", file: file.name, maxBytes: options.maxFileBytes });
+      }
     }
   }
   for (const field of tool.fields) {
