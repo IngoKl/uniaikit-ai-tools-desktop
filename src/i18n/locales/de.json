@@ -1303,6 +1303,7 @@
       "model_invalid_archive": "Das heruntergeladene Modell ist unvollständig und wurde nicht installiert.",
       "model_delete_failed": "Das Modell ließ sich nicht löschen. Versuche es noch einmal.",
       "engine_failed": "Die Spracherkennung ist fehlgeschlagen. Versuche es noch einmal.",
+      "paste_failed": "Der Text konnte nicht eingefügt werden, weil die Zwischenablage gesperrt ist. Diktiere noch einmal.",
       "server_not_available": "Die Erkennung durch UniAiKit ist gerade nicht verfügbar.",
       "not_enough_disk_space": "Auf dem Laufwerk ist nicht genug Platz für dieses Modell frei. Gib etwas mehr als das Doppelte seiner Größe frei und versuche es noch einmal.",
       "server_failed": "Die Erkennung durch UniAiKit hat nicht geklappt. Prüfe deine Internetverbindung und versuche es noch einmal.",

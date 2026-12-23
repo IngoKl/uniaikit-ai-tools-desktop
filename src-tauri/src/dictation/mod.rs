@@ -98,6 +98,8 @@ pub enum DictationCode {
     ModelInvalidArchive,
     ModelDeleteFailed,
     EngineFailed,
+    /// The clipboard could not be written, so the recognized text is lost.
+    PasteFailed,
     /// Not enough free space on the models' volume for a download.
     NotEnoughDiskSpace,
     ServerNotAvailable,
@@ -125,6 +127,7 @@ impl DictationCode {
             Self::ModelInvalidArchive => "model_invalid_archive",
             Self::ModelDeleteFailed => "model_delete_failed",
             Self::EngineFailed => "engine_failed",
+            Self::PasteFailed => "paste_failed",
             Self::NotEnoughDiskSpace => "not_enough_disk_space",
             Self::ServerNotAvailable => "server_not_available",
             Self::ServerFailed => "server_failed",
@@ -280,6 +283,50 @@ fn toast(app: &AppHandle, de: (&str, &str), en: (&str, &str)) {
     };
     if let Err(error) = notify::notify(app, &toast) {
         log::warn!("dictation toast: {error}");
+    }
+}
+
+/// Why a dictation failed, as the toast says it (German, English): the
+/// sentences of `dictation.errors` in the interface's strings. The last
+/// arm holds codes a dictation itself does not end with.
+fn failure_body(code: DictationCode) -> (&'static str, &'static str) {
+    match code {
+        DictationCode::MicrophoneUnavailable => (
+            "Das Mikrofon lässt sich nicht öffnen. Prüfe, ob es angeschlossen ist und Apps darauf zugreifen dürfen.",
+            "The microphone cannot be opened. Check that it is connected and that apps may use it.",
+        ),
+        DictationCode::ModelNotInstalled => (
+            "Lade zuerst ein Sprachmodell herunter.",
+            "Download a speech model first.",
+        ),
+        DictationCode::EngineFailed => (
+            "Die Spracherkennung ist fehlgeschlagen. Versuche es noch einmal.",
+            "Speech recognition failed. Try again.",
+        ),
+        DictationCode::PasteFailed => (
+            "Der Text konnte nicht eingefügt werden, weil die Zwischenablage gesperrt ist. Diktiere noch einmal.",
+            "The text could not be pasted because the clipboard is locked. Dictate again.",
+        ),
+        DictationCode::ServerNotAvailable => (
+            "Die Erkennung durch UniAiKit ist gerade nicht verfügbar.",
+            "Recognition by UniAiKit is not available right now.",
+        ),
+        DictationCode::ServerFailed => (
+            "Die Erkennung durch UniAiKit hat nicht geklappt. Prüfe deine Internetverbindung und versuche es noch einmal.",
+            "Recognition by UniAiKit did not work. Check your internet connection and try again.",
+        ),
+        DictationCode::InsufficientCredits => (
+            "Dein Guthaben reicht für die Erkennung durch UniAiKit nicht aus.",
+            "Your credits are not enough for recognition by UniAiKit.",
+        ),
+        DictationCode::NotConfigured => (
+            "Melde dich in UniAiKit an und diktiere noch einmal.",
+            "Sign in to UniAiKit and dictate again.",
+        ),
+        _ => (
+            "Öffne die Diktat-Einstellungen, um es zu beheben.",
+            "Open the dictation settings to fix it.",
+        ),
     }
 }
 
@@ -827,11 +874,8 @@ impl Dictation {
                 code: Some(code.as_str()),
             },
         );
-        toast(
-            app,
-            ("Diktat fehlgeschlagen", "Öffne die Diktat-Einstellungen, um es zu beheben."),
-            ("Dictation failed", "Open the dictation settings to fix it."),
-        );
+        let (de, en) = failure_body(code);
+        toast(app, ("Diktat fehlgeschlagen", de), ("Dictation failed", en));
     }
 
     /// Stops the recording (`only`: just this one) and recognizes it.
@@ -948,7 +992,7 @@ impl Dictation {
                 );
                 Ok("blocked")
             }
-            PasteOutcome::Failed => Err(DictationCode::EngineFailed),
+            PasteOutcome::Failed => Err(DictationCode::PasteFailed),
         }
     }
 
@@ -1057,6 +1101,29 @@ mod tests {
         let json = serde_json::to_value(&error).unwrap_or_default();
         assert_eq!(json["code"], "model_checksum_mismatch");
         assert_eq!(DictationCode::NotConfigured.as_str(), "dictation_not_configured");
+    }
+
+    #[test]
+    fn a_failed_dictation_says_why_in_the_words_of_the_interface() {
+        let strings =
+            |json: &str| -> serde_json::Value { serde_json::from_str(json).unwrap_or_default() };
+        let de = strings(include_str!("../../../src/i18n/locales/de.json"));
+        let en = strings(include_str!("../../../src/i18n/locales/en.json"));
+        for code in [
+            DictationCode::MicrophoneUnavailable,
+            DictationCode::ModelNotInstalled,
+            DictationCode::EngineFailed,
+            DictationCode::PasteFailed,
+            DictationCode::ServerNotAvailable,
+            DictationCode::ServerFailed,
+            DictationCode::InsufficientCredits,
+        ] {
+            let (german, english) = failure_body(code);
+            assert_eq!(de["dictation"]["errors"][code.as_str()], german, "{code:?}");
+            assert_eq!(en["dictation"]["errors"][code.as_str()], english, "{code:?}");
+        }
+        let general = failure_body(DictationCode::ModelBusy);
+        assert_ne!(failure_body(DictationCode::NotConfigured), general);
     }
 
     #[test]

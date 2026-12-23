@@ -411,6 +411,9 @@ cursor in any app.
   message or runs a console line. If the focused window changed meanwhile, or
   UI Automation says the focused element is a password field, it does not
   paste: the text stays on the clipboard and a toast says why.
+- **A failed dictation** raises a toast with its reason (credits, connection,
+  microphone, missing model, locked clipboard), in the same words as the
+  settings.
 - **The DLLs.** sherpa-onnx and ONNX Runtime ship as DLLs next to the exe;
   Windows' own, older `onnxruntime.dll` would load otherwise. `build.rs`
   checks them against pinned SHA-256 hashes (x64 only).

@@ -454,5 +454,7 @@ describe("Einstellungen › Diktieren: Erkennung durch UniAiKit und Glätten", (
     expect(
       await screen.findByText("Dein Guthaben reicht für die Erkennung durch UniAiKit nicht aus."),
     ).toBeInTheDocument();
+    act(() => dictation.simulate({ phase: "idle", outcome: "error", code: "paste_failed" }));
+    expect(await screen.findByText(/weil die Zwischenablage gesperrt ist/)).toBeInTheDocument();
   });
 });

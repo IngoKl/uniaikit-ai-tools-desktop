@@ -1303,6 +1303,7 @@
       "model_invalid_archive": "The downloaded model is incomplete and was not installed.",
       "model_delete_failed": "The model could not be deleted. Try again.",
       "engine_failed": "Speech recognition failed. Try again.",
+      "paste_failed": "The text could not be pasted because the clipboard is locked. Dictate again.",
       "server_not_available": "Recognition by UniAiKit is not available right now.",
       "not_enough_disk_space": "There is not enough free space on the drive for this model. Free up a bit more than twice its size and try again.",
       "server_failed": "Recognition by UniAiKit did not work. Check your internet connection and try again.",

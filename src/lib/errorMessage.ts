@@ -175,6 +175,7 @@ const DICTATION_CODES = [
   "model_delete_failed",
   "not_enough_disk_space",
   "engine_failed",
+  "paste_failed",
   "server_not_available",
   "server_failed",
   "insufficient_credits",
