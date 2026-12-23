@@ -2,8 +2,8 @@
 
 Audience: Operators and compliance officers
 Status: Deep dive
-Primary source files: `src-tauri/src/auth/` (`mod.rs`, `oauth.rs`, `store.rs`, `loopback.rs`), `src-tauri/src/http.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/poller.rs`, `src-tauri/src/activity.rs`, `src-tauri/src/notify.rs`, `src-tauri/src/reminders.rs`, `docs/architecture.md`
-Last verified: 2026-12-21
+Primary source files: `src-tauri/src/auth/` (`mod.rs`, `oauth.rs`, `store.rs`, `loopback.rs`), `src-tauri/src/http.rs`, `src-tauri/src/instance.rs`, `src-tauri/src/poller.rs`, `src-tauri/src/activity.rs`, `src-tauri/src/notify.rs`, `src-tauri/src/reminders.rs`, `src-tauri/src/flashcard_reminder.rs`, `src-tauri/src/course_deadline_reminder.rs`, `docs/architecture.md`
+Last verified: 2026-12-23
 
 Deep dive for [GDPR](../frameworks/gdpr.md).
 
@@ -64,17 +64,22 @@ network.
 | Running jobs        | The first page of `GET /api/v1/runs/`                                                                                                     | „2 Aufträge laufen“; a toast when a tool run finishes (tool name)              |
 | Lernbegleitung      | The state and overview                                                                                                                    | A toast for the planned session                                                |
 | Appointments        | `GET /api/v1/calendar/upcoming/?hours=6` every 5 minutes, only while the operator's switch is on and the person turned on Nib's reminders | Titles in Nib's bubble or a toast                                              |
+| Flashcards due      | `GET /api/v1/flashcards/today/` every 30 minutes, only while `flashcards` is on and the person turned on Nib's reminders                  | A toast with the number of cards due, at most one in 20 hours                  |
+| Course deadlines    | `GET /api/v1/courses/deadlines/?days=1` every 30 minutes, only while `courses` is on and the person turned on Nib's reminders             | A toast with the title of a course whose deadline is today or tomorrow         |
 | Dictation catalog   | `GET /api/v1/dictation/config/`                                                                                                           | The models on offer                                                            |
 
 - **What stays on the PC.** The answers are used in memory. The only things the
   core writes are the last seen inbox message id (`inbox.last_seen`), the muted
-  inbox kinds and which appointment reminders already fired
-  (`reminders.fired`, ids and moments, pruned after the appointment ends).
+  inbox kinds, which appointment reminders already fired
+  (`reminders.fired`, ids and moments, pruned after the appointment ends), when
+  the last flashcard reminder came (`reminders.flashcards_last`) and which
+  course deadlines were told (`reminders.course_deadlines`: course ids, dates
+  and days left; entries no longer listed are dropped with the next reminder).
   Appointment titles reach Nib's window only through a pull command, because
   Tauri does not isolate events between windows.
-- **Windows keeps toasts.** A toast's subject, sender name, appointment title
-  and tool name are handed to Windows and can stay in the notification history
-  (Action Center) and show on a locked screen, depending on the person's Windows
+- **Windows keeps toasts.** A toast's subject, sender name, appointment title,
+  course title, number of cards due and tool name are handed to Windows and can
+  stay in the notification history (Action Center) and show on a locked screen, depending on the person's Windows
   settings. The switches „Benachrichtigungen“ and „Bei neuen Nachrichten
   benachrichtigen“ and the per-kind list control which toasts appear (`settings.notifications`,
   `settings.inbox_toasts`, `settings.inbox_muted_kinds`).
@@ -87,9 +92,9 @@ network.
 
 - The Credential Manager entry is readable by processes of the same Windows
   user (`src-tauri/src/auth/store.rs`).
-- Toast content (subject, sender name, appointment title, tool name) is handed
-  to Windows and can stay in the notification history and show on a locked
-  screen (`src-tauri/src/notify.rs`); the app does not control it.
+- Toast content (subject, sender name, appointment title, course title, number
+  of cards due, tool name) is handed to Windows and can stay in the
+  notification history and show on a locked screen (`src-tauri/src/notify.rs`); the app does not control it.
 
 ### Operator Checks
 

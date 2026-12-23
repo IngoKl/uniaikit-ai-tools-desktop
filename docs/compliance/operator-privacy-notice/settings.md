@@ -3,7 +3,7 @@
 Audience: Operators and compliance officers
 Status: Deep dive
 Primary source files: `rest_api/models/desktop.py` (platform repository), `src/platform/bridge.ts`, `src-tauri/src/quick_bar.rs`, `src-tauri/src/dictation/settings.rs`, `docs/architecture.md`
-Last verified: 2026-12-21
+Last verified: 2026-12-23
 
 Deep dive for [GDPR](../frameworks/gdpr.md).
 
@@ -60,6 +60,13 @@ The person can switch each of these on the PC; none is stored on the platform.
 | Usage reports                          | Asked once; nothing before the answer | `settings.telemetry`                                 |
 | Nib on the desktop, Nib's reminders    | Off                                   | `settings.nib_pet`, `settings.nib_pet_reminders`     |
 | Windows notifications, inbox toasts    | On                                    | `settings.notifications`, `settings.inbox_toasts`    |
+
+Nib's reminders are one switch („Anstehendes ankündigen“) for appointments, due
+flashcards and course deadlines. The app offers it while
+`desktop_calendar_reminders_enabled`, `desktop_flashcards_enabled` or
+`desktop_courses_enabled` is on and reads each only while its switch is on. A
+course reminder hands the course's title to Windows
+([Accounts and Devices](../data-protection/accounts-and-devices.md#background-polling-and-toasts)).
 
 Whether the operator wants any of these off for everyone has no setting in the
 app: a locked build fixes only the instance. An instance-wide switch is the
