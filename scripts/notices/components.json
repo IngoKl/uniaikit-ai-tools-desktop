@@ -4,10 +4,11 @@
     "sherpa-onnx": ["Apache-2.0.txt"],
     "ONNX Runtime": ["onnxruntime.txt", "onnxruntime-third-party.txt"],
     "Silero VAD": ["silero-vad.txt"],
-    "Hanken Grotesk, Instrument Serif, Fraunces": [
+    "Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono": [
       "../../../src/assets/fonts/OFL-HankenGrotesk.txt",
       "../../../src/assets/fonts/OFL-InstrumentSerif.txt",
-      "../../../src/assets/fonts/OFL-Fraunces.txt"
+      "../../../src/assets/fonts/OFL-Fraunces.txt",
+      "../../../src/assets/fonts/OFL-JetBrainsMono.txt"
     ]
   },
   "linked": [

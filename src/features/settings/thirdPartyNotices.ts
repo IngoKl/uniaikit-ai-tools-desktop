@@ -40,7 +40,7 @@ export const THIRD_PARTY_NOTICES: readonly Notice[] = [
     url: "https://github.com/snakers4/silero-vad",
   },
   {
-    name: "Hanken Grotesk, Instrument Serif, Fraunces",
+    name: "Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono",
     by: "Google Fonts",
     license: "OFL-1.1",
     url: "https://openfontlicense.org",

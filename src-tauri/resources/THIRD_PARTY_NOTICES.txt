@@ -857,17 +857,17 @@ h2 0.4.21
   MIT, https://crates.io/crates/h2/0.4.21
   Texts: [183]
 
-Hanken Grotesk, Instrument Serif, Fraunces
+Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono
   OFL-1.1, https://openfontlicense.org
-  Texts: [184] [185] [186]
+  Texts: [184] [185] [186] [187]
 
 hashbrown 0.12.3
   MIT OR Apache-2.0, https://crates.io/crates/hashbrown/0.12.3
-  Texts: [91] [187]
+  Texts: [91] [188]
 
 hashbrown 0.17.2
   MIT OR Apache-2.0, https://crates.io/crates/hashbrown/0.17.2
-  Texts: [91] [187]
+  Texts: [91] [188]
 
 hast-util-sanitize 5.0.2
   MIT, https://www.npmjs.com/package/hast-util-sanitize/v/5.0.2
@@ -883,7 +883,7 @@ hast-util-whitespace 3.0.0
 
 hclust-cpp (in sherpa-onnx)
   BSD-2-Clause, https://github.com/csukuangfj/hclust-cpp
-  Texts: [188]
+  Texts: [189]
 
 heck 0.5.0
   MIT OR Apache-2.0, https://crates.io/crates/heck/0.5.0
@@ -891,7 +891,7 @@ heck 0.5.0
 
 hex 0.4.3
   MIT OR Apache-2.0, https://crates.io/crates/hex/0.4.3
-  Texts: [124] [189]
+  Texts: [124] [190]
 
 hmac 0.13.0
   MIT OR Apache-2.0, https://crates.io/crates/hmac/0.13.0
@@ -899,31 +899,31 @@ hmac 0.13.0
 
 html-parse-stringify 4.0.1
   MIT, https://www.npmjs.com/package/html-parse-stringify/v/4.0.1
-  Texts: [190]
+  Texts: [191]
 
 html-url-attributes 3.0.1
   MIT, https://www.npmjs.com/package/html-url-attributes/v/3.0.1
-  Texts: [191]
+  Texts: [192]
 
 html5ever 0.40.1
   MIT OR Apache-2.0, https://crates.io/crates/html5ever/0.40.1
-  Texts: [91] [192]
+  Texts: [91] [193]
 
 http 1.6.0
   MIT OR Apache-2.0, https://crates.io/crates/http/1.6.0
-  Texts: [193] [194]
+  Texts: [194] [195]
 
 http-body 1.1.0
   MIT, https://crates.io/crates/http-body/1.1.0
-  Texts: [195]
+  Texts: [196]
 
 http-body-util 0.1.5
   MIT, https://crates.io/crates/http-body-util/0.1.5
-  Texts: [195]
+  Texts: [196]
 
 httparse 1.10.1
   MIT OR Apache-2.0, https://crates.io/crates/httparse/1.10.1
-  Texts: [91] [196]
+  Texts: [91] [197]
 
 hybrid-array 0.4.15
   MIT OR Apache-2.0, https://crates.io/crates/hybrid-array/0.4.15
@@ -931,47 +931,47 @@ hybrid-array 0.4.15
 
 hyper 1.13.0
   MIT, https://crates.io/crates/hyper/1.13.0
-  Texts: [197]
+  Texts: [198]
 
 hyper-rustls 0.27.10
   Apache-2.0 OR ISC OR MIT, https://crates.io/crates/hyper-rustls/0.27.10
-  Texts: [91] [198] [199]
+  Texts: [91] [199] [200]
 
 hyper-util 0.1.21
   MIT, https://crates.io/crates/hyper-util/0.1.21
-  Texts: [200]
+  Texts: [201]
 
 i18next 27.2.11
   MIT, https://www.npmjs.com/package/i18next/v/27.2.11
-  Texts: [201]
+  Texts: [202]
 
 icu_collections 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_collections/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 icu_locale_core 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_locale_core/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 icu_normalizer 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_normalizer/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 icu_normalizer_data 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_normalizer_data/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 icu_properties 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_properties/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 icu_properties_data 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_properties_data/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 icu_provider 2.4.0
   Unicode-3.0, https://crates.io/crates/icu_provider/2.4.0
-  Texts: [202]
+  Texts: [203]
 
 idna 1.1.0
   MIT OR Apache-2.0, https://crates.io/crates/idna/1.1.0
@@ -979,7 +979,7 @@ idna 1.1.0
 
 idna_adapter 1.2.2
   Apache-2.0 OR MIT, https://crates.io/crates/idna_adapter/1.2.2
-  Texts: [91] [203]
+  Texts: [91] [204]
 
 image 0.25.10
   MIT OR Apache-2.0, https://crates.io/crates/image/0.25.10
@@ -987,27 +987,27 @@ image 0.25.10
 
 indexmap 1.9.3
   Apache-2.0 OR MIT, https://crates.io/crates/indexmap/1.9.3
-  Texts: [91] [204]
+  Texts: [91] [205]
 
 indexmap 2.14.2
   Apache-2.0 OR MIT, https://crates.io/crates/indexmap/2.14.2
-  Texts: [91] [204]
+  Texts: [91] [205]
 
 infer 0.22.0
   MIT, https://crates.io/crates/infer/0.22.0
-  Texts: [205]
+  Texts: [206]
 
 inline-style-parser 0.2.9
   MIT, https://www.npmjs.com/package/inline-style-parser/v/0.2.9
-  Texts: [206]
+  Texts: [207]
 
 inout 0.2.6
   MIT OR Apache-2.0, https://crates.io/crates/inout/0.2.6
-  Texts: [84] [207]
+  Texts: [84] [208]
 
 ipnet 2.12.3
   MIT OR Apache-2.0, https://crates.io/crates/ipnet/2.12.3
-  Texts: [208] [209]
+  Texts: [209] [210]
 
 is-alphabetical 2.0.1
   MIT, https://www.npmjs.com/package/is-alphabetical/v/2.0.1
@@ -1031,7 +1031,7 @@ is-plain-obj 4.1.0
 
 isbot 5.2.5
   Unlicense, https://www.npmjs.com/package/isbot/v/5.2.5
-  Texts: [210]
+  Texts: [211]
 
 itoa 1.0.19
   MIT OR Apache-2.0, https://crates.io/crates/itoa/1.0.19
@@ -1071,15 +1071,15 @@ jiff-tzdb-platform 1.0.0
 
 JSON for Modern C++ (in sherpa-onnx)
   MIT, https://github.com/nlohmann/json
-  Texts: [211]
+  Texts: [212]
 
 json-patch 5.0.0
   MIT/Apache-2.0, https://crates.io/crates/json-patch/5.0.0
-  Texts: [124] [212]
+  Texts: [124] [213]
 
 jsonptr 0.8.2
   MIT OR Apache-2.0, https://crates.io/crates/jsonptr/0.8.2
-  Texts: [213] [214]
+  Texts: [214] [215]
 
 kaldi-decoder (in sherpa-onnx)
   Apache-2.0, https://github.com/k2-fsa/kaldi-decoder
@@ -1087,7 +1087,7 @@ kaldi-decoder (in sherpa-onnx)
 
 kaldi-hmm-gmm (in sherpa-onnx)
   Apache-2.0, https://github.com/csukuangfj/kaldi-hmm-gmm
-  Texts: [215]
+  Texts: [216]
 
 kaldi-native-fbank (in sherpa-onnx)
   Apache-2.0, https://github.com/csukuangfj/kaldi-native-fbank
@@ -1095,19 +1095,19 @@ kaldi-native-fbank (in sherpa-onnx)
 
 kaldi_native_io (in sherpa-onnx)
   Apache-2.0, https://github.com/csukuangfj/kaldi_native_io
-  Texts: [215]
+  Texts: [216]
 
 kaldifst (in sherpa-onnx)
   Apache-2.0, https://github.com/k2-fsa/kaldifst
-  Texts: [215]
+  Texts: [216]
 
 keyboard-types 0.7.0
   MIT OR Apache-2.0, https://crates.io/crates/keyboard-types/0.7.0
-  Texts: [91] [216]
+  Texts: [91] [217]
 
 keyboard-types 0.8.3
   MIT OR Apache-2.0, https://crates.io/crates/keyboard-types/0.8.3
-  Texts: [91] [216]
+  Texts: [91] [217]
 
 keyborg 3.498.0
   MIT, https://www.npmjs.com/package/keyborg/v/3.498.0
@@ -1115,27 +1115,27 @@ keyborg 3.498.0
 
 keyring 3.6.3
   MIT OR Apache-2.0, https://crates.io/crates/keyring/3.6.3
-  Texts: [217] [218]
+  Texts: [218] [219]
 
 KISS FFT (in sherpa-onnx)
   BSD-3-Clause, https://github.com/mborgerding/kissfft
-  Texts: [219]
+  Texts: [220]
 
 libbz2-rs-sys 0.2.7
   bzip2-1.0.6, https://crates.io/crates/libbz2-rs-sys/0.2.7
-  Texts: [220]
+  Texts: [221]
 
 libc 0.2.191
   MIT OR Apache-2.0, https://crates.io/crates/libc/0.2.191
-  Texts: [80] [221]
+  Texts: [80] [222]
 
 litemap 0.8.3
   Unicode-3.0, https://crates.io/crates/litemap/0.8.3
-  Texts: [202]
+  Texts: [203]
 
 lock_api 0.4.14
   MIT OR Apache-2.0, https://crates.io/crates/lock_api/0.4.14
-  Texts: [91] [222]
+  Texts: [91] [223]
 
 log 0.4.35
   MIT OR Apache-2.0, https://crates.io/crates/log/0.4.35
@@ -1143,11 +1143,11 @@ log 0.4.35
 
 longest-streak 3.1.0
   MIT, https://www.npmjs.com/package/longest-streak/v/3.1.0
-  Texts: [223]
+  Texts: [224]
 
 lru-slab 0.1.3
   MIT OR Apache-2.0 OR Zlib, https://crates.io/crates/lru-slab/0.1.3
-  Texts: [115] [224] [225]
+  Texts: [115] [225] [226]
 
 lzma-rust2 0.25.0
   Apache-2.0, https://crates.io/crates/lzma-rust2/0.25.0
@@ -1159,7 +1159,7 @@ markdown-table 3.1.0
 
 markup5ever 0.40.0
   MIT OR Apache-2.0, https://crates.io/crates/markup5ever/0.40.0
-  Texts: [91] [192]
+  Texts: [91] [193]
 
 mdast-util-find-and-replace 3.0.5
   MIT, https://www.npmjs.com/package/mdast-util-find-and-replace/v/3.0.5
@@ -1207,7 +1207,7 @@ mdast-util-mdxjs-esm 2.0.1
 
 mdast-util-phrasing 4.1.0
   MIT, https://www.npmjs.com/package/mdast-util-phrasing/v/4.1.0
-  Texts: [226]
+  Texts: [227]
 
 mdast-util-to-hast 13.2.2
   MIT, https://www.npmjs.com/package/mdast-util-to-hast/v/13.2.2
@@ -1243,7 +1243,7 @@ micromark-extension-gfm-autolink-literal 2.1.0
 
 micromark-extension-gfm-footnote 2.1.0
   MIT, https://www.npmjs.com/package/micromark-extension-gfm-footnote/v/2.1.0
-  Texts: [227]
+  Texts: [228]
 
 micromark-extension-gfm-strikethrough 2.1.0
   MIT, https://www.npmjs.com/package/micromark-extension-gfm-strikethrough/v/2.1.0
@@ -1343,51 +1343,51 @@ micromark-util-types 2.0.3
 
 Microsoft Edge WebView2 Loader
   BSD-3-Clause, https://www.nuget.org/packages/Microsoft.Web.WebView2
-  Texts: [228]
+  Texts: [229]
 
 mime 0.3.18
   MIT OR Apache-2.0, https://crates.io/crates/mime/0.3.18
-  Texts: [91] [229]
+  Texts: [91] [230]
 
 minisign-verify 0.3.2
   MIT, https://crates.io/crates/minisign-verify/0.3.2
-  Texts: [230]
+  Texts: [231]
 
 miniz_oxide 0.8.9
   MIT OR Zlib OR Apache-2.0, https://crates.io/crates/miniz_oxide/0.8.9
-  Texts: [231] [76] [232] [233]
+  Texts: [232] [76] [233] [234]
 
 miniz_oxide 0.9.1
   MIT OR Zlib OR Apache-2.0, https://crates.io/crates/miniz_oxide/0.9.1
-  Texts: [231] [76] [232] [233]
+  Texts: [232] [76] [233] [234]
 
 mio 1.2.5
   MIT, https://crates.io/crates/mio/1.2.5
-  Texts: [234]
+  Texts: [235]
 
 moxcms 0.8.2
   BSD-3-Clause OR Apache-2.0, https://crates.io/crates/moxcms/0.8.2
-  Texts: [235] [236]
+  Texts: [236] [237]
 
 ms 2.1.3
   MIT, https://www.npmjs.com/package/ms/v/2.1.3
-  Texts: [237]
+  Texts: [238]
 
 muda 0.22.2
   Apache-2.0 OR MIT, https://crates.io/crates/muda/0.22.2
-  Texts: [91] [181] [238]
+  Texts: [91] [181] [239]
 
 new_debug_unreachable 1.0.6
   MIT, https://crates.io/crates/new_debug_unreachable/1.0.6
-  Texts: [239]
+  Texts: [240]
 
 notify-rust 4.19.0
   MIT OR Apache-2.0, https://crates.io/crates/notify-rust/4.19.0
-  Texts: [124] [240]
+  Texts: [124] [241]
 
 num-conv 0.2.2
   MIT OR Apache-2.0, https://crates.io/crates/num-conv/0.2.2
-  Texts: [76] [241]
+  Texts: [76] [242]
 
 num-traits 0.2.19
   MIT OR Apache-2.0, https://crates.io/crates/num-traits/0.2.19
@@ -1399,47 +1399,47 @@ once_cell 1.21.4
 
 ONNX Runtime
   MIT, https://github.com/microsoft/onnxruntime
-  Texts: [242] [243]
+  Texts: [243] [244]
 
 open 5.4.5
   MIT, https://crates.io/crates/open/5.4.5
-  Texts: [244]
+  Texts: [245]
 
 openapi-fetch 0.17.0
   MIT, https://www.npmjs.com/package/openapi-fetch/v/0.17.0
-  Texts: [245]
+  Texts: [246]
 
 openapi-typescript-helpers 0.1.0
   MIT, https://www.npmjs.com/package/openapi-typescript-helpers/v/0.1.0
-  Texts: [245]
+  Texts: [246]
 
 OpenFst (in sherpa-onnx)
   Apache-2.0, https://github.com/csukuangfj/openfst
-  Texts: [246] [80]
+  Texts: [247] [80]
 
 option-ext 0.2.0
   MPL-2.0, https://crates.io/crates/option-ext/0.2.0
-  Texts: [247]
+  Texts: [248]
 
 Parakeet TDT 0.6B (Sprachmodell, Ultra-Feinabstimmung)
   CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
-  Texts: [248]
+  Texts: [249]
 
 parking_lot 0.12.5
   MIT OR Apache-2.0, https://crates.io/crates/parking_lot/0.12.5
-  Texts: [91] [222]
+  Texts: [91] [223]
 
 parking_lot_core 0.9.12
   MIT OR Apache-2.0, https://crates.io/crates/parking_lot_core/0.9.12
-  Texts: [91] [222]
+  Texts: [91] [223]
 
 parse-entities 4.0.2
   MIT, https://www.npmjs.com/package/parse-entities/v/4.0.2
-  Texts: [249]
+  Texts: [250]
 
 pbkdf2 0.13.0
   MIT OR Apache-2.0, https://crates.io/crates/pbkdf2/0.13.0
-  Texts: [84] [250]
+  Texts: [84] [251]
 
 percent-encoding 2.3.2
   MIT OR Apache-2.0, https://crates.io/crates/percent-encoding/2.3.2
@@ -1447,11 +1447,11 @@ percent-encoding 2.3.2
 
 phf 0.14.0
   MIT, https://crates.io/crates/phf/0.14.0
-  Texts: [251]
+  Texts: [252]
 
 phf_shared 0.14.0
   MIT, https://crates.io/crates/phf_shared/0.14.0
-  Texts: [251]
+  Texts: [252]
 
 pin-project-lite 0.2.19
   Apache-2.0 OR MIT, https://crates.io/crates/pin-project-lite/0.2.19
@@ -1459,31 +1459,31 @@ pin-project-lite 0.2.19
 
 plist 1.10.5
   MIT, https://crates.io/crates/plist/1.10.5
-  Texts: [252]
+  Texts: [253]
 
 png 0.18.1
   MIT OR Apache-2.0, https://crates.io/crates/png/0.18.1
-  Texts: [91] [253]
+  Texts: [91] [254]
 
 potential_utf 0.1.6
   Unicode-3.0, https://crates.io/crates/potential_utf/0.1.6
-  Texts: [202]
+  Texts: [203]
 
 powerfmt 0.2.1
   MIT OR Apache-2.0, https://crates.io/crates/powerfmt/0.2.1
-  Texts: [254] [255]
+  Texts: [255] [256]
 
 ppmd-rust 1.6.0
   CC0-1.0 OR MIT-0, https://crates.io/crates/ppmd-rust/1.6.0
-  Texts: [256] [257]
+  Texts: [257] [258]
 
 ppv-lite86 0.2.21
   MIT OR Apache-2.0, https://crates.io/crates/ppv-lite86/0.2.21
-  Texts: [258] [259]
+  Texts: [259] [260]
 
 precomputed-hash 0.1.1
   MIT, https://crates.io/crates/precomputed-hash/0.1.1
-  Texts: [260]
+  Texts: [261]
 
 proc-macro2 1.0.107
   MIT OR Apache-2.0, https://crates.io/crates/proc-macro2/1.0.107
@@ -1491,35 +1491,35 @@ proc-macro2 1.0.107
 
 property-information 7.2.0
   MIT, https://www.npmjs.com/package/property-information/v/7.2.0
-  Texts: [249]
+  Texts: [250]
 
 psl-types 2.0.11
   MIT/Apache-2.0, https://crates.io/crates/psl-types/2.0.11
-  Texts: [261] [91]
+  Texts: [262] [91]
 
 publicsuffix 2.3.0
   MIT/Apache-2.0, https://crates.io/crates/publicsuffix/2.3.0
-  Texts: [262] [91]
+  Texts: [263] [91]
 
 pxfm 0.2.2
   BSD-3-Clause OR Apache-2.0, https://crates.io/crates/pxfm/0.2.2
-  Texts: [235] [236]
+  Texts: [236] [237]
 
 quick-xml 0.42.0
   MIT, https://crates.io/crates/quick-xml/0.42.0
-  Texts: [263]
+  Texts: [264]
 
 quinn 0.11.12
   MIT OR Apache-2.0, https://crates.io/crates/quinn/0.11.12
-  Texts: [115] [264]
+  Texts: [115] [265]
 
 quinn-proto 0.11.19
   MIT OR Apache-2.0, https://crates.io/crates/quinn-proto/0.11.19
-  Texts: [115] [264]
+  Texts: [115] [265]
 
 quinn-udp 0.5.16
   MIT OR Apache-2.0, https://crates.io/crates/quinn-udp/0.5.16
-  Texts: [115] [264]
+  Texts: [115] [265]
 
 quote 1.0.47
   MIT OR Apache-2.0, https://crates.io/crates/quote/1.0.47
@@ -1527,47 +1527,47 @@ quote 1.0.47
 
 rand 0.10.4
   MIT OR Apache-2.0, https://crates.io/crates/rand/0.10.4
-  Texts: [265] [266] [267]
+  Texts: [266] [267] [268]
 
 rand 0.9.5
   MIT OR Apache-2.0, https://crates.io/crates/rand/0.9.5
-  Texts: [265] [266] [267]
+  Texts: [266] [267] [268]
 
 rand_chacha 0.9.0
   MIT OR Apache-2.0, https://crates.io/crates/rand_chacha/0.9.0
-  Texts: [265] [266] [267]
+  Texts: [266] [267] [268]
 
 rand_core 0.10.1
   MIT OR Apache-2.0, https://crates.io/crates/rand_core/0.10.1
-  Texts: [268] [269] [270]
+  Texts: [269] [270] [271]
 
 rand_core 0.9.5
   MIT OR Apache-2.0, https://crates.io/crates/rand_core/0.9.5
-  Texts: [265] [269] [267]
+  Texts: [266] [270] [268]
 
 rand_pcg 0.10.3
   MIT OR Apache-2.0, https://crates.io/crates/rand_pcg/0.10.3
-  Texts: [265] [269] [271]
+  Texts: [266] [270] [272]
 
 raw-window-handle 0.6.2
   MIT OR Apache-2.0 OR Zlib, https://crates.io/crates/raw-window-handle/0.6.2
-  Texts: [76] [272] [273]
+  Texts: [76] [273] [274]
 
 react 19.3.1
   MIT, https://www.npmjs.com/package/react/v/19.3.1
-  Texts: [274]
+  Texts: [275]
 
 react-dom 19.3.1
   MIT, https://www.npmjs.com/package/react-dom/v/19.3.1
-  Texts: [274]
+  Texts: [275]
 
 react-i18next 18.0.3
   MIT, https://www.npmjs.com/package/react-i18next/v/18.0.3
-  Texts: [275]
+  Texts: [276]
 
 react-markdown 10.1.0
   MIT, https://www.npmjs.com/package/react-markdown/v/10.1.0
-  Texts: [276]
+  Texts: [277]
 
 ref-cast 1.0.27
   MIT OR Apache-2.0, https://crates.io/crates/ref-cast/1.0.27
@@ -1583,7 +1583,7 @@ regex-automata 0.4.19
 
 regex-syntax 0.8.12
   MIT OR Apache-2.0, https://crates.io/crates/regex-syntax/0.8.12
-  Texts: [91] [98] [277]
+  Texts: [91] [98] [278]
 
 rehype-sanitize 6.0.0
   MIT, https://www.npmjs.com/package/rehype-sanitize/v/6.0.0
@@ -1595,7 +1595,7 @@ remark-gfm 4.0.1
 
 remark-parse 11.0.0
   MIT, https://www.npmjs.com/package/remark-parse/v/11.0.0
-  Texts: [278]
+  Texts: [279]
 
 remark-rehype 11.1.2
   MIT, https://www.npmjs.com/package/remark-rehype/v/11.1.2
@@ -1603,31 +1603,31 @@ remark-rehype 11.1.2
 
 remark-stringify 11.0.0
   MIT, https://www.npmjs.com/package/remark-stringify/v/11.0.0
-  Texts: [278]
+  Texts: [279]
 
 reqwest 0.12.28
   MIT OR Apache-2.0, https://crates.io/crates/reqwest/0.12.28
-  Texts: [279] [280]
+  Texts: [280] [281]
 
 reqwest 0.13.5
   MIT OR Apache-2.0, https://crates.io/crates/reqwest/0.13.5
-  Texts: [279] [281]
+  Texts: [280] [282]
 
 rfd 0.18.0
   MIT, https://crates.io/crates/rfd/0.18.0
-  Texts: [282] [283]
+  Texts: [283] [284]
 
 ring 0.17.14
   Apache-2.0 AND ISC, https://crates.io/crates/ring/0.17.14
-  Texts: [284] [285] [286] [91] [287] [288]
+  Texts: [285] [286] [287] [91] [288] [289]
 
 rtl-css-js 1.16.1
   MIT, https://www.npmjs.com/package/rtl-css-js/v/1.16.1
-  Texts: [289]
+  Texts: [290]
 
 Rust standard library
   MIT OR Apache-2.0, https://github.com/rust-lang/rust
-  Texts: [290] [80]
+  Texts: [291] [80]
 
 rustc-hash 2.1.4
   Apache-2.0 OR MIT, https://crates.io/crates/rustc-hash/2.1.4
@@ -1635,23 +1635,23 @@ rustc-hash 2.1.4
 
 rustls 0.23.48
   Apache-2.0 OR ISC OR MIT, https://crates.io/crates/rustls/0.23.48
-  Texts: [91] [198] [199]
+  Texts: [91] [199] [200]
 
 rustls-native-certs 0.8.5
   Apache-2.0 OR ISC OR MIT, https://crates.io/crates/rustls-native-certs/0.8.5
-  Texts: [291] [91] [198] [199]
+  Texts: [292] [91] [199] [200]
 
 rustls-pki-types 1.16.0
   MIT OR Apache-2.0, https://crates.io/crates/rustls-pki-types/1.16.0
-  Texts: [292] [293]
+  Texts: [293] [294]
 
 rustls-platform-verifier 0.7.1
   MIT OR Apache-2.0, https://crates.io/crates/rustls-platform-verifier/0.7.1
-  Texts: [115] [294]
+  Texts: [115] [295]
 
 rustls-webpki 0.103.17
   ISC, https://crates.io/crates/rustls-webpki/0.103.17
-  Texts: [295]
+  Texts: [296]
 
 ryu 1.0.23
   Apache-2.0 OR BSL-1.0, https://crates.io/crates/ryu/1.0.23
@@ -1659,31 +1659,31 @@ ryu 1.0.23
 
 same-file 1.0.6
   Unlicense/MIT, https://crates.io/crates/same-file/1.0.6
-  Texts: [86] [296] [88]
+  Texts: [86] [297] [88]
 
 schannel 0.1.31
   MIT, https://crates.io/crates/schannel/0.1.31
-  Texts: [297]
+  Texts: [298]
 
 scheduler 0.28.0
   MIT, https://www.npmjs.com/package/scheduler/v/0.28.0
-  Texts: [274]
+  Texts: [275]
 
 schemars 0.8.22
   MIT, https://crates.io/crates/schemars/0.8.22
-  Texts: [298]
+  Texts: [299]
 
 schemars 0.9.0
   MIT, https://crates.io/crates/schemars/0.9.0
-  Texts: [298]
+  Texts: [299]
 
 schemars 1.2.3
   MIT, https://crates.io/crates/schemars/1.2.3
-  Texts: [298]
+  Texts: [299]
 
 scopeguard 1.2.0
   MIT OR Apache-2.0, https://crates.io/crates/scopeguard/1.2.0
-  Texts: [91] [299]
+  Texts: [91] [300]
 
 selectors 0.41.0
   MPL-2.0, https://crates.io/crates/selectors/0.41.0
@@ -1711,27 +1711,27 @@ serde_json 1.0.157
 
 serde_spanned 1.1.3
   MIT OR Apache-2.0, https://crates.io/crates/serde_spanned/1.1.3
-  Texts: [300] [301]
+  Texts: [301] [302]
 
 serde_urlencoded 0.7.1
   MIT/Apache-2.0, https://crates.io/crates/serde_urlencoded/0.7.1
-  Texts: [80] [302]
+  Texts: [80] [303]
 
 serde_with 3.25.0
   MIT OR Apache-2.0, https://crates.io/crates/serde_with/3.25.0
-  Texts: [91] [303]
+  Texts: [91] [304]
 
 serialize-to-javascript 0.1.2
   MIT OR Apache-2.0, https://crates.io/crates/serialize-to-javascript/0.1.2
-  Texts: [115] [304]
+  Texts: [115] [305]
 
 seroval 1.8.6
   MIT, https://www.npmjs.com/package/seroval/v/1.8.6
-  Texts: [305]
+  Texts: [306]
 
 seroval-plugins 1.8.1
   MIT, https://www.npmjs.com/package/seroval-plugins/v/1.8.1
-  Texts: [305]
+  Texts: [306]
 
 servo_arc 0.5.0
   MIT OR Apache-2.0, https://crates.io/crates/servo_arc/0.5.0
@@ -1739,15 +1739,15 @@ servo_arc 0.5.0
 
 sha1 0.11.0
   MIT OR Apache-2.0, https://crates.io/crates/sha1/0.11.0
-  Texts: [84] [306]
+  Texts: [84] [307]
 
 sha2 0.10.9
   MIT OR Apache-2.0, https://crates.io/crates/sha2/0.10.9
-  Texts: [84] [307]
+  Texts: [84] [308]
 
 sha2 0.11.3
   MIT OR Apache-2.0, https://crates.io/crates/sha2/0.11.3
-  Texts: [84] [306]
+  Texts: [84] [307]
 
 sherpa-onnx
   Apache-2.0, https://github.com/k2-fsa/sherpa-onnx
@@ -1763,15 +1763,15 @@ sherpa-onnx-sys 2.0.4
 
 Silero VAD
   MIT, https://github.com/snakers4/silero-vad
-  Texts: [308]
+  Texts: [309]
 
 simd-adler32 0.3.10
   MIT, https://crates.io/crates/simd-adler32/0.3.10
-  Texts: [309]
+  Texts: [310]
 
 simdutf8 0.1.5
   MIT OR Apache-2.0, https://crates.io/crates/simdutf8/0.1.5
-  Texts: [76] [310]
+  Texts: [76] [311]
 
 simple-sentencepiece (in sherpa-onnx)
   Apache-2.0, https://github.com/pkufool/simple-sentencepiece
@@ -1779,15 +1779,15 @@ simple-sentencepiece (in sherpa-onnx)
 
 siphasher 1.0.4
   MIT OR Apache-2.0, https://crates.io/crates/siphasher/1.0.4
-  Texts: [311] [115] [312]
+  Texts: [312] [115] [313]
 
 slab 0.4.12
   MIT, https://crates.io/crates/slab/0.4.12
-  Texts: [313]
+  Texts: [314]
 
 smallvec 1.16.6
   MIT OR Apache-2.0, https://crates.io/crates/smallvec/1.16.6
-  Texts: [91] [314]
+  Texts: [91] [315]
 
 socket2 0.6.5
   MIT OR Apache-2.0, https://crates.io/crates/socket2/0.6.5
@@ -1795,7 +1795,7 @@ socket2 0.6.5
 
 softbuffer 0.4.8
   MIT OR Apache-2.0, https://crates.io/crates/softbuffer/0.4.8
-  Texts: [315] [316]
+  Texts: [316] [317]
 
 space-separated-tokens 2.0.2
   MIT, https://www.npmjs.com/package/space-separated-tokens/v/2.0.2
@@ -1803,27 +1803,27 @@ space-separated-tokens 2.0.2
 
 stable_deref_trait 1.2.1
   MIT OR Apache-2.0, https://crates.io/crates/stable_deref_trait/1.2.1
-  Texts: [91] [317]
+  Texts: [91] [318]
 
 string_cache 0.11.0
   MIT OR Apache-2.0, https://crates.io/crates/string_cache/0.11.0
-  Texts: [91] [318]
+  Texts: [91] [319]
 
 stringify-entities 4.0.5
   MIT, https://www.npmjs.com/package/stringify-entities/v/4.0.5
-  Texts: [249]
+  Texts: [250]
 
 style-to-object 2.0.2
   MIT, https://www.npmjs.com/package/style-to-object/v/2.0.2
-  Texts: [319]
+  Texts: [320]
 
 stylis 4.4.0
   MIT, https://www.npmjs.com/package/stylis/v/4.4.0
-  Texts: [320]
+  Texts: [321]
 
 subtle 2.6.1
   BSD-3-Clause, https://crates.io/crates/subtle/2.6.1
-  Texts: [321]
+  Texts: [322]
 
 sync_wrapper 1.0.3
   Apache-2.0, https://crates.io/crates/sync_wrapper/1.0.3
@@ -1835,11 +1835,11 @@ tabster 8.9.0
 
 tao 0.38.0
   Apache-2.0, https://crates.io/crates/tao/0.38.0
-  Texts: [136] [322]
+  Texts: [136] [323]
 
 tar 0.4.46
   MIT OR Apache-2.0, https://crates.io/crates/tar/0.4.46
-  Texts: [91] [323]
+  Texts: [91] [324]
 
 tauri 2.13.0
   Apache-2.0 OR MIT, https://crates.io/crates/tauri/2.13.0
@@ -1871,7 +1871,7 @@ tauri-plugin-opener 2.7.3
 
 tauri-plugin-single-instance 2.5.5
   Apache-2.0 OR MIT, https://crates.io/crates/tauri-plugin-single-instance/2.5.5
-  Texts: [78] [76] [324]
+  Texts: [78] [76] [325]
 
 tauri-plugin-updater 2.14.1
   Apache-2.0 OR MIT, https://crates.io/crates/tauri-plugin-updater/2.14.1
@@ -1895,15 +1895,15 @@ tauri-utils 2.11.0
 
 tauri-winrt-notification 0.8.1
   MIT OR Apache-2.0, https://crates.io/crates/tauri-winrt-notification/0.8.1
-  Texts: [325] [76] [77]
+  Texts: [326] [76] [77]
 
 tempfile 3.27.0
   MIT OR Apache-2.0, https://crates.io/crates/tempfile/3.27.0
-  Texts: [91] [326]
+  Texts: [91] [327]
 
 tendril 0.5.1
   MIT OR Apache-2.0, https://crates.io/crates/tendril/0.5.1
-  Texts: [91] [327]
+  Texts: [91] [328]
 
 thiserror 2.0.21
   MIT OR Apache-2.0, https://crates.io/crates/thiserror/2.0.21
@@ -1911,15 +1911,15 @@ thiserror 2.0.21
 
 time 0.3.55
   MIT OR Apache-2.0, https://crates.io/crates/time/0.3.55
-  Texts: [76] [328]
+  Texts: [76] [329]
 
 time-core 0.1.9
   MIT OR Apache-2.0, https://crates.io/crates/time-core/0.1.9
-  Texts: [76] [328]
+  Texts: [76] [329]
 
 tinystr 0.8.5
   Unicode-3.0, https://crates.io/crates/tinystr/0.8.5
-  Texts: [202]
+  Texts: [203]
 
 tinyvec 1.13.3
   Zlib OR Apache-2.0 OR MIT, https://crates.io/crates/tinyvec/1.13.3
@@ -1927,79 +1927,79 @@ tinyvec 1.13.3
 
 tokio 1.54.1
   MIT, https://crates.io/crates/tokio/1.54.1
-  Texts: [329]
+  Texts: [330]
 
 tokio-rustls 0.26.6
   MIT OR Apache-2.0, https://crates.io/crates/tokio-rustls/0.26.6
-  Texts: [330] [331]
+  Texts: [331] [332]
 
 tokio-util 0.7.20
   MIT, https://crates.io/crates/tokio-util/0.7.20
-  Texts: [329]
+  Texts: [330]
 
 toml 1.2.3+spec-1.1.0
   MIT OR Apache-2.0, https://crates.io/crates/toml/1.2.3+spec-1.1.0
-  Texts: [300] [301]
+  Texts: [301] [302]
 
 toml_datetime 1.1.3+spec-1.1.0
   MIT OR Apache-2.0, https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0
-  Texts: [300] [301]
+  Texts: [301] [302]
 
 toml_parser 1.1.7+spec-1.1.0
   MIT OR Apache-2.0, https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0
-  Texts: [300] [301]
+  Texts: [301] [302]
 
 toml_writer 1.2.0+spec-1.1.0
   MIT OR Apache-2.0, https://crates.io/crates/toml_writer/1.2.0+spec-1.1.0
-  Texts: [300] [301]
+  Texts: [301] [302]
 
 tower 0.5.3
   MIT, https://crates.io/crates/tower/0.5.3
-  Texts: [332]
+  Texts: [333]
 
 tower-http 0.6.11
   MIT, https://crates.io/crates/tower-http/0.6.11
-  Texts: [333]
+  Texts: [334]
 
 tower-layer 0.3.3
   MIT, https://crates.io/crates/tower-layer/0.3.3
-  Texts: [332]
+  Texts: [333]
 
 tower-service 0.3.3
   MIT, https://crates.io/crates/tower-service/0.3.3
-  Texts: [332]
+  Texts: [333]
 
 tracing 0.1.44
   MIT, https://crates.io/crates/tracing/0.1.44
-  Texts: [334]
+  Texts: [335]
 
 tracing-core 0.1.36
   MIT, https://crates.io/crates/tracing-core/0.1.36
-  Texts: [334] [335]
+  Texts: [335] [336]
 
 trash 5.4.2
   MIT, https://crates.io/crates/trash/5.4.2
-  Texts: [336]
+  Texts: [337]
 
 tray-icon 0.27.0
   MIT OR Apache-2.0, https://crates.io/crates/tray-icon/0.27.0
-  Texts: [91] [181] [337]
+  Texts: [91] [181] [338]
 
 trim-lines 3.0.1
   MIT, https://www.npmjs.com/package/trim-lines/v/3.0.1
-  Texts: [223]
+  Texts: [224]
 
 trough 2.2.0
   MIT, https://www.npmjs.com/package/trough/v/2.2.0
-  Texts: [338]
+  Texts: [339]
 
 try-lock 0.2.5
   MIT, https://crates.io/crates/try-lock/0.2.5
-  Texts: [339]
+  Texts: [340]
 
 tslib 2.9.1
   0BSD, https://www.npmjs.com/package/tslib/v/2.9.1
-  Texts: [340] [341]
+  Texts: [341] [342]
 
 typed-path 0.13.0
   MIT OR Apache-2.0, https://crates.io/crates/typed-path/0.13.0
@@ -2011,27 +2011,27 @@ typeid 1.0.3
 
 typenum 1.20.1
   MIT OR Apache-2.0, https://crates.io/crates/typenum/1.20.1
-  Texts: [342] [343] [344]
+  Texts: [343] [344] [345]
 
 uiautomation 0.25.3
   Apache-2.0, https://crates.io/crates/uiautomation/0.25.3
-  Texts: [345]
+  Texts: [346]
 
 unicode-ident 1.0.27
   (MIT OR Apache-2.0) AND Unicode-3.0, https://crates.io/crates/unicode-ident/1.0.27
-  Texts: [80] [81] [346]
+  Texts: [80] [81] [347]
 
 unicode-segmentation 1.13.3
   MIT OR Apache-2.0, https://crates.io/crates/unicode-segmentation/1.13.3
-  Texts: [347] [91] [173]
+  Texts: [348] [91] [173]
 
 unified 11.0.5
   MIT, https://www.npmjs.com/package/unified/v/11.0.5
-  Texts: [348]
+  Texts: [349]
 
 unist-util-is 6.0.1
   MIT, https://www.npmjs.com/package/unist-util-is/v/6.0.1
-  Texts: [349]
+  Texts: [350]
 
 unist-util-position 5.0.0
   MIT, https://www.npmjs.com/package/unist-util-position/v/5.0.0
@@ -2051,7 +2051,7 @@ unist-util-visit-parents 6.1.0
 
 untrusted 0.9.0
   ISC, https://crates.io/crates/untrusted/0.9.0
-  Texts: [350]
+  Texts: [351]
 
 url 2.5.9
   MIT OR Apache-2.0, https://crates.io/crates/url/2.5.9
@@ -2059,31 +2059,31 @@ url 2.5.9
 
 urlpattern 0.6.0
   MIT, https://crates.io/crates/urlpattern/0.6.0
-  Texts: [351]
+  Texts: [352]
 
 use-sync-external-store 1.7.0
   MIT, https://www.npmjs.com/package/use-sync-external-store/v/1.7.0
-  Texts: [274]
+  Texts: [275]
 
 utf8_iter 1.1.0
   Apache-2.0 OR MIT, https://crates.io/crates/utf8_iter/1.1.0
-  Texts: [352] [115] [160]
+  Texts: [353] [115] [160]
 
 utf8proc (in sherpa-onnx)
   MIT, https://github.com/JuliaStrings/utf8proc
-  Texts: [353]
+  Texts: [354]
 
 utf_types 1.0.0
   Apache-2.0 OR MIT, https://crates.io/crates/utf_types/1.0.0
-  Texts: [354] [115] [160]
+  Texts: [355] [115] [160]
 
 uuid 1.29.3
   Apache-2.0 OR MIT, https://crates.io/crates/uuid/1.29.3
-  Texts: [91] [355]
+  Texts: [91] [356]
 
 vfile 6.0.3
   MIT, https://www.npmjs.com/package/vfile/v/6.0.3
-  Texts: [348]
+  Texts: [349]
 
 vfile-message 4.0.4
   MIT, https://www.npmjs.com/package/vfile-message/v/4.0.4
@@ -2095,219 +2095,219 @@ walkdir 2.5.1
 
 want 0.3.2
   MIT, https://crates.io/crates/want/0.3.2
-  Texts: [356]
+  Texts: [357]
 
 web-time 1.1.0
   MIT OR Apache-2.0, https://crates.io/crates/web-time/1.1.0
-  Texts: [357] [358]
+  Texts: [358] [359]
 
 web_atoms 0.3.0
   MIT OR Apache-2.0, https://crates.io/crates/web_atoms/0.3.0
-  Texts: [91] [192]
+  Texts: [91] [193]
 
 webpki-roots 1.0.12
   CDLA-Permissive-2.0, https://crates.io/crates/webpki-roots/1.0.12
-  Texts: [359]
+  Texts: [360]
 
 webview2-com 0.39.1
   MIT, https://crates.io/crates/webview2-com/0.39.1
-  Texts: [360]
+  Texts: [361]
 
 webview2-com-sys 0.39.1
   MIT, https://crates.io/crates/webview2-com-sys/0.39.1
-  Texts: [360]
+  Texts: [361]
 
 widestring 1.2.1
   MIT OR Apache-2.0, https://crates.io/crates/widestring/1.2.1
-  Texts: [76] [310]
+  Texts: [76] [311]
 
 winapi-util 0.1.11
   Unlicense OR MIT, https://crates.io/crates/winapi-util/0.1.11
-  Texts: [86] [296] [88]
+  Texts: [86] [297] [88]
 
 window-vibrancy 0.8.1
   Apache-2.0 OR MIT, https://crates.io/crates/window-vibrancy/0.8.1
-  Texts: [91] [361] [362]
+  Texts: [91] [362] [363]
 
 windows 0.48.0
   MIT OR Apache-2.0, https://crates.io/crates/windows/0.48.0
-  Texts: [363] [72] [364] [365] [364] [366]
+  Texts: [364] [72] [365] [366] [365] [367]
 
 windows 0.61.3
   MIT OR Apache-2.0, https://crates.io/crates/windows/0.61.3
-  Texts: [363] [72] [367]
+  Texts: [364] [72] [368]
 
 windows 0.62.2
   MIT OR Apache-2.0, https://crates.io/crates/windows/0.62.2
-  Texts: [363] [72] [368]
+  Texts: [364] [72] [369]
 
 windows-collections 0.2.0
   MIT OR Apache-2.0, https://crates.io/crates/windows-collections/0.2.0
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-collections 0.3.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-collections/0.3.2
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-core 0.61.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-core/0.61.2
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-core 0.62.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-core/0.62.2
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-future 0.2.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-future/0.2.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-future 0.3.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-future/0.3.2
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-link 0.1.3
   MIT OR Apache-2.0, https://crates.io/crates/windows-link/0.1.3
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-link 0.101.0
   MIT OR Apache-2.0, https://crates.io/crates/windows-link/0.101.0
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-link 0.2.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-link/0.2.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-numerics 0.2.0
   MIT OR Apache-2.0, https://crates.io/crates/windows-numerics/0.2.0
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-numerics 0.3.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-numerics/0.3.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-registry 0.6.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-registry/0.6.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-result 0.3.4
   MIT OR Apache-2.0, https://crates.io/crates/windows-result/0.3.4
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-result 0.4.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-result/0.4.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-strings 0.4.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-strings/0.4.2
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-strings 0.5.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-strings/0.5.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-sys 0.101.0
   MIT OR Apache-2.0, https://crates.io/crates/windows-sys/0.101.0
-  Texts: [363] [72] [369]
+  Texts: [364] [72] [370]
 
 windows-sys 0.59.0
   MIT OR Apache-2.0, https://crates.io/crates/windows-sys/0.59.0
-  Texts: [363] [72] [370]
+  Texts: [364] [72] [371]
 
 windows-sys 0.60.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-sys/0.60.2
-  Texts: [363] [72] [371]
+  Texts: [364] [72] [372]
 
 windows-sys 0.61.2
   MIT OR Apache-2.0, https://crates.io/crates/windows-sys/0.61.2
-  Texts: [363] [72] [372]
+  Texts: [364] [72] [373]
 
 windows-targets 0.48.5
   MIT OR Apache-2.0, https://crates.io/crates/windows-targets/0.48.5
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-targets 0.52.6
   MIT OR Apache-2.0, https://crates.io/crates/windows-targets/0.52.6
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-targets 0.53.5
   MIT OR Apache-2.0, https://crates.io/crates/windows-targets/0.53.5
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-threading 0.1.0
   MIT OR Apache-2.0, https://crates.io/crates/windows-threading/0.1.0
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-threading 0.2.1
   MIT OR Apache-2.0, https://crates.io/crates/windows-threading/0.2.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows-version 0.1.7
   MIT OR Apache-2.0, https://crates.io/crates/windows-version/0.1.7
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows_x86_64_msvc 0.48.5
   MIT OR Apache-2.0, https://crates.io/crates/windows_x86_64_msvc/0.48.5
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows_x86_64_msvc 0.52.6
   MIT OR Apache-2.0, https://crates.io/crates/windows_x86_64_msvc/0.52.6
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 windows_x86_64_msvc 0.53.1
   MIT OR Apache-2.0, https://crates.io/crates/windows_x86_64_msvc/0.53.1
-  Texts: [363] [72]
+  Texts: [364] [72]
 
 winnow 1.0.5
   MIT, https://crates.io/crates/winnow/1.0.5
-  Texts: [373]
+  Texts: [374]
 
 winsafe 0.0.29
   MIT, https://crates.io/crates/winsafe/0.0.29
-  Texts: [374]
+  Texts: [375]
 
 writeable 0.6.4
   Unicode-3.0, https://crates.io/crates/writeable/0.6.4
-  Texts: [202]
+  Texts: [203]
 
 wry 0.58.2
   Apache-2.0 OR MIT, https://crates.io/crates/wry/0.58.2
-  Texts: [91] [375] [376]
+  Texts: [91] [376] [377]
 
 xcap 0.10.2
   Apache-2.0, https://crates.io/crates/xcap/0.10.2
-  Texts: [377]
+  Texts: [378]
 
 yoke 0.8.4
   Unicode-3.0, https://crates.io/crates/yoke/0.8.4
-  Texts: [202]
+  Texts: [203]
 
 zerocopy 0.8.66
   BSD-2-Clause OR Apache-2.0 OR MIT, https://crates.io/crates/zerocopy/0.8.66
-  Texts: [378] [379] [380]
+  Texts: [379] [380] [381]
 
 zerofrom 0.1.8
   Unicode-3.0, https://crates.io/crates/zerofrom/0.1.8
-  Texts: [202]
+  Texts: [203]
 
 zeroize 1.9.2
   Apache-2.0 OR MIT, https://crates.io/crates/zeroize/1.9.2
-  Texts: [115] [381]
+  Texts: [115] [382]
 
 zerotrie 0.2.5
   Unicode-3.0, https://crates.io/crates/zerotrie/0.2.5
-  Texts: [202]
+  Texts: [203]
 
 zerovec 0.11.9
   Unicode-3.0, https://crates.io/crates/zerovec/0.11.9
-  Texts: [202]
+  Texts: [203]
 
 zip 9.9.0
   MIT, https://crates.io/crates/zip/9.9.0
-  Texts: [335]
+  Texts: [336]
 
 zlib-rs 0.6.9
   Zlib, https://crates.io/crates/zlib-rs/0.6.9
-  Texts: [382]
+  Texts: [383]
 
 zmij 1.0.23
   MIT, https://crates.io/crates/zmij/1.0.23
@@ -2315,27 +2315,27 @@ zmij 1.0.23
 
 zopfli 0.8.4
   Apache-2.0, https://crates.io/crates/zopfli/0.8.4
-  Texts: [383]
+  Texts: [384]
 
 zstd 0.14.5
   BSD-3-Clause, https://crates.io/crates/zstd/0.14.5
-  Texts: [384]
+  Texts: [385]
 
 zstd-safe 8.4.0
   BSD-3-Clause, https://crates.io/crates/zstd-safe/8.4.0
-  Texts: [384]
+  Texts: [385]
 
 zstd-sys 2.2.0+zstd.1.6.0
   BSD-3-Clause AND BSD-2-Clause, https://crates.io/crates/zstd-sys/2.2.0+zstd.1.6.0
-  Texts: [384] [385] [386] [387] [388]
+  Texts: [385] [386] [387] [388] [389]
 
 zune-core 0.5.5
   MIT OR Apache-2.0 OR Zlib, https://crates.io/crates/zune-core/0.5.5
-  Texts: [115] [389] [390]
+  Texts: [115] [390] [391]
 
 zune-jpeg 0.5.17
   MIT OR Apache-2.0 OR Zlib, https://crates.io/crates/zune-jpeg/0.5.17
-  Texts: [115] [389] [390]
+  Texts: [115] [390] [391]
 
 zwitch 2.0.4
   MIT, https://www.npmjs.com/package/zwitch/v/2.0.4
@@ -11069,7 +11069,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[184] Hanken Grotesk, Instrument Serif, Fraunces
+[184] Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono
 ==============================================================================
 
 Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
@@ -11168,7 +11168,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-[185] Hanken Grotesk, Instrument Serif, Fraunces
+[185] Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono
 ==============================================================================
 
 Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
@@ -11266,7 +11266,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-[186] Hanken Grotesk, Instrument Serif, Fraunces
+[186] Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono
 ==============================================================================
 
 Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
@@ -11364,7 +11364,105 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-[187] hashbrown 0.12.3, hashbrown 0.17.2
+[187] Hanken Grotesk, Instrument Serif, Fraunces, JetBrains Mono
+==============================================================================
+
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+==============================================================================
+[188] hashbrown 0.12.3, hashbrown 0.17.2
 ==============================================================================
 
 Copyright (c) 2016 Amanieu d'Antras
@@ -11394,7 +11492,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[188] hclust-cpp (in sherpa-onnx)
+[189] hclust-cpp (in sherpa-onnx)
 ==============================================================================
 
 Copyright:
@@ -11412,7 +11510,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[189] hex 0.4.3
+[190] hex 0.4.3
 ==============================================================================
 
 Copyright (c) 2013-2014 The Rust Project Developers.
@@ -11437,7 +11535,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[190] html-parse-stringify 4.0.1
+[191] html-parse-stringify 4.0.1
 ==============================================================================
 
 MIT License
@@ -11464,7 +11562,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[191] html-url-attributes 3.0.1
+[192] html-url-attributes 3.0.1
 ==============================================================================
 
 (The MIT License)
@@ -11490,7 +11588,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[192] html5ever 0.40.1, markup5ever 0.40.0, web_atoms 0.3.0
+[193] html5ever 0.40.1, markup5ever 0.40.0, web_atoms 0.3.0
 ==============================================================================
 
 Copyright (c) 2014 The html5ever Project Developers
@@ -11520,7 +11618,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[193] http 1.6.0
+[194] http 1.6.0
 ==============================================================================
 
                               Apache License
@@ -11726,7 +11824,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[194] http 1.6.0
+[195] http 1.6.0
 ==============================================================================
 
 Copyright (c) 2017 http-rs authors
@@ -11756,7 +11854,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[195] http-body 1.1.0, http-body-util 0.1.5
+[196] http-body 1.1.0, http-body-util 0.1.5
 ==============================================================================
 
 Copyright (c) 2019-2026 Sean McArthur & Hyper Contributors
@@ -11786,7 +11884,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[196] httparse 1.10.1
+[197] httparse 1.10.1
 ==============================================================================
 
 Copyright (c) 2015-2025 Sean McArthur
@@ -11810,7 +11908,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[197] hyper 1.13.0
+[198] hyper 1.13.0
 ==============================================================================
 
 Copyright (c) 2014-2026 Sean McArthur
@@ -11834,7 +11932,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[198] hyper-rustls 0.27.10, rustls 0.23.48, rustls-native-certs 0.8.5
+[199] hyper-rustls 0.27.10, rustls 0.23.48, rustls-native-certs 0.8.5
 ==============================================================================
 
 ISC License (ISC)
@@ -11854,7 +11952,7 @@ ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ==============================================================================
-[199] hyper-rustls 0.27.10, rustls 0.23.48, rustls-native-certs 0.8.5
+[200] hyper-rustls 0.27.10, rustls 0.23.48, rustls-native-certs 0.8.5
 ==============================================================================
 
 Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
@@ -11884,7 +11982,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[200] hyper-util 0.1.21
+[201] hyper-util 0.1.21
 ==============================================================================
 
 Copyright (c) 2023-2025 Sean McArthur
@@ -11908,7 +12006,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[201] i18next 27.2.11
+[202] i18next 27.2.11
 ==============================================================================
 
 The MIT License (MIT)
@@ -11934,7 +12032,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[202] icu_collections 2.4.0, icu_locale_core 2.4.0, icu_normalizer 2.4.0, icu_normalizer_data 2.4.0, icu_properties 2.4.0, icu_properties_data 2.4.0, icu_provider 2.4.0, litemap 0.8.3, potential_utf 0.1.6, tinystr 0.8.5, writeable 0.6.4, yoke 0.8.4, zerofrom 0.1.8, zerotrie 0.2.5, zerovec 0.11.9
+[203] icu_collections 2.4.0, icu_locale_core 2.4.0, icu_normalizer 2.4.0, icu_normalizer_data 2.4.0, icu_properties 2.4.0, icu_properties_data 2.4.0, icu_provider 2.4.0, litemap 0.8.3, potential_utf 0.1.6, tinystr 0.8.5, writeable 0.6.4, yoke 0.8.4, zerofrom 0.1.8, zerotrie 0.2.5, zerovec 0.11.9
 ==============================================================================
 
 UNICODE LICENSE V3
@@ -11985,7 +12083,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 ==============================================================================
-[203] idna_adapter 1.2.2
+[204] idna_adapter 1.2.2
 ==============================================================================
 
 Copyright (c) The rust-url developers
@@ -12015,7 +12113,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[204] indexmap 1.9.3, indexmap 2.14.2
+[205] indexmap 1.9.3, indexmap 2.14.2
 ==============================================================================
 
 Copyright (c) 2016--2017
@@ -12045,7 +12143,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[205] infer 0.22.0
+[206] infer 0.22.0
 ==============================================================================
 
 MIT License
@@ -12071,7 +12169,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[206] inline-style-parser 0.2.9
+[207] inline-style-parser 0.2.9
 ==============================================================================
 
 (The MIT License)
@@ -12085,7 +12183,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[207] inout 0.2.6
+[208] inout 0.2.6
 ==============================================================================
 
 Copyright (c) 2022-2025 The RustCrypto Project Developers
@@ -12116,7 +12214,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[208] ipnet 2.12.3
+[209] ipnet 2.12.3
 ==============================================================================
 
                                  Apache License
@@ -12322,7 +12420,7 @@ DEALINGS IN THE SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[209] ipnet 2.12.3
+[210] ipnet 2.12.3
 ==============================================================================
 
 Copyright 2017 Juniper Networks, Inc.
@@ -12334,7 +12432,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[210] isbot 5.2.5
+[211] isbot 5.2.5
 ==============================================================================
 
 # Unlicense
@@ -12365,7 +12463,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ==============================================================================
-[211] JSON for Modern C++ (in sherpa-onnx)
+[212] JSON for Modern C++ (in sherpa-onnx)
 ==============================================================================
 
 MIT License
@@ -12391,7 +12489,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[212] json-patch 5.0.0
+[213] json-patch 5.0.0
 ==============================================================================
 
 MIT License
@@ -12417,7 +12515,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[213] jsonptr 0.8.2
+[214] jsonptr 0.8.2
 ==============================================================================
 
                                  Apache License
@@ -12623,7 +12721,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[214] jsonptr 0.8.2
+[215] jsonptr 0.8.2
 ==============================================================================
 
 MIT License
@@ -12649,7 +12747,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[215] kaldi-hmm-gmm (in sherpa-onnx), kaldi_native_io (in sherpa-onnx), kaldifst (in sherpa-onnx)
+[216] kaldi-hmm-gmm (in sherpa-onnx), kaldi_native_io (in sherpa-onnx), kaldifst (in sherpa-onnx)
 ==============================================================================
 
                                  Legal Notices
@@ -12864,7 +12962,7 @@ SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[216] keyboard-types 0.7.0, keyboard-types 0.8.3
+[217] keyboard-types 0.7.0, keyboard-types 0.8.3
 ==============================================================================
 
 Copyright (c) 2017 Pyfisch
@@ -12888,7 +12986,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[217] keyring 3.6.3
+[218] keyring 3.6.3
 ==============================================================================
 
                               Apache License
@@ -13094,7 +13192,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[218] keyring 3.6.3
+[219] keyring 3.6.3
 ==============================================================================
 
 Copyright (c) 2016 keyring Developers
@@ -13124,7 +13222,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[219] KISS FFT (in sherpa-onnx)
+[220] KISS FFT (in sherpa-onnx)
 ==============================================================================
 
 Copyright (c) 2003-2010 Mark Borgerding . All rights reserved.
@@ -13175,7 +13273,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
 USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[220] libbz2-rs-sys 0.2.7
+[221] libbz2-rs-sys 0.2.7
 ==============================================================================
 
 --------------------------------------------------------------------------
@@ -13227,7 +13325,7 @@ bzip2/libbzip2 version 1.1.0 of 6 September 2010
 --------------------------------------------------------------------------
 
 ==============================================================================
-[221] libc 0.2.191
+[222] libc 0.2.191
 ==============================================================================
 
 Copyright (c) The Rust Project Developers
@@ -13257,7 +13355,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[222] lock_api 0.4.14, parking_lot 0.12.5, parking_lot_core 0.9.12
+[223] lock_api 0.4.14, parking_lot 0.12.5, parking_lot_core 0.9.12
 ==============================================================================
 
 Copyright (c) 2016 The Rust Project Developers
@@ -13287,7 +13385,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[223] longest-streak 3.1.0, trim-lines 3.0.1
+[224] longest-streak 3.1.0, trim-lines 3.0.1
 ==============================================================================
 
 (The MIT License)
@@ -13314,7 +13412,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[224] lru-slab 0.1.3
+[225] lru-slab 0.1.3
 ==============================================================================
 
 Copyright (c) 2024 The lru-slab Developers
@@ -13326,7 +13424,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[225] lru-slab 0.1.3
+[226] lru-slab 0.1.3
 ==============================================================================
 
 Copyright (c) 2024 The lru-slab Developers
@@ -13350,7 +13448,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-[226] mdast-util-phrasing 4.1.0
+[227] mdast-util-phrasing 4.1.0
 ==============================================================================
 
 (The MIT License)
@@ -13378,7 +13476,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[227] micromark-extension-gfm-footnote 2.1.0
+[228] micromark-extension-gfm-footnote 2.1.0
 ==============================================================================
 
 (The MIT License)
@@ -13405,7 +13503,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[228] Microsoft Edge WebView2 Loader
+[229] Microsoft Edge WebView2 Loader
 ==============================================================================
 
 Copyright (C) Microsoft Corporation. All rights reserved.
@@ -13437,7 +13535,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[229] mime 0.3.18
+[230] mime 0.3.18
 ==============================================================================
 
 Copyright (c) 2014 Sean McArthur
@@ -13461,7 +13559,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[230] minisign-verify 0.3.2
+[231] minisign-verify 0.3.2
 ==============================================================================
 
 Copyright (c) 2019-2026 Frank Denis
@@ -13529,36 +13627,6 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[231] miniz_oxide 0.8.9, miniz_oxide 0.9.1
-==============================================================================
-
-MIT License
-
-Copyright 2013-2014 RAD Game Tools and Valve Software
-Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
-Copyright (c) 2017 Frommi
-Copyright (c) 2017-2024 oyvindln
-
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-==============================================================================
 [232] miniz_oxide 0.8.9, miniz_oxide 0.9.1
 ==============================================================================
 
@@ -13568,6 +13636,7 @@ Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2017 Frommi
 Copyright (c) 2017-2024 oyvindln
+
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -13591,6 +13660,35 @@ SOFTWARE.
 [233] miniz_oxide 0.8.9, miniz_oxide 0.9.1
 ==============================================================================
 
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+[234] miniz_oxide 0.8.9, miniz_oxide 0.9.1
+==============================================================================
+
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2020 Frommi
@@ -13607,7 +13705,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-[234] mio 1.2.5
+[235] mio 1.2.5
 ==============================================================================
 
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -13631,7 +13729,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[235] moxcms 0.8.2, pxfm 0.2.2
+[236] moxcms 0.8.2, pxfm 0.2.2
 ==============================================================================
 
                                  Apache License
@@ -13837,7 +13935,7 @@ THE SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[236] moxcms 0.8.2, pxfm 0.2.2
+[237] moxcms 0.8.2, pxfm 0.2.2
 ==============================================================================
 
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -13868,7 +13966,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[237] ms 2.1.3
+[238] ms 2.1.3
 ==============================================================================
 
 The MIT License (MIT)
@@ -13894,7 +13992,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[238] muda 0.22.2
+[239] muda 0.22.2
 ==============================================================================
 
 SPDXVersion: SPDX-2.1
@@ -13918,7 +14016,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/muda.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ==============================================================================
-[239] new_debug_unreachable 1.0.6
+[240] new_debug_unreachable 1.0.6
 ==============================================================================
 
 Copyright (c) 2015 Jonathan Reem
@@ -13948,7 +14046,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[240] notify-rust 4.19.0
+[241] notify-rust 4.19.0
 ==============================================================================
 
 MIT License
@@ -13974,7 +14072,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[241] num-conv 0.2.2
+[242] num-conv 0.2.2
 ==============================================================================
 
 Copyright (c) Jacob Pratt
@@ -13998,7 +14096,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[242] ONNX Runtime
+[243] ONNX Runtime
 ==============================================================================
 
 MIT License
@@ -14024,7 +14122,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[243] ONNX Runtime
+[244] ONNX Runtime
 ==============================================================================
 
 THIRD PARTY SOFTWARE NOTICES AND INFORMATION
@@ -20150,7 +20248,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[244] open 5.4.5
+[245] open 5.4.5
 ==============================================================================
 
 The MIT License (MIT)
@@ -20180,7 +20278,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[245] openapi-fetch 0.17.0, openapi-typescript-helpers 0.1.0
+[246] openapi-fetch 0.17.0, openapi-typescript-helpers 0.1.0
 ==============================================================================
 
 MIT License
@@ -20206,7 +20304,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[246] OpenFst (in sherpa-onnx)
+[247] OpenFst (in sherpa-onnx)
 ==============================================================================
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -20224,7 +20322,7 @@ limitations under the License.
 Copyright 2005-2026 Google LLC.
 
 ==============================================================================
-[247] option-ext 0.2.0
+[248] option-ext 0.2.0
 ==============================================================================
 
 Mozilla Public License Version 2.0
@@ -20602,7 +20700,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ==============================================================================
-[248] Parakeet TDT 0.6B (Sprachmodell, Ultra-Feinabstimmung)
+[249] Parakeet TDT 0.6B (Sprachmodell, Ultra-Feinabstimmung)
 ==============================================================================
 
 Parakeet TDT 0.6B v3, a speech recognition model by NVIDIA; the Ultra
@@ -20615,7 +20713,7 @@ The model is not part of the installer. The app downloads it when you set up
 dictation, converted to ONNX (int8) for sherpa-onnx.
 
 ==============================================================================
-[249] parse-entities 4.0.2, property-information 7.2.0, stringify-entities 4.0.5
+[250] parse-entities 4.0.2, property-information 7.2.0, stringify-entities 4.0.5
 ==============================================================================
 
 (The MIT License)
@@ -20642,7 +20740,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[250] pbkdf2 0.13.0
+[251] pbkdf2 0.13.0
 ==============================================================================
 
 Copyright (c) 2017 Artyom Pavlov
@@ -20673,7 +20771,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[251] phf 0.14.0, phf_shared 0.14.0
+[252] phf 0.14.0, phf_shared 0.14.0
 ==============================================================================
 
 The MIT License (MIT)
@@ -20698,7 +20796,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[252] plist 1.10.5
+[253] plist 1.10.5
 ==============================================================================
 
 Copyright (c) 2015 Edward Barnard
@@ -20722,7 +20820,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[253] png 0.18.1
+[254] png 0.18.1
 ==============================================================================
 
 Copyright (c) 2015 nwin
@@ -20752,7 +20850,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[254] powerfmt 0.2.1
+[255] powerfmt 0.2.1
 ==============================================================================
 
                                  Apache License
@@ -20958,7 +21056,7 @@ DEALINGS IN THE SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[255] powerfmt 0.2.1
+[256] powerfmt 0.2.1
 ==============================================================================
 
 Copyright (c) 2023 Jacob Pratt et al.
@@ -20982,7 +21080,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[256] ppmd-rust 1.6.0
+[257] ppmd-rust 1.6.0
 ==============================================================================
 
 CC0 1.0 Universal
@@ -21106,7 +21204,7 @@ party to this document and has no duty or obligation with respect to
 this CC0 or use of the Work.
 
 ==============================================================================
-[257] ppmd-rust 1.6.0
+[258] ppmd-rust 1.6.0
 ==============================================================================
 
 MIT No Attribution
@@ -21127,7 +21225,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[258] ppv-lite86 0.2.21
+[259] ppv-lite86 0.2.21
 ==============================================================================
 
                               Apache License
@@ -21333,7 +21431,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[259] ppv-lite86 0.2.21
+[260] ppv-lite86 0.2.21
 ==============================================================================
 
 Copyright (c) 2019 The CryptoCorrosion Contributors
@@ -21363,7 +21461,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[260] precomputed-hash 0.1.1
+[261] precomputed-hash 0.1.1
 ==============================================================================
 
 MIT License
@@ -21389,7 +21487,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[261] psl-types 2.0.11
+[262] psl-types 2.0.11
 ==============================================================================
 
 MIT License
@@ -21415,7 +21513,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[262] publicsuffix 2.3.0
+[263] publicsuffix 2.3.0
 ==============================================================================
 
 MIT License
@@ -21441,7 +21539,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[263] quick-xml 0.42.0
+[264] quick-xml 0.42.0
 ==============================================================================
 
 The MIT License (MIT)
@@ -21469,7 +21567,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[264] quinn 0.11.12, quinn-proto 0.11.19, quinn-udp 0.5.16
+[265] quinn 0.11.12, quinn-proto 0.11.19, quinn-udp 0.5.16
 ==============================================================================
 
 Copyright (c) 2018 The quinn Developers
@@ -21481,7 +21579,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[265] rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0, rand_core 0.9.5, rand_pcg 0.10.3
+[266] rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0, rand_core 0.9.5, rand_pcg 0.10.3
 ==============================================================================
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -21498,7 +21596,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 
 ==============================================================================
-[266] rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0
+[267] rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0
 ==============================================================================
 
                               Apache License
@@ -21679,7 +21777,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ==============================================================================
-[267] rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0, rand_core 0.9.5
+[268] rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0, rand_core 0.9.5
 ==============================================================================
 
 Copyright 2018 Developers of the Rand project
@@ -21710,7 +21808,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[268] rand_core 0.10.1
+[269] rand_core 0.10.1
 ==============================================================================
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -21724,7 +21822,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 
 ==============================================================================
-[269] rand_core 0.10.1, rand_core 0.9.5, rand_pcg 0.10.3
+[270] rand_core 0.10.1, rand_core 0.9.5, rand_pcg 0.10.3
 ==============================================================================
 
                               Apache License
@@ -21916,7 +22014,7 @@ APPENDIX: How to apply the Apache License to your work.
    identification within third-party archives.
 
 ==============================================================================
-[270] rand_core 0.10.1
+[271] rand_core 0.10.1
 ==============================================================================
 
 Copyright (c) 2018-2026 The Rand Project Developers
@@ -21946,7 +22044,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[271] rand_pcg 0.10.3
+[272] rand_pcg 0.10.3
 ==============================================================================
 
 Copyright (c) 2014-2017 Melissa O'Neill and PCG Project contributors
@@ -21977,7 +22075,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[272] raw-window-handle 0.6.2
+[273] raw-window-handle 0.6.2
 ==============================================================================
 
 MIT License
@@ -22003,7 +22101,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[273] raw-window-handle 0.6.2
+[274] raw-window-handle 0.6.2
 ==============================================================================
 
 Copyright (c) 2020 Osspial
@@ -22019,7 +22117,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-[274] react 19.3.1, react-dom 19.3.1, scheduler 0.28.0, use-sync-external-store 1.7.0
+[275] react 19.3.1, react-dom 19.3.1, scheduler 0.28.0, use-sync-external-store 1.7.0
 ==============================================================================
 
 MIT License
@@ -22045,7 +22143,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[275] react-i18next 18.0.3
+[276] react-i18next 18.0.3
 ==============================================================================
 
 The MIT License (MIT)
@@ -22071,7 +22169,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[276] react-markdown 10.1.0
+[277] react-markdown 10.1.0
 ==============================================================================
 
 The MIT License (MIT)
@@ -22097,7 +22195,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[277] regex-syntax 0.8.12
+[278] regex-syntax 0.8.12
 ==============================================================================
 
 UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
@@ -22159,7 +22257,7 @@ use or other dealings in these Data Files or Software without prior
 written authorization of the copyright holder.
 
 ==============================================================================
-[278] remark-parse 11.0.0, remark-stringify 11.0.0
+[279] remark-parse 11.0.0, remark-stringify 11.0.0
 ==============================================================================
 
 (The MIT License)
@@ -22185,7 +22283,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[279] reqwest 0.12.28, reqwest 0.13.5
+[280] reqwest 0.12.28, reqwest 0.13.5
 ==============================================================================
 
                               Apache License
@@ -22391,7 +22489,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[280] reqwest 0.12.28
+[281] reqwest 0.12.28
 ==============================================================================
 
 Copyright (c) 2016-2025 Sean McArthur
@@ -22415,7 +22513,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[281] reqwest 0.13.5
+[282] reqwest 0.13.5
 ==============================================================================
 
 Copyright (c) 2016-2026 Sean McArthur
@@ -22439,7 +22537,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[282] rfd 0.18.0
+[283] rfd 0.18.0
 ==============================================================================
 
 MIT License
@@ -22465,7 +22563,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[283] rfd 0.18.0
+[284] rfd 0.18.0
 ==============================================================================
 
 MIT License
@@ -22491,7 +22589,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[284] ring 0.17.14
+[285] ring 0.17.14
 ==============================================================================
 
 *ring* uses an "ISC" license, like BoringSSL used to use, for new code
@@ -22505,7 +22603,7 @@ See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
 for the license to code that was sourced from the once_cell project.
 
 ==============================================================================
-[285] ring 0.17.14
+[286] ring 0.17.14
 ==============================================================================
 
                                  Apache License
@@ -22781,7 +22879,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[286] ring 0.17.14
+[287] ring 0.17.14
 ==============================================================================
 
 Copyright 2015-2025 Brian Smith.
@@ -22799,7 +22897,7 @@ OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ==============================================================================
-[287] ring 0.17.14
+[288] ring 0.17.14
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any
@@ -22827,7 +22925,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[288] ring 0.17.14
+[289] ring 0.17.14
 ==============================================================================
 
 The Apache License, Version 2.0 (Apache-2.0)
@@ -22847,7 +22945,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[289] rtl-css-js 1.16.1
+[290] rtl-css-js 1.16.1
 ==============================================================================
 
 The MIT License (MIT)
@@ -22872,7 +22970,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[290] Rust standard library
+[291] Rust standard library
 ==============================================================================
 
 Copyright (c) The Rust Project Contributors
@@ -22902,7 +23000,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[291] rustls-native-certs 0.8.5
+[292] rustls-native-certs 0.8.5
 ==============================================================================
 
 Rustls is distributed under the following three licenses:
@@ -22916,7 +23014,7 @@ respectively.  You may use this software under the terms of any
 of these licenses, at your option.
 
 ==============================================================================
-[292] rustls-pki-types 1.16.0
+[293] rustls-pki-types 1.16.0
 ==============================================================================
 
                               Apache License
@@ -23122,7 +23220,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[293] rustls-pki-types 1.16.0
+[294] rustls-pki-types 1.16.0
 ==============================================================================
 
 Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
@@ -23152,7 +23250,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[294] rustls-platform-verifier 0.7.1
+[295] rustls-platform-verifier 0.7.1
 ==============================================================================
 
 MIT License
@@ -23178,7 +23276,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[295] rustls-webpki 0.103.17
+[296] rustls-webpki 0.103.17
 ==============================================================================
 
 Except as otherwise noted, this project is licensed under the following
@@ -23202,7 +23300,7 @@ The files under third-party/chromium are licensed as described in
 third-party/chromium/LICENSE.
 
 ==============================================================================
-[296] same-file 1.0.6, winapi-util 0.1.11
+[297] same-file 1.0.6, winapi-util 0.1.11
 ==============================================================================
 
 The MIT License (MIT)
@@ -23228,7 +23326,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[297] schannel 0.1.31
+[298] schannel 0.1.31
 ==============================================================================
 
 Copyright (c) 2015 steffengy
@@ -23241,7 +23339,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[298] schemars 0.8.22, schemars 0.9.0, schemars 1.2.3
+[299] schemars 0.8.22, schemars 0.9.0, schemars 1.2.3
 ==============================================================================
 
 MIT License
@@ -23267,7 +23365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[299] scopeguard 1.2.0
+[300] scopeguard 1.2.0
 ==============================================================================
 
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
@@ -23297,7 +23395,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[300] serde_spanned 1.1.3, toml 1.2.3+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
+[301] serde_spanned 1.1.3, toml 1.2.3+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
 ==============================================================================
 
                                  Apache License
@@ -23503,7 +23601,7 @@ DEALINGS IN THE SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[301] serde_spanned 1.1.3, toml 1.2.3+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
+[302] serde_spanned 1.1.3, toml 1.2.3+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
 ==============================================================================
 
 Copyright (c) Individual contributors
@@ -23527,7 +23625,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[302] serde_urlencoded 0.7.1
+[303] serde_urlencoded 0.7.1
 ==============================================================================
 
 Copyright (c) 2016 Anthony Ramine
@@ -23557,7 +23655,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[303] serde_with 3.25.0
+[304] serde_with 3.25.0
 ==============================================================================
 
 Copyright (c) 2015
@@ -23587,7 +23685,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[304] serialize-to-javascript 0.1.2
+[305] serialize-to-javascript 0.1.2
 ==============================================================================
 
 MIT License
@@ -23613,7 +23711,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[305] seroval 1.8.6, seroval-plugins 1.8.1
+[306] seroval 1.8.6, seroval-plugins 1.8.1
 ==============================================================================
 
 MIT License Copyright (c) 2025 Alexis Munsayac <alexis.munsayac@gmail.com>
@@ -23625,7 +23723,7 @@ The above copyright notice and this permission notice (including the next paragr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[306] sha1 0.11.0, sha2 0.11.3
+[307] sha1 0.11.0, sha2 0.11.3
 ==============================================================================
 
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -23658,7 +23756,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[307] sha2 0.10.9
+[308] sha2 0.10.9
 ==============================================================================
 
 Copyright (c) 2006-2009 Graydon Hoare
@@ -23690,7 +23788,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[308] Silero VAD
+[309] Silero VAD
 ==============================================================================
 
 MIT License
@@ -23716,7 +23814,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[309] simd-adler32 0.3.10
+[310] simd-adler32 0.3.10
 ==============================================================================
 
 MIT License
@@ -23742,7 +23840,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[310] simdutf8 0.1.5, widestring 1.2.1
+[311] simdutf8 0.1.5, widestring 1.2.1
 ==============================================================================
 
 MIT License
@@ -23766,7 +23864,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[311] siphasher 1.0.4
+[312] siphasher 1.0.4
 ==============================================================================
 
 Copyright 2012-2016 The Rust Project Developers.
@@ -23778,7 +23876,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 
 ==============================================================================
-[312] siphasher 1.0.4
+[313] siphasher 1.0.4
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -23800,7 +23898,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[313] slab 0.4.12
+[314] slab 0.4.12
 ==============================================================================
 
 Copyright (c) 2019 Carl Lerche
@@ -23830,7 +23928,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[314] smallvec 1.16.6
+[315] smallvec 1.16.6
 ==============================================================================
 
 Copyright (c) 2018 The Servo Project Developers
@@ -23860,7 +23958,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[315] softbuffer 0.4.8
+[316] softbuffer 0.4.8
 ==============================================================================
 
 Apache License
@@ -24066,7 +24164,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-[316] softbuffer 0.4.8
+[317] softbuffer 0.4.8
 ==============================================================================
 
 Copyright 2022 Kirill Chibisov
@@ -24090,7 +24188,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[317] stable_deref_trait 1.2.1
+[318] stable_deref_trait 1.2.1
 ==============================================================================
 
 Copyright (c) 2017 Robert Grosse
@@ -24120,7 +24218,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[318] string_cache 0.11.0
+[319] string_cache 0.11.0
 ==============================================================================
 
 Copyright (c) 2012-2013 Mozilla Foundation
@@ -24150,7 +24248,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[319] style-to-object 2.0.2
+[320] style-to-object 2.0.2
 ==============================================================================
 
 The MIT License (MIT)
@@ -24177,7 +24275,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[320] stylis 4.4.0
+[321] stylis 4.4.0
 ==============================================================================
 
 MIT License
@@ -24203,7 +24301,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[321] subtle 2.6.1
+[322] subtle 2.6.1
 ==============================================================================
 
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -24237,7 +24335,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[322] tao 0.38.0
+[323] tao 0.38.0
 ==============================================================================
 
 SPDXVersion: SPDX-2.1
@@ -24260,7 +24358,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ==============================================================================
-[323] tar 0.4.46
+[324] tar 0.4.46
 ==============================================================================
 
 Copyright (c) The tar-rs Project Contributors
@@ -24290,7 +24388,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[324] tauri-plugin-single-instance 2.5.5
+[325] tauri-plugin-single-instance 2.5.5
 ==============================================================================
 
 MIT License
@@ -24316,7 +24414,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[325] tauri-winrt-notification 0.8.1
+[326] tauri-winrt-notification 0.8.1
 ==============================================================================
 
 SPDXVersion: SPDX-2.1
@@ -24340,7 +24438,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/winrt-notification.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ==============================================================================
-[326] tempfile 3.27.0
+[327] tempfile 3.27.0
 ==============================================================================
 
 Copyright (c) 2015 Steven Allen
@@ -24370,7 +24468,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[327] tendril 0.5.1
+[328] tendril 0.5.1
 ==============================================================================
 
 Copyright (c) 2015 Keegan McAllister
@@ -24400,7 +24498,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[328] time 0.3.55, time-core 0.1.9
+[329] time 0.3.55, time-core 0.1.9
 ==============================================================================
 
 Copyright (c) Jacob Pratt et al.
@@ -24424,7 +24522,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[329] tokio 1.54.1, tokio-util 0.7.20
+[330] tokio 1.54.1, tokio-util 0.7.20
 ==============================================================================
 
 MIT License
@@ -24450,7 +24548,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[330] tokio-rustls 0.26.6
+[331] tokio-rustls 0.26.6
 ==============================================================================
 
                               Apache License
@@ -24656,7 +24754,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[331] tokio-rustls 0.26.6
+[332] tokio-rustls 0.26.6
 ==============================================================================
 
 Copyright (c) 2017 quininer kel
@@ -24686,7 +24784,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[332] tower 0.5.3, tower-layer 0.3.3, tower-service 0.3.3
+[333] tower 0.5.3, tower-layer 0.3.3, tower-service 0.3.3
 ==============================================================================
 
 Copyright (c) 2019 Tower Contributors
@@ -24716,7 +24814,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[333] tower-http 0.6.11
+[334] tower-http 0.6.11
 ==============================================================================
 
 Copyright (c) 2019-2021 Tower Contributors
@@ -24746,7 +24844,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[334] tracing 0.1.44, tracing-core 0.1.36
+[335] tracing 0.1.44, tracing-core 0.1.36
 ==============================================================================
 
 Copyright (c) 2019 Tokio Contributors
@@ -24776,7 +24874,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[335] tracing-core 0.1.36, zip 9.9.0
+[336] tracing-core 0.1.36, zip 9.9.0
 ==============================================================================
 
 The MIT License (MIT)
@@ -24802,7 +24900,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[336] trash 5.4.2
+[337] trash 5.4.2
 ==============================================================================
 
 Copyright 2019 Artúr Barnabás Kovács
@@ -24823,7 +24921,7 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[337] tray-icon 0.27.0
+[338] tray-icon 0.27.0
 ==============================================================================
 
 SPDXVersion: SPDX-2.1
@@ -24847,7 +24945,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tray-icon.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ==============================================================================
-[338] trough 2.2.0
+[339] trough 2.2.0
 ==============================================================================
 
 (The MIT License)
@@ -24873,7 +24971,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[339] try-lock 0.2.5
+[340] try-lock 0.2.5
 ==============================================================================
 
 Copyright (c) 2018-2023 Sean McArthur
@@ -24898,7 +24996,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[340] tslib 2.9.1
+[341] tslib 2.9.1
 ==============================================================================
 
 /******************************************************************************
@@ -24917,7 +25015,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ***************************************************************************** */
 
 ==============================================================================
-[341] tslib 2.9.1
+[342] tslib 2.9.1
 ==============================================================================
 
 Copyright (c) Microsoft Corporation.
@@ -24934,13 +25032,13 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ==============================================================================
-[342] typenum 1.20.1
+[343] typenum 1.20.1
 ==============================================================================
 
 MIT OR Apache-2.0
 
 ==============================================================================
-[343] typenum 1.20.1
+[344] typenum 1.20.1
 ==============================================================================
 
                               Apache License
@@ -25146,7 +25244,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-[344] typenum 1.20.1
+[345] typenum 1.20.1
 ==============================================================================
 
 The MIT License (MIT)
@@ -25172,7 +25270,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[345] uiautomation 0.25.3
+[346] uiautomation 0.25.3
 ==============================================================================
 
                                  Apache License
@@ -25378,7 +25476,7 @@ SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[346] unicode-ident 1.0.27
+[347] unicode-ident 1.0.27
 ==============================================================================
 
 UNICODE LICENSE V3
@@ -25422,7 +25520,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ==============================================================================
-[347] unicode-segmentation 1.13.3
+[348] unicode-segmentation 1.13.3
 ==============================================================================
 
 Licensed under the Apache License, Version 2.0
@@ -25434,7 +25532,7 @@ notice may not be copied, modified, or distributed except
 according to those terms.
 
 ==============================================================================
-[348] unified 11.0.5, vfile 6.0.3
+[349] unified 11.0.5, vfile 6.0.3
 ==============================================================================
 
 (The MIT License)
@@ -25460,7 +25558,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[349] unist-util-is 6.0.1
+[350] unist-util-is 6.0.1
 ==============================================================================
 
 (The MIT license)
@@ -25487,7 +25585,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[350] untrusted 0.9.0
+[351] untrusted 0.9.0
 ==============================================================================
 
 // Copyright 2015-2016 Brian Smith.
@@ -25505,7 +25603,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 // OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ==============================================================================
-[351] urlpattern 0.6.0
+[352] urlpattern 0.6.0
 ==============================================================================
 
 MIT License
@@ -25531,7 +25629,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[352] utf8_iter 1.1.0
+[353] utf8_iter 1.1.0
 ==============================================================================
 
 Copyright Mozilla Foundation
@@ -25578,7 +25676,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 
 ==============================================================================
-[353] utf8proc (in sherpa-onnx)
+[354] utf8proc (in sherpa-onnx)
 ==============================================================================
 
 ## utf8proc license ##
@@ -25676,7 +25774,7 @@ registered in some jurisdictions. All other trademarks and registered
 trademarks mentioned herein are the property of their respective owners.
 
 ==============================================================================
-[354] utf_types 1.0.0
+[355] utf_types 1.0.0
 ==============================================================================
 
 Copyright Mozilla Foundation
@@ -25701,7 +25799,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 
 ==============================================================================
-[355] uuid 1.29.3
+[356] uuid 1.29.3
 ==============================================================================
 
 Copyright (c) 2014 The Rust Project Developers
@@ -25732,7 +25830,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[356] want 0.3.2
+[357] want 0.3.2
 ==============================================================================
 
 Copyright (c) 2018-2019 Sean McArthur
@@ -25756,7 +25854,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-[357] web-time 1.1.0
+[358] web-time 1.1.0
 ==============================================================================
 
                                  Apache License
@@ -25962,7 +26060,7 @@ THE SOFTWARE.
    limitations under the License.
 
 ==============================================================================
-[358] web-time 1.1.0
+[359] web-time 1.1.0
 ==============================================================================
 
 MIT License
@@ -25988,7 +26086,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[359] webpki-roots 1.0.12
+[360] webpki-roots 1.0.12
 ==============================================================================
 
 # Community Data License Agreement - Permissive - Version 2.0
@@ -26054,7 +26152,7 @@ of Data, including for example machine learning models and models'
 insights.
 
 ==============================================================================
-[360] webview2-com 0.39.1, webview2-com-sys 0.39.1
+[361] webview2-com 0.39.1, webview2-com-sys 0.39.1
 ==============================================================================
 
 MIT License
@@ -26080,7 +26178,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[361] window-vibrancy 0.8.1
+[362] window-vibrancy 0.8.1
 ==============================================================================
 
 MIT License
@@ -26106,7 +26204,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[362] window-vibrancy 0.8.1
+[363] window-vibrancy 0.8.1
 ==============================================================================
 
 SPDXVersion: SPDX-2.1
@@ -26130,7 +26228,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ==============================================================================
-[363] windows 0.48.0, windows 0.61.3, windows 0.62.2, windows-collections 0.2.0, windows-collections 0.3.2, windows-core 0.61.2, windows-core 0.62.2, windows-future 0.2.1, windows-future 0.3.2, windows-link 0.1.3, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.2.0, windows-numerics 0.3.1, windows-registry 0.6.1, windows-result 0.3.4, windows-result 0.4.1, windows-strings 0.4.2, windows-strings 0.5.1, windows-sys 0.101.0, windows-sys 0.59.0, windows-sys 0.60.2, windows-sys 0.61.2, windows-targets 0.48.5, windows-targets 0.52.6, windows-targets 0.53.5, windows-threading 0.1.0, windows-threading 0.2.1, windows-version 0.1.7, windows_x86_64_msvc 0.48.5, windows_x86_64_msvc 0.52.6, windows_x86_64_msvc 0.53.1
+[364] windows 0.48.0, windows 0.61.3, windows 0.62.2, windows-collections 0.2.0, windows-collections 0.3.2, windows-core 0.61.2, windows-core 0.62.2, windows-future 0.2.1, windows-future 0.3.2, windows-link 0.1.3, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.2.0, windows-numerics 0.3.1, windows-registry 0.6.1, windows-result 0.3.4, windows-result 0.4.1, windows-strings 0.4.2, windows-strings 0.5.1, windows-sys 0.101.0, windows-sys 0.59.0, windows-sys 0.60.2, windows-sys 0.61.2, windows-targets 0.48.5, windows-targets 0.52.6, windows-targets 0.53.5, windows-threading 0.1.0, windows-threading 0.2.1, windows-version 0.1.7, windows_x86_64_msvc 0.48.5, windows_x86_64_msvc 0.52.6, windows_x86_64_msvc 0.53.1
 ==============================================================================
 
                                  Apache License
@@ -26336,13 +26434,13 @@ Creator: Person: Daniel Thompson-Yvetot
    limitations under the License.
 
 ==============================================================================
-[364] windows 0.48.0, windows 0.48.0
+[365] windows 0.48.0, windows 0.48.0
 ==============================================================================
 
 
 
 ==============================================================================
-[365] windows 0.48.0
+[366] windows 0.48.0
 ==============================================================================
 
 #[doc(hidden)]
@@ -26664,7 +26762,7 @@ impl ::windows::core::RuntimeType for LicenseRefreshOption {
 ::core::include!("impl.rs");
 
 ==============================================================================
-[366] windows 0.48.0
+[367] windows 0.48.0
 ==============================================================================
 
 #[doc = "*Required features: `\"Win32_Security_LicenseProtection\"`*"]
@@ -26724,7 +26822,7 @@ impl ::core::fmt::Debug for LicenseProtectionStatus {
 ::core::include!("impl.rs");
 
 ==============================================================================
-[367] windows 0.61.3
+[368] windows 0.61.3
 ==============================================================================
 
 #[inline]
@@ -26756,7 +26854,7 @@ pub struct LicenseProtectionStatus(pub i32);
 pub const Success: LicenseProtectionStatus = LicenseProtectionStatus(0i32);
 
 ==============================================================================
-[368] windows 0.62.2
+[369] windows 0.62.2
 ==============================================================================
 
 #[inline]
@@ -26788,7 +26886,7 @@ pub struct LicenseProtectionStatus(pub i32);
 pub const Success: LicenseProtectionStatus = LicenseProtectionStatus(0i32);
 
 ==============================================================================
-[369] windows-sys 0.101.0
+[370] windows-sys 0.101.0
 ==============================================================================
 
 windows_link::link!("licenseprotection.dll" "system" fn RegisterLicenseKeyWithExpiration(licensekey : windows_sys::core::PCWSTR, validityindays : u32, status : *mut LicenseProtectionStatus) -> windows_sys::core::HRESULT);
@@ -26802,7 +26900,7 @@ pub type LicenseProtectionStatus = i32;
 pub const Success: LicenseProtectionStatus = 0;
 
 ==============================================================================
-[370] windows-sys 0.59.0
+[371] windows-sys 0.59.0
 ==============================================================================
 
 windows_targets::link!("licenseprotection.dll" "system" fn RegisterLicenseKeyWithExpiration(licensekey : windows_sys::core::PCWSTR, validityindays : u32, status : *mut LicenseProtectionStatus) -> windows_sys::core::HRESULT);
@@ -26815,7 +26913,7 @@ pub const Success: LicenseProtectionStatus = 0i32;
 pub type LicenseProtectionStatus = i32;
 
 ==============================================================================
-[371] windows-sys 0.60.2
+[372] windows-sys 0.60.2
 ==============================================================================
 
 windows_targets::link!("licenseprotection.dll" "system" fn RegisterLicenseKeyWithExpiration(licensekey : windows_sys::core::PCWSTR, validityindays : u32, status : *mut LicenseProtectionStatus) -> windows_sys::core::HRESULT);
@@ -26828,7 +26926,7 @@ pub type LicenseProtectionStatus = i32;
 pub const Success: LicenseProtectionStatus = 0i32;
 
 ==============================================================================
-[372] windows-sys 0.61.2
+[373] windows-sys 0.61.2
 ==============================================================================
 
 windows_link::link!("licenseprotection.dll" "system" fn RegisterLicenseKeyWithExpiration(licensekey : windows_sys::core::PCWSTR, validityindays : u32, status : *mut LicenseProtectionStatus) -> windows_sys::core::HRESULT);
@@ -26841,7 +26939,7 @@ pub type LicenseProtectionStatus = i32;
 pub const Success: LicenseProtectionStatus = 0i32;
 
 ==============================================================================
-[373] winnow 1.0.5
+[374] winnow 1.0.5
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any person obtaining
@@ -26864,7 +26962,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[374] winsafe 0.0.29
+[375] winsafe 0.0.29
 ==============================================================================
 
 Copyright (c) 2019-present, Rodrigo Cesar de Freitas Dias
@@ -26888,7 +26986,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[375] wry 0.58.2
+[376] wry 0.58.2
 ==============================================================================
 
 MIT License
@@ -26914,7 +27012,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[376] wry 0.58.2
+[377] wry 0.58.2
 ==============================================================================
 
 SPDXVersion: SPDX-2.1
@@ -26939,7 +27037,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/wry.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ==============================================================================
-[377] xcap 0.10.2
+[378] xcap 0.10.2
 ==============================================================================
 
                                  Apache License
@@ -27145,7 +27243,7 @@ Creator: Person: Daniel Thompson-Yvetot
    limitations under the License.
 
 ==============================================================================
-[378] zerocopy 0.8.66
+[379] zerocopy 0.8.66
 ==============================================================================
 
                                  Apache License
@@ -27351,7 +27449,7 @@ Creator: Person: Daniel Thompson-Yvetot
    limitations under the License.
 
 ==============================================================================
-[379] zerocopy 0.8.66
+[380] zerocopy 0.8.66
 ==============================================================================
 
 Copyright 2019 The Fuchsia Authors.
@@ -27380,7 +27478,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[380] zerocopy 0.8.66
+[381] zerocopy 0.8.66
 ==============================================================================
 
 Copyright 2023 The Fuchsia Authors
@@ -27410,7 +27508,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[381] zeroize 1.9.2
+[382] zeroize 1.9.2
 ==============================================================================
 
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -27440,7 +27538,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[382] zlib-rs 0.6.9
+[383] zlib-rs 0.6.9
 ==============================================================================
 
 (C) 2024 Trifecta Tech Foundation
@@ -27464,7 +27562,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
-[383] zopfli 0.8.4
+[384] zopfli 0.8.4
 ==============================================================================
 
                                  Apache License
@@ -27670,7 +27768,7 @@ freely, subject to the following restrictions:
    limitations under the License.
 
 ==============================================================================
-[384] zstd 0.14.5, zstd-safe 8.4.0, zstd-sys 2.2.0+zstd.1.6.0
+[385] zstd 0.14.5, zstd-safe 8.4.0, zstd-sys 2.2.0+zstd.1.6.0
 ==============================================================================
 
 BSD 3-Clause License
@@ -27703,7 +27801,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[385] zstd-sys 2.2.0+zstd.1.6.0
+[386] zstd-sys 2.2.0+zstd.1.6.0
 ==============================================================================
 
 The decoders for legacy formats, in zstd/lib/legacy/, include code under the
@@ -27737,7 +27835,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[386] zstd-sys 2.2.0+zstd.1.6.0
+[387] zstd-sys 2.2.0+zstd.1.6.0
 ==============================================================================
 
 The auto-generated bindings are under the 3-clause BSD license:
@@ -27774,7 +27872,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[387] zstd-sys 2.2.0+zstd.1.6.0
+[388] zstd-sys 2.2.0+zstd.1.6.0
 ==============================================================================
 
                     GNU GENERAL PUBLIC LICENSE
@@ -28118,7 +28216,7 @@ library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
 
 ==============================================================================
-[388] zstd-sys 2.2.0+zstd.1.6.0
+[389] zstd-sys 2.2.0+zstd.1.6.0
 ==============================================================================
 
 BSD License
@@ -28153,7 +28251,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-[389] zune-core 0.5.5, zune-jpeg 0.5.17
+[390] zune-core 0.5.5, zune-jpeg 0.5.17
 ==============================================================================
 
 MIT License
@@ -28179,7 +28277,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[390] zune-core 0.5.5, zune-jpeg 0.5.17
+[391] zune-core 0.5.5, zune-jpeg 0.5.17
 ==============================================================================
 
 zlib License

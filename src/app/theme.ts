@@ -26,7 +26,7 @@ export const fonts = {
   base: '"Hanken Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
   display: '"Instrument Serif", Georgia, "Times New Roman", serif',
   logo: '"Fraunces", Georgia, "Times New Roman", serif',
-  mono: '"Cascadia Mono", Consolas, ui-monospace, monospace',
+  mono: '"JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace',
 } as const;
 
 /** Shared geometry: platform radii (px, not rem) and shadows. */
