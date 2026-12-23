@@ -238,6 +238,7 @@
   "history": {
     "title": "Verlauf",
     "lead": "Deine Werkzeug-Läufe, die neuesten zuerst.",
+    "allTools": "Alle Werkzeuge",
     "tableLabel": "Deine Läufe",
     "columns": {
       "tool": "Werkzeug",
@@ -251,6 +252,7 @@
     "unknownTool": "Unbekanntes Werkzeug",
     "emptyTitle": "Noch keine Läufe",
     "empty": "Wenn du ein Werkzeug ausführst, erscheint es hier.",
+    "emptyFilter": "Keine Läufe mit diesem Werkzeug",
     "pagination": "Seiten des Verlaufs",
     "range": "{{from}}–{{to}} von {{total}}",
     "newer": "Neuere",

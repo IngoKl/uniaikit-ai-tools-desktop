@@ -732,9 +732,13 @@ export function createHandlers(options: MockOptions = {}) {
       if (!isAuthorized(request)) return unauthorized();
       const url = new URL(request.url);
       const kind = url.searchParams.get("kind");
+      const toolId = url.searchParams.get("tool_id");
       const limit = Math.min(pageParam(url, "limit", 20) || 20, 100);
       const offset = pageParam(url, "offset", 0);
-      const matching = runs.filter((run) => kind === null || run.kind === kind);
+      const matching = runs.filter(
+        (run) =>
+          (kind === null || run.kind === kind) && (toolId === null || run.tool?.id === toolId),
+      );
       const page = matching.slice(offset, offset + limit).map((run) => ({ ...run, result: null }));
       return HttpResponse.json({
         success: true,

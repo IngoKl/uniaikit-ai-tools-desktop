@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -86,10 +86,56 @@ describe("Verlauf", () => {
     );
     await renderApp({ path: "/history" });
 
-    await user.click(await screen.findByRole("button", { name: "Ältere" }));
+    const older = await screen.findByRole("button", { name: "Ältere" });
+    await user.click(older);
     expect(await screen.findByRole("link", { name: "Quiz ab 20" })).toBeVisible();
     expect(offsets).toEqual(["0", "20"]);
-    expect(screen.getByRole("button", { name: "Neuere" })).toBeEnabled();
+    expect(older, "the last page").toHaveAttribute("aria-disabled", "true");
+    expect(older, "not lost with the last page").toHaveFocus();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Werkzeug" }), "Quiz erstellen");
+    expect(await screen.findByRole("link", { name: "Quiz ab 0" })).toBeVisible();
+    expect(offsets, "a tool starts at its first page").toEqual(["0", "20", "0"]);
+  });
+
+  it("shows one tool's runs, also after a look at one of them", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp({ path: "/history" });
+    const runs = async () => {
+      const table = await screen.findByRole("table", { name: "Deine Läufe" });
+      return within(table)
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    };
+    const filter = await screen.findByRole("combobox", { name: "Werkzeug" });
+    expect(await runs()).toEqual(["Zusammenfassung", "Korrekturlesen", "Quiz erstellen"]);
+
+    await user.selectOptions(filter, "Korrekturlesen");
+    await waitFor(async () => expect(await runs()).toEqual(["Korrekturlesen"]));
+    expect(screen.getByText("1–1 von 1")).toBeVisible();
+    expect(filter).toHaveFocus();
+
+    await user.click(screen.getByRole("link", { name: "Korrekturlesen" }));
+    await user.click(await screen.findByRole("button", { name: "Zurück zum Verlauf" }));
+    expect(await screen.findByRole("combobox", { name: "Werkzeug" })).toHaveDisplayValue(
+      "Korrekturlesen",
+    );
+    expect(await runs()).toEqual(["Korrekturlesen"]);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Werkzeug" }), "Alle Werkzeuge");
+    await waitFor(async () => expect(await runs()).toHaveLength(3));
+    expect(router.state.location.href).toBe("/history");
+  });
+
+  it("says so when a tool has no runs, and keeps the filter", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/history" });
+
+    const filter = await screen.findByRole("combobox", { name: "Werkzeug" });
+    await user.selectOptions(filter, "Alt-Text schreiben");
+
+    expect(await screen.findByText("Keine Läufe mit diesem Werkzeug")).toBeVisible();
+    expect(filter).toHaveDisplayValue("Alt-Text schreiben");
   });
 
   it("says so when there are no runs yet", async () => {
@@ -100,6 +146,7 @@ describe("Verlauf", () => {
     );
     await renderApp({ path: "/history" });
     expect(await screen.findByText(/Noch keine Läufe/)).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Werkzeug" })).not.toBeInTheDocument();
   });
 
   it("opens a run's result", async () => {

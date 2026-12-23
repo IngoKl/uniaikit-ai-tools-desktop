@@ -17,6 +17,7 @@ import { DictationSettingsView } from "@/features/dictation/DictationSettingsVie
 import { EditorView } from "@/features/editor/EditorView";
 import { FlashcardsView } from "@/features/flashcards/FlashcardsView";
 import { HistoryView } from "@/features/history/HistoryView";
+import { historyFilter } from "@/features/history/history";
 import { RunDetailView } from "@/features/history/RunDetailView";
 import { InboxView } from "@/features/inbox/InboxView";
 import { LearningView } from "@/features/learning/LearningView";
@@ -109,14 +110,20 @@ const meetingsRoute = createRoute({
 const historyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/history",
-  component: HistoryView,
+  // `tool`: only this tool's runs; `offset`: the page.
+  validateSearch: historyFilter,
+  component: function HistoryRoute() {
+    return <HistoryView filter={historyRoute.useSearch()} />;
+  },
 });
 const runRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/history/$runId",
+  // The list the run was opened from, for the way back.
+  validateSearch: historyFilter,
   component: function RunRoute() {
     const { runId } = runRoute.useParams();
-    return <RunDetailView runId={runId} />;
+    return <RunDetailView runId={runId} list={runRoute.useSearch()} />;
   },
 });
 // The views for inbox, apps, assistants (Nib, Lernbegleitung).

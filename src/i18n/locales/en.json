@@ -238,6 +238,7 @@
   "history": {
     "title": "History",
     "lead": "Your tool runs, newest first.",
+    "allTools": "All Tools",
     "tableLabel": "Your runs",
     "columns": {
       "tool": "Tool",
@@ -251,6 +252,7 @@
     "unknownTool": "Unknown Tool",
     "emptyTitle": "No Runs Yet",
     "empty": "When you run a tool, it shows up here.",
+    "emptyFilter": "No Runs with This Tool",
     "pagination": "History pages",
     "range": "{{from}}–{{to}} of {{total}}",
     "newer": "Newer",

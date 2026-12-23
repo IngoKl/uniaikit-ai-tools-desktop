@@ -39,7 +39,8 @@ export const queryKeys = {
   tools: ["tools", "desktop"] as const,
   /** Every run query; invalidate this after a run ends. */
   runs: ["runs"] as const,
-  runPage: (offset: number) => ["runs", "page", offset] as const,
+  /** One page of the Verlauf; `toolId` `null` lists every tool's runs. */
+  runPage: (toolId: string | null, offset: number) => ["runs", "page", toolId, offset] as const,
   run: (id: string) => ["runs", "detail", id] as const,
   /** The newest runs for Start (most used tools, recent results). */
   recentRuns: ["runs", "recent"] as const,

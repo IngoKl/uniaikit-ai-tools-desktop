@@ -2,7 +2,7 @@
  * Data for the Verlauf view: the person's tool runs, newest first, and one
  * run with its result (contract: `listRuns`, `getRun`).
  */
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { unwrap } from "@/api/client";
 import type { Run, Tool } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
@@ -15,18 +15,40 @@ export const HISTORY_PAGE_SIZE = 20;
 /** How often an unfinished run is asked for again while it is shown. */
 const ACTIVE_RUN_POLL_MS = 3000;
 
-/** One page of tool runs. The previous page stays visible while the next loads. */
-export function useRunPage(offset: number) {
+/** Which runs the Verlauf lists: one tool's or every tool's, from `offset` on. Kept in the URL. */
+export interface HistoryFilter {
+  tool?: string;
+  offset?: number;
+}
+
+/** Reads the filter from a route's search. */
+export function historyFilter(search: Record<string, unknown>): HistoryFilter {
+  const { tool, offset } = search;
+  return {
+    ...(typeof tool === "string" && tool !== "" && { tool }),
+    ...(Number.isInteger(offset) && Number(offset) > 0 && { offset: Number(offset) }),
+  };
+}
+
+/** One page of tool runs. The tool's previous page stays visible while the next loads. */
+export function useRunPage({ tool, offset = 0 }: HistoryFilter) {
   const { api } = useServices();
   return useQuery({
-    queryKey: queryKeys.runPage(offset),
+    queryKey: queryKeys.runPage(tool ?? null, offset),
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/runs/", {
-          params: { query: { kind: "tool", limit: HISTORY_PAGE_SIZE, offset } },
+          params: {
+            query: {
+              kind: "tool",
+              limit: HISTORY_PAGE_SIZE,
+              offset,
+              ...(tool !== undefined && { tool_id: tool }),
+            },
+          },
         }),
       ),
-    placeholderData: keepPreviousData,
+    placeholderData: (page, query) => (query?.queryKey[2] === (tool ?? null) ? page : undefined),
   });
 }
 

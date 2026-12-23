@@ -19,7 +19,7 @@ import { ToolIconChip } from "@/components/ToolIcon";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive, runStateFromRun } from "@/runs/runState";
 import { useToolCatalog } from "../tools/catalog";
-import { formatRunDate, useRun } from "./history";
+import { formatRunDate, type HistoryFilter, useRun } from "./history";
 import { RunStatusBadge } from "./RunStatusBadge";
 
 const useStyles = makeStyles({
@@ -40,7 +40,7 @@ const useStyles = makeStyles({
   },
 });
 
-export function RunDetailView({ runId }: { runId: string }) {
+export function RunDetailView({ runId, list }: { runId: string; list: HistoryFilter }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -53,7 +53,7 @@ export function RunDetailView({ runId }: { runId: string }) {
         className={styles.back}
         appearance="subtle"
         icon={<ArrowLeftRegular />}
-        onClick={() => void navigate({ to: "/history" })}
+        onClick={() => void navigate({ to: "/history", search: list })}
       >
         {t("history.back")}
       </Button>
