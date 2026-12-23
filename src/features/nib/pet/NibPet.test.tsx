@@ -155,6 +155,26 @@ describe("Nib on the desktop", () => {
     expect(bridge.hide).toHaveBeenCalledTimes(1);
   });
 
+  it("takes the keyboard when its window is focused from the tray", async () => {
+    const user = userEvent.setup();
+    const bridge = fakeBridge();
+    await show(bridge);
+    act(() => bridge.say({ kind: "timer_done", sticky: true }));
+    await screen.findByRole("button", { name: "Sprechblase schließen" });
+
+    fireEvent.focus(window);
+    expect(pet()).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(bridge.dismissBubble).toHaveBeenCalledTimes(1);
+
+    // A window that comes back keeps the person's place.
+    act(() => bridge.say({ kind: "timer_done", sticky: true }));
+    const close = await screen.findByRole("button", { name: "Sprechblase schließen" });
+    act(() => close.focus());
+    fireEvent.focus(window);
+    expect(close).toHaveFocus();
+  });
+
   it("sets the timer from its menu: a preset or a custom length", async () => {
     const user = userEvent.setup();
     const bridge = fakeBridge();

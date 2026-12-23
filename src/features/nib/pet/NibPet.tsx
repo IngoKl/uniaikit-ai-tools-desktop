@@ -299,6 +299,16 @@ export function NibPet({ bridge }: { bridge: NibPetBridge }) {
     setBubble({ text, target, id: counter.current });
   }, []);
 
+  // The tray's „Zu Nib wechseln“ focuses the window; the keyboard starts at Nib.
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.activeElement === null || document.activeElement === document.body)
+        petButton.current?.focus();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
   // The status: read once, then every change the core sends.
   useEffect(() => {
     let alive = true;

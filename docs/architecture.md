@@ -722,6 +722,10 @@ A toy: it decides nothing and reaches the platform not at all.
 
 - **Menu.** A click (or Enter) opens Nib's menu: the chat and Nib's timer.
   A double click still opens the chat.
+- **By keyboard.** The window has no taskbar entry, so while it is open the
+  tray menu (Win+B) has „Zu Nib wechseln“: it focuses the window, with the
+  keyboard on Nib. Enter opens the menu with the timer, Escape closes a
+  speech bubble. No other window gets Nib's commands for this.
 - **Speech bubble.** The core decides what Nib says (`nib_pet::say`): a
   kind (`timer_done`, `timer_running`, `reminder`, an open set), an
   optional short text and an optional action. The event
@@ -735,7 +739,7 @@ A toy: it decides nothing and reaches the platform not at all.
   off, a newer one that waits takes its place instead. Passing ones go
   after 8 seconds. While a bubble or the menu shows, the core grows the window
   (`nib_pet_expand`) inside the work area and keeps Nib on its spot. The
-  window never takes the focus.
+  window never takes the focus by itself.
 - **Nib's timer** (`nib_timer.rs`): 1–240 minutes, local to this PC, apart
   from the Lerneinheit timer but anchored the same way (monotonic and
   wall clock). Kept as `timer.nib` (a core namespace), so it survives a

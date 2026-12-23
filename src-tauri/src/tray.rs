@@ -34,6 +34,8 @@ pub struct TrayStatus {
     english: AtomicBool,
     /// The count behind the inbox entry, to word it again.
     unread: Mutex<Option<u32>>,
+    /// Nib's desktop window is open ([`set_nib`]).
+    nib: AtomicBool,
 }
 
 /// Menu ids of the entries that come and go; top to bottom as listed.
@@ -42,6 +44,7 @@ const INBOX_ITEM: &str = "inbox";
 const RUNNING_ITEM: &str = "running";
 const CREDITS_ITEM: &str = "credits";
 const QUICK_BAR_ITEM: &str = "quick_bar";
+const NIB_ITEM: &str = "nib";
 const OPEN_ITEM: &str = "open";
 const QUIT_ITEM: &str = "quit";
 /// The route „n Aufträge laufen“ opens.
@@ -55,11 +58,12 @@ enum Entry {
     Running,
     Credits,
     QuickBar,
+    Nib,
 }
 
 impl Entry {
-    const ORDER: [Self; 5] =
-        [Self::Recording, Self::Inbox, Self::Running, Self::Credits, Self::QuickBar];
+    const ORDER: [Self; 6] =
+        [Self::Recording, Self::Inbox, Self::Running, Self::Credits, Self::QuickBar, Self::Nib];
 
     fn id(self) -> &'static str {
         match self {
@@ -68,6 +72,7 @@ impl Entry {
             Self::Running => RUNNING_ITEM,
             Self::Credits => CREDITS_ITEM,
             Self::QuickBar => QUICK_BAR_ITEM,
+            Self::Nib => NIB_ITEM,
         }
     }
 
@@ -82,7 +87,7 @@ impl Entry {
             Self::Inbox => Some(&status.inbox),
             Self::Running => Some(&status.running),
             Self::Credits => Some(&status.credits),
-            Self::QuickBar => None,
+            Self::QuickBar | Self::Nib => None,
         }
     }
 }
@@ -94,6 +99,15 @@ pub fn inbox_label(count: u32, english: bool) -> String {
         name.to_owned()
     } else {
         format!("{name} ({count})")
+    }
+}
+
+/// The entry that hands the keyboard to Nib's desktop window.
+fn nib_label(english: bool) -> &'static str {
+    if english {
+        "Go to Nib"
+    } else {
+        "Zu Nib wechseln"
     }
 }
 
@@ -124,6 +138,7 @@ pub fn set_language<R: Runtime>(app: &AppHandle<R>, english: bool) {
     }
     let unread = *status.unread.lock().unwrap_or_else(PoisonError::into_inner);
     set_entry(app, Entry::Inbox, unread.map(|count| inbox_label(count, english)));
+    set_nib(app, status.nib.load(Ordering::SeqCst));
 }
 
 fn compose_tooltip(status: &TrayStatus) -> String {
@@ -169,6 +184,15 @@ pub fn set_running<R: Runtime>(app: &AppHandle<R>, line: Option<String>) {
 /// „Schnellleiste öffnen“ while the quick bar is offered.
 pub fn set_quick_bar<R: Runtime>(app: &AppHandle<R>, label: Option<String>) {
     set_entry(app, Entry::QuickBar, label);
+}
+
+/// „Zu Nib wechseln“ while Nib's desktop window is open: that window has no
+/// taskbar entry, so this is the way to it without a mouse.
+pub fn set_nib<R: Runtime>(app: &AppHandle<R>, open: bool) {
+    let Some(status) = app.try_state::<TrayStatus>() else { return };
+    status.nib.store(open, Ordering::SeqCst);
+    let english = status.english.load(Ordering::SeqCst);
+    set_entry(app, Entry::Nib, open.then(|| nib_label(english).to_owned()));
 }
 
 /// Sets an entry's tooltip line and menu item; `None` removes both.
@@ -266,6 +290,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             INBOX_ITEM => crate::notify::open(app, Some(crate::poller::INBOX_ROUTE)),
             RUNNING_ITEM => crate::notify::open(app, Some(HISTORY_ROUTE)),
             QUICK_BAR_ITEM => crate::quick_bar::show(app),
+            NIB_ITEM => crate::nib_pet::focus(app),
             CREDITS_ITEM => {}
             other => crate::timer::on_tray_menu(app, other),
         })
@@ -298,6 +323,7 @@ mod tests {
         assert_eq!(inbox_label(3, false), "Posteingang (3)");
         assert_eq!(inbox_label(0, true), "Inbox");
         assert_eq!(inbox_label(3, true), "Inbox (3)");
+        assert_eq!([nib_label(false), nib_label(true)], ["Zu Nib wechseln", "Go to Nib"]);
         assert_eq!(fixed_labels(false).map(|(_, l)| l), ["UniAiKit öffnen", "Beenden"]);
         assert_eq!(fixed_labels(true).map(|(_, l)| l), ["Open UniAiKit", "Quit"]);
     }

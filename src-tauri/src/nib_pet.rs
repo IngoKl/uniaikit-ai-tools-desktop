@@ -7,7 +7,8 @@
 //!   the person turned it on in Nib's settings (`settings.nib_pet` in the
 //!   local store, off by default). Sign-out closes it.
 //! - It opens at the bottom right of the work area without taking the
-//!   focus and has no taskbar entry. The person can drag it anywhere, and
+//!   focus and has no taskbar entry; the tray's „Zu Nib wechseln“ gives it
+//!   the keyboard ([`focus`]). The person can drag it anywhere, and
 //!   it walks a little along its row now and then (`nib_pet_step`, unless
 //!   `settings.nib_pet_wander` is off); the core moves only this window and
 //!   keeps it inside its monitor's work area. It does not remember the
@@ -536,7 +537,16 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
         if let Err(error) = result {
             log::warn!("Nib's desktop window: {error}");
         }
+        crate::tray::set_nib(&app, app.get_webview_window(PET_WINDOW).is_some());
     });
+}
+
+/// The tray's „Zu Nib wechseln“: the one time the window takes the focus,
+/// because the person asked for it. Its page puts it on Nib (`NibPet.tsx`).
+pub fn focus<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(PET_WINDOW) {
+        let _ = window.set_focus();
+    }
 }
 
 /// The pet's „Ausblenden“: turns the setting off, so it stays away after a
