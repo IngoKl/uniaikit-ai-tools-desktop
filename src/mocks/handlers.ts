@@ -250,6 +250,23 @@ function refused(error: string, detail: string) {
   return HttpResponse.json({ success: false, error, detail }, { status: 400 });
 }
 
+/** The platform reads no larger multipart request (`payload_too_large`). */
+function requestTooLarge(form: FormData): Response | null {
+  const max = clientConfig.upload.max_request_bytes ?? Infinity;
+  let size = 0;
+  for (const [, value] of form) size += typeof value === "string" ? value.length : value.size;
+  return size > max
+    ? HttpResponse.json(
+        {
+          success: false,
+          error: "payload_too_large",
+          detail: `Die Anfrage ist größer als ${max / (1024 * 1024)} MB.`,
+        },
+        { status: 413 },
+      )
+    : null;
+}
+
 /**
  * The files of a run's form, or the refusal the platform's run door answers
  * (`_gate_files` in its `rest_api/runs/views.py`): a tool with slots takes
@@ -692,6 +709,8 @@ export function createHandlers(options: MockOptions = {}) {
     http.post(`${base}/api/v1/runs/`, async ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
       const form = await request.formData();
+      const tooLarge = requestTooLarge(form);
+      if (tooLarge !== null) return tooLarge;
       const toolId = form.get("tool_id");
       const tool = offered.find((candidate) => candidate.id === toolId);
       const known =
@@ -972,7 +991,8 @@ export function createHandlers(options: MockOptions = {}) {
     http.post(`${base}/api/v1/conversations/`, async ({ request }) => {
       if (!isAuthorized(request)) return unauthorized();
       if (request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
-        return startMaterialChat(await request.formData());
+        const form = await request.formData();
+        return requestTooLarge(form) ?? startMaterialChat(form);
       }
       const body = (await request.json()) as { chatbot_id?: unknown; title?: unknown };
       const chatbotId = typeof body.chatbot_id === "string" ? body.chatbot_id : "";
@@ -1026,6 +1046,11 @@ export function createHandlers(options: MockOptions = {}) {
           );
         }
         const form = await request.formData();
+        const tooLarge = requestTooLarge(form);
+        if (tooLarge !== null) return tooLarge;
+        if (form.getAll("files").length > (clientConfig.upload.max_chat_attachments ?? Infinity)) {
+          return refused("too_many_attachments", "Das sind zu viele Anhänge für eine Nachricht.");
+        }
         const text = form.get("text");
         if (typeof text !== "string" || text.trim() === "") {
           return HttpResponse.json(

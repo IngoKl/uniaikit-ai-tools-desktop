@@ -1,6 +1,8 @@
 import type { TFunction } from "i18next";
 import { isApiError } from "@/api/errors";
 import { isBridgeError } from "@/platform/bridge";
+import { formatBytes } from "./format";
+import type { TotalTooLarge } from "./uploadLimits";
 
 /**
  * The sentence to show for an error.
@@ -28,6 +30,13 @@ export function errorMessage(t: TFunction, error: unknown): string {
   if (error.code === "desktop_not_allowed") return t("errors.desktopNotAllowed");
   if (error.code === "account_deactivated") return t("errors.accountDeactivated");
   return t("errors.generic");
+}
+
+/** The sentence for files and text that are too large together. */
+export function totalTooLargeText(t: TFunction, problem: TotalTooLarge, locale: string): string {
+  return t(problem.withText ? "form.filesAndTextTooLarge" : "form.filesTooLarge", {
+    size: formatBytes(problem.maxBytes, locale),
+  });
 }
 
 /** The sentence for a sign-in that did not finish (native core codes). */

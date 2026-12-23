@@ -46,6 +46,7 @@ import { initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { filterTools, useToolCatalog } from "@/features/tools/catalog";
 import { runErrorMessage } from "@/lib/errorMessage";
+import { maxContentBytes } from "@/lib/uploadLimits";
 import type { QuickBarWindow } from "@/platform/quickBar";
 import { isRunActive } from "@/runs/runState";
 import { useToolRun } from "@/runs/useToolRun";
@@ -382,6 +383,7 @@ function QuickRunner({
         onDraftChange={setDraft}
         running={isRunActive(run.state.phase)}
         maxFileBytes={config.data?.upload.max_file_bytes}
+        maxContentBytes={maxContentBytes(config.data?.upload)}
         onRun={(current) =>
           void run.start({
             toolId: tool.id,

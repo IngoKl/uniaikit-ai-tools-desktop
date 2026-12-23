@@ -227,6 +227,46 @@ describe("validateDraft", () => {
     expect(validateDraft(logs, initialDraft(logs), { extraFiles: 3 })).toEqual([]);
   });
 
+  it("limits files and text together", () => {
+    const pair = plain(new File(["1234"], "a.pdf"), new File(["1234"], "b.pdf"));
+    const total = (tool: Tool, text: string, maxContentBytes?: number) =>
+      validateDraft(tool, { ...initialDraft(tool), files: pair, text }, { maxContentBytes }).find(
+        (problem) => problem.kind === "total_too_large",
+      );
+    expect(total(summary, "", 8)).toBeUndefined();
+    expect(total(summary, "", 7)).toEqual({
+      kind: "total_too_large",
+      maxBytes: 7,
+      withText: false,
+    });
+    // „ä“ takes two bytes.
+    expect(total(summary, "ä", 10)).toBeUndefined();
+    expect(total(summary, "ä", 9)).toEqual({
+      kind: "total_too_large",
+      maxBytes: 9,
+      withText: true,
+    });
+    expect(total(summary, "ä")).toBeUndefined();
+    // The tool's own limit counts its files only.
+    const files = { ...summary.accepts.files, max_total_bytes: 7 };
+    const strict = { ...summary, accepts: { ...summary.accepts, files } };
+    expect(total(strict, "ä", 100)).toEqual({
+      kind: "total_too_large",
+      maxBytes: 7,
+      withText: false,
+    });
+  });
+
+  it("wants a required checkbox ticked", () => {
+    const consent = { name: "consent", type: "boolean", label: "Einverstanden", required: true };
+    const tool: Tool = { ...summary, fields: [consent] };
+    const draft = { ...initialDraft(tool), text: "Text" };
+    expect(validateDraft(tool, { ...draft, values: { consent: false } })).toEqual([
+      { kind: "required", field: "consent" },
+    ]);
+    expect(validateDraft(tool, { ...draft, values: { consent: true } })).toEqual([]);
+  });
+
   it("requires required fields", () => {
     const draft = { ...initialDraft(quiz), text: "Text", values: { count: null, audience: "" } };
     expect(validateDraft(quiz, draft)).toEqual([{ kind: "required", field: "count" }]);

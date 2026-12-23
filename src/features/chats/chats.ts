@@ -17,6 +17,7 @@ import type { Chatbot, ChatMaterial, Message, Run, RunEventToolRequest } from "@
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fileExtension } from "@/components/toolForm/model";
+import { type TotalTooLarge, totalProblem } from "@/lib/uploadLimits";
 import type { LocalFolderGrant } from "@/platform/bridge";
 import { refuseTool, SCREEN_ACT, SCREEN_GRANT } from "@/runs/refuseTool";
 import { useStreamedRun } from "@/runs/useStreamedRun";
@@ -214,9 +215,12 @@ export interface AttachmentRules {
   extensions: readonly string[];
   maxCount: number;
   maxBytes: number | undefined;
+  /** What the attachments and the message may have together. */
+  maxContentBytes?: number | undefined;
 }
 
 export type AttachmentProblem =
+  | TotalTooLarge
   | { kind: "file_type"; file: string }
   | { kind: "file_too_large"; file: string; maxBytes: number }
   | { kind: "too_many_files"; max: number };
@@ -225,6 +229,7 @@ export type AttachmentProblem =
 export function attachmentProblems(
   files: readonly File[],
   rules: AttachmentRules,
+  text = "",
 ): AttachmentProblem[] {
   const problems: AttachmentProblem[] = [];
   if (files.length > rules.maxCount) problems.push({ kind: "too_many_files", max: rules.maxCount });
@@ -235,6 +240,8 @@ export function attachmentProblems(
       problems.push({ kind: "file_too_large", file: file.name, maxBytes: rules.maxBytes });
     }
   }
+  const total = totalProblem(files, text, rules.maxContentBytes);
+  if (total !== null) problems.push(total);
   return problems;
 }
 

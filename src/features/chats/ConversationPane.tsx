@@ -36,6 +36,7 @@ import { useRefusals } from "@/components/toolForm/FileRefusals";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { announcementText } from "@/features/assistants/answer";
 import { errorMessage, folderGrantErrorMessage, runErrorMessage } from "@/lib/errorMessage";
+import { maxContentBytes } from "@/lib/uploadLimits";
 import { isRunActive } from "@/runs/runState";
 import { ApprovalCard } from "./ApprovalCard";
 import { Composer } from "./Composer";
@@ -221,13 +222,16 @@ export function ConversationPane({
   const labelOf = (grant: string | null | undefined) =>
     grant ? chosen.folders.find((folder) => folder.grant === grant)?.label : undefined;
 
-  const maxFiles = config.data?.upload.max_files_per_run ?? 0;
+  const upload = config.data?.upload;
+  // An older platform names no limit for chats; the one for runs applies there.
+  const maxFiles = upload?.max_chat_attachments ?? upload?.max_files_per_run ?? 0;
   const rules: AttachmentRules | null =
     bot !== undefined && bot.accepts_files.length > 0 && maxFiles > 0
       ? {
           extensions: bot.accepts_files,
           maxCount: maxFiles,
-          maxBytes: config.data?.upload.max_file_bytes,
+          maxBytes: upload?.max_file_bytes,
+          maxContentBytes: maxContentBytes(upload),
         }
       : null;
 

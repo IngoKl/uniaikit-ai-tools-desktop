@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { newConversation } from "@/mocks/fixtures";
+import { clientConfig, newConversation } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { buildMaterialForm, groupChatbots, isMaterialChatbot } from "./chats";
@@ -92,6 +92,30 @@ describe("Chats with material", () => {
     expect(sent.get("chatbot_id")).toBe("tutor-v1");
     expect(sent.get("files[material]")).not.toBeNull();
     expect(JSON.parse(String(sent.get("field_values")))).toEqual({ level: "beginner" });
+  });
+
+  it("does not start with documents that are too large together", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+        HttpResponse.json({
+          ...clientConfig,
+          // 1 MiB is kept for the rest of the request: 10 bytes are left.
+          upload: { ...clientConfig.upload, max_request_bytes: 1024 * 1024 + 10 },
+        }),
+      ),
+    );
+    await renderApp({ path: "/chats?bot=interviewtrainer-v1" });
+    const form = await screen.findByRole("form", { name: "Interviewtrainer" });
+    const [first, second] = within(form).getAllByLabelText("Datei auswählen", {
+      selector: "input",
+    });
+    await user.upload(first as HTMLElement, named("CV.pdf", "123456"));
+    expect(within(form).queryByRole("alert")).not.toBeInTheDocument();
+    await user.upload(second as HTMLElement, named("Stelle.pdf", "123456"));
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "Deine Dateien sind zusammen größer als",
+    );
   });
 
   it("lists the documents of a stored material chat by label and file name", async () => {

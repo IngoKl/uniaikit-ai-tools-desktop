@@ -34,6 +34,28 @@ describe("planBatch", () => {
     expect(plan.bytes).toBe(10);
   });
 
+  it("starts a new part before the files of one run pass the size limit", () => {
+    const MIB = 1024 * 1024;
+    const twelve = Array.from({ length: 12 }, (_, i) => file(`${i}.pdf`, 4 * MIB));
+    const plan = planBatch(twelve, { maxFilesPerRun: 20, maxPartBytes: 29 * MIB });
+    expect(plan.parts.map((part) => part.length)).toEqual([7, 5]);
+    expect(plan.splitBySize).toBe(true);
+    // Without the limit (an older platform) only the count splits.
+    const byCount = planBatch(twelve, { maxFilesPerRun: 6 });
+    expect(byCount.parts.map((part) => part.length)).toEqual([6, 6]);
+    expect(byCount.splitBySize).toBe(false);
+  });
+
+  it("leaves out a file that no part could hold", () => {
+    const plan = planBatch([file("a.pdf", 5), file("b.pdf", 11), file("c.pdf", 5)], {
+      maxFilesPerRun: 5,
+      maxFileBytes: 20,
+      maxPartBytes: 10,
+    });
+    expect(plan.tooLarge.map((f) => f.name)).toEqual(["b.pdf"]);
+    expect(plan.parts.map((part) => part.map((f) => f.name))).toEqual([["a.pdf", "c.pdf"]]);
+  });
+
   it("has no parts for nothing to send", () => {
     expect(planBatch([], { maxFilesPerRun: 3 }).parts).toEqual([]);
     expect(planBatch([file("a.pdf", 99)], { maxFilesPerRun: 3, maxFileBytes: 1 }).parts).toEqual(

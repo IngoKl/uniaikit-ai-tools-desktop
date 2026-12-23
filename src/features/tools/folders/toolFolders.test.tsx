@@ -311,6 +311,28 @@ describe("a tool page with folders", () => {
     expect(toolFolders.written.map((file) => file.fileName)).toEqual(["Umbenannt – klein.pdf"]);
   });
 
+  it("splits a folder whose files are too large together, and says why", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+        HttpResponse.json({
+          ...clientConfig,
+          // 1 MiB is kept for the rest of the request: 50 bytes are left for the files.
+          upload: { max_file_bytes: 40, max_files_per_run: 5, max_request_bytes: 1024 * 1024 + 50 },
+        }),
+      ),
+    );
+    const input = unsorted(
+      ["a.pdf", "b.pdf", "c.pdf"].map((path) => ({ path, bytes: "x".repeat(20) })),
+    );
+    const { toolFolders, user } = await pickBoth(input, sorted());
+    expect(
+      await screen.findByText(/Ein Lauf nimmt zusammen bis zu 50 .* in 2 Läufen nacheinander/),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "In 2 Teilen ausführen" }));
+    expect(await screen.findByText("3 Dateien in „sortiert“ gespeichert.")).toBeVisible();
+    expect(toolFolders.written).toHaveLength(3);
+  });
+
   it("refuses when every file is too large", async () => {
     mockServer.use(
       http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>

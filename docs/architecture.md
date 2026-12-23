@@ -321,8 +321,11 @@ starting.
   listed again each time the page is opened.
 - **Limits and parts.** A file over `config.upload.max_file_bytes` is left
   out by name. The rest is split into runs of at most
-  `min(accepts.files.max_count, upload.max_files_per_run)` files and run one
-  after the other. The batch is run in parts rather than refused because a
+  `min(accepts.files.max_count, upload.max_files_per_run)` files, which
+  together (with the form's text) also stay 1 MiB below
+  `upload.max_request_bytes` and within `accepts.files.max_total_bytes`, and
+  run one after the other. Files picked by hand and chat attachments have the
+  same total, checked before anything is uploaded (`src/lib/uploadLimits.ts`). The batch is run in parts rather than refused because a
   run is an independent job and the tools that return one file per input
   lose nothing by being split; the cost is one history entry and one charge
   per part, so the page says so before it starts and the button reads „In n

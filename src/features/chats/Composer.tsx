@@ -21,6 +21,7 @@ import { SURFACE_GRAIN } from "@/app/atmosphere";
 import { FilesDataLine } from "@/components/FilesDataLine";
 import { fileKey } from "@/components/toolForm/dropRules";
 import { FileRefusals, type Refusals } from "@/components/toolForm/FileRefusals";
+import { totalTooLargeText } from "@/lib/errorMessage";
 import { formatBytes } from "@/lib/format";
 import { type AttachmentProblem, type AttachmentRules, attachmentProblems } from "./chats";
 
@@ -115,7 +116,7 @@ export function Composer({
   useEffect(() => {
     if (focusKey > 0) textRef.current?.focus();
   }, [focusKey]);
-  const problems = rules === null ? [] : attachmentProblems(files, rules);
+  const problems = rules === null ? [] : attachmentProblems(files, rules, text);
   const canSend = !busy && text.trim() !== "" && problems.length === 0;
 
   const submit = (event?: FormEvent) => {
@@ -141,6 +142,8 @@ export function Composer({
         });
       case "too_many_files":
         return t("form.tooManyFiles", { count: problem.max });
+      case "total_too_large":
+        return totalTooLargeText(t, problem, i18n.language);
     }
   };
 

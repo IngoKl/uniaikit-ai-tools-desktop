@@ -43,7 +43,12 @@ export const clientConfig: ClientConfig = {
     computer_use: true,
     telemetry: true,
   },
-  upload: { max_file_bytes: 25 * 1024 * 1024, max_files_per_run: 5 },
+  upload: {
+    max_file_bytes: 25 * 1024 * 1024,
+    max_request_bytes: 30 * 1024 * 1024,
+    max_files_per_run: 5,
+    max_chat_attachments: 10,
+  },
   web_url: "https://platform.mock",
   // The stock azure, as a platform that has not picked a color sends it.
   theme: { primary: null },

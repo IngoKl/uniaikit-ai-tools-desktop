@@ -24,9 +24,10 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig } from "@/auth/session";
 import { FileDropZone } from "@/components/toolForm/FileDropZone";
-import { type FieldValues, initialValues } from "@/components/toolForm/model";
+import { type FieldValues, initialValues, isUnanswered } from "@/components/toolForm/model";
 import { SchemaField } from "@/components/toolForm/ToolForm";
-import { errorMessage } from "@/lib/errorMessage";
+import { errorMessage, totalTooLargeText } from "@/lib/errorMessage";
+import { maxContentBytes, totalProblem } from "@/lib/uploadLimits";
 import { type MaterialChatbot, useStartMaterialChat } from "./chats";
 
 const useStyles = makeStyles({
@@ -68,7 +69,7 @@ export function MaterialStart({
   onCreated: (conversationId: string) => void;
 }) {
   const styles = useStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const config = useClientConfig();
   const { material } = bot;
   const start = useStartMaterialChat(onCreated);
@@ -86,14 +87,17 @@ export function MaterialStart({
   const isMissing = (slot: { name: string; required: boolean }) =>
     slot.required && files[slot.name] === undefined && (texts[slot.name] ?? "").trim() === "";
   const requiredField = (name: string) =>
-    material.fields.some(
-      (field) =>
-        field.name === name &&
-        field.required &&
-        (values[name] === undefined || values[name] === null || values[name] === ""),
-    );
+    material.fields.some((field) => field.name === name && isUnanswered(field, values[name]));
+  // Every slot goes in one request; a slot with a file does not send its text.
+  const tooLarge = totalProblem(
+    Object.values(files),
+    material.slots.map((slot) => (files[slot.name] ? "" : (texts[slot.name] ?? ""))).join(""),
+    maxContentBytes(config.data?.upload),
+  );
   const problem =
-    material.slots.some(isMissing) || material.fields.some((f) => requiredField(f.name));
+    tooLarge !== null ||
+    material.slots.some(isMissing) ||
+    material.fields.some((f) => requiredField(f.name));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -163,6 +167,11 @@ export function MaterialStart({
         />
       ))}
 
+      {tooLarge !== null && (
+        <MessageBar intent="error" role="alert">
+          <MessageBarBody>{totalTooLargeText(t, tooLarge, i18n.language)}</MessageBarBody>
+        </MessageBar>
+      )}
       {start.isError && (
         <MessageBar intent="error" role="alert">
           <MessageBarBody>{errorMessage(t, start.error)}</MessageBarBody>

@@ -22,6 +22,7 @@ import { PlayRegular, StopRegular } from "@fluentui/react-icons";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Field, Tool } from "@/api/types";
+import { totalTooLargeText } from "@/lib/errorMessage";
 import { formatBytes } from "@/lib/format";
 import { visuallyHidden } from "../visuallyHidden";
 import { FileDropZone } from "./FileDropZone";
@@ -67,6 +68,8 @@ export interface ToolFormProps {
   onCancel?: () => void;
   running: boolean;
   maxFileBytes?: number | undefined;
+  /** What files and text may have together. */
+  maxContentBytes?: number | undefined;
   /** The caller supplies the text (a transcript): only the tool's fields are shown. */
   fieldsOnly?: boolean;
   /** The submit button's label; default „Ausführen“. */
@@ -87,6 +90,7 @@ export function ToolForm({
   onCancel,
   running,
   maxFileBytes,
+  maxContentBytes,
   fieldsOnly = false,
   runLabel,
   inputExtras,
@@ -96,7 +100,7 @@ export function ToolForm({
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const [showProblems, setShowProblems] = useState(false);
-  const problems = validateDraft(tool, draft, { maxFileBytes, extraFiles });
+  const problems = validateDraft(tool, draft, { maxFileBytes, maxContentBytes, extraFiles });
 
   const setValue = (name: string, value: unknown) =>
     onDraftChange({ ...draft, values: { ...draft.values, [name]: value } });
@@ -118,6 +122,8 @@ export function ToolForm({
           file: problem.file,
           size: formatBytes(problem.maxBytes, i18n.language),
         });
+      case "total_too_large":
+        return totalTooLargeText(t, problem, i18n.language);
     }
   };
 
@@ -126,10 +132,13 @@ export function ToolForm({
     const problem = problems.find((p) => p.kind === "required" && p.field === name);
     return problem ? problemText(problem) : undefined;
   };
-  // A missing document is named at its own zone.
-  const inputProblems = showProblems
-    ? problems.filter((p) => p.kind !== "required" && p.kind !== "missing_file")
-    : [];
+  // A missing document is named at its own zone. Too much together shows at
+  // once: the file or text just added made it so.
+  const inputProblems = problems.filter(
+    (p) =>
+      p.kind === "total_too_large" ||
+      (showProblems && p.kind !== "required" && p.kind !== "missing_file"),
+  );
   const missingFile = (slot: string | null) =>
     showProblems && problems.some((p) => p.kind === "missing_file" && p.slot === slot);
 

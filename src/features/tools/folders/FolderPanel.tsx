@@ -64,6 +64,8 @@ export interface FolderPanelProps {
   /** Files one run takes. */
   perRun: number;
   maxFileBytes: number | undefined;
+  /** What the files of one run may have together. */
+  maxPartBytes: number | undefined;
   /** The tool's types, like `.pdf`. */
   extensions: readonly string[];
   /** A run is going: the pickers wait. */
@@ -77,6 +79,7 @@ export function FolderPanel({
   plan,
   perRun,
   maxFileBytes,
+  maxPartBytes,
   extensions,
   busy,
   blocksRun,
@@ -213,13 +216,19 @@ export function FolderPanel({
       {plan.parts.length > 1 && (
         <MessageBar intent="info">
           <MessageBarBody>
-            {perRun === 1
-              ? t("toolFolders.partsOfOne", { count: plan.count, parts: plan.parts.length })
-              : t("toolFolders.parts", {
-                  max: perRun,
+            {plan.splitBySize && maxPartBytes !== undefined
+              ? t("toolFolders.partsBySize", {
+                  size: formatSize(maxPartBytes, i18n.language),
                   count: plan.count,
                   parts: plan.parts.length,
-                })}
+                })
+              : perRun === 1
+                ? t("toolFolders.partsOfOne", { count: plan.count, parts: plan.parts.length })
+                : t("toolFolders.parts", {
+                    max: perRun,
+                    count: plan.count,
+                    parts: plan.parts.length,
+                  })}
           </MessageBarBody>
         </MessageBar>
       )}

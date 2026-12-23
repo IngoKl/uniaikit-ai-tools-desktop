@@ -21,6 +21,7 @@ import { ToolIconChip } from "@/components/ToolIcon";
 import { fitDraft, initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { runErrorMessage } from "@/lib/errorMessage";
+import { lowestLimit, maxContentBytes, textBytes } from "@/lib/uploadLimits";
 import { isRunActive } from "@/runs/runState";
 import { useToolRun } from "@/runs/useToolRun";
 
@@ -115,11 +116,24 @@ function ToolRunner({
   const selection = useFolderSelection(tool.id, zone?.extensions ?? [], folderTool, visit);
   const perRun = filesPerRun(tool, config.data?.upload.max_files_per_run);
   const maxFileBytes = config.data?.upload.max_file_bytes;
-  const plan = useMemo(
-    () => planBatch(selection.listing?.files ?? [], { maxFilesPerRun: perRun, maxFileBytes }),
-    [selection.listing, perRun, maxFileBytes],
+  const contentBytes = maxContentBytes(config.data?.upload);
+  // The text of the form goes along with every part.
+  const typedBytes = useMemo(() => textBytes(draft.text), [draft.text]);
+  const maxPartBytes = lowestLimit(
+    contentBytes === undefined ? undefined : Math.max(0, contentBytes - typedBytes),
+    tool.accepts.files.max_total_bytes,
   );
-  const folderRun = useFolderRun(tool, run, selection, plan, maxFileBytes);
+  const maxFolderFileBytes = lowestLimit(maxFileBytes, maxPartBytes);
+  const plan = useMemo(
+    () =>
+      planBatch(selection.listing?.files ?? [], {
+        maxFilesPerRun: perRun,
+        maxFileBytes,
+        maxPartBytes,
+      }),
+    [selection.listing, perRun, maxFileBytes, maxPartBytes],
+  );
+  const folderRun = useFolderRun(tool, run, selection, plan, maxFolderFileBytes);
   const running = isRunActive(run.state.phase) || folderRun.running;
 
   // Folder files and added files are alternatives: the last one chosen wins.
@@ -196,6 +210,7 @@ function ToolRunner({
         onDraftChange={changeDraft}
         running={running}
         maxFileBytes={maxFileBytes}
+        maxContentBytes={contentBytes}
         inputExtras={
           folderTool && (
             <>
@@ -203,7 +218,8 @@ function ToolRunner({
                 selection={folderSelection}
                 plan={plan}
                 perRun={perRun}
-                maxFileBytes={maxFileBytes}
+                maxFileBytes={maxFolderFileBytes}
+                maxPartBytes={maxPartBytes}
                 extensions={zone.extensions}
                 busy={running}
                 blocksRun={runBlocked && !selection.loading}

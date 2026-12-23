@@ -6,6 +6,7 @@
  * this client does not know is shown as a text field.
  */
 import type { Field, Tool } from "@/api/types";
+import { type TotalTooLarge, totalProblem } from "@/lib/uploadLimits";
 import type { RunFile } from "@/runs/useToolRun";
 
 export const KNOWN_FIELD_TYPES = [
@@ -156,6 +157,11 @@ export function fileExtension(name: string): string {
   return dot < 0 ? "" : name.slice(dot).toLowerCase();
 }
 
+/** A required field without a value. A required checkbox has to be ticked. */
+export function isUnanswered(field: Field, value: unknown): boolean {
+  return field.required && (fieldKind(field) === "boolean" ? value !== true : isEmpty(value));
+}
+
 function isEmpty(value: unknown): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value === "string") return value.trim() === "";
@@ -169,10 +175,13 @@ export type FormProblem =
   | { kind: "required"; field: string }
   | { kind: "too_many_files"; max: number }
   | { kind: "file_type"; file: string }
-  | { kind: "file_too_large"; file: string; maxBytes: number };
+  | { kind: "file_too_large"; file: string; maxBytes: number }
+  | TotalTooLarge;
 
 export interface ValidateOptions {
   maxFileBytes?: number | undefined;
+  /** What files and text may have together (`maxContentBytes`). */
+  maxContentBytes?: number | undefined;
   /** Files that come from elsewhere than the draft (an input folder): they count as input. */
   extraFiles?: number | undefined;
 }
@@ -209,8 +218,13 @@ export function validateDraft(
     }
   }
   for (const field of tool.fields) {
-    if (field.required && isEmpty(draft.values[field.name]))
+    if (isUnanswered(field, draft.values[field.name]))
       problems.push({ kind: "required", field: field.name });
   }
+  const picked = draft.files.map(({ file }) => file);
+  const total =
+    totalProblem(picked, "", tool.accepts.files.max_total_bytes) ??
+    totalProblem(picked, tool.accepts.text ? draft.text : "", options.maxContentBytes);
+  if (total !== null) problems.push(total);
   return problems;
 }

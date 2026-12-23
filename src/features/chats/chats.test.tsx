@@ -294,16 +294,34 @@ describe("Chats", () => {
     await renderApp({ path: "/chats?bot=custom-7" });
     const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
 
-    // The mock platform takes five files per message.
-    const seven = ["a", "b", "c", "d", "e", "f", "g"].map((name) => made(`${name}.pdf`));
-    fireEvent.drop(box, { dataTransfer: { files: seven } });
+    // The mock platform takes ten files per message, though only five per run.
+    const twelve = [..."abcdefghijkl"].map((name) => made(`${name}.pdf`));
+    fireEvent.drop(box, { dataTransfer: { files: twelve } });
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("f.pdf: Höchstens 5 Dateien sind möglich.");
-    expect(alert).toHaveTextContent("g.pdf: Höchstens 5 Dateien sind möglich.");
+    expect(alert).toHaveTextContent("k.pdf: Höchstens 10 Dateien sind möglich.");
+    expect(alert).toHaveTextContent("l.pdf: Höchstens 10 Dateien sind möglich.");
     expect(
       within(screen.getByRole("list", { name: "Anhänge" })).getAllByRole("listitem"),
-    ).toHaveLength(5);
+    ).toHaveLength(10);
+  });
+
+  it("does not send attachments that are too large together", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/chats?bot=custom-7" });
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Mein Seminar-Bot" });
+    await user.type(box, "Hallo");
+    const half = 16 * 1024 * 1024;
+    fireEvent.drop(box, { dataTransfer: { files: [made("A.pdf", half), made("B.pdf", half)] } });
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /Deine Dateien und dein Text sind zusammen größer als 29.MB\./,
+    );
+    expect(screen.getByRole("button", { name: "Senden" })).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(screen.getByRole("button", { name: /B\.pdf/ }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Senden" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("says where attached files go, only for a chatbot that takes files", async () => {
