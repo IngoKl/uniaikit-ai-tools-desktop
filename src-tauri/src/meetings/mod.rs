@@ -4,7 +4,7 @@
 //! (WASAPI loopback), mixes both to 16 kHz mono and writes them to disk as
 //! they arrive (`recorder.rs`, `wav.rs`), so a crash loses seconds at most.
 //! Recordings are kept per instance and account (`storage.rs`) and are not
-//! wiped on sign-out; only the person deletes one, to the Recycle Bin. The
+//! wiped on sign-out; only the person deletes one, for good. The
 //! audio alone is deleted after 30 days (`storage::sweep_audio`, at startup).
 //!
 //! Transcription goes through the platform part by part (`transcribe.rs`);
