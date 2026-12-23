@@ -27,7 +27,7 @@ which the operator configures.
 | Meeting recordings: the audio (WAV)                                                                                                                                                                              | 30 days from the start of the recording                                                                                                            | The sweep at startup and then every 24 hours (`storage::sweep_audio`, `src-tauri/src/retention.rs`); the person, in the app, earlier |
 | Meeting transcripts, analyses and titles                                                                                                                                                                         | Until the person deletes the recording                                                                                                             | The person, in the app (deleted for good); survives sign-out                                                                         |
 | Folder grants (`grants.json`)                                                                                                                                                                                    | Until the person removes the grant                                                                                                                 | The person, in the app; survives sign-out                                                                                            |
-| Earlier versions of files a chat replaced (`versions\`)                                                                                                                                                          | 30 days                                                                                                                                            | The sweep at startup                                                                                                                 |
+| Earlier versions of files a chat replaced (`versions\`)                                                                                                                                                          | 30 days                                                                                                                                            | A sweep a minute after start and then every 24 hours (`src-tauri/src/retention.rs`); the age counts from when the version was kept   |
 | Speech models                                                                                                                                                                                                    | Until the person deletes the model                                                                                                                 | The person, in the settings; they survive sign-out                                                                                   |
 | The instance address (`instance.json`)                                                                                                                                                                           | Until the person switches instance                                                                                                                 | An instance switch                                                                                                                   |
 | Toast text in Windows' notification history                                                                                                                                                                      | Windows decides                                                                                                                                    | The person, in Windows                                                                                                               |
@@ -59,12 +59,12 @@ the steps above: account deletion on the platform does not reach files on the PC
 - The 30 days are constants in the app (`src-tauri/src/meetings/storage.rs`,
   `src-tauri/src/folders/mod.rs`, `src/features/nib/transcript.ts`), not
   settings. A recording's audio is deleted, its transcript and analyses stay.
-- The audio sweep and the transcript pruning run a minute after start and then
-  every 24 hours while the app runs (`src-tauri/src/retention.rs`), not on the
-  30th day: audio and transcript messages can outlive the window by up to a
-  day, and a PC that is off or a signed-out store waits for the next run. The
-  audio of a recording that is being transcribed is left for the next sweep.
-  The version sweep of replaced files runs at startup only.
+- The version sweep, the audio sweep and the transcript pruning run a minute
+  after start and then every 24 hours while the app runs
+  (`src-tauri/src/retention.rs`), not on the 30th day: versions, audio and
+  transcript messages can outlive the window by up to a day, and a PC that is
+  off or a signed-out store waits for the next run. The audio of a recording
+  that is being transcribed is left for the next sweep.
 - **Unverified:** whether Tauri's NSIS installer offers to delete the data
   folders on uninstall; the installer has no custom uninstall step.
 

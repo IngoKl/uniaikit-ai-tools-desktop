@@ -1,8 +1,9 @@
 //! Keeping to the age limits while the app runs (docs/architecture.md#local-data).
 //!
-//! Two things on this PC age out after 30 days: the audio of a recording
-//! (`meetings`) and the messages of Nib's transcript (`nib.transcript` in the
-//! store). Both are checked a short while after start and then every day, so
+//! Three things on this PC age out after 30 days: the earlier versions of
+//! files a chat replaced (`folders`), the audio of a recording (`meetings`)
+//! and the messages of Nib's transcript (`nib.transcript` in the store). All
+//! are checked a short while after start and then every day, so
 //! a PC that never restarts and a transcript Nib never opens again stay within
 //! the limit as well. The sweeps are best effort and never raise an error.
 
@@ -11,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::folders::Folders;
 use crate::meetings::Meetings;
 use crate::store::{AppStore, Update};
 
@@ -142,9 +144,14 @@ pub fn prune_nib_transcript(store: &AppStore) -> bool {
     true
 }
 
-/// One pass: the audio sweep, then the transcript. Answers how long to wait
-/// before the next pass.
+/// One pass: the file versions, the audio, then the transcript. Answers how
+/// long to wait before the next pass.
 fn run(app: &AppHandle) -> Duration {
+    if let Some(folders) = app.try_state::<Folders>() {
+        if let Ok(instance) = folders.get() {
+            instance.sweep_old_versions();
+        }
+    }
     if let Some(meetings) = app.try_state::<Meetings>() {
         meetings.sweep_old_audio();
     }

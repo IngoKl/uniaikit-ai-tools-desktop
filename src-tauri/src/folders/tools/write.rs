@@ -175,15 +175,21 @@ fn keep_version(path: &Path, versions: &Path) -> Result<(), ToolError> {
     fs::copy(path, kept).map(|_| ()).map_err(|e| ToolError::io(&e))
 }
 
-/// Deletes kept versions older than `max_age`. Best effort.
+/// When a kept version was made: the Unix seconds its name starts with. The
+/// file's own times are the original's, which `fs::copy` keeps on Windows.
+fn kept_at(name: &str) -> Option<SystemTime> {
+    let (stamp, _) = name.split_once('-')?;
+    UNIX_EPOCH.checked_add(Duration::from_secs(stamp.parse().ok()?))
+}
+
+/// Deletes versions kept longer ago than `max_age`; a file not named by
+/// [`keep_version`] counts from its modified time. Best effort.
 pub fn sweep_versions(versions: &Path, max_age: Duration) {
     let Ok(read) = fs::read_dir(versions) else { return };
     let now = SystemTime::now();
     for entry in read.filter_map(Result::ok) {
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
+        let old = kept_at(&entry.file_name().to_string_lossy())
+            .or_else(|| entry.metadata().and_then(|m| m.modified()).ok())
             .and_then(|t| now.duration_since(t).ok())
             .is_some_and(|age| age > max_age);
         if old {
@@ -195,8 +201,11 @@ pub fn sweep_versions(versions: &Path, max_age: Duration) {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::time::{Duration, SystemTime};
 
     use serde_json::json;
+
+    use super::sweep_versions;
 
     use crate::folders::tools::fixture::{call, call_unconfirmed, call_with, code_of, fixture};
     use crate::folders::tools::version_of;
@@ -297,5 +306,30 @@ mod tests {
 
         let missing = call(&f, "write_file", json!({"path": "B.pdf", "content_url": "/x"}));
         assert_eq!(code_of(missing), Some("bad_arguments"));
+    }
+
+    #[test]
+    fn a_kept_version_ages_from_when_it_was_kept() {
+        let f = fixture(true);
+        let file = f.grant.root.join("notiz.md");
+        let long_ago = SystemTime::now() - Duration::from_secs(90 * 24 * 3600);
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .and_then(|f| f.set_modified(long_ago))
+            .unwrap_or_default();
+        assert!(call(&f, "write_file", json!({"path": "notiz.md", "content": "neu"})).is_ok());
+        let past = f.versions.0.join("1000-0000abcd.md");
+        fs::write(&past, "alt").unwrap_or_default();
+
+        sweep_versions(&f.versions.0, Duration::from_secs(30 * 24 * 3600));
+
+        let kept: Vec<_> = fs::read_dir(&f.versions.0)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter_map(|e| fs::read_to_string(e.path()).ok())
+            .collect();
+        assert_eq!(kept, ["# Notiz"], "today's copy of an old file stays, an old copy goes");
     }
 }

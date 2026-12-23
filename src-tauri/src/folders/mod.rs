@@ -195,6 +195,11 @@ impl InstanceFolders {
     pub fn versions_dir(&self) -> PathBuf {
         self.dir.join("versions")
     }
+
+    /// Deletes the versions kept longer than [`KEEP_VERSIONS`] (`retention.rs`).
+    pub fn sweep_old_versions(&self) {
+        tools::sweep_versions(&self.versions_dir(), KEEP_VERSIONS);
+    }
 }
 
 /// Managed state; `None` inside before an instance is chosen.
@@ -206,8 +211,6 @@ impl Folders {
     pub fn new(base: Option<&Url>, data_dir: &Path, app_dirs: &[PathBuf]) -> Self {
         Self(base.and_then(|base| {
             let dir = data_dir.join(instance_key(base));
-            let versions = dir.join("versions");
-            std::thread::spawn(move || tools::sweep_versions(&versions, KEEP_VERSIONS));
             let http = match http::client(base, upload::REQUEST_TIMEOUT) {
                 Ok(http) => http,
                 Err(error) => {
