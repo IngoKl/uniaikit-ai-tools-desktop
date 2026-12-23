@@ -356,7 +356,7 @@ handles the audio, so it never enters the web view.
 - **Analyses** are the platform's text tools that `getMeetingRecorder`
   lists (minutes with a „Vorlage“, action items, summaries), run on the
   transcript from the view like any tool; each result is kept with the
-  recording.
+  recording, and carries the AI line wherever it is read.
 - The view (`features/meetings/`) is in the rail while
   `features.meeting_recorder` is on; with it off, `/meetings` still lists
   the saved recordings for export. The recorder is a view of its own
@@ -366,9 +366,13 @@ handles the audio, so it never enters the web view.
   „Bearbeiten“ (transcribe, correct the transcript, run analyses) and
   „Ansehen und exportieren“ (`MeetingResults`: the kept analyses, the
   transcript and the whole meeting as one Markdown document). It opens on
-  the second when the recording has analyses. Both panels stay mounted, so a
-  run or transcription keeps going, and its result is kept, while the other
-  step is shown.
+  the second when the recording has analyses and nothing is in hand on the
+  first. Both panels stay mounted while the other step is shown.
+- **What is in hand outlives the view.** Unsaved transcript corrections, the
+  chosen analysis tool and the analysis runs live in a provider in the shell
+  (`features/meetings/session.tsx`), per recording: leaving for another
+  recording or view loses no typing, and a run that finishes meanwhile is
+  still kept with its recording. Signing out or quitting drops them.
 
 #### Shared Meetings
 
@@ -382,7 +386,8 @@ shared**; it stays on this PC.
 - **Per recording, with a default.** Each recording has „Mit der
   Plattform teilen“; the recorder's switch is kept as
   `settings.meeting_share` (off by default) and goes to `meeting_start` as
-  `share`. A shared recording is sent once it has a finished transcript.
+  `share`. A shared recording is sent once it has a finished transcript,
+  also one recovered after a crash.
 - **The document lives next to the recording.** The core writes
   `recording.meeting.json` (`meetings/document.rs`) from the title, the
   transcript (one turn per paragraph) and the analyses (as notes), and
@@ -390,7 +395,8 @@ shared**; it stays on this PC.
   content then (`meeting.json` → `share`). Turns, speakers and timings
   set on the web are kept as long as the transcript text is unchanged.
 - **The platform copy leads.** `features/meetings/sync.ts` runs whenever the
-  recordings or the platform's list change: not there and never synced →
+  recordings or the platform's list change (a transcript saved by hand
+  counts, even at the same length): not there and never synced →
   create; same revision and changed here → `updateMeeting` on that
   revision; newer there and unchanged here → take it
   (`meeting_apply_document` replaces title, transcript and analyses);
@@ -406,7 +412,8 @@ shared**; it stays on this PC.
   another PC) are listed under „Auf der Plattform“ and shown read-only,
   with who spoke and the notes; editing and naming speakers happen on the
   web („Im Browser öffnen“).
-- Stopping sharing leaves the platform's copy; the person deletes it there.
+- Stopping sharing or deleting the recording leaves the platform's copy; the
+  person deletes it there, and the delete dialog says so.
 - **Search** (`features/meetings/search.ts`). The box above the list
   filters both lists by the same rule: every word must occur, case and the
   spelling of umlauts ignored. The platform searches its meetings

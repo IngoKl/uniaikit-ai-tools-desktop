@@ -4,7 +4,9 @@
  * uploads the audio part by part, or recognizes it on this PC with
  * dictation's model) and the analyses run on it. „Ansehen und exportieren“:
  * what came of it (`MeetingResults`). Both panels stay mounted, so a running
- * transcription or analysis goes on while the other step is shown.
+ * transcription or analysis goes on while the other step is shown. Unsaved
+ * corrections and analysis runs live in the meetings session (`session.tsx`),
+ * so they survive leaving the recording.
  */
 import {
   Button,
@@ -60,6 +62,7 @@ import {
   useTranscript,
 } from "./meetings";
 import { SharePanel } from "./SharePanel";
+import { useMeetingSession } from "./session";
 import type { Conflict, ConflictChoice, MeetingSummary } from "./sync";
 
 /** `undefined` while it loads, `null` when the platform offers none. */
@@ -117,8 +120,18 @@ export function RecordingDetail({
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // A recording with analyses opens on what came of it; otherwise on the work.
-  const [step, setStep] = useState<Step>(() => (recording.analyses.length > 0 ? "view" : "edit"));
+  const session = useMeetingSession();
+  // A recording with analyses opens on what came of it; otherwise, or while
+  // something is in hand there, on the work.
+  const [step, setStep] = useState<Step>(() =>
+    recording.analyses.length > 0 &&
+    !session.drafts.has(recording.id) &&
+    !session.running(recording.id)
+      ? "view"
+      : "edit",
+  );
+  // The platform has a copy once a sync went through; deleting here leaves it.
+  const onPlatform = recording.share.revision !== null || sharing?.platform !== undefined;
   const dictation = useDictationState();
   const localModel = localTranscriptionModel(dictation.data);
   const platformOffered = recorder?.transcription != null;
@@ -309,7 +322,9 @@ export function RecordingDetail({
       <ConfirmDialog
         open={confirmDelete}
         title={t("meetings.detail.deleteTitle")}
-        text={t("meetings.detail.deleteText", { title: name })}
+        text={t(onPlatform ? "meetings.detail.deleteSyncedText" : "meetings.detail.deleteText", {
+          title: name,
+        })}
         confirmLabel={t("meetings.detail.delete")}
         destructive
         onClose={() => setConfirmDelete(false)}
@@ -317,6 +332,7 @@ export function RecordingDetail({
           setConfirmDelete(false);
           void act(async () => {
             await bridge.meetings.remove(recording.id);
+            session.forget(recording.id);
             onDeleted();
           });
         }}
@@ -335,6 +351,8 @@ export function RecordingDetail({
                 recording.id,
                 transcribeRequest(recorder, place, true),
               );
+              // The new transcript replaces the corrections, as the dialog says.
+              session.setDraft(recording.id, null);
             });
           }
         }}
@@ -387,7 +405,8 @@ function TranscriptSection({
   const { bridge } = useServices();
   const info = recording.transcript;
   const transcript = useTranscript(recording.id, info.chars);
-  const [draft, setDraft] = useState<string | null>(null);
+  const { drafts, setDraft, draftSaved } = useMeetingSession();
+  const draft = drafts.get(recording.id) ?? null;
   const running = info.status === "running";
   const text = transcript.data ?? "";
   const dirty = draft !== null && draft !== text;
@@ -395,8 +414,8 @@ function TranscriptSection({
 
   // A new transcript (another part done) replaces an unchanged draft.
   useEffect(() => {
-    if (draft === text) setDraft(null);
-  }, [draft, text]);
+    if (transcript.isSuccess && draft === text) setDraft(recording.id, null);
+  }, [transcript.isSuccess, draft, text, setDraft, recording.id]);
 
   const transcribe = (restart: boolean) => {
     if (place === null) return;
@@ -524,7 +543,7 @@ function TranscriptSection({
             value={draft ?? text}
             readOnly={running}
             resize="vertical"
-            onChange={(_, data) => setDraft(data.value)}
+            onChange={(_, data) => setDraft(recording.id, data.value)}
           />
         </Field>
       )}
@@ -533,16 +552,19 @@ function TranscriptSection({
           <Button
             appearance="primary"
             icon={<SaveRegular />}
-            onClick={() =>
+            onClick={() => {
+              const saved = draft ?? "";
               void bridge.meetings
-                .setTranscript(recording.id, draft ?? "")
-                .then(() => setDraft(null))
-                .catch(onError)
-            }
+                .setTranscript(recording.id, saved)
+                .then(() => draftSaved(recording.id, saved))
+                .catch(onError);
+            }}
           >
             {t("meetings.transcript.saveEdit")}
           </Button>
-          <Button onClick={() => setDraft(null)}>{t("meetings.transcript.discardEdit")}</Button>
+          <Button onClick={() => setDraft(recording.id, null)}>
+            {t("meetings.transcript.discardEdit")}
+          </Button>
         </div>
       )}
     </section>

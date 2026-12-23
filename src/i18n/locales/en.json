@@ -1516,6 +1516,7 @@
       "delete": "Delete",
       "deleteTitle": "Delete recording?",
       "deleteText": "“{{title}}” is deleted for good with its audio, transcript and analyses. This cannot be undone.",
+      "deleteSyncedText": "“{{title}}” is deleted for good from this PC with its audio, transcript and analyses. This cannot be undone. The copy with the transcript and notes on the platform stays until you delete it there.",
       "interrupted": "This recording ended unexpectedly, for example because the PC crashed. Everything up to the last save is kept.",
       "stillRecording": "This recording is still running. Stop it to transcribe it."
     },

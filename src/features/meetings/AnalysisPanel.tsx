@@ -1,8 +1,8 @@
 /**
  * Runs one of the platform's text tools on the transcript (minutes, action
- * items, summaries) and keeps each finished result with the recording. The
- * kept results are read and exported under „Ansehen und exportieren“
- * (`MeetingResults`).
+ * items, summaries). The run lives in the meetings session (`session.tsx`),
+ * which keeps each finished result with the recording. The kept results are
+ * read and exported under „Ansehen und exportieren“ (`MeetingResults`).
  */
 import {
   Button,
@@ -17,21 +17,18 @@ import {
   Subtitle2,
   tokens,
 } from "@fluentui/react-components";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
-import { queryKeys } from "@/app/queryClient";
-import { useServices } from "@/app/services";
-import { RunResultView, resultOf } from "@/components/RunResultView";
+import { RunResultView } from "@/components/RunResultView";
 import { type FormDraft, initialDraft } from "@/components/toolForm/model";
 import { ToolForm } from "@/components/toolForm/ToolForm";
 import { meetingErrorMessage, runErrorMessage } from "@/lib/errorMessage";
 import type { MeetingRecording } from "@/platform/meetings";
-import { isRunActive } from "@/runs/runState";
-import { useToolRun } from "@/runs/useToolRun";
+import { initialRunState, isRunActive } from "@/runs/runState";
 import { fileStem, recordingTitle, useTranscript } from "./meetings";
+import { useMeetingSession } from "./session";
 
 const useStyles = makeStyles({
   inset: {
@@ -57,7 +54,8 @@ export function AnalysisPanel({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const [toolId, setToolId] = useState(analyses[0]?.id ?? "");
+  const { toolIds, chooseTool } = useMeetingSession();
+  const toolId = toolIds.get(recording.id);
   const tool = analyses.find((candidate) => candidate.id === toolId) ?? analyses[0];
 
   return (
@@ -72,7 +70,7 @@ export function AnalysisPanel({
       ) : (
         <>
           <Field label={t("meetings.analysis.tool")}>
-            <Select value={tool.id} onChange={(_, data) => setToolId(data.value)}>
+            <Select value={tool.id} onChange={(_, data) => chooseTool(recording.id, data.value)}>
               {analyses.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
                   {candidate.name}
@@ -80,7 +78,7 @@ export function AnalysisPanel({
               ))}
             </Select>
           </Field>
-          {/* A new key per tool resets the form and the run. */}
+          {/* A new key per tool resets the form. */}
           <AnalysisRun
             key={tool.id}
             recording={recording}
@@ -103,35 +101,16 @@ function AnalysisRun({
   onShowResults: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { bridge } = useServices();
-  const queryClient = useQueryClient();
+  const session = useMeetingSession();
   const transcript = useTranscript(recording.id, recording.transcript.chars);
-  const run = useToolRun();
   const [draft, setDraft] = useState<FormDraft>(() => initialDraft(tool));
-  const [saveError, setSaveError] = useState<unknown>(null);
-  const [kept, setKept] = useState(false);
-  const savedRun = useRef<string | null>(null);
-  const running = isRunActive(run.state.phase);
+  const run = session.run(recording.id, tool.id);
+  const state = run?.state ?? initialRunState;
+  const running = isRunActive(state.phase);
   const text = transcript.data ?? "";
+  const { openRun } = session;
 
-  // Keep each finished result with the recording, once per run.
-  useEffect(() => {
-    const { phase, runId } = run.state;
-    if (phase !== "succeeded" || runId === null || savedRun.current === runId) return;
-    savedRun.current = runId;
-    bridge.meetings
-      .saveAnalysis(recording.id, {
-        toolId: tool.id,
-        toolName: tool.name,
-        runId,
-        markdown: resultOf(run.state).markdown,
-      })
-      .then(() => {
-        setKept(true);
-        return queryClient.invalidateQueries({ queryKey: queryKeys.meetings });
-      })
-      .catch(setSaveError);
-  }, [run.state, bridge, recording.id, tool, queryClient]);
+  useEffect(() => openRun(recording.id, tool), [openRun, recording.id, tool]);
 
   if (transcript.isPending) {
     return <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />;
@@ -147,25 +126,23 @@ function AnalysisRun({
         fieldsOnly
         runLabel={t("meetings.analysis.run")}
         running={running}
-        onCancel={() => void run.cancel()}
-        onRun={(current) => {
-          setSaveError(null);
-          setKept(false);
-          void run.start({
+        onCancel={() => void run?.cancel()}
+        onRun={(current) =>
+          run?.start({
             toolId: tool.id,
             text,
             fields: current.values,
             files: [],
             source: "meeting_recorder",
-          });
-        }}
+          })
+        }
       />
-      {saveError !== null && (
+      {run !== undefined && run.saveError !== null && (
         <MessageBar intent="error" role="alert">
-          <MessageBarBody>{meetingErrorMessage(t, saveError)}</MessageBarBody>
+          <MessageBarBody>{meetingErrorMessage(t, run.saveError)}</MessageBarBody>
         </MessageBar>
       )}
-      {kept && !running && (
+      {run?.kept === true && !running && (
         <MessageBar intent="success">
           <MessageBarBody>{t("meetings.analysis.kept")}</MessageBarBody>
           <MessageBarActions>
@@ -174,8 +151,8 @@ function AnalysisRun({
         </MessageBar>
       )}
       <RunResultView
-        state={run.state}
-        errorText={runErrorMessage(t, run.state.error)}
+        state={state}
+        errorText={runErrorMessage(t, state.error)}
         fileName={`${fileStem(recordingTitle(recording, i18n.language))} – ${tool.name}`}
       />
     </>

@@ -45,6 +45,7 @@ import { PlatformMeetingView } from "./PlatformMeetingView";
 import { RecorderPanel } from "./RecorderPanel";
 import { RecordingDetail } from "./RecordingDetail";
 import { type MeetingMatch, useMeetingSearch } from "./search";
+import { useMeetingSession } from "./session";
 import { type MeetingSummary, useMeetingSync, usePlatformMeetings } from "./sync";
 
 const useStyles = makeStyles({
@@ -120,7 +121,8 @@ export function MeetingsView({
   const live = useLiveRecording();
   const recordings = useRecordings();
   const platform = usePlatformMeetings(switchedOn);
-  const sync = useMeetingSync(recordings.data, platform.data);
+  const { edits } = useMeetingSession();
+  const sync = useMeetingSync(recordings.data, platform.data, edits);
   const [query, setQuery] = useState("");
   // After a delete the detail and its button are gone; focus goes to the list.
   const [deleted, setDeleted] = useState(false);

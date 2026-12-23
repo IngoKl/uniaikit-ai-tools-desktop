@@ -38,11 +38,15 @@ export interface SyncDeps {
   meetings: MeetingsBridge;
 }
 
-/** A recording takes part in a sync: shared, saved and with a finished transcript. */
+/**
+ * A recording takes part in a sync: shared, no longer being recorded (a
+ * recovered one stays `interrupted`) and with a finished transcript.
+ */
 export function syncable(recording: MeetingRecording): boolean {
   return (
     recording.share.shared &&
-    recording.state === "saved" &&
+    recording.state !== "recording" &&
+    recording.state !== "paused" &&
     recording.transcript.status !== "running" &&
     recording.transcript.chars > 0
   );
@@ -304,6 +308,8 @@ export interface MeetingSync {
 export function useMeetingSync(
   recordings: readonly MeetingRecording[] | undefined,
   platform: readonly MeetingSummary[] | undefined,
+  /** Transcripts saved by hand, counted per recording (`session.tsx`). */
+  edits?: ReadonlyMap<string, number>,
 ): MeetingSync {
   const { api, bridge } = useServices();
   const queryClient = useQueryClient();
@@ -368,7 +374,14 @@ export function useMeetingSync(
   const fingerprint = JSON.stringify([
     recordings
       ?.filter(syncable)
-      .map((r) => [r.id, r.title, r.transcript.chars, r.analyses.length, r.share]),
+      .map((r) => [
+        r.id,
+        r.title,
+        r.transcript.chars,
+        edits?.get(r.id) ?? 0,
+        r.analyses.map((analysis) => analysis.id),
+        r.share,
+      ]),
     platform?.map((m) => [m.id, m.revision]),
   ]);
   useEffect(() => {

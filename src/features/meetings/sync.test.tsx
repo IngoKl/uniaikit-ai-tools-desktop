@@ -90,6 +90,16 @@ describe("syncRecording", () => {
     expect(await sync()).toEqual({ kind: "skipped" });
   });
 
+  it("sends a recovered recording, which stays interrupted", async () => {
+    const { store, meetings, sync } = setup();
+    const interrupted: MeetingsBridge = {
+      ...meetings,
+      get: async (id) => ({ ...(await meetings.get(id)), state: "interrupted" }),
+    };
+    expect(await sync(interrupted)).toEqual({ kind: "created" });
+    expect(store.size).toBe(1);
+  });
+
   it("pushes a change made here and takes one made on the platform", async () => {
     const { store, meetings, sync } = setup();
     await sync();

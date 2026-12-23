@@ -48,6 +48,7 @@ import { useKiChatAvailable } from "@/features/chats/chats";
 import { useDictationActivation } from "@/features/dictation/useDictation";
 import { EditorSessionProvider } from "@/features/editor/session";
 import { useLearningName } from "@/features/learning/learning";
+import { MeetingSessionProvider } from "@/features/meetings/session";
 import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
 import { useTelemetryReporter } from "@/features/telemetry/telemetry";
 import { creditCount, formatBalance } from "@/lib/format";
@@ -333,15 +334,17 @@ export function AppShell() {
       </nav>
 
       <main className={mergeClasses(surface.surface, styles.main)}>
-        {/* The editor's open documents outlive a switch to another view. */}
+        {/* Open documents, transcript drafts and analysis runs outlive a switch of view. */}
         <EditorSessionProvider>
-          {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
-          <div
-            key={pathname.split("/")[1] ?? ""}
-            className={mergeClasses(styles.view, motionStyles.enter)}
-          >
-            <Outlet />
-          </div>
+          <MeetingSessionProvider>
+            {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
+            <div
+              key={pathname.split("/")[1] ?? ""}
+              className={mergeClasses(styles.view, motionStyles.enter)}
+            >
+              <Outlet />
+            </div>
+          </MeetingSessionProvider>
         </EditorSessionProvider>
       </main>
     </div>

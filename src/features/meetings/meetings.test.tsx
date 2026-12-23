@@ -330,6 +330,74 @@ describe("Meetings view", () => {
     expect(await screen.findByText(/kein Werkzeug zum Verschriftlichen/)).toBeInTheDocument();
   });
 
+  it("keeps unsaved transcript corrections while another recording is open", async () => {
+    const user = userEvent.setup();
+    const done = { status: "done", partsDone: 1, partsTotal: 1, chars: 17, edited: false } as const;
+    const meetings = createFakeMeetings({
+      recordings: [
+        recording({ transcript: done }),
+        recording({ id: "rec-2", title: "Planung", createdAtMs: CREATED - 1000 }),
+      ],
+      transcripts: { "rec-1": "Herr Meier kommt." },
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    const text = await screen.findByRole("textbox", { name: /^Text/ });
+    await waitFor(() => expect(text).toHaveValue("Herr Meier kommt."));
+    await user.type(text, " Frau Kaya auch.");
+
+    await user.click(screen.getByRole("button", { name: /Planung/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Planung" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Jour fixe/ }));
+
+    expect(await screen.findByRole("textbox", { name: /^Text/ })).toHaveValue(
+      "Herr Meier kommt. Frau Kaya auch.",
+    );
+    await user.click(screen.getByRole("button", { name: "Änderungen speichern" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Änderungen speichern" })).toBeNull(),
+    );
+    expect(await meetings.transcript("rec-1")).toBe("Herr Meier kommt. Frau Kaya auch.");
+  });
+
+  it("keeps an analysis that finishes after the person left the recording", async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, async () => {
+        await gate;
+        // Nothing returned: the mock platform's own stream answers.
+      }),
+    );
+    const meetings = createFakeMeetings({
+      recordings: [
+        recording({
+          transcript: { status: "done", partsDone: 1, partsTotal: 1, chars: 15, edited: false },
+        }),
+        recording({ id: "rec-2", title: "Planung", createdAtMs: CREATED - 1000 }),
+      ],
+      transcripts: { "rec-1": "Wir besprechen." },
+    });
+    const save = vi.spyOn(meetings, "saveAnalysis");
+    const result = await renderApp({ path: "/meetings?r=rec-1", meetings });
+    await user.click(await screen.findByRole("button", { name: "Auswerten" }));
+    expect(await screen.findByRole("region", { name: "Ergebnis" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Planung/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Planung" })).toBeInTheDocument();
+    await result.router.navigate({ to: "/chats" });
+    finish();
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]?.[0]).toBe("rec-1");
+    await result.router.navigate({ to: "/meetings", search: { r: "rec-1" } });
+    // Back on the recording: it says the result is kept and leads to it.
+    await user.click(await screen.findByRole("button", { name: "Ansehen" }));
+    expect(await screen.findByRole("article", { name: "Protokoll-Generator" })).toBeInTheDocument();
+  });
+
   it("marks a saved analysis a tool wrote as AI text, not a typed note", async () => {
     const analysis = { toolName: "Protokoll-Generator", runId: null, createdAtMs: CREATED };
     const meetings = createFakeMeetings({
@@ -359,6 +427,7 @@ describe("Meetings view", () => {
     await renderApp({ path: "/meetings?r=rec-1", meetings });
     await user.click(await screen.findByRole("button", { name: "Löschen" }));
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).not.toHaveTextContent("auf der Plattform");
     await user.click(within(dialog).getByRole("button", { name: "Löschen" }));
     expect(await screen.findByText("Noch keine Aufnahmen.")).toBeInTheDocument();
   });
@@ -451,6 +520,49 @@ describe("Shared meetings", () => {
     await waitFor(() =>
       expect(screen.queryByRole("list", { name: "Auf der Plattform" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("says that deleting a shared recording leaves the platform's copy", async () => {
+    const user = userEvent.setup();
+    fresh();
+    const meetings = createFakeMeetings({
+      recordings: [transcribed({ share: { shared: true, platformId: null, revision: null } })],
+      transcripts: { "rec-1": "Hallo." },
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    expect(await screen.findByText(/liegen in deinem Ordner „Meetings“/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      /auf der Plattform bleibt erhalten, bis du sie dort löschst/,
+    );
+  });
+
+  it("sends a correction that keeps the transcript's length", async () => {
+    const user = userEvent.setup();
+    const store = fresh();
+    const meetings = createFakeMeetings({
+      recordings: [
+        recording({
+          // The length of both texts, so only the content changes.
+          transcript: { status: "done", partsDone: 1, partsTotal: 1, chars: 17, edited: false },
+          share: { shared: true, platformId: null, revision: null },
+        }),
+      ],
+      transcripts: { "rec-1": "Herr Meier kommt." },
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    const platformText = () =>
+      [...store.values()].flatMap((meeting) => meeting.transcript.turns.map((turn) => turn.text));
+    await waitFor(() => expect(platformText()).toEqual(["Herr Meier kommt."]));
+
+    const text = await screen.findByRole("textbox", { name: /^Text/ });
+    await waitFor(() => expect(text).toHaveValue("Herr Meier kommt."));
+    await user.clear(text);
+    await user.type(text, "Herr Maier kommt.");
+    await user.click(screen.getByRole("button", { name: "Änderungen speichern" }));
+
+    await waitFor(() => expect(platformText()).toEqual(["Herr Maier kommt."]));
   });
 
   it("announces a failed sync as an alert and still syncs the other recordings", async () => {

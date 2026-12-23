@@ -7,7 +7,7 @@
  * to disk as it arrives, in WAV parts of ten minutes, so a crash or a
  * power cut loses at most a few seconds. Recordings are kept per instance
  * and account and are not wiped on sign-out; only the person deletes them
- * (to the Recycle Bin).
+ * (for good).
  *
  * Audio never enters the web view: the core cuts it into the parts the
  * platform takes and uploads them itself (`createRun` of the transcription
@@ -188,7 +188,7 @@ export interface MeetingsBridge {
   list(): Promise<MeetingRecording[]>;
   get(id: string): Promise<MeetingRecording>;
   rename(id: string, title: string): Promise<MeetingRecording>;
-  /** Moves the recording with its transcript and analyses to the Recycle Bin. */
+  /** Deletes the recording with its transcript and analyses for good; the platform's copy stays. */
   remove(id: string): Promise<void>;
   /**
    * Starts (or resumes) the transcription in the background; progress
