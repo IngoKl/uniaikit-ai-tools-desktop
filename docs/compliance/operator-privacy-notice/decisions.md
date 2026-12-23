@@ -138,6 +138,8 @@ them.
 - **Uninstall and handover.** Decide the process when a PC is returned or
   reassigned: sign-out wipes the store only, so recordings, grants and models
   need the steps in [Retention](../data-protection/retention.md#deleting-local-data).
+  Uninstalling with „Lösche die Anwendungsdaten“ ticked removes them and the
+  sign-in in one step.
 - **Accessibility statement.** Decide whether the instance's statement covers the
   app ([Accessibility](../frameworks/accessibility.md)).
 

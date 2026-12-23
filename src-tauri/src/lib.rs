@@ -37,6 +37,7 @@ mod store;
 mod timer;
 mod tool_folders;
 mod tray;
+mod uninstall;
 mod updater;
 mod webview_profile;
 
@@ -68,6 +69,12 @@ fn platform_http_capability(platform: &Url) -> CapabilityBuilder {
 // The builder lists every plugin, state and command in one place.
 #[allow(clippy::expect_used, clippy::too_many_lines)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    // Before the builder: a second start only hands its arguments to the first.
+    if std::env::args_os().any(|argument| argument == uninstall::FORGET_SIGN_IN) {
+        uninstall::forget_sign_in(&context);
+        return;
+    }
     tauri::Builder::default()
         // Must be registered first: a second start only focuses the first.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
@@ -92,8 +99,7 @@ pub fn run() {
         // Dictation's push-to-talk button, used from Rust only (no `global-shortcut:*` permission).
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
-            let file =
-                instance::InstanceFile::new(app.path().app_config_dir()?.join("instance.json"));
+            let file = instance::InstanceFile::in_folder(&app.path().app_config_dir()?);
             let chosen = instance::resolve(config::locked_platform_url(), &file);
             // Without an instance the UI shows the instance picker; no HTTP scope yet.
             let auth = match &chosen {
@@ -235,6 +241,7 @@ pub fn run() {
             commands::auth_refresh,
             commands::auth_has_session,
             commands::auth_sign_in,
+            commands::auth_sign_in_cancel,
             commands::auth_sign_out,
             commands::open_external,
             commands::notices_open,
@@ -242,7 +249,6 @@ pub fn run() {
             commands::save_write,
             commands::save_reveal,
             commands::tool_folder_pick,
-            commands::auth_sign_in_cancel,
             commands::tool_folder_remembered,
             commands::tool_folder_list,
             commands::tool_folder_read,
@@ -334,7 +340,7 @@ pub fn run() {
             commands::meeting_apply_document,
             commands::meeting_unlink,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("UniAiKit Desktop failed to start")
         .run(|app, event| {
             // A running recording is closed properly on „Beenden“; after a

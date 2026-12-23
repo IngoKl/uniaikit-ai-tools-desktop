@@ -12,7 +12,7 @@
 //! (`GET /api/v1/client/config/`, no token needed). Only an address that
 //! answers like a UniAiKit instance and allows the desktop app is accepted.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -84,8 +84,9 @@ struct Stored {
 }
 
 impl InstanceFile {
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
+    /// The file in `folder`, the app's config folder.
+    pub fn in_folder(folder: &Path) -> Self {
+        Self { path: folder.join("instance.json") }
     }
 
     /// The chosen instance. A missing or broken file means "not chosen yet".
@@ -278,7 +279,7 @@ mod tests {
     #[test]
     fn instance_file_round_trip() {
         let dir = std::env::temp_dir().join(format!("uniaikit-instance-{}", std::process::id()));
-        let file = InstanceFile::new(dir.join("instance.json"));
+        let file = InstanceFile::in_folder(&dir);
         assert!(file.load().is_none());
         assert!(file.save(&demo()).is_ok());
         assert_eq!(
@@ -292,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_locked_build_wins_over_the_saved_choice() {
-        let file = InstanceFile::new(std::env::temp_dir().join("uniaikit-does-not-exist.json"));
+        let file = InstanceFile::in_folder(&std::env::temp_dir().join("uniaikit-does-not-exist"));
         let locked = parse("https://kit.example.org").ok();
         let instance = resolve(locked, &file);
         assert!(instance.is_some_and(|i| i.locked && i.url.as_str() == "https://kit.example.org/"));

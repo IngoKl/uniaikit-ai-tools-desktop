@@ -86,6 +86,8 @@ tar = "0.4"
 # behind a safe function; our crate stays unsafe-free). Its only Windows
 # dependency, `windows-sys` 0.101, is already in the tree.
 fs4 = { version = "=1.1.1", default-features = false }
+# The config folder without a running app (`uninstall.rs`); Tauri finds it the same way.
+dirs = "7"
 # Without a platform feature `keyring` keeps credentials in memory only:
 # enough for `cargo check`/`test` on another host, never for the app.
 keyring = "3.6"

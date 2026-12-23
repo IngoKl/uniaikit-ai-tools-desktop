@@ -6293,6 +6293,7 @@ dependencies = [
  "clipboard-win",
  "cpal",
  "device_query",
+ "dirs",
  "dunce",
  "encoding_rs",
  "enigo",

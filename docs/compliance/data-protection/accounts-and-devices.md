@@ -43,6 +43,8 @@ tokens) is
   window then stays in the app's memory, out of sight behind the sign-in page:
   the same person finds it again after signing in; another account, a sign-out
   and quitting the app drop it.
+- **Uninstalling** with „Lösche die Anwendungsdaten“ ticked signs out as well
+  ([Retention](retention.md#deleting-local-data)).
 
 ## The Platform Sees
 

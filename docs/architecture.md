@@ -108,6 +108,10 @@ state, answers not handed in yet) live in one store in the core (`store.rs`):
   questions, the answer to a flashcard, the key points of a finished
   Lerneinheit. They stay when the person leaves the view or closes the app;
   handing in removes a draft.
+- The uninstaller's „Lösche die Anwendungsdaten“ deletes the app's folders and
+  ends the sign-in: it starts the app with `--forget-sign-in`
+  (`installer/hooks.nsh`, `uninstall.rs`), because only the app knows its
+  credential.
 - Never stored here: tokens, file contents, anything the platform already
   keeps (messages, runs, chats).
 - Exceptions outside the store: speech models (shared, public data),
@@ -176,30 +180,12 @@ dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
 (`mini-timer.html`), Nib on the desktop (`nib-pet.html`) and the
 Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
 
-Files are screened where they are picked or dropped (`screenFiles` in
-`components/toolForm/dropRules.ts`), against the limits the server sent
-(`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):
-a file that cannot be used is refused at once with its name and the reason
-in an alert, never kept to fail at submit. Next to the zone and the
-composer one line says which instance the files go to, by host name, and
-that the model processes them there.
-
-A link the core refuses (not http, https or mailto) or cannot open says so in
-a toast (`useOpenExternal`, `components/OpenLink.tsx`); a failure while the
-app starts shows a message with a retry (`app/StartupError.tsx`) instead of a
-blank window.
-
-Besides the main window there are small windows, each with its own HTML
-entry and its own narrow capability: the quick bar (`quick-bar.html`), the
-dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
-(`mini-timer.html`), Nib on the desktop (`nib-pet.html`) and the
-Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
-
 ## Native Core (`src-tauri/`)
 
 | Module                                       | What it does                                                                                   |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `auth/`                                      | Browser sign-in (PKCE, loopback on `127.0.0.1`), refresh, token in Credential Manager          |
+| `uninstall.rs`                               | Ends the sign-in when the uninstaller deletes the [local data](#local-data)                    |
 | `commands.rs`                                | Every command the UI may call; thin, delegates to the modules                                  |
 | `http.rs`                                    | The core's own platform requests (client header, one retry after refresh)                      |
 | `instance.rs`, `config.rs`                   | The chosen instance, address rules, build-time lock                                            |
