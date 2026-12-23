@@ -131,7 +131,7 @@ export function fakeSafeFileName(name: string, fallback = "Ergebnis"): string {
 
 /** The core's `files::RUNNABLE_TYPES`: what is never saved as a result. */
 const RUNNABLE =
-  /^(appx|bat|chm|cmd|com|cpl|dll|exe|hta|jar|jse?|lnk|ms[cip]|msix|pif|psm?1|reg|scf|scr|url|vb[es]|ws[fh]|xll)$/i;
+  /^(appx|bat|chm|cmd|com|cpl|dll|exe|hta|jar|jse?|lnk|ms[cip]|msix|pif|psm?1|reg|scf|scr|tvlink|url|vb[es]|website|ws[fh]|xll)$/i;
 
 /** Refuses a result of such a type, as the core does. */
 export function refuseRunnable(extension: string): void {
