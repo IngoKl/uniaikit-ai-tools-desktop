@@ -8,11 +8,13 @@ import { FluentProvider, MessageBar, MessageBarBody } from "@fluentui/react-comp
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
+import { isApiError } from "@/api/errors";
 import { primaryFromConfig } from "@/app/brand";
-import { type Services, ServicesProvider } from "@/app/services";
+import { type Services, ServicesProvider, useServices } from "@/app/services";
 import { createThemes, useThemeMode } from "@/app/theme";
 import { useClientConfig, useHasSession, useMe } from "@/auth/session";
 import { isLocale } from "@/i18n";
+import { errorMessage } from "@/lib/errorMessage";
 import { AgentPill } from "./AgentPill";
 
 export interface AgentPillAppProps {
@@ -51,11 +53,21 @@ function PillTheme({ children }: { children: ReactNode }) {
 
 function PillGate({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
+  const { bridge } = useServices();
   const session = useHasSession();
   const me = useMe(session.data === true);
   const config = useClientConfig();
   const locale = me.data?.user.locale;
+  const { isError: configFailed, refetch: loadConfig } = config;
 
+  // The pill has no room for a retry button: shown again, it asks again.
+  useEffect(
+    () =>
+      bridge.agentPill.onShown(() => {
+        if (configFailed) void loadConfig();
+      }),
+    [bridge, configFailed, loadConfig],
+  );
   useEffect(() => {
     if (isLocale(locale) && i18n.language !== locale) void i18n.changeLanguage(locale);
   }, [locale, i18n]);
@@ -71,7 +83,11 @@ function PillGate({ children }: { children: ReactNode }) {
   if (session.isPending || (session.data === true && (me.isPending || config.isPending))) {
     return null;
   }
-  if (session.data !== true) return notice(t("desktopAgent.signedOut"));
-  if (config.data?.features.computer_use !== true) return notice(t("desktopAgent.off"));
+  if (session.data !== true || (isApiError(me.error) && me.error.isUnauthorized)) {
+    return notice(t("desktopAgent.signedOut"));
+  }
+  // Not loaded is not the same as switched off.
+  if (config.data === undefined) return notice(errorMessage(t, config.error));
+  if (config.data.features.computer_use !== true) return notice(t("desktopAgent.off"));
   return <>{children}</>;
 }

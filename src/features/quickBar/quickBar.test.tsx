@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { queryKeys } from "@/app/queryClient";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp, renderQuickBar } from "@/test/renderApp";
@@ -160,6 +161,41 @@ describe("Schnellleiste", () => {
         "Die Schnellleiste steht dir auf dieser Plattform nicht zur Verfügung.",
       ),
     ).toBeVisible();
+  });
+
+  it("offers a retry, not „nicht verfügbar“, when the platform's settings did not load", async () => {
+    const user = userEvent.setup();
+    mockServer.use(
+      http.get(
+        `${MOCK_PLATFORM_URL}/api/v1/client/config/`,
+        () => HttpResponse.json({ success: false, error: "server_error" }, { status: 502 }),
+        { once: true },
+      ),
+    );
+    await renderQuickBar();
+
+    await user.click(await screen.findByRole("button", { name: "Erneut versuchen" }));
+
+    expect(await screen.findByRole("combobox", { name: "Werkzeug suchen" })).toBeVisible();
+  });
+
+  it("keeps a filled form when a later answer about the account fails", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = await renderQuickBar();
+    await user.click(await screen.findByRole("option", { name: /Zusammenfassung/ }));
+    const text = await screen.findByRole("textbox", { name: "Text" });
+    await user.type(text, "Ein langer Bericht …");
+
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/me/`, () =>
+        HttpResponse.json({ success: false, error: "server_error" }, { status: 502 }),
+      ),
+    );
+    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.me }));
+
+    expect(queryClient.getQueryState(queryKeys.me)?.status).toBe("error");
+    expect(text).toBeVisible();
+    expect(text).toHaveValue("Ein langer Bericht …");
   });
 });
 

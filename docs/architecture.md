@@ -140,6 +140,12 @@ lost answer repeats the request instead of sending a second one
 app. Key points changed after the platform kept the first version are not
 saved, and the wrap-up says so.
 
+`/me` and the config are asked for again while the app runs (on focus, after
+every run). An error page replaces a window's content only while nothing was
+ever loaded (`auth/AuthGate.tsx`, and the gates of the quick bar and the
+pill); when a later answer fails, the content stays, with the texts and forms
+open in it.
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):

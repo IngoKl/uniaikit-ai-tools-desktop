@@ -177,7 +177,7 @@ export async function renderQuickBar({
   const setClipboard = (text: string | null) => {
     clipboardNow = text;
   };
-  return { ...result, services, hide: quickBarWindow.hide, show, setClipboard };
+  return { ...result, services, queryClient, hide: quickBarWindow.hide, show, setClipboard };
 }
 
 /**

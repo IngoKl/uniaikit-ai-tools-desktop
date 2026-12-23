@@ -61,13 +61,17 @@ function QuickBarGate({ children }: { children: ReactNode }) {
   }, [t]);
 
   if (session.isPending) return <Spinner label={t("app.loading")} />;
-  if (session.data !== true) return <Notice>{t("quickBar.signedOut")}</Notice>;
-  if (me.isPending || config.isPending) return <Spinner label={t("app.loading")} />;
-  if (me.isError) {
-    if (isApiError(me.error) && me.error.isUnauthorized) {
-      return <Notice>{t("quickBar.signedOut")}</Notice>;
+  if (session.data !== true || (isApiError(me.error) && me.error.isUnauthorized)) {
+    return <Notice>{t("quickBar.signedOut")}</Notice>;
+  }
+  // As in the main window: an error page only while nothing was ever loaded,
+  // so a filled form outlives a later answer that fails.
+  for (const query of [me, config]) {
+    if (query.data !== undefined) continue;
+    if (query.isError) {
+      return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     }
-    return <ErrorState error={me.error} onRetry={() => void me.refetch()} />;
+    return <Spinner label={t("app.loading")} />;
   }
   if (config.data?.features.quick_bar !== true) return <Notice>{t("quickBar.off")}</Notice>;
   return <>{children}</>;

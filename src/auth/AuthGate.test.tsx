@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/errors";
+import { queryKeys } from "@/app/queryClient";
 import { me } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
@@ -78,6 +79,75 @@ describe("AuthGate refusals", () => {
       "_blank",
       "noopener,noreferrer",
     );
+  });
+});
+
+/** `/me` as the test sets it: whom the platform sees, or how it fails. */
+function platformSees() {
+  const now: { user: typeof me.user; failure: { status: number; error: string } | null } = {
+    user: me.user,
+    failure: null,
+  };
+  mockServer.use(
+    http.get(ME, () =>
+      now.failure === null
+        ? HttpResponse.json({ ...me, user: now.user })
+        : HttpResponse.json(
+            { success: false, error: now.failure.error, detail: "" },
+            { status: now.failure.status },
+          ),
+    ),
+  );
+  return now;
+}
+
+type RenderedApp = Awaited<ReturnType<typeof renderApp>>;
+
+/** The window comes to the front: `/me` is asked for again, here with a failure. */
+async function comeBackToAFailure({ queryClient }: RenderedApp) {
+  act(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await waitFor(() => expect(queryClient.getQueryState(queryKeys.me)?.status).toBe("error"));
+  // The failure reaches the views with the next tick.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+describe("AuthGate over open work", () => {
+  const notepad = () => screen.findByRole("textbox", { name: "Text von Notizblock" });
+
+  async function typeIntoTheNotepad(app: RenderedApp, text: string) {
+    const user = userEvent.setup();
+    await act(() => app.router.navigate({ to: "/editor" }));
+    const field = await notepad();
+    await user.type(field, text);
+    return { user, field };
+  }
+
+  it("keeps the app when a later answer about the account fails", async () => {
+    const platform = platformSees();
+    const app = await renderApp();
+    const { field } = await typeIntoTheNotepad(app, "Ein Entwurf");
+
+    platform.failure = { status: 502, error: "server_error" };
+    await comeBackToAFailure(app);
+
+    expect(field).toBeVisible();
+    expect(field).toHaveValue("Ein Entwurf");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the error with a retry while nothing was ever loaded", async () => {
+    const user = userEvent.setup();
+    const platform = platformSees();
+    platform.failure = { status: 502, error: "server_error" };
+    await renderApp();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Etwas ist schiefgegangen");
+    platform.failure = null;
+    await user.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+
+    expect(await screen.findByText(`Hallo ${me.user.display_name}`)).toBeVisible();
   });
 });
 

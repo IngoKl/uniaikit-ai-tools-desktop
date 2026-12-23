@@ -594,6 +594,20 @@ describe("Nibdive pill", () => {
 
     expect(await screen.findByText(/Melde dich im Hauptfenster/)).toBeVisible();
   });
+
+  it("asks again when shown after the platform's settings did not load", async () => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () => HttpResponse.error(), {
+        once: true,
+      }),
+    );
+    const { agent } = await renderAgentPill();
+    expect(await screen.findByText(/Keine Verbindung zu UniAiKit/)).toBeVisible();
+
+    act(() => agent.emitShown());
+
+    expect(await screen.findByRole("textbox", { name: "Aufgabe" })).toBeVisible();
+  });
 });
 
 describe("desktopAgentErrorMessage", () => {
