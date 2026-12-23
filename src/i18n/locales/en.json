@@ -165,7 +165,7 @@
     "dialogInput": "Choose the folder with the files",
     "dialogOutput": "Choose the output folder",
     "recursive": "Include Subfolders",
-    "outputHint": "The result files are saved here under the name the tool gives them. A file that already exists stays untouched; the new one gets \" (2)\". Your originals stay where they are. Without an output folder you save the results yourself, as usual.",
+    "outputHint": "The result files are saved here under the name the tool gives them. A file that already exists stays untouched; the new one gets “ (2)”. Your originals stay where they are. Without an output folder you save the results yourself, as usual.",
     "listing_other": "{{count}} matching files, {{size}} in total",
     "listing_one": "1 matching file, {{size}}",
     "listingLimits_one": "A file can be up to {{size}}; a run takes {{count}} file.",
@@ -189,7 +189,7 @@
     "runInParts": "Run in {{count}} Parts",
     "needOutput": "Several runs need an output folder so the results are not lost.",
     "same": "The input and output folders are the same folder. Choose a different output folder.",
-    "inside": "The output folder is inside the input folder. With \"Include Subfolders\", the results would be processed again on the next run.",
+    "inside": "The output folder is inside the input folder. With “Include Subfolders”, the results would be processed again on the next run.",
     "listFailed": "The folder could not be read. Choose it again.",
     "refresh": "Read Folder Again",
     "summary": "Folder Run",
@@ -199,9 +199,9 @@
       "running": "The tool is working …",
       "writing": "Saving the results …"
     },
-    "written_one": "{{count}} file saved in \"{{folder}}\".",
-    "written_other": "{{count}} files saved in \"{{folder}}\".",
-    "nothingWritten": "Nothing was saved in \"{{folder}}\".",
+    "written_one": "{{count}} file saved in “{{folder}}”.",
+    "written_other": "{{count}} files saved in “{{folder}}”.",
+    "nothingWritten": "Nothing was saved in “{{folder}}”.",
     "noFiles": "The tool returned no files.",
     "partsDone": "{{done}} of {{total}} runs finished.",
     "canceled": "Canceled. What was saved until then stays in the output folder.",
@@ -281,7 +281,7 @@
     "searchLabel": "Search chats",
     "listLabel": "Your chats",
     "untitled": "New Chat",
-    "empty": "No chats yet. Start one with “New chat”.",
+    "empty": "No chats yet. Start one with “New Chat”.",
     "noMatches": "No chats found.",
     "more": "Load More",
     "back": "All Chats",
@@ -411,7 +411,7 @@
   "kiChat": {
     "newChat": "New AI Chat",
     "listLabel": "Your AI chats",
-    "empty": "No AI chats yet. Start one with “New AI chat”.",
+    "empty": "No AI chats yet. Start one with “New AI Chat”.",
     "unavailable": "The AI chat is not available to you on this UniAiKit."
   },
   "errors": {
@@ -833,7 +833,7 @@
   },
   "courses": {
     "title": "Courses",
-    "lead": "The courses you can work through step by step; they are made on the website under „Content → Courses“.",
+    "lead": "The courses you can work through step by step; they are made on the website under “Content → Courses”.",
     "loading": "Loading courses …",
     "listLabel": "Your courses",
     "emptyTitle": "No courses yet",
@@ -969,11 +969,11 @@
       "gapRight": "Gap {{number}}: right",
       "gapWrong": "Gap {{number}}: wrong",
       "orderHint": "Use the arrows to put the entries in the right order.",
-      "moveUp": "Move „{{text}}“ up",
-      "moveDown": "Move „{{text}}“ down",
-      "moved": "„{{text}}“ is now at position {{position}} of {{total}}",
+      "moveUp": "Move “{{text}}” up",
+      "moveDown": "Move “{{text}}” down",
+      "moved": "“{{text}}” is now at position {{position}} of {{total}}",
       "optionFeedback": "Feedback on your choice",
-      "optionLine": "„{{option}}“: {{text}}",
+      "optionLine": "“{{option}}”: {{text}}",
       "partlyRight": "Of your answers, these are right: {{options}}.",
       "partlyWrong": "These are not right: {{options}}.",
       "partlyMissing": "Everything you picked is right, but an answer is still missing."
@@ -1099,7 +1099,7 @@
   },
   "flashcards": {
     "title": "Flashcards",
-    "lead": "Study your decks with spaced repetition. You create, import and edit decks on the website under “Inhalte → Lernkarten”.",
+    "lead": "Study your decks with spaced repetition. You create, import and edit decks on the website under “Content → Flashcards”.",
     "loading": "Loading your decks …",
     "listLabel": "Your Decks",
     "emptyTitle": "No Decks Yet",
@@ -1239,7 +1239,7 @@
     "cleanupHint": "Removes filler words, adds punctuation and formats lists. Only the text is sent; this costs credits.",
     "cleanupUnavailable": "Not available on your instance yet.",
     "cleanupButton": "Key for “Dictate + Tidy”",
-    "cleanupButtonHint": "Optional: with this second key a dictation is always tidied, even when “Tidy text” is off. Only the text is sent.",
+    "cleanupButtonHint": "Optional: with this second key a dictation is always tidied, even when “Tidy Text” is off. Only the text is sent.",
     "cleanupCapture": "Set Tidy Key",
     "cleanupButtonNone": "No key",
     "cleanupButtonRemove": "Remove Key",
@@ -1372,7 +1372,7 @@
   },
   "editor": {
     "scratch": "Notepad",
-    "scratchPlaceholder": "Write or paste a text here. Select a passage and open „AI help“ to rework it.",
+    "scratchPlaceholder": "Write or paste a text here. Select a passage and open “AI Help” to rework it.",
     "defaultName": "Notes",
     "tabsLabel": "Open documents",
     "toolbarLabel": "Document",
@@ -1395,7 +1395,7 @@
     "source": {
       "scratch": "Notepad: stays only in the app until you save it.",
       "local": "File on This PC",
-      "platform": "Folder „{{folder}}“ on the platform · {{path}}"
+      "platform": "Folder “{{folder}}” on the platform · {{path}}"
     },
     "status": {
       "saved": "Saved",
@@ -1416,7 +1416,7 @@
     },
     "closeConfirm": {
       "title": "Unsaved Changes",
-      "text": "„{{title}}“ has changes that are not saved yet. Close without saving?",
+      "text": "“{{title}}” has changes that are not saved yet. Close without saving?",
       "confirm": "Close Without Saving"
     },
     "unsaved": {
@@ -1454,7 +1454,7 @@
       "more": "Load More",
       "empty": "This folder is empty.",
       "fileName": "File Name",
-      "fileNameHint": "Use „/“ to put the file in a subfolder, e.g. „Drafts/Plan.md“.",
+      "fileNameHint": "Use “/” to put the file in a subfolder, e.g. “Drafts/Plan.md”.",
       "back": "Back",
       "save": "Save",
       "cancel": "Cancel"
@@ -1465,7 +1465,7 @@
       "close": "Close AI Help",
       "targetSelection_one": "For the selected text ({{chars}} character)",
       "targetSelection_other": "For the selected text ({{chars}} characters)",
-      "targetCaret": "Nothing selected: „Continue writing“ continues the text at the caret. Select a passage for the other tasks.",
+      "targetCaret": "Nothing selected: “Continue writing” continues the text at the caret. Select a passage for the other tasks.",
       "targetNone": "Select a passage to have it reworked.",
       "targetTooLong": "The selection is too long. Select at most {{max}} characters.",
       "tasksLegend": "Task",
@@ -1487,7 +1487,7 @@
       "stop": "Stop",
       "nothing": "There is no text for the model to work with.",
       "changed": "The text has changed at this point. The suggestion no longer fits; you can copy it.",
-      "duplicate": "This request was just made. Choose „New suggestion“ for a different version.",
+      "duplicate": "This request was just made. Choose “New Suggestion” for a different version.",
       "whatIsSent": "The selected text is sent with a little of its surroundings.",
       "more": "More: {{name}}"
     }

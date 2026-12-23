@@ -42,6 +42,11 @@ describe("locales", () => {
     expect(JSON.stringify(en)).not.toMatch(/instructor/i);
   });
 
+  it("English uses its own quotation marks", () => {
+    // Escaped quotes are straight ones inside a string.
+    expect(JSON.stringify(en)).not.toMatch(/„|\\"/);
+  });
+
   it.each(["de", "en"] as const)("%s words a count of one in the singular", async (locale) => {
     const t = await i18next.createInstance().init({ resources, lng: locale });
     const one = [
