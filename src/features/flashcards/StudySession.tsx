@@ -389,8 +389,12 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
   const shownAt = useRef(Date.now());
   const cardRef = useRef<HTMLElement>(null);
   const ratingsRef = useRef<HTMLFieldSetElement>(null);
+  /** A rating is on its way: known at once, before `rate.isPending` is rendered. */
+  const sending = useRef(false);
 
-  const item = items[index];
+  // No card is on screen while the next ones load or failed to: the last
+  // batch, still in `items`, must not take a key then.
+  const item = session.isSuccess && !session.isFetching ? items[index] : undefined;
   const itemDeckId = item?.deck_id ?? deckId ?? "";
 
   const reveal = useCallback(() => {
@@ -399,7 +403,8 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
 
   const submit = useCallback(
     (rating: FlashcardRatingValue) => {
-      if (item === undefined || rate.isPending) return;
+      if (item === undefined || rate.isPending || sending.current) return;
+      sending.current = true;
       const advance = () => {
         setRevealed(false);
         shownAt.current = Date.now();
@@ -420,6 +425,9 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
             if (!isRatingAlreadyRecorded(error)) return;
             rate.reset();
             advance();
+          },
+          onSettled: () => {
+            sending.current = false;
           },
         },
       );
@@ -525,7 +533,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
               })}
         </Text>
       )}
-      {item === undefined || session.isFetching ? (
+      {item === undefined ? (
         session.isFetching ? (
           <Spinner label={t("flashcards.sessionLoading")} />
         ) : (

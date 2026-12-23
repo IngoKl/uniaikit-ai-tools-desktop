@@ -468,6 +468,10 @@ and edited on the web.
   person's own rating (`rateFlashcard`, 1–4, with an `Idempotency-Key`) and
   asks for the next batch when this one is done. Nothing is queued or kept
   offline: a rating that fails stays on screen with the server's reason.
+- **A card on screen is rated once.** An attempt at a card keeps its key
+  until the platform has answered it, so pressing again after a lost answer
+  counts once. While a rating is on its way, and while the next batch loads
+  or failed to, the keys rate nothing.
 - **Counts follow each rating.** The rating's answer carries the deck's
   counts (`FlashcardRated.counts`); they replace the session's counts and
   the deck's in the list at once, without refetching the batch (that would

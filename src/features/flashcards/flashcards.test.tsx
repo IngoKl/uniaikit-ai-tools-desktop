@@ -1,9 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientConfig } from "@/mocks/fixtures";
-import { MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
+import { MOCK_COURSE_DECK_ID, MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { mediaName, shiftCounts } from "./flashcards";
@@ -18,6 +18,7 @@ afterEach(() => {
 afterAll(() => mockServer.close());
 
 const DECK_URL = `${MOCK_PLATFORM_URL}/api/v1/flashcards/decks/${MOCK_DECK_ID}`;
+const COURSE_DECK_URL = `${MOCK_PLATFORM_URL}/api/v1/flashcards/decks/${MOCK_COURSE_DECK_ID}`;
 
 function studyDeck() {
   return renderApp({ path: `/karteikarten?deck=${MOCK_DECK_ID}` });
@@ -249,6 +250,72 @@ describe("Lernkarten", () => {
     expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toBeVisible();
     expect(screen.getByText("Mitochondrien")).toBeVisible();
     expect(new Set(keys).size).toBe(1);
+  });
+
+  it("counts two keys pressed at once as one rating", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    await studyDeck();
+    await screen.findByText("Mitochondrien");
+    await user.keyboard(" ");
+    // Both arrive before the view could show that the first is on its way.
+    fireEvent.keyDown(document.body, { key: "3" });
+    fireEvent.keyDown(document.body, { key: "4" });
+
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    expect(ratings).toEqual([expect.objectContaining({ key: "c-mito", rating: 3 })]);
+  });
+
+  /** Studies the deck of one card; `reload` answers for what comes after it. */
+  async function studyLastCard(reload: () => Promise<Response | undefined>) {
+    let asked = 0;
+    mockServer.use(
+      http.get(`${COURSE_DECK_URL}/session/`, () => {
+        asked += 1;
+        return asked === 2 ? reload() : undefined;
+      }),
+    );
+    await renderApp({ path: `/karteikarten?deck=${MOCK_COURSE_DECK_ID}` });
+    await screen.findByText("Was ist der Median?");
+  }
+
+  it("takes no rating while the next cards load", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    let arrive = () => {};
+    const waiting = new Promise<undefined>((resolve) => {
+      arrive = () => resolve(undefined);
+    });
+    await studyLastCard(() => waiting);
+    await user.keyboard(" ");
+    await user.keyboard("4");
+    expect(await screen.findByText("Die Karten werden geladen …")).toBeVisible();
+
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    arrive();
+    expect(await screen.findByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
+    expect(ratings).toEqual([expect.objectContaining({ key: "s-median", rating: 4 })]);
+  });
+
+  it("takes no rating after the next cards failed to load", async () => {
+    const user = userEvent.setup();
+    const ratings = recordRatings();
+    await studyLastCard(async () =>
+      HttpResponse.json(
+        { success: false, error: "server_error", detail: "Gerade geht es nicht." },
+        { status: 503 },
+      ),
+    );
+    await user.keyboard(" ");
+    await user.keyboard("4");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Gerade geht es nicht.");
+
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    await user.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    expect(await screen.findByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
+    expect(ratings).toEqual([expect.objectContaining({ key: "s-median", rating: 4 })]);
   });
 
   it("moves on when the platform already holds the card's rating", async () => {
