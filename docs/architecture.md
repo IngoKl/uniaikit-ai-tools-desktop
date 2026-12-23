@@ -93,7 +93,7 @@ store, so an institution's own CA or TLS inspection works as in the browser.
 ## Local Data
 
 Small values that survive a restart (settings, Nib's transcript, timer
-state) live in one store in the core (`store.rs`):
+state, answers not handed in yet) live in one store in the core (`store.rs`):
 `%LOCALAPPDATA%\de.uniaikit.desktop\<instance>\store\<account>\<key>.json`.
 
 - Keys are `namespace.name`. The web view may only use `settings.*`,
@@ -103,6 +103,11 @@ state) live in one store in the core (`store.rs`):
   account).
 - Everything is **wiped on sign-out and on instance switch**, and so is the
   web view's own profile (cookies, storage, cache; `webview_profile.rs`).
+- **Drafts** (`ui.drafts`, `app/drafts.tsx`) are what the person typed or
+  picked and has not handed in: the answers to a course's essay and
+  questions, the answer to a flashcard, the key points of a finished
+  Lerneinheit. They stay when the person leaves the view or closes the app;
+  handing in removes a draft.
 - Never stored here: tokens, file contents, anything the platform already
   keeps (messages, runs, chats).
 - Exceptions outside the store: speech models (shared, public data),
@@ -471,7 +476,8 @@ and edited on the web.
 - **A card on screen is rated once.** An attempt at a card keeps its key
   until the platform has answered it, so pressing again after a lost answer
   counts once. While a rating is on its way, and while the next batch loads
-  or failed to, the keys rate nothing.
+  or failed to, the keys rate nothing. An answer typed to the card is a
+  [draft](#local-data) until the card is rated.
 - **Counts follow each rating.** The rating's answer carries the deck's
   counts (`FlashcardRated.counts`); they replace the session's counts and
   the deck's in the list at once, without refetching the batch (that would
@@ -513,6 +519,12 @@ person; they are made and edited on the web.
   `useCourseStep` reads it once per opening (no refetch on focus, dropped
   on close). `409 course_step_pending` (with `pending`, `failed`, `waiting`)
   marks the blocks that held „Weiter“ back.
+- **An answer is a draft until it is handed in** (`useBlockAnswer`,
+  [Local Data](#local-data)): what is typed or picked in a quiz or an essay
+  is still there when the person comes back to the step. The verdict is read
+  from the step's data, so an answer handed in just before leaving shows as
+  being graded, then graded, and is not offered a second time. A block that
+  rests keeps no draft; a reset or a retake removes the course's.
 - **Block `data` is typed per kind** (`CourseBlock` is a `oneOf` of text,
   image, video, callout, quiz, choice, essay and flashcards, plus the open
   `CourseOtherBlock`; a quiz's `data` one per subtype plus

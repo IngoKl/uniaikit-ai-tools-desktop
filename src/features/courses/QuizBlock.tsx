@@ -41,7 +41,7 @@ import {
   storedQuizAnswer,
   type VerdictView,
 } from "./courseBlocks";
-import { useAnswerBlock } from "./courses";
+import { useBlockAnswer } from "./courses";
 import { VerdictPanel } from "./VerdictPanel";
 
 const useStyles = makeStyles({
@@ -116,31 +116,17 @@ function Quiz({
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const promptId = useId();
-  const answer = useAnswerBlock(courseId, stepId);
   const stored = block.state ?? null;
-  const [value, setValue] = useState<CourseAnswer | undefined>(() =>
-    stored === null ? undefined : storedQuizAnswer(model, stored.answer),
-  );
-  const [verdict, setVerdict] = useState<VerdictView | null>(() =>
-    stored === null ? null : readVerdict(stored.verdict),
-  );
+  const verdict = stored === null ? null : readVerdict(stored.verdict);
   // Another try is the platform's to allow; once right or out of attempts the answer rests.
   const done =
     reviewing || (verdict !== null && (verdict.correct === true || verdict.attemptsLeft === 0));
-  const change = (next: CourseAnswer) => {
-    setValue(next);
-  };
+  const answer = useBlockAnswer(courseId, stepId, block, done);
+  const { change, handIn, grading } = answer;
+  const value = storedQuizAnswer(model, answer.value);
   const submit = () => {
     if (value === undefined || !hasAnswer(model, value)) return;
-    answer.mutate(
-      { blockId: block.id, answer: value },
-      {
-        onSuccess: (result) => {
-          setVerdict(readVerdict(result));
-          onAnswered(block.id);
-        },
-      },
-    );
+    handIn.mutate(value, { onSuccess: () => onAnswered(block.id) });
   };
   return (
     <BlockFrame block={block} mark={mark}>
@@ -161,19 +147,19 @@ function Quiz({
         {!done && (
           <Button
             appearance="primary"
-            disabledFocusable={answer.isPending || !hasAnswer(model, value)}
+            disabledFocusable={grading || !hasAnswer(model, value)}
             onClick={submit}
           >
-            {answer.isPending
+            {grading
               ? t("courses.quiz.checking")
               : verdict === null
                 ? t("courses.quiz.check")
                 : t("courses.quiz.checkAgain")}
           </Button>
         )}
-        {answer.isPending && <Spinner size="tiny" aria-hidden />}
+        {grading && <Spinner size="tiny" aria-hidden />}
       </div>
-      {answer.isError && <ErrorState error={answer.error} />}
+      {handIn.isError && <ErrorState error={handIn.error} />}
       <div role="status" aria-live="polite" className={styles.verdicts}>
         {verdict !== null && (
           <>

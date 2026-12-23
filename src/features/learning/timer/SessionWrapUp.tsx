@@ -2,7 +2,8 @@
  * The end of a Lerneinheit: the learner notes their key points and keeps
  * it under „Lerneinheiten“ (optionally in the learning journal too), or
  * discards it. The POST is injected (`onLog`), so the card does not know
- * the route; nothing is sent until the learner presses a button.
+ * the route; nothing is sent until the learner presses a button. What they
+ * typed is kept as drafts until then (`app/drafts.tsx`).
  */
 import {
   Body1,
@@ -17,6 +18,7 @@ import {
 } from "@fluentui/react-components";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDraft, useDrafts } from "@/app/drafts";
 import { errorMessage } from "@/lib/errorMessage";
 import type { LearningTimer } from "@/platform/bridge";
 import { type SessionLogEntry, sessionLogEntry } from "./timerTurn";
@@ -40,11 +42,19 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
   const { t } = useTranslation();
   const styles = useStyles();
   const titleId = useId();
-  const [note, setNote] = useState("");
-  const [journal, setJournal] = useState(false);
+  const drafts = useDrafts();
+  const [noteDraft, setNote] = useDraft(`session/${timer.startedAtMs}/note`);
+  const [journalDraft, setJournal] = useDraft(`session/${timer.startedAtMs}/journal`);
+  const note = typeof noteDraft === "string" ? noteDraft : "";
+  const journal = journalDraft === true;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const entry = sessionLogEntry(timer, note, journal);
+
+  const close = async () => {
+    await onClose();
+    drafts.forget("session/");
+  };
 
   const keep = async () => {
     setBusy(true);
@@ -57,7 +67,7 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
       setBusy(false);
       return;
     }
-    await onClose();
+    await close();
   };
 
   return (
@@ -88,7 +98,7 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
         <Button appearance="primary" disabled={busy} onClick={() => void keep()}>
           {t("learningTimer.wrapUp.save")}
         </Button>
-        <Button disabled={busy} onClick={() => void onClose()}>
+        <Button disabled={busy} onClick={() => void close()}>
           {t("learningTimer.wrapUp.discard")}
         </Button>
       </div>

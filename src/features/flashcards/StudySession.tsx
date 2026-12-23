@@ -39,12 +39,14 @@ import type {
   FlashcardSide,
 } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
+import { useDraft } from "@/app/drafts";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageHeader } from "@/components/PageHeader";
 import { useSurfaceStyles } from "@/components/Surface";
 import {
   ASSIST_MODES,
+  cardDraft,
   type FlashcardSideName,
   isRatingAlreadyRecorded,
   RATINGS,
@@ -261,7 +263,8 @@ function AssistPanel({
   const styles = useStyles();
   const { t } = useTranslation();
   const assist = useAssistFlashcard();
-  const [answer, setAnswer] = useState("");
+  const [draft, setDraft] = useDraft(cardDraft(deckId, item.key));
+  const answer = typeof draft === "string" ? draft : "";
 
   const ask = (mode: FlashcardAssistMode) => {
     assist.mutate({
@@ -287,7 +290,7 @@ function AssistPanel({
             <Textarea
               value={answer}
               resize="vertical"
-              onChange={(_, data) => setAnswer(data.value)}
+              onChange={(_, data) => setDraft(data.value)}
             />
           </Field>
           <span className={styles.row}>

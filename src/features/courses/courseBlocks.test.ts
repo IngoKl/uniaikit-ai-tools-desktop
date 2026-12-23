@@ -188,6 +188,17 @@ describe("storedQuizAnswer", () => {
     expect(storedQuizAnswer(gaps, stored({ "g-1": "x" }))).toEqual({ "g-1": "x" });
     expect(storedQuizAnswer(gaps, stored("x"))).toBeUndefined();
   });
+
+  it("takes no answer that names what the quiz does not have", () => {
+    expect(storedQuizAnswer(must(parseQuiz(single)), "gone")).toBeUndefined();
+    expect(storedQuizAnswer(must(parseQuiz(multiple)), ["a", "gone"])).toBeUndefined();
+    expect(storedQuizAnswer(must(parseQuiz(cloze)), { "g-9": "x" })).toBeUndefined();
+    const order = must(parseQuiz(ordering));
+    expect(storedQuizAnswer(order, ["b", "a"])).toEqual(["b", "a"]);
+    // An order without every item could never be completed.
+    expect(storedQuizAnswer(order, ["b"])).toBeUndefined();
+    expect(storedQuizAnswer(order, ["b", "gone"])).toBeUndefined();
+  });
 });
 
 describe("calloutTone", () => {

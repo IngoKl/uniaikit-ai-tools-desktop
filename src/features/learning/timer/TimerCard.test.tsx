@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 import type { i18n } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DraftsProvider } from "@/app/drafts";
 import { createI18n } from "@/i18n";
-import type { TimerBridge } from "@/platform/bridge";
+import { STORE_KEYS, type TimerBridge } from "@/platform/bridge";
+import { createBrowserStore } from "@/platform/browserLocal";
 import { createFakeTimer } from "@/platform/fakeTimer";
 import { TimerCard } from "./TimerCard";
 import type { SessionLogEntry } from "./timerTurn";
@@ -42,17 +44,30 @@ function Card({
   return <TimerCard controls={controls} minuteChoices={[15, 25, 45]} onLog={onLog} />;
 }
 
+/** The drafts kept on this PC. */
+const store = createBrowserStore(window.sessionStorage);
+const kept = () => store.get(STORE_KEYS.drafts);
+
 function renderCard(bridge: TimerBridge = fakeTimer()) {
   const onLog = vi.fn<(entry: SessionLogEntry) => Promise<void>>().mockResolvedValue();
   const user = userEvent.setup({ delay: null });
-  render(
+  const { unmount } = render(
     <I18nextProvider i18n={i18nInstance}>
       <FluentProvider theme={webLightTheme}>
-        <Card bridge={bridge} onLog={onLog} />
+        <DraftsProvider store={store}>
+          <Card bridge={bridge} onLog={onLog} />
+        </DraftsProvider>
       </FluentProvider>
     </I18nextProvider>,
   );
-  return { bridge, onLog, user };
+  return { bridge, onLog, user, unmount };
+}
+
+/** A Lerneinheit that just ended, with the wrap-up open. */
+async function finishSession(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Lerneinheit starten" }));
+  advance(25 * MIN);
+  await screen.findByRole("heading", { name: "Lerneinheit vorbei" });
 }
 
 /** Moves the clock and runs the ticks that are due. */
@@ -76,6 +91,7 @@ describe("TimerCard", () => {
   beforeEach(() => {
     now = T0;
     pending = null;
+    window.sessionStorage.clear();
   });
 
   it("starts with the chosen minutes and says so once", async () => {
@@ -150,6 +166,42 @@ describe("TimerCard", () => {
     );
     await user.click(screen.getByRole("button", { name: "Verwerfen" }));
     expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
+  });
+
+  it("keeps the key points while the person is elsewhere, until they are logged", async () => {
+    const bridge = fakeTimer();
+    const first = renderCard(bridge);
+    await finishSession(first.user);
+    await first.user.type(screen.getByRole("textbox", { name: "Kernpunkte" }), "Kettenregel");
+    await first.user.click(
+      screen.getByRole("checkbox", { name: "Auch ins Lerntagebuch schreiben" }),
+    );
+    await waitFor(async () =>
+      expect(await kept()).toEqual({
+        [`session/${T0}/note`]: "Kettenregel",
+        [`session/${T0}/journal`]: true,
+      }),
+    );
+    first.unmount();
+
+    const { user, onLog } = renderCard(bridge);
+    const note = await screen.findByRole("textbox", { name: "Kernpunkte" });
+    await waitFor(() => expect(note).toHaveValue("Kettenregel"));
+    await user.click(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    expect(onLog).toHaveBeenCalledWith(
+      expect.objectContaining({ note: "Kettenregel", journal: true }),
+    );
+    await waitFor(async () => expect(await kept()).toBeNull());
+  });
+
+  it("drops the key points with a discarded Lerneinheit", async () => {
+    const { user } = renderCard();
+    await finishSession(user);
+    await user.type(screen.getByRole("textbox", { name: "Kernpunkte" }), "Doch nicht");
+    await waitFor(async () => expect(await kept()).not.toBeNull());
+    await user.click(screen.getByRole("button", { name: "Verwerfen" }));
+    expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
+    await waitFor(async () => expect(await kept()).toBeNull());
   });
 
   it("follows changes made elsewhere (tray, page moves)", async () => {

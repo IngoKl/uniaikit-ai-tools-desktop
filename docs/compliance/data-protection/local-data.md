@@ -36,13 +36,20 @@ conversation text; its messages are dropped after 30 days (the core prunes the s
 transcript every 24 hours, and the Nib view prunes it when it reads and writes
 it; `src-tauri/src/retention.rs`) and the size cap applies as well.
 
+The store also keeps what the person typed or picked and has not handed in yet
+(`ui.drafts`, `src/app/drafts.tsx`): the answers to a course's essay and
+questions, the answer to a flashcard, the key points of a finished Lerneinheit.
+Handing in removes such a draft from the PC, and so does discarding the
+Lerneinheit or starting the course again. The others stay until sign-out; they
+have no age limit.
+
 ## What Is Only in Memory
 
 Frames and the control names Nibdive sends, dictation and Nibdive-voice audio,
-typed text, the access token, Nibdive's task history and the clipboard's
-previous text during a paste. Nib's desktop window also reads how long the
-cursor has been still, in memory, to animate Nib; it is not sent or kept. None
-of it is written to disk or to a log.
+the text Nibdive types, the access token, Nibdive's task history and the
+clipboard's previous text during a paste. Nib's desktop window also reads how
+long the cursor has been still, in memory, to animate Nib; it is not sent or
+kept. None of it is written to disk or to a log.
 
 ## Logs
 

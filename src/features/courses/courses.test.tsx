@@ -12,6 +12,7 @@ import {
 } from "@/mocks/courses";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_COURSE_DECK_ID } from "@/mocks/flashcards";
+import { STORE_KEYS } from "@/platform/bridge";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 
@@ -718,6 +719,152 @@ describe("Kurse: choosing a way and the essay", () => {
     await user.click(screen.getByRole("button", { name: "Weiter" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("noch nicht fertig");
     expect(within(question).getByText("Noch nicht bestanden", { selector: "span" })).toBeVisible();
+  });
+});
+
+describe("Kurse: answers not handed in yet", () => {
+  const DRAFT = `course/${MOCK_COURSE_ID}/s-essay/b-essay`;
+  const essayField = () => screen.findByRole("textbox", { name: "Deine Antwort" });
+
+  /** Goes to the course page and opens the step again from its outline. */
+  async function leaveAndReturn(user: ReturnType<typeof userEvent.setup>, step: string) {
+    await user.click(screen.getByRole("button", { name: "Zurück zum Kurs" }));
+    await heading("Wissenschaftliches Arbeiten");
+    await user.click(await screen.findByRole("button", { name: new RegExp(step) }));
+    await heading(step);
+  }
+
+  it("keeps a typed essay when the person leaves the step", async () => {
+    const user = userEvent.setup();
+    await atStep("s-essay", ["s-start"]);
+    await user.type(await essayField(), "Ich nutze");
+    await leaveAndReturn(user, "Schreibe eine Reflexion");
+    expect(await essayField()).toHaveValue("Ich nutze");
+    // The text goes on where it stopped.
+    await user.type(await essayField(), " ein Programm");
+    expect(await essayField()).toHaveValue("Ich nutze ein Programm");
+  });
+
+  it("keeps the typed and picked answers of a step's questions", async () => {
+    const user = userEvent.setup();
+    await atStep("s-cloze", ["s-start", "s-quiz"]);
+    await heading("Lücken füllen und ordnen");
+    await user.type(screen.getByRole("textbox", { name: /Wie heißt die Kurzform/ }), "et a");
+    await user.type(screen.getByRole("textbox", { name: "Lücke 1" }), "Abstr");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Lücke 2" }), "Einleitung");
+    await user.click(screen.getByRole("button", { name: "„Fragestellung klären“ nach oben" }));
+
+    await leaveAndReturn(user, "Lücken füllen und ordnen");
+    expect(screen.getByRole("textbox", { name: /Wie heißt die Kurzform/ })).toHaveValue("et a");
+    expect(screen.getByRole("textbox", { name: "Lücke 1" })).toHaveValue("Abstr");
+    expect(screen.getByRole("combobox", { name: "Lücke 2" })).toHaveValue("Einleitung");
+    const order = screen.getByRole("list", { name: /Bringe die Schritte/ });
+    expect(within(order).getAllByRole("listitem")[0]).toHaveTextContent("Fragestellung klären");
+  });
+
+  it("removes the kept text once it was handed in, also when the person left during the grading", async () => {
+    const user = userEvent.setup();
+    const { services } = await atStep("s-essay", ["s-start"]);
+    const kept = () => services.bridge.store.get(STORE_KEYS.drafts);
+    let grade = () => {};
+    const graded = new Promise<void>((resolve) => {
+      grade = resolve;
+    });
+    // Answers nothing itself: the mock platform's own handler does, once the model is done.
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, () => graded),
+    );
+    const text = "Ich nutze ein Programm zur Literaturverwaltung.";
+    await user.type(await essayField(), text);
+    await waitFor(async () => expect(await kept()).toEqual({ [DRAFT]: text }));
+    await user.click(screen.getByRole("button", { name: "Antwort abgeben" }));
+    await screen.findByRole("button", { name: "Wird bewertet …" });
+    await user.click(screen.getByRole("button", { name: "Zurück zum Kurs" }));
+    await heading("Wissenschaftliches Arbeiten");
+    grade();
+    await waitFor(async () => expect(await kept()).toBeNull());
+
+    // What was handed in comes back from the platform.
+    await user.click(await screen.findByRole("button", { name: /Schreibe eine Reflexion/ }));
+    expect(await essayField()).toHaveValue(text);
+    expect(await essayField()).toHaveAttribute("readonly");
+  });
+
+  it("shows an answer that is still being graded when the person comes back", async () => {
+    const user = userEvent.setup();
+    const bodies = recordBodies("/answer/");
+    let grade = () => {};
+    const graded = new Promise<void>((resolve) => {
+      grade = resolve;
+    });
+    await atStep("s-essay", ["s-start"]);
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, () => graded),
+    );
+    await user.type(await essayField(), "Eins zwei drei vier fünf");
+    await user.click(screen.getByRole("button", { name: "Antwort abgeben" }));
+    await leaveAndReturn(user, "Schreibe eine Reflexion");
+    // Not offered a second time while the first is on its way.
+    expect(await screen.findByRole("button", { name: "Wird bewertet …" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(await essayField()).toHaveValue("Eins zwei drei vier fünf");
+    grade();
+    expect(await screen.findByText("Bestanden.")).toBeVisible();
+    expect(await essayField()).toHaveValue("Eins zwei drei vier fünf");
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("keeps the text when it could not be handed in", async () => {
+    const user = userEvent.setup();
+    await atStep("s-essay", ["s-start"]);
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, () =>
+        HttpResponse.json(
+          { success: false, error: "course_essay_failed", detail: "Gerade nicht möglich." },
+          { status: 502 },
+        ),
+      ),
+    );
+    await user.type(await essayField(), "Eins zwei drei vier fünf");
+    await user.click(screen.getByRole("button", { name: "Antwort abgeben" }));
+    await screen.findByText("Gerade nicht möglich.");
+    await leaveAndReturn(user, "Schreibe eine Reflexion");
+    expect(await essayField()).toHaveValue("Eins zwei drei vier fünf");
+  });
+
+  it("removes what was typed when the person signs out", async () => {
+    const user = userEvent.setup();
+    const { services } = await atStep("s-essay", ["s-start"]);
+    const kept = () => services.bridge.store.get(STORE_KEYS.drafts);
+    await user.type(await essayField(), "Nur für mich");
+    await waitFor(async () => expect(await kept()).toEqual({ [DRAFT]: "Nur für mich" }));
+    await user.click(screen.getByRole("button", { name: /Ingo/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
+    await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+    expect(await essayField()).toHaveValue("");
+    expect(await kept()).toBeNull();
+  });
+
+  it("begins the course again without the texts of the last run", async () => {
+    const user = userEvent.setup();
+    const { router } = await atStep("s-essay", ["s-start"]);
+    await user.type(await essayField(), "Aus dem alten Durchgang");
+    await user.click(screen.getByRole("button", { name: "Zurück zum Kurs" }));
+    await user.click(await screen.findByRole("button", { name: "Von vorn beginnen" }));
+    // The panel and the dialog are still opening: a plain click does not wait for them.
+    fireEvent.click(await screen.findByRole("button", { name: "Fortschritt zurücksetzen …" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Fortschritt zurücksetzen" });
+    fireEvent.click(within(dialog).getByText("Fortschritt zurücksetzen", { selector: "button" }));
+    await screen.findByText("0 von 6 Schritten gesehen");
+    // The new run gets as far as the essay.
+    seedCourseRun(MOCK_COURSE_ID, "s-essay", ["s-start"]);
+    await router.navigate({
+      to: "/kurse/$courseId/$stepId",
+      params: { courseId: MOCK_COURSE_ID, stepId: "s-essay" },
+    });
+    expect(await essayField()).toHaveValue("");
   });
 });
 

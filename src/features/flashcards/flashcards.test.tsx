@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_COURSE_DECK_ID, MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
+import { STORE_KEYS } from "@/platform/bridge";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { mediaName, shiftCounts } from "./flashcards";
@@ -368,6 +369,26 @@ describe("Lernkarten", () => {
     await user.type(box, "ATP 1");
     expect(box).toHaveValue("ATP 1");
     expect(screen.queryByRole("group", { name: "Wie gut wusstest du es?" })).toBeNull();
+  });
+
+  it("keeps a typed answer when the person leaves the card, until it is rated", async () => {
+    const user = userEvent.setup();
+    const { services } = await studyDeck();
+    const kept = () => services.bridge.store.get(STORE_KEYS.drafts);
+    const box = () => screen.findByRole("textbox", { name: "Deine Antwort (optional)" });
+    await user.type(await box(), "Energie");
+    await user.click(screen.getByRole("button", { name: "Zurück zu den Stapeln" }));
+    await user.click(await screen.findByRole("button", { name: "Lernen: Zellbiologie" }));
+    expect(await box()).toHaveValue("Energie");
+    await waitFor(async () =>
+      expect(await kept()).toEqual({ [`card/${MOCK_DECK_ID}/c-mito`]: "Energie" }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Antwort zeigen" }));
+    await user.click(screen.getByRole("button", { name: /Gut/ }));
+    expect(await screen.findByText("Wo findet die Proteinbiosynthese statt?")).toBeVisible();
+    expect(await box()).toHaveValue("");
+    await waitFor(async () => expect(await kept()).toBeNull());
   });
 
   it("asks the model to check a typed answer before the back is shown", async () => {

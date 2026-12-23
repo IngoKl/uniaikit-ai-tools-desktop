@@ -144,10 +144,16 @@ export function hasAnswer(model: QuizModel, answer: CourseAnswer | undefined): b
   }
 }
 
+/** Whether every id is one of the entries'. */
+function areKnown(entries: readonly { id: string }[], ids: readonly string[]): boolean {
+  return ids.every((id) => entries.some((entry) => entry.id === id));
+}
+
 /**
- * The stored answer, when it has the shape this quiz sends (`CourseAnswer`
- * is the union of every kind's; the subtype says which holds); else nothing
- * is prefilled.
+ * The stored answer (the platform's or a draft on this PC), when it fits this
+ * quiz: it has the shape the subtype sends (`CourseAnswer` is the union of
+ * every kind's) and names only options, items and gaps the quiz has; a newer
+ * version of the course may have others. Else nothing is prefilled.
  */
 export function storedQuizAnswer(
   model: QuizModel,
@@ -156,15 +162,27 @@ export function storedQuizAnswer(
   if (stored === null || stored === undefined) return undefined;
   switch (model.subtype) {
     case "single":
+      return typeof stored === "string" && areKnown(model.options, [stored]) ? stored : undefined;
     case "text_entry":
       return typeof stored === "string" ? stored : undefined;
     case "multiple":
+      return Array.isArray(stored) && areKnown(model.options, stored) ? stored : undefined;
     case "ordering":
-      return Array.isArray(stored) ? stored : undefined;
+      return Array.isArray(stored) &&
+        stored.length === model.items.length &&
+        areKnown(model.items, stored)
+        ? stored
+        : undefined;
     case "true_false":
       return typeof stored === "boolean" ? stored : undefined;
-    case "cloze":
-      return typeof stored === "object" && !Array.isArray(stored) ? stored : undefined;
+    case "cloze": {
+      const gaps = model.parts.filter((part) => part.kind === "gap");
+      return typeof stored === "object" &&
+        !Array.isArray(stored) &&
+        areKnown(gaps, Object.keys(stored))
+        ? stored
+        : undefined;
+    }
   }
 }
 

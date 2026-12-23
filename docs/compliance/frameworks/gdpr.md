@@ -22,8 +22,8 @@ reads, keeps and sends from the PC.
   transcription. Source: [Operator Settings](../operator-privacy-notice/settings.md),
   `src-tauri/src/screen_agent/`, `src/features/telemetry/telemetry.ts`.
 - **Memory only for the most sensitive data.** Screenshots, control names,
-  dictation audio, typed text and Nibdive's task history are not written to disk
-  or a log. Source: [Local Data](../data-protection/local-data.md),
+  dictation audio, the text Nibdive types and its task history are not written to
+  disk or a log. Source: [Local Data](../data-protection/local-data.md),
   `src-tauri/src/screen_agent/capture.rs`.
 - **Information at the point of use (Art. 12 to 14).** Nibdive's first-use
   notice, which names the approved model and its provider

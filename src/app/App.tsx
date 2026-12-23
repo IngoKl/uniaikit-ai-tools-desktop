@@ -11,6 +11,7 @@ import { InstanceView } from "@/features/instance/InstanceView";
 import type { PlatformBridge } from "@/platform";
 import { useAtmosphereStyles } from "./atmosphere";
 import { primaryFromConfig } from "./brand";
+import { DraftsProvider } from "./drafts";
 import type { AppRouter } from "./router";
 import { type Services, ServicesProvider } from "./services";
 import { createThemes, useThemeMode } from "./theme";
@@ -29,7 +30,9 @@ export function App({ services, queryClient, router }: AppProps) {
         <ServicesProvider services={services}>
           <ThemeRoot>
             <AuthGate>
-              <RouterProvider router={router} />
+              <DraftsProvider store={services.bridge.store}>
+                <RouterProvider router={router} />
+              </DraftsProvider>
             </AuthGate>
           </ThemeRoot>
         </ServicesProvider>

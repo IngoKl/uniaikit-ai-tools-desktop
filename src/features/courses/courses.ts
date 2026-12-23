@@ -6,7 +6,7 @@
  * video (`getCourseMedia`). The app takes courses and never authors one; the
  * platform decides what is shown, which step is open and every grade.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { unwrap } from "@/api/client";
@@ -15,10 +15,13 @@ import type {
   CourseAdvance,
   CourseAnswer,
   CourseDetail,
+  CourseEssayBlock,
   CourseLearners,
+  CourseQuizBlock,
   CourseStep,
   CourseVerdict,
 } from "@/api/types";
+import { useDraft, useDrafts } from "@/app/drafts";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { assetIdFromUrl } from "./courseBlocks";
@@ -65,10 +68,14 @@ export function isCoursesDisabled(error: unknown): boolean {
   return isApiError(error) && error.code === "courses_disabled";
 }
 
+/** Where the answers typed in a course are kept until they are handed in (`app/drafts.tsx`). */
+const courseDrafts = (courseId: string) => `course/${courseId}/`;
+
 /** Beginning the course, resuming the run or (`retake`) starting a finished one again. */
 export function useStartCourse(courseId: string) {
   const { api } = useServices();
   const queryClient = useQueryClient();
+  const drafts = useDrafts();
   return useMutation({
     mutationFn: (retake: boolean): Promise<CourseDetail> =>
       unwrap(
@@ -77,7 +84,8 @@ export function useStartCourse(courseId: string) {
           body: retake ? { retake: true } : {},
         }),
       ),
-    onSuccess: (course) => {
+    onSuccess: (course, retake) => {
+      if (retake) drafts.forget(courseDrafts(courseId));
       queryClient.setQueryData(queryKeys.course(courseId), course);
       void queryClient.invalidateQueries({ queryKey: queryKeys.courseList });
     },
@@ -137,17 +145,32 @@ export function useCourseStep(courseId: string, stepId: string) {
   });
 }
 
-export interface AnswerInput {
-  blockId: string;
-  answer: CourseAnswer;
-}
-
-/** Handing in an answer; the server grades and answers with the verdict. */
-export function useAnswerBlock(courseId: string, stepId: string) {
+/**
+ * The answer to a block: what the person is typing, kept as a draft until it
+ * is handed in, else what they handed in last. The server grades an answer
+ * handed in; its verdict comes with the step's data (`block.state`). A block
+ * that rests (`resting`) takes no answer and keeps no draft.
+ */
+export function useBlockAnswer(
+  courseId: string,
+  stepId: string,
+  block: CourseQuizBlock | CourseEssayBlock,
+  resting: boolean,
+) {
   const { api } = useServices();
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ blockId, answer }: AnswerInput): Promise<CourseVerdict> =>
+  const blockId = block.id;
+  const drafts = useDrafts();
+  const draftId = `${courseDrafts(courseId)}${stepId}/${blockId}`;
+  const [draft, setDraft] = useDraft(draftId);
+  useEffect(() => {
+    if (resting) setDraft(undefined);
+  }, [resting, setDraft]);
+
+  const mutationKey = ["course-answer", courseId, stepId, blockId];
+  const handIn = useMutation({
+    mutationKey,
+    mutationFn: async (answer: CourseAnswer): Promise<CourseVerdict> =>
       (
         await unwrap(
           api.POST("/api/v1/courses/{course_id}/steps/{step_id}/blocks/{block_id}/answer/", {
@@ -156,7 +179,8 @@ export function useAnswerBlock(courseId: string, stepId: string) {
           }),
         )
       ).verdict,
-    onSuccess: (verdict, { blockId, answer }) => {
+    onSuccess: (verdict, answer) => {
+      drafts.handedIn(draftId, answer);
       // The step on screen carries the new state, so a pending mark clears and
       // a reopened block shows its verdict; the course's progress is stale now.
       queryClient.setQueryData<CourseStep>(queryKeys.courseStep(courseId, stepId), (old) =>
@@ -164,14 +188,19 @@ export function useAnswerBlock(courseId: string, stepId: string) {
           ? old
           : {
               ...old,
-              blocks: old.blocks.map((block) =>
-                block.id === blockId ? { ...block, state: { answer, verdict } } : block,
+              blocks: old.blocks.map((each) =>
+                each.id === blockId ? { ...each, state: { answer, verdict } } : each,
               ),
             },
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.course(courseId) });
     },
   });
+  // Also true for an answer handed in before the person left the step and came back.
+  const grading = useIsMutating({ mutationKey }) > 0;
+  // `variables`: what was just handed in, until the step's data carries it.
+  const value = (resting ? undefined : draft) ?? handIn.variables ?? block.state?.answer;
+  return { value, change: setDraft, handIn, grading };
 }
 
 /** Going on from a step with the options picked in its choice blocks. */
@@ -363,6 +392,7 @@ export function useCourseResetReach(courseId: string, enabled: boolean) {
 export function useResetCourseProgress(courseId: string) {
   const { api } = useServices();
   const queryClient = useQueryClient();
+  const drafts = useDrafts();
   return useMutation({
     mutationFn: (): Promise<CourseDetail> =>
       unwrap(
@@ -371,6 +401,7 @@ export function useResetCourseProgress(courseId: string) {
         }),
       ),
     onSuccess: (course) => {
+      drafts.forget(courseDrafts(courseId));
       queryClient.setQueryData(queryKeys.course(courseId), course);
       void queryClient.invalidateQueries({ queryKey: queryKeys.courseList });
       void queryClient.invalidateQueries({ queryKey: queryKeys.courseResults(courseId) });

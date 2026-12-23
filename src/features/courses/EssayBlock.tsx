@@ -14,14 +14,14 @@ import {
   Textarea,
   tokens,
 } from "@fluentui/react-components";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { CourseEssayBlock } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { MarkdownView } from "@/components/MarkdownView";
 import { BlockFrame, type BlockProps } from "./BlockFrame";
-import { readVerdict, type VerdictView, wordCount } from "./courseBlocks";
-import { useAnswerBlock } from "./courses";
+import { readVerdict, wordCount } from "./courseBlocks";
+import { useBlockAnswer } from "./courses";
 import { VerdictPanel } from "./VerdictPanel";
 
 const useStyles = makeStyles({
@@ -50,15 +50,13 @@ export function EssayBlock({
   const rubric = essay.rubric_markdown ?? "";
   const promptId = useId();
   const hintId = useId();
-  const answer = useAnswerBlock(courseId, stepId);
   const stored = block.state ?? null;
-  const [text, setText] = useState(() => (typeof stored?.answer === "string" ? stored.answer : ""));
-  const [verdict, setVerdict] = useState<VerdictView | null>(() =>
-    stored === null ? null : readVerdict(stored.verdict),
-  );
+  const verdict = stored === null ? null : readVerdict(stored.verdict);
   // A passed essay or one waiting for Lehrende rests; any other may be handed in again.
   const resting =
     reviewing || (verdict !== null && (verdict.passed === true || verdict.status === "pending"));
+  const { value, change, handIn, grading } = useBlockAnswer(courseId, stepId, block, resting);
+  const text = typeof value === "string" ? value : "";
   const words = wordCount(text);
   const limits = [
     essay.min_words > 0 ? t("courses.essay.min", { count: essay.min_words }) : null,
@@ -66,15 +64,7 @@ export function EssayBlock({
   ].filter((each) => each !== null);
   const submit = () => {
     if (text.trim() === "") return;
-    answer.mutate(
-      { blockId: block.id, answer: text },
-      {
-        onSuccess: (result) => {
-          setVerdict(readVerdict(result));
-          onAnswered(block.id);
-        },
-      },
-    );
+    handIn.mutate(text, { onSuccess: () => onAnswered(block.id) });
   };
   return (
     <BlockFrame block={block} mark={mark}>
@@ -102,31 +92,31 @@ export function EssayBlock({
           resize="vertical"
           readOnly={resting}
           aria-describedby={essay.prompt !== "" ? `${promptId} ${hintId}` : hintId}
-          onChange={(_, data) => setText(data.value)}
+          onChange={(_, data) => change(data.value)}
         />
       </Field>
       <div className={styles.actions}>
         {!resting && (
           <Button
             appearance="primary"
-            disabledFocusable={answer.isPending || text.trim() === ""}
+            disabledFocusable={grading || text.trim() === ""}
             onClick={submit}
           >
-            {answer.isPending
+            {grading
               ? t("courses.essay.submitting")
               : verdict === null
                 ? t("courses.essay.submit")
                 : t("courses.essay.submitAgain")}
           </Button>
         )}
-        {answer.isPending && <Spinner size="tiny" aria-hidden />}
+        {grading && <Spinner size="tiny" aria-hidden />}
       </div>
-      {answer.isPending && (
+      {grading && (
         <Caption1 className={styles.muted} role="status">
           {t("courses.essay.grading")}
         </Caption1>
       )}
-      {answer.isError && <ErrorState error={answer.error} />}
+      {handIn.isError && <ErrorState error={handIn.error} />}
       <div role="status" aria-live="polite">
         {verdict !== null && <VerdictPanel verdict={verdict} kind="essay" locale={i18n.language} />}
       </div>

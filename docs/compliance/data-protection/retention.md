@@ -10,8 +10,10 @@ Deep dive for [GDPR](../frameworks/gdpr.md).
 How long the app keeps each local item and what deletes it. The app's own
 age limits are three: 30 days for the earlier versions of replaced files, 30
 days for a recording's audio and 30 days for the messages in Nib's transcript;
-every other item stays until the person or a sign-out removes it. The platform's windows for what was
-sent are in
+every other item stays until the person or a sign-out removes it. Answers the
+person typed and has not handed in yet are in the store, too, and leave it when
+they are handed in ([Local Data](local-data.md#where-it-lives)). The platform's
+windows for what was sent are in
 [Retention and Deletion](../../../../uniaikit-ai-tools/docs/compliance/data-protection/retention.md)
 and [Retention Windows](../../../../uniaikit-ai-tools/docs/compliance/data-protection/retention-windows.md),
 which the operator configures.

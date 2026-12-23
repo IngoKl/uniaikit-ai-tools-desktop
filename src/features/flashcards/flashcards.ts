@@ -21,6 +21,7 @@ import type {
   FlashcardSession,
   FlashcardToday,
 } from "@/api/types";
+import { useDrafts } from "@/app/drafts";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { useClientConfig } from "@/auth/session";
@@ -88,6 +89,9 @@ export function useFlashcardToday(enabled = true) {
   });
 }
 
+/** Where the answer typed to a card is kept until the card is rated (`app/drafts.tsx`). */
+export const cardDraft = (deckId: string, key: string) => `card/${deckId}/${key}`;
+
 export interface RateInput {
   /** The item's deck: on „Heute lernen“ each item names its own. */
   deckId: string;
@@ -137,6 +141,7 @@ const AT_WORK_RETRY_DELAY_MS = 500;
 export function useRateFlashcard() {
   const { api } = useServices();
   const queryClient = useQueryClient();
+  const drafts = useDrafts();
   // One key per attempt at an item, kept until the platform answers it, so a
   // second press after a lost answer or a server error is recorded once.
   const attempts = useRef(new Map<string, string>());
@@ -148,6 +153,10 @@ export function useRateFlashcard() {
       attempts.current.set(attempt, idempotencyKey);
     }
     return idempotencyKey;
+  };
+  const finish = (deckId: string, key: string) => {
+    attempts.current.delete(`${deckId}/${key}`);
+    drafts.set(cardDraft(deckId, key), undefined);
   };
   return useMutation({
     mutationFn: ({ deckId, key, rating, durationMs }: RateInput): Promise<FlashcardRated> =>
@@ -163,7 +172,7 @@ export function useRateFlashcard() {
     retry: (failureCount, error) => failureCount < AT_WORK_RETRIES && isRatingAtWork(error),
     retryDelay: AT_WORK_RETRY_DELAY_MS,
     onSuccess: (rated, { deckId, key }) => {
-      attempts.current.delete(`${deckId}/${key}`);
+      finish(deckId, key);
       // The counts on screen follow each rating at once (`FlashcardRated.counts`
       // is the deck's after it). Only the counts change: the items stay, so
       // the card on screen does not reshuffle.
@@ -196,7 +205,7 @@ export function useRateFlashcard() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks });
     },
     onError: (error, { deckId, key }) => {
-      if (isRatingAlreadyRecorded(error)) attempts.current.delete(`${deckId}/${key}`);
+      if (isRatingAlreadyRecorded(error)) finish(deckId, key);
     },
   });
 }

@@ -52,9 +52,9 @@ so the platform's operator is the one party that receives the person's data.
   until the operator and the person switch them on; usage reports ask first
   (`src/features/telemetry/telemetry.ts`;
   [Operator Settings](operator-privacy-notice/settings.md)).
-- **Little is kept on the PC.** Frames, dictation audio and typed text live in
-  memory; the local store is wiped on sign-out (`src-tauri/src/store.rs`;
-  [Local Data](data-protection/local-data.md),
+- **Little is kept on the PC.** Frames, dictation audio and the text Nibdive
+  types live in memory; the local store is wiped on sign-out
+  (`src-tauri/src/store.rs`; [Local Data](data-protection/local-data.md),
   [Retention](data-protection/retention.md)).
 - **The person stays in charge.** Nibdive stops on a mouse move, a key or
   Esc twice and asks before risky steps; a delete, an overwrite or a new file

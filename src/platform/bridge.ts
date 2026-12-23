@@ -570,6 +570,8 @@ export const STORE_KEYS = {
   desktopAgentNoticeSeen: "ui.desktop_agent_notice_seen",
   /** Whether Nibdive's pill listens for a spoken task as it opens (off by default). */
   desktopAgentVoice: "settings.desktop_agent_voice",
+  /** `Record<string, Draft>`: answers typed and not handed in yet, by id (`app/drafts.tsx`). */
+  drafts: "ui.drafts",
 } as const;
 
 /** What the core's background poller and toasts tell the UI. */
