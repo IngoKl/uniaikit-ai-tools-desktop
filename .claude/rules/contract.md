@@ -39,7 +39,9 @@ paths:
   reads SSE frames with ids, resumes with `Last-Event-ID`, treats a clean
   close after a long connection (the server's ~120 s limit) as normal, stops
   after `done`. Unknown event types and `: keepalive` comments are ignored.
-  A `429 too_many_streams` (a device holds only a few streams) is waited out
-  for its `Retry-After` and retried within the reconnect budget.
+  While the platform cannot be reached it keeps trying for as long as its
+  caller does; only attempts the platform answered without an event count
+  against `maxReconnects`. A `429 too_many_streams` (a device holds only a
+  few streams) is waited out for its `Retry-After` and counts as one.
 - Only network errors and 5xx are retried by TanStack Query
   (`src/app/queryClient.ts`).
