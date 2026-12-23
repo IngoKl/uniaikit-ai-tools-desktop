@@ -269,7 +269,7 @@ export interface DocumentsBridge {
 /**
  * A folder on this PC the person granted to the KI-Chat. The path stays in
  * the native core; the UI and the platform know only `grant` and `label`.
- * Grants are kept per instance.
+ * Grants are kept per instance and account and outlive signing out.
  */
 export interface LocalFolderGrant {
   /** Opaque id, `^[A-Za-z0-9_-]{1,64}$` (contract `LocalFolder.grant`). */
@@ -314,7 +314,7 @@ export interface FoldersBridge {
   readonly pickerAvailable?: boolean;
   /** Shows the native folder dialog and keeps the grant; `null` when canceled. */
   add(writable: boolean): Promise<LocalFolderGrant | null>;
-  /** The grants kept for this instance. */
+  /** The signed-in account's grants on this instance. */
   list(): Promise<LocalFolderGrant[]>;
   /**
    * `true` once after `list` found the saved grants damaged and set them

@@ -105,8 +105,12 @@ state) live in one store in the core (`store.rs`):
   web view's own profile (cookies, storage, cache; `webview_profile.rs`).
 - Never stored here: tokens, file contents, anything the platform already
   keeps (messages, runs, chats).
-- Exceptions outside the store: speech models (shared, public data) and
-  [meeting recordings](#meeting-recorder) (the audio 30 days, the rest until the person deletes them).
+- Exceptions outside the store: speech models (shared, public data),
+  [meeting recordings](#meeting-recorder) (the audio 30 days, the rest until
+  the person deletes them) and the folders granted to the KI-Chat
+  (`<instance>\grants\<account>.json`). Recordings and grants stay when the
+  person signs out and are the account's own: the next account on this PC
+  neither sees nor uses them.
 
 ## UI (`src/`)
 
@@ -929,8 +933,8 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   after. The names of the place decide, resolved on disk, so a folder that
   takes such a name counts too, whatever it holds. A script anywhere else is
   written without a question: it runs only when somebody starts it.
-- A `grants.json` that cannot be parsed is never overwritten: it is moved to
-  `grants.json.damaged` (then `.damaged-2`, …) and the folders are empty.
+- A grants file that cannot be parsed is never overwritten: it is moved to
+  `<account>.json.damaged` (then `.damaged-2`, …) and the folders are empty.
   The core remembers it, and the KI-Chat tells the person once, through
   `folder_grants_reset`, that folders must be granted again.
 - Nibdive „Ohne Rückfrage“: the pill's switch (applies to „Machen“, off

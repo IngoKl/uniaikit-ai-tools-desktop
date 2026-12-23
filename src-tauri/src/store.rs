@@ -473,8 +473,8 @@ pub(crate) mod tests {
         store.bind_account(store.epoch(), "alice", "de");
         store.set(keys::INBOX_LAST_SEEN, &"m-7")?;
         let url = Url::parse("https://kit.example.org/").unwrap_or_else(|_| unreachable!());
-        let grants = dir.0.join(instance_key(&url)).join("grants.json");
-        std::fs::write(&grants, b"[]").map_err(|e| io(&e))?;
+        let grants = dir.0.join(instance_key(&url)).join("grants");
+        std::fs::create_dir_all(&grants).map_err(|e| io(&e))?;
         let other_url = Url::parse("https://other.example.org/").unwrap_or_else(|_| unreachable!());
         let other = AppStore::new(&dir.0, Some(&other_url));
         other.bind_account(other.epoch(), "alice", "de");

@@ -73,7 +73,7 @@ const useStyles = makeStyles({
 });
 
 export interface FolderBarProps {
-  /** Every folder granted on this PC (for this instance). */
+  /** Every folder this account granted on this PC. */
   grants: readonly LocalFolderGrant[];
   /** The folders this chat uses. */
   active: readonly LocalFolderGrant[];

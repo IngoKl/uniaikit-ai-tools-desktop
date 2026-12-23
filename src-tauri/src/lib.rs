@@ -112,16 +112,18 @@ pub fn run() {
                     .into_iter()
                     .filter_map(Result::ok)
                     .collect();
-            app.manage(folders::Folders::new(
-                chosen.as_ref().map(|instance| &instance.url),
-                &path.app_local_data_dir()?,
-                &own_dirs,
-            ));
             // Local app data (docs/architecture.md#local-data), wiped whenever the grant is forgotten.
             let store = store::AppStore::new(
                 &path.app_local_data_dir()?,
                 chosen.as_ref().map(|instance| &instance.url),
             );
+            // Local folders for the KI-Chat: each account's grants outlive sign-out.
+            app.manage(folders::Folders::new(
+                chosen.as_ref().map(|instance| &instance.url),
+                &path.app_local_data_dir()?,
+                &own_dirs,
+                &store,
+            ));
             // The Lerneinheit timer, kept in the store; it forgets itself on sign-out.
             let timers = timer::Timers::for_app(app.handle(), &store);
             // Nib's own timer (local to this PC), kept in the store as well.

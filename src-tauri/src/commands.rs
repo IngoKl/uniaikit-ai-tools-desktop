@@ -473,8 +473,8 @@ pub async fn document_close(documents: State<'_, Documents>, handle: String) -> 
     documents.close(&handle)
 }
 
-/// Shows the folder dialog and keeps the chosen folder as a grant; `None`
-/// when the person cancels.
+/// Shows the folder dialog and keeps the chosen folder as a grant of the
+/// signed-in account; `None` when the person cancels.
 #[tauri::command]
 pub async fn folder_add(
     app: AppHandle,
@@ -482,6 +482,7 @@ pub async fn folder_add(
     writable: bool,
 ) -> AppResult<Option<LocalFolderGrant>> {
     let folders = folders.get()?;
+    poller::ensure_account(&app).await?;
     let dialog = file_dialog(&app);
     let chosen = dialog_answer(|sender| {
         dialog.pick_folder(move |chosen| {
@@ -494,13 +495,19 @@ pub async fn folder_add(
     folders.grants.add(&path, writable, &folders.deny).map(Some)
 }
 
+/// The signed-in account's grants.
 #[tauri::command]
-pub async fn folder_list(folders: State<'_, Folders>) -> AppResult<Vec<LocalFolderGrant>> {
-    Ok(folders.get()?.grants.list())
+pub async fn folder_list(
+    app: AppHandle,
+    folders: State<'_, Folders>,
+) -> AppResult<Vec<LocalFolderGrant>> {
+    let folders = folders.get()?;
+    poller::ensure_account(&app).await?;
+    Ok(folders.grants.list())
 }
 
-/// Whether the grants were lost to a damaged `grants.json` since this was
-/// last asked: `true` once, so the folder bar can tell the person. Call it
+/// Whether the grants were lost to a damaged file since this was last
+/// asked: `true` once, so the folder bar can tell the person. Call it
 /// after `folder_list`, which is what finds the damage.
 #[tauri::command]
 pub async fn folder_grants_reset(folders: State<'_, Folders>) -> AppResult<bool> {
@@ -508,8 +515,14 @@ pub async fn folder_grants_reset(folders: State<'_, Folders>) -> AppResult<bool>
 }
 
 #[tauri::command]
-pub async fn folder_remove(folders: State<'_, Folders>, grant: String) -> AppResult<()> {
-    folders.get()?.grants.remove(&grant)
+pub async fn folder_remove(
+    app: AppHandle,
+    folders: State<'_, Folders>,
+    grant: String,
+) -> AppResult<()> {
+    let folders = folders.get()?;
+    poller::ensure_account(&app).await?;
+    folders.grants.remove(&grant)
 }
 
 /// Runs one `tool_request` on its grant and posts the answer to the

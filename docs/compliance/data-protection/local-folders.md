@@ -72,14 +72,15 @@ the result) and for how long is in
 
 - A grant is a folder the person picks. The web view and the platform know it
   by an id and a label only; the path stays in the core
-  (`%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\grants.json`).
+  (`%LOCALAPPDATA%\de.uniaikit.desktop\<instance key>\grants\<account key>.json`).
 - Never grantable: a drive root, the profile folder or anything above it, and
   anything under Windows, the program folders, `ProgramData` or `AppData` (which
   holds this app's own data). A grant is read-only or writable.
-- At most 64 grants. A `grants.json` that cannot be parsed is moved to
-  `grants.json.damaged` and the folders are empty until granted again.
-- Grants survive sign-out and are per instance. The person removes one in the
-  app; later calls on it are answered `grant_missing`.
+- At most 64 grants. A grants file that cannot be parsed is moved to
+  `<account key>.json.damaged` and the folders are empty until granted again.
+- Grants are per instance and account. They survive sign-out for the person who
+  gave them; another account that signs in on the same PC neither sees nor uses
+  them. A call on a grant that is gone is answered `grant_missing`.
 
 ### Checks in the Core
 
@@ -125,6 +126,9 @@ a normal platform tool run on the text the person sends.
   full; the app does not remove personal data from it. The platform offers PII
   masking for tool inputs
   ([GDPR](../../../../uniaikit-ai-tools/docs/compliance/frameworks/gdpr.md)).
+- The app has no control that takes a grant back: the X in the folder bar takes
+  the folder out of the chat, and the grant stays until the person deletes the
+  grants file by hand ([Retention](retention.md#deleting-local-data)).
 - The previous content in `versions\` is not encrypted
   (`src-tauri/src/folders/tools/write.rs`); the person's own folder permissions
   protect it.

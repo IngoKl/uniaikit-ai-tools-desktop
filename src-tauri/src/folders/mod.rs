@@ -9,8 +9,9 @@
 //! stays here (`grants.rs`).
 //!
 //! Everything is kept per instance under the app's local data folder:
-//! `<instance key>/grants.json` and `<instance key>/versions/` (the old
-//! content of every replaced file, swept after 30 days).
+//! `<instance key>/grants/<account key>.json` (each account sees its own
+//! grants only) and `<instance key>/versions/` (the old content of every
+//! replaced file, swept after 30 days).
 
 pub mod confirm;
 mod execute;
@@ -28,6 +29,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::error::{AppError, AppResult};
+use crate::store::AppStore;
 use crate::{config, http};
 
 /// A grant as the web view sees it (TS `LocalFolderGrant`).
@@ -207,8 +209,13 @@ pub struct Folders(Option<InstanceFolders>);
 
 impl Folders {
     /// `data_dir` is the app's local data folder; `app_dirs` are the app's
-    /// own folders, never grantable.
-    pub fn new(base: Option<&Url>, data_dir: &Path, app_dirs: &[PathBuf]) -> Self {
+    /// own folders, never grantable; `store` knows the signed-in account.
+    pub fn new(
+        base: Option<&Url>,
+        data_dir: &Path,
+        app_dirs: &[PathBuf],
+        store: &AppStore,
+    ) -> Self {
         Self(base.and_then(|base| {
             let dir = data_dir.join(instance_key(base));
             let http = match http::client(base, upload::REQUEST_TIMEOUT) {
@@ -220,7 +227,7 @@ impl Folders {
             };
             Some(InstanceFolders {
                 base: base.clone(),
-                grants: grants::Grants::new(&dir),
+                grants: grants::Grants::new(&dir, store.clone()),
                 deny: grants::DenyList::from_env(app_dirs),
                 http,
                 dir,

@@ -44,7 +44,7 @@ export const queryKeys = {
   conversation: (id: string) => ["conversations", "detail", id] as const,
   /** The newest conversations for Start. */
   recentConversations: ["conversations", "recent"] as const,
-  /** Folders on this PC granted to the KI-Chat (kept by the native core, per instance). */
+  /** Folders on this PC granted to the KI-Chat (kept by the native core, per instance and account). */
   localFolders: ["local-folders"] as const,
   /** Every inbox query; invalidate this after a write (read, delete, „Alle gelesen“). */
   inbox: ["inbox"] as const,

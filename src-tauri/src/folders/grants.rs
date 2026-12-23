@@ -1,4 +1,9 @@
-//! The folders the person granted, kept per instance in `grants.json`.
+//! The folders the person granted, kept per instance and account in
+//! `grants/<account key>.json`.
+//!
+//! Only the signed-in account's grants are listed, used or changed, so the
+//! next person on this PC neither sees nor uses the last one's folders. The
+//! file stays when they sign out: back again, they find them.
 //!
 //! A grant holds the folder's canonical path; the web view and the platform
 //! only ever see its id and label. Some folders are never grantable: a
@@ -15,8 +20,9 @@ use serde::{Deserialize, Serialize};
 
 use super::LocalFolderGrant;
 use crate::error::{AppError, AppResult};
+use crate::store::AppStore;
 
-const GRANTS_FILE: &str = "grants.json";
+const GRANTS_DIR: &str = "grants";
 /// More grants than anyone uses; keeps the file and the dialog list small.
 const MAX_GRANTS: usize = 64;
 
@@ -88,22 +94,33 @@ impl DenyList {
 }
 
 pub struct Grants {
-    file: PathBuf,
+    dir: PathBuf,
+    /// Knows the signed-in account.
+    store: AppStore,
     lock: Mutex<()>,
-    /// Set when a damaged `grants.json` was set aside; read once by [`Grants::take_reset`].
+    /// Set when a damaged file was set aside; read once by [`Grants::take_reset`].
     reset: AtomicBool,
 }
 
 impl Grants {
-    pub fn new(instance_dir: &Path) -> Self {
+    /// The grants of whoever `store` is bound to.
+    pub fn new(instance_dir: &Path, store: AppStore) -> Self {
         Self {
-            file: instance_dir.join(GRANTS_FILE),
+            dir: instance_dir.join(GRANTS_DIR),
+            store,
             lock: Mutex::new(()),
             reset: AtomicBool::new(false),
         }
     }
 
-    /// One reader or writer of `grants.json` at a time. A panic while the
+    /// The signed-in account's file. Asked once per call: whoever signs in
+    /// meanwhile is not handed what was read for somebody else.
+    fn file(&self) -> AppResult<PathBuf> {
+        let account = self.store.account().ok_or(AppError::StoreUnavailable)?;
+        Ok(self.dir.join(format!("{}.json", account.key())))
+    }
+
+    /// One reader or writer of the files at a time. A panic while the
     /// lock was held leaves nothing half-done in memory (the file is the
     /// state), so a poisoned lock is simply taken over.
     fn locked(&self) -> MutexGuard<'_, ()> {
@@ -116,37 +133,36 @@ impl Grants {
         self.reset.swap(false, Ordering::SeqCst)
     }
 
-    /// Where a damaged file goes: `grants.json.damaged`, or a numbered name
+    /// Where a damaged `file` goes: `….json.damaged`, or a numbered name
     /// when an earlier one is there, so a second damage never overwrites the
     /// first copy.
-    fn aside_name(&self) -> PathBuf {
-        let first = self.file.with_extension("json.damaged");
+    fn aside_name(file: &Path) -> PathBuf {
+        let first = file.with_extension("json.damaged");
         if !first.exists() {
             return first;
         }
         (2..1000)
-            .map(|n| self.file.with_extension(format!("json.damaged-{n}")))
+            .map(|n| file.with_extension(format!("json.damaged-{n}")))
             .find(|candidate| !candidate.exists())
             .unwrap_or(first)
     }
 
-    /// The grants on disk. No file is no grants. A file that cannot be read
+    /// The grants in `file`. No file is no grants. A file that cannot be read
     /// is an error, so the next `add` never overwrites grants that are only
     /// out of reach for a moment. A file that is not valid JSON is moved
-    /// aside (`grants.json.damaged`, numbered when one is there already) and
+    /// aside (`….json.damaged`, numbered when one is there already) and
     /// counts as empty: the person grants the folders again, and the damaged
     /// copy stays for a manual rescue. [`Grants::take_reset`] lets the UI tell them.
-    fn load(&self) -> AppResult<Vec<StoredGrant>> {
-        let bytes = match std::fs::read(&self.file) {
+    fn load(&self, file: &Path) -> AppResult<Vec<StoredGrant>> {
+        let bytes = match std::fs::read(file) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(AppError::FileReadFailed(e.to_string())),
         };
         serde_json::from_slice(&bytes).or_else(|e| {
-            let aside = self.aside_name();
-            log::error!("{GRANTS_FILE} is damaged ({e}); keeping it as {}", aside.display());
-            std::fs::rename(&self.file, &aside)
-                .map_err(|e| AppError::FileWriteFailed(e.to_string()))?;
+            let aside = Self::aside_name(file);
+            log::error!("the folder grants are damaged ({e}); keeping them as {}", aside.display());
+            std::fs::rename(file, &aside).map_err(|e| AppError::FileWriteFailed(e.to_string()))?;
             self.reset.store(true, Ordering::SeqCst);
             Ok(Vec::new())
         })
@@ -154,21 +170,19 @@ impl Grants {
 
     /// Writes through a temporary file, so a crash never leaves half a file
     /// (which would read as "no grants").
-    fn save(&self, grants: &[StoredGrant]) -> AppResult<()> {
+    fn save(&self, file: &Path, grants: &[StoredGrant]) -> AppResult<()> {
         let failed = |e: std::io::Error| AppError::FileWriteFailed(e.to_string());
-        if let Some(dir) = self.file.parent() {
-            std::fs::create_dir_all(dir).map_err(failed)?;
-        }
+        std::fs::create_dir_all(&self.dir).map_err(failed)?;
         let json =
             serde_json::to_vec_pretty(grants).map_err(|e| AppError::Internal(e.to_string()))?;
-        let temporary = self.file.with_extension("json.tmp");
+        let temporary = file.with_extension("json.tmp");
         std::fs::write(&temporary, json).map_err(failed)?;
-        std::fs::rename(&temporary, &self.file).map_err(failed)
+        std::fs::rename(&temporary, file).map_err(failed)
     }
 
     pub fn list(&self) -> Vec<LocalFolderGrant> {
         let _guard = self.locked();
-        self.load().map_or_else(
+        self.file().and_then(|file| self.load(&file)).map_or_else(
             |e| {
                 log::warn!("the folder grants cannot be listed: {e}");
                 Vec::new()
@@ -185,11 +199,12 @@ impl Grants {
             return Err(AppError::FolderNotAllowed);
         }
         let _guard = self.locked();
-        let mut grants = self.load()?;
+        let file = self.file()?;
+        let mut grants = self.load(&file)?;
         if let Some(existing) = grants.iter_mut().find(|g| g.path == canonical) {
             existing.writable = writable;
             let public = existing.public();
-            self.save(&grants)?;
+            self.save(&file, &grants)?;
             return Ok(public);
         }
         if grants.len() >= MAX_GRANTS {
@@ -201,26 +216,27 @@ impl Grants {
         let stored = StoredGrant { grant: new_id(), label, writable, path: canonical };
         let public = stored.public();
         grants.push(stored);
-        self.save(&grants)?;
+        self.save(&file, &grants)?;
         Ok(public)
     }
 
     pub fn remove(&self, grant: &str) -> AppResult<()> {
         let _guard = self.locked();
-        let mut grants = self.load()?;
+        let file = self.file()?;
+        let mut grants = self.load(&file)?;
         let before = grants.len();
         grants.retain(|g| g.grant != grant);
         if grants.len() == before {
             return Ok(());
         }
-        self.save(&grants)
+        self.save(&file, &grants)
     }
 
     /// The canonical root of `grant`, re-checked: a folder that moved,
     /// vanished or became a link elsewhere is no longer the grant.
     pub fn root(&self, grant: &str) -> Option<GrantRoot> {
         let _guard = self.locked();
-        let stored = self.load().ok()?.into_iter().find(|g| g.grant == grant)?;
+        let stored = self.load(&self.file().ok()?).ok()?.into_iter().find(|g| g.grant == grant)?;
         let canonical = std::fs::canonicalize(&stored.path).ok()?;
         (canonical == stored.path && canonical.is_dir())
             .then_some(GrantRoot { root: canonical, writable: stored.writable })
@@ -236,16 +252,61 @@ fn new_id() -> String {
 mod tests {
     use super::*;
     use crate::folders::tests::TempDir;
+    use crate::store::tests::store_in;
 
     fn no_denials() -> DenyList {
         DenyList { exact_or_above: vec![], at_or_below: vec![] }
+    }
+
+    fn sign_in(store: &AppStore, user: &str) {
+        assert!(store.bind_account(store.epoch(), user, "de"));
+    }
+
+    /// The grants under `data` with somebody signed in, and their file (not
+    /// there yet).
+    fn signed_in(data: &TempDir) -> (Grants, PathBuf) {
+        let store = store_in(&data.0);
+        sign_in(&store, "alice");
+        let grants = Grants::new(&data.0, store);
+        let Ok(file) = grants.file() else { panic!("nobody is signed in") };
+        std::fs::create_dir_all(&grants.dir).unwrap_or_default();
+        (grants, file)
+    }
+
+    #[test]
+    fn a_grant_is_its_accounts_alone_and_outlives_signing_out() {
+        let data = TempDir::new();
+        let folder = TempDir::new();
+        let store = store_in(&data.0);
+        let grants = Grants::new(&data.0, store.clone());
+        assert!(matches!(
+            grants.add(&folder.0, true, &no_denials()),
+            Err(AppError::StoreUnavailable)
+        ));
+        sign_in(&store, "alice");
+        let Ok(added) = grants.add(&folder.0, true, &no_denials()) else { panic!("add failed") };
+
+        // What signing out does.
+        store.wipe();
+        assert!(grants.list().is_empty());
+        assert!(grants.root(&added.grant).is_none());
+
+        sign_in(&store, "bob");
+        assert!(grants.list().is_empty());
+        assert!(grants.root(&added.grant).is_none(), "an id alone opens nothing");
+        assert!(grants.remove(&added.grant).is_ok());
+
+        store.wipe();
+        sign_in(&store, "alice");
+        assert_eq!(grants.list(), vec![added.clone()]);
+        assert!(grants.root(&added.grant).is_some());
     }
 
     #[test]
     fn keeps_grants_by_id_and_label() {
         let data = TempDir::new();
         let folder = TempDir::new();
-        let grants = Grants::new(&data.0);
+        let (grants, _) = signed_in(&data);
         let added = grants.add(&folder.0, false, &no_denials());
         let Ok(added) = added else { panic!("add failed") };
         assert_eq!(added.grant.len(), 22);
@@ -266,13 +327,12 @@ mod tests {
     fn a_damaged_file_is_kept_aside_and_not_overwritten() {
         let data = TempDir::new();
         let folder = TempDir::new();
-        let grants = Grants::new(&data.0);
-        let file = data.0.join(GRANTS_FILE);
+        let (grants, file) = signed_in(&data);
         std::fs::write(&file, b"[{\"grant\": \"a\", ").unwrap_or_default();
 
         // Nothing is granted, but the damaged file is not lost.
         assert!(grants.list().is_empty());
-        let aside = data.0.join("grants.json.damaged");
+        let aside = file.with_extension("json.damaged");
         assert_eq!(std::fs::read(&aside).ok().as_deref(), Some(&b"[{\"grant\": \"a\", "[..]));
 
         let Ok(added) = grants.add(&folder.0, true, &no_denials()) else { panic!("add failed") };
@@ -283,8 +343,7 @@ mod tests {
     #[test]
     fn a_second_damaged_file_does_not_overwrite_the_first_copy() {
         let data = TempDir::new();
-        let grants = Grants::new(&data.0);
-        let file = data.0.join(GRANTS_FILE);
+        let (grants, file) = signed_in(&data);
         std::fs::write(&file, b"first").unwrap_or_default();
         assert!(grants.list().is_empty());
         std::fs::write(&file, b"second").unwrap_or_default();
@@ -292,19 +351,19 @@ mod tests {
         std::fs::write(&file, b"third").unwrap_or_default();
         assert!(grants.list().is_empty());
 
-        let read = |name: &str| std::fs::read(data.0.join(name)).ok();
-        assert_eq!(read("grants.json.damaged").as_deref(), Some(&b"first"[..]));
-        assert_eq!(read("grants.json.damaged-2").as_deref(), Some(&b"second"[..]));
-        assert_eq!(read("grants.json.damaged-3").as_deref(), Some(&b"third"[..]));
+        let read = |extension: &str| std::fs::read(file.with_extension(extension)).ok();
+        assert_eq!(read("json.damaged").as_deref(), Some(&b"first"[..]));
+        assert_eq!(read("json.damaged-2").as_deref(), Some(&b"second"[..]));
+        assert_eq!(read("json.damaged-3").as_deref(), Some(&b"third"[..]));
     }
 
     #[test]
     fn the_person_is_told_once_that_the_grants_were_reset() {
         let data = TempDir::new();
-        let grants = Grants::new(&data.0);
+        let (grants, file) = signed_in(&data);
         assert!(!grants.take_reset());
 
-        std::fs::write(data.0.join(GRANTS_FILE), b"{").unwrap_or_default();
+        std::fs::write(&file, b"{").unwrap_or_default();
         assert!(grants.list().is_empty());
         assert!(grants.take_reset());
         assert!(!grants.take_reset());
@@ -318,9 +377,9 @@ mod tests {
     fn an_unreadable_file_is_an_error_and_is_not_overwritten() {
         let data = TempDir::new();
         let folder = TempDir::new();
-        let grants = Grants::new(&data.0);
+        let (grants, file) = signed_in(&data);
         // A directory where the file belongs: reading it fails, it is not "no grants".
-        std::fs::create_dir(data.0.join(GRANTS_FILE)).unwrap_or_default();
+        std::fs::create_dir(&file).unwrap_or_default();
 
         assert!(matches!(
             grants.add(&folder.0, false, &no_denials()),
@@ -328,7 +387,7 @@ mod tests {
         ));
         assert!(matches!(grants.remove("x"), Err(AppError::FileReadFailed(_))));
         assert!(grants.list().is_empty());
-        assert!(data.0.join(GRANTS_FILE).is_dir());
+        assert!(file.is_dir());
     }
 
     #[test]
@@ -351,7 +410,7 @@ mod tests {
         assert!(root.is_some_and(|r| !no_denials().allows(&r)));
 
         let data = TempDir::new();
-        let grants = Grants::new(&data.0);
+        let (grants, _) = signed_in(&data);
         assert!(matches!(grants.add(&appdata, true, &deny), Err(AppError::FolderNotAllowed)));
         assert!(grants.add(&docs, true, &deny).is_ok());
     }
