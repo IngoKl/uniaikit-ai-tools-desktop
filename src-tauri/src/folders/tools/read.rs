@@ -83,13 +83,16 @@ pub(super) fn search_files(
     }
     let needle = query.to_lowercase();
     let mut matches = Vec::new();
+    let mut name_only = false;
     let mut truncated = walk(root, MAX_SEARCH_VISITS, |path, meta| {
         let rel = relative(root, path);
         let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         if name.contains(&needle) {
             matches.push(json!({"path": rel}));
         } else if meta.is_file() && meta.len() <= MAX_SEARCH_FILE_BYTES && is_text(path) {
-            if let Some(excerpt) = excerpt(path, &needle) {
+            if is_online_only(meta) {
+                name_only = true;
+            } else if let Some(excerpt) = excerpt(path, &needle) {
                 matches.push(json!({"path": rel, "excerpt": excerpt}));
             }
         }
@@ -104,7 +107,22 @@ pub(super) fn search_files(
         matches.truncate(MAX_SEARCH_MATCHES);
         truncated = true;
     }
+    // The contract's only word for "not everything was searched".
+    truncated |= name_only;
     Ok(ToolOutput::result(json!({"matches": matches, "truncated": truncated})))
+}
+
+/// Whether reading the file would fetch it first (`OneDrive` Files On-Demand
+/// and the like): `OFFLINE`, `RECALL_ON_OPEN` or `RECALL_ON_DATA_ACCESS`.
+#[cfg(windows)]
+fn is_online_only(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    meta.file_attributes() & (0x1000 | 0x4_0000 | 0x40_0000) != 0
+}
+
+#[cfg(not(windows))]
+fn is_online_only(_meta: &fs::Metadata) -> bool {
+    false
 }
 
 fn is_text(path: &Path) -> bool {
@@ -211,5 +229,30 @@ mod tests {
         assert_eq!(excerpt("müller"), Some(json!("Müller;Köln")));
         assert_eq!(excerpt("jäger"), Some(json!("Herr Jäger")));
         assert_eq!(excerpt("öz"), Some(json!("Frau Öz")));
+    }
+
+    /// An online-only file would be downloaded by reading it.
+    #[cfg(windows)]
+    #[test]
+    fn searches_an_online_only_file_by_name_only() {
+        use std::io::Write as _;
+        use std::os::windows::fs::OpenOptionsExt;
+        const OFFLINE: u32 = 0x1000;
+        let f = fixture(false);
+        let mut cloud = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .attributes(OFFLINE)
+            .open(f.grant.root.join("wolke.txt"))
+            .unwrap_or_else(|e| panic!("cannot create: {e}"));
+        cloud.write_all(b"Geheimwort").unwrap_or_default();
+        drop(cloud);
+        let found = |query: &str| {
+            call(&f, "search_files", json!({"query": query})).map(|o| o.result).unwrap_or_default()
+        };
+        let by_content = found("geheimwort");
+        assert_eq!(by_content["matches"], json!([]));
+        assert_eq!(by_content["truncated"], json!(true), "not everything was searched");
+        assert_eq!(found("wolke")["matches"], json!([{"path": "wolke.txt"}]));
     }
 }
