@@ -180,9 +180,10 @@ export interface paths {
      * @description Goes through the platform's headless run door (`utilities/execution/`).
      *     Files are sent raw; the server extracts text and checks them like
      *     uploads on the web. Admission checks the wallet (402 when empty);
-     *     credits are charged per model call while the run works, and a failed
-     *     run is refunded. If the wallet empties between the 202 and the start,
-     *     the run ends with an `error` event with code `insufficient_credits`.
+     *     credits are charged per model call while the run works, and a run
+     *     that fails or is canceled keeps its charges. If the wallet empties
+     *     between the 202 and the start, the run ends with an `error` event
+     *     with code `insufficient_credits`.
      */
     post: operations["createRun"];
     delete?: never;
@@ -280,10 +281,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Stop a tool run. Idempotent; a finished run is returned unchanged.
-     * @description Only `tool` runs can be canceled in v1. A `chat_turn` that is
-     *     already running is stored and charged as on the web, so canceling
-     *     one answers `409 run_not_cancelable`.
+     * Stop a run. Idempotent; a finished run is returned unchanged.
+     * @description A `tool` run, an `assistant_turn` and a `desktop_agent_turn` can be
+     *     canceled. A `chat_turn` is stored and charged as on the web once it
+     *     runs, so canceling one answers `409 run_not_cancelable`.
      */
     post: operations["cancelRun"];
     delete?: never;
@@ -380,7 +381,7 @@ export interface paths {
       header?: never;
       path: {
         run_id: components["parameters"]["RunId"];
-        /** @description A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`). */
+        /** @description A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`, `image-<n>`, `file-<n>`). */
         file_id: string;
       };
       cookie?: never;
@@ -388,14 +389,16 @@ export interface paths {
     /**
      * Download one result file (e.g. a .docx or .pdf the server produced).
      * @description A succeeded run lists its files in `RunResult.files`. The Markdown
-     *     file is the result as written; `.docx` and `.pdf` are rendered on
-     *     download, with the platform's AI-provenance marks, and count toward
-     *     the person's export limit (`429 too_many_exports`). A run with
+     *     file is the result as written, led by `RunResult.notices` when it
+     *     has some; `.docx` and `.pdf` are rendered from it on download, with
+     *     the platform's AI-provenance marks, and count toward the person's
+     *     export limit (`429 too_many_exports`). A run with
      *     `RunResult.kind` `image` lists its pictures instead (`image-1`, …):
      *     they are kept with the run and answered as they were made, with the
      *     provenance marks the platform stamps into the picture. A run with
      *     `RunResult.kind` `files` lists the files it made (`file-1`, …) under
-     *     their new names, answered with the bytes the tool kept. Another
+     *     their names, answered with the bytes the tool kept, and its text's
+     *     Markdown, Word and PDF file in `RunResult.documents`. Another
      *     person's run, a run without a result and an unknown `file_id`
      *     answer `404 file_not_found`.
      */
@@ -513,7 +516,8 @@ export interface paths {
      *     then `result` (the answer as `markdown`, no files) or `error`, then
      *     `done`. The exchange is stored in the conversation and charged like
      *     a turn on the web; a turn cannot be canceled. Files are allowed
-     *     only for a chatbot whose `accepts_files` is not empty: each one is
+     *     only for a chatbot whose `accepts_files` is not empty, at most
+     *     `ClientConfig.upload.max_chat_attachments` of them: each one is
      *     checked like an upload on the web (`400 file_rejected`) and its text
      *     is kept in the person's folder „Desktop-Anhänge“.
      *
@@ -2027,6 +2031,8 @@ export interface components {
       error: string;
       /** @description Message for the person, in the request language. */
       detail: string;
+      /** @description On a 5xx: the id the server's log lines of the request carry, e.g. `req_1f0c9a7be2d44c31`. Clients show it as the reference to quote to the administration. */
+      request_id?: string;
     } & {
       [key: string]: unknown;
     };
@@ -2258,7 +2264,12 @@ export interface components {
       upload: {
         /** @description The largest single file the upload limits admit. */
         max_file_bytes: number;
+        /** @description The largest multipart request the platform reads, its files, text and framing together (`Content-Length`); a larger one answers `413 payload_too_large`. A client keeps its files and text 1 MiB below it, for the other fields and the framing. Missing = this platform does not name it. */
+        max_request_bytes?: number;
+        /** @description The most files one `createRun` takes; a tool's own `max_count` may be lower. */
         max_files_per_run: number;
+        /** @description The most files one `sendMessage` takes; more answer `400 too_many_attachments`. Missing = this platform does not name it, and a client goes by `max_files_per_run`. */
+        max_chat_attachments?: number;
       };
       /**
        * Format: uri
@@ -2370,6 +2381,8 @@ export interface components {
         /** @description Lower-case with dot, e.g. `.pdf`. Empty means no files. */
         extensions: string[];
         max_count: number;
+        /** @description The most bytes the files of one run have together, for a tool with `slots`; more answer `400 invalid_input`. `ClientConfig.upload.max_request_bytes` bounds the request as well, and either may be the lower one. Missing = a client goes by `max_request_bytes` alone. */
+        max_total_bytes?: number;
         /** @description Named file slots of multi-file tools; the client sends each under `files[<slot>]`. */
         slots?: {
           name: string;
@@ -2383,18 +2396,22 @@ export interface components {
     Field: {
       name: string;
       /**
-       * @description Open set.
+       * @description Open set. It names the control and the value a client sends for it: `boolean` a switch, true or false; `select` the `value` of one of the `options`; `date` a day as `YYYY-MM-DD`; `time` a time of day as `HH:MM`. A choice, number, date or time the field refuses becomes its `default`.
        * @example text
        * @example textarea
        * @example number
        * @example boolean
        * @example select
        * @example multiselect
+       * @example date
+       * @example time
        */
       type: string;
       label: string;
       help_text?: string | null;
+      /** @description A tool run is refused without a value; a required `boolean` must be true. */
       required: boolean;
+      /** @description The value the field starts with, as `type` describes it, or null for none; a `boolean` starts as true or false. */
       default?: unknown;
       placeholder?: string | null;
       /** @description For `select` and `multiselect`. */
@@ -2488,17 +2505,29 @@ export interface components {
         runs: components["schemas"]["Run"][];
       };
     RunResult: {
-      /** @description Untrusted; render only through a sanitizing renderer. */
+      /**
+       * @description Untrusted; render only through a sanitizing renderer. Empty for a
+       *     `chat_turn` whose chat was deleted.
+       */
       markdown: string;
+      /**
+       * @description What the person should know beside the result, above all what it
+       *     lacks (an end the model did not reach, an upload the run left
+       *     out); `markdown` never holds it. Each sentence is also a `notice`
+       *     event of the run, so a client that showed those shows none twice.
+       *     The document files lead with them. An `assistant_turn` names its
+       *     own in `assistant.notices`. Absent or empty: nothing to name.
+       */
+      notices?: string[];
       /**
        * @description Open set; absent or `text` is a text answer. `image`: the run made
        *     pictures, `files` lists them (`content_type` `image/*`, one entry
        *     each) and `markdown` is only what the person asked a picture of,
        *     to caption them; there is no Markdown, Word or PDF file. `files`:
-       *     the run made files (a tool that renames or converts the person's
-       *     files); `files` lists them under their new names (`file-1`, …) and
-       *     `markdown` is the report about them; there is no Markdown, Word or
-       *     PDF file.
+       *     the run made files (renamed uploads, a package, a table, an invoice
+       *     as XML); `files` lists them under their names (`file-1`, …),
+       *     `markdown` is the report about them or the text they belong to, and
+       *     `documents` offers that text as files.
        * @example text
        * @example image
        * @example files
@@ -2507,6 +2536,12 @@ export interface components {
       /** @description Base name without extension, e.g. `Bericht – Zusammenfassung`. */
       suggested_filename?: string;
       files: components["schemas"]["ResultFile"][];
+      /**
+       * @description Only with `kind` `files`: `markdown` as a Markdown, Word and PDF
+       *     file (`md`, `docx`, `pdf`), the files a text answer lists in
+       *     `files`.
+       */
+      documents?: components["schemas"]["ResultFile"][];
       /** @description Set for an `assistant_turn`: everything its answer carries besides `markdown`. */
       assistant?: components["schemas"]["AssistantResult"];
     };
@@ -3181,6 +3216,8 @@ export interface components {
       role: "user" | "assistant";
       /** @description Assistant text is untrusted. */
       markdown: string;
+      /** @description What an assistant message lacks (an end the model did not reach), for the person: shown under `markdown`, which never holds it. The producing run names it in a `notice` event and in `RunResult.notices` too. Absent or empty: nothing to name. */
+      notices?: string[];
       created_at: components["schemas"]["Timestamp"];
       attachments: {
         filename: string;
@@ -4009,8 +4046,9 @@ export interface components {
       status: string;
       /** @description The step the person is on, `end` past the last one, empty before the first. */
       current_step: string;
+      /** @description The steps of the person's way they have seen. */
       steps_seen: number;
-      /** @description The steps of the course; a branching course's way takes fewer. */
+      /** @description The steps of the person's way as far as it is known: those taken and those that follow while no choice leads elsewhere, counted like `total` of `getCourseStep`. */
       steps_total: number;
       /** Format: date-time */
       started_at: string;
@@ -4736,7 +4774,7 @@ export interface components {
         "application/json": components["schemas"]["Error"];
       };
     };
-    /** @description Upload above the limit in `ClientConfig.upload`. */
+    /** @description The request is larger than the platform reads (`error: payload_too_large`): a multipart request above `ClientConfig.upload.max_request_bytes`, or a JSON body or a screen frame above the operation's own limit. */
     PayloadTooLarge: {
       headers: {
         [name: string]: unknown;
@@ -5211,7 +5249,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The run after the cancel request. A queued run ends at once; a running one ends `canceled` and is refunded: a streamed answer stops at its next piece, any other run when its tool returns, its result discarded. Its stream ends with an `error` event (code `canceled`) and `done`. */
+      /** @description The run after the cancel request. A queued run ends at once; a running one ends `canceled`, its result discarded: a streamed answer stops at its next piece, a turn at its next step, any other run when its tool returns. What it used stays charged. Its stream ends with an `error` event (code `canceled`) and `done`. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -5386,7 +5424,7 @@ export interface operations {
       };
       path: {
         run_id: components["parameters"]["RunId"];
-        /** @description A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`). */
+        /** @description A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`, `image-<n>`, `file-<n>`). */
         file_id: string;
       };
       cookie?: never;
@@ -5406,6 +5444,7 @@ export interface operations {
           "image/png": string;
           "image/jpeg": string;
           "image/webp": string;
+          "*/*": string;
         };
       };
       401: components["responses"]["Unauthorized"];
@@ -5536,6 +5575,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      413: components["responses"]["PayloadTooLarge"];
       /** @description This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`). */
       422: {
         headers: {

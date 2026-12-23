@@ -25,6 +25,9 @@ info:
       - 401 carries `WWW-Authenticate`; the client refreshes once, then signs in again.
       - 402 adds `balance` and `credits_exhausted` (`credit_refusal_response`).
       - 429 sets the `Retry-After` header (seconds); the body carries no retry field.
+      - 5xx adds `request_id`, the id the server's log lines of the request
+        carry. A client shows it as the reference to quote when the failure
+        is reported.
     - **Client identity.** The desktop sends
       `X-UniAiKit-Client: desktop/<semver> (<os>; caps=<cap>,<cap>)` on every
       request. It is **required** on requests authenticated with a desktop
@@ -339,9 +342,10 @@ paths:
         Goes through the platform's headless run door (`utilities/execution/`).
         Files are sent raw; the server extracts text and checks them like
         uploads on the web. Admission checks the wallet (402 when empty);
-        credits are charged per model call while the run works, and a failed
-        run is refunded. If the wallet empties between the 202 and the start,
-        the run ends with an `error` event with code `insufficient_credits`.
+        credits are charged per model call while the run works, and a run
+        that fails or is canceled keeps its charges. If the wallet empties
+        between the 202 and the start, the run ends with an `error` event
+        with code `insufficient_credits`.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -496,16 +500,16 @@ paths:
     post:
       tags: [runs]
       operationId: cancelRun
-      summary: Stop a tool run. Idempotent; a finished run is returned unchanged.
+      summary: Stop a run. Idempotent; a finished run is returned unchanged.
       description: |
-        Only `tool` runs can be canceled in v1. A `chat_turn` that is
-        already running is stored and charged as on the web, so canceling
-        one answers `409 run_not_cancelable`.
+        A `tool` run, an `assistant_turn` and a `desktop_agent_turn` can be
+        canceled. A `chat_turn` is stored and charged as on the web once it
+        runs, so canceling one answers `409 run_not_cancelable`.
       parameters:
         - $ref: "#/components/parameters/ClientHeader"
       responses:
         "200":
-          description: "The run after the cancel request. A queued run ends at once; a running one ends `canceled` and is refunded: a streamed answer stops at its next piece, any other run when its tool returns, its result discarded. Its stream ends with an `error` event (code `canceled`) and `done`."
+          description: "The run after the cancel request. A queued run ends at once; a running one ends `canceled`, its result discarded: a streamed answer stops at its next piece, a turn at its next step, any other run when its tool returns. What it used stays charged. Its stream ends with an `error` event (code `canceled`) and `done`."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunEnvelope" }
@@ -645,7 +649,7 @@ paths:
       - name: file_id
         in: path
         required: true
-        description: "A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`)."
+        description: "A `ResultFile.id` (open set; v1 `md`, `docx`, `pdf`, `image-<n>`, `file-<n>`)."
         schema: { type: string }
     get:
       tags: [runs]
@@ -653,14 +657,16 @@ paths:
       summary: Download one result file (e.g. a .docx or .pdf the server produced).
       description: |
         A succeeded run lists its files in `RunResult.files`. The Markdown
-        file is the result as written; `.docx` and `.pdf` are rendered on
-        download, with the platform's AI-provenance marks, and count toward
-        the person's export limit (`429 too_many_exports`). A run with
+        file is the result as written, led by `RunResult.notices` when it
+        has some; `.docx` and `.pdf` are rendered from it on download, with
+        the platform's AI-provenance marks, and count toward the person's
+        export limit (`429 too_many_exports`). A run with
         `RunResult.kind` `image` lists its pictures instead (`image-1`, …):
         they are kept with the run and answered as they were made, with the
         provenance marks the platform stamps into the picture. A run with
         `RunResult.kind` `files` lists the files it made (`file-1`, …) under
-        their new names, answered with the bytes the tool kept. Another
+        their names, answered with the bytes the tool kept, and its text's
+        Markdown, Word and PDF file in `RunResult.documents`. Another
         person's run, a run without a result and an unknown `file_id`
         answer `404 file_not_found`.
       parameters:
@@ -683,6 +689,8 @@ paths:
               schema: { type: string, format: binary }
             image/webp:
               schema: { type: string, format: binary }
+            "*/*":
+              schema: { type: string, format: binary, description: A file the run made. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "413":
@@ -802,6 +810,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422":
           description: "This `Idempotency-Key` was sent with another request (`error: idempotency_key_reused`)."
           content:
@@ -846,7 +855,8 @@ paths:
         then `result` (the answer as `markdown`, no files) or `error`, then
         `done`. The exchange is stored in the conversation and charged like
         a turn on the web; a turn cannot be canceled. Files are allowed
-        only for a chatbot whose `accepts_files` is not empty: each one is
+        only for a chatbot whose `accepts_files` is not empty, at most
+        `ClientConfig.upload.max_chat_attachments` of them: each one is
         checked like an upload on the web (`400 file_rejected`) and its text
         is kept in the person's folder „Desktop-Anhänge“.
 
@@ -3136,7 +3146,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     PayloadTooLarge:
-      description: Upload above the limit in `ClientConfig.upload`.
+      description: "The request is larger than the platform reads (`error: payload_too_large`): a multipart request above `ClientConfig.upload.max_request_bytes`, or a JSON body or a screen frame above the operation's own limit."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -3181,6 +3191,9 @@ components:
           description: Stable snake_case code (open set), e.g. `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `validation_error`, `client_outdated`, `turn_in_progress`, `server_error`.
           pattern: "^[a-z][a-z0-9_]*$"
         detail: { type: string, description: "Message for the person, in the request language." }
+        request_id:
+          type: string
+          description: "On a 5xx: the id the server's log lines of the request carry, e.g. `req_1f0c9a7be2d44c31`. Clients show it as the reference to quote to the administration."
       additionalProperties: true
     ValidationError:
       allOf:
@@ -3525,7 +3538,18 @@ components:
               properties:
                 max_file_bytes:
                   { type: integer, description: The largest single file the upload limits admit. }
-                max_files_per_run: { type: integer }
+                max_request_bytes:
+                  {
+                    type: integer,
+                    description: "The largest multipart request the platform reads, its files, text and framing together (`Content-Length`); a larger one answers `413 payload_too_large`. A client keeps its files and text 1 MiB below it, for the other fields and the framing. Missing = this platform does not name it.",
+                  }
+                max_files_per_run:
+                  { type: integer, description: "The most files one `createRun` takes; a tool's own `max_count` may be lower." }
+                max_chat_attachments:
+                  {
+                    type: integer,
+                    description: "The most files one `sendMessage` takes; more answer `400 too_many_attachments`. Missing = this platform does not name it, and a client goes by `max_files_per_run`.",
+                  }
             web_url:
               {
                 type: string,
@@ -3683,6 +3707,11 @@ components:
               description: Lower-case with dot, e.g. `.pdf`. Empty means no files.
               items: { type: string, pattern: '^\.[a-z0-9]+$' }
             max_count: { type: integer, minimum: 0 }
+            max_total_bytes:
+              {
+                type: integer,
+                description: "The most bytes the files of one run have together, for a tool with `slots`; more answer `400 invalid_input`. `ClientConfig.upload.max_request_bytes` bounds the request as well, and either may be the lower one. Missing = a client goes by `max_request_bytes` alone.",
+              }
             slots:
               type: array
               description: Named file slots of multi-file tools; the client sends each under `files[<slot>]`.
@@ -3703,12 +3732,18 @@ components:
         name: { type: string }
         type:
           type: string
-          description: Open set.
-          examples: [text, textarea, number, boolean, select, multiselect]
+          description: >-
+            Open set. It names the control and the value a client sends for
+            it: `boolean` a switch, true or false; `select` the `value` of one
+            of the `options`; `date` a day as `YYYY-MM-DD`; `time` a time of
+            day as `HH:MM`. A choice, number, date or time the field refuses
+            becomes its `default`.
+          examples: [text, textarea, number, boolean, select, multiselect, date, time]
         label: { type: string }
         help_text: { type: [string, "null"] }
-        required: { type: boolean }
-        default: {}
+        required: { type: boolean, description: "A tool run is refused without a value; a required `boolean` must be true." }
+        default:
+          description: The value the field starts with, as `type` describes it, or null for none; a `boolean` starts as true or false.
         placeholder: { type: [string, "null"] }
         options:
           type: [array, "null"]
@@ -3815,7 +3850,20 @@ components:
       required: [markdown, files]
       properties:
         markdown:
-          { type: string, description: Untrusted; render only through a sanitizing renderer. }
+          type: string
+          description: |
+            Untrusted; render only through a sanitizing renderer. Empty for a
+            `chat_turn` whose chat was deleted.
+        notices:
+          type: array
+          description: |
+            What the person should know beside the result, above all what it
+            lacks (an end the model did not reach, an upload the run left
+            out); `markdown` never holds it. Each sentence is also a `notice`
+            event of the run, so a client that showed those shows none twice.
+            The document files lead with them. An `assistant_turn` names its
+            own in `assistant.notices`. Absent or empty: nothing to name.
+          items: { type: string }
         kind:
           type: string
           description: |
@@ -3823,10 +3871,10 @@ components:
             pictures, `files` lists them (`content_type` `image/*`, one entry
             each) and `markdown` is only what the person asked a picture of,
             to caption them; there is no Markdown, Word or PDF file. `files`:
-            the run made files (a tool that renames or converts the person's
-            files); `files` lists them under their new names (`file-1`, …) and
-            `markdown` is the report about them; there is no Markdown, Word or
-            PDF file.
+            the run made files (renamed uploads, a package, a table, an invoice
+            as XML); `files` lists them under their names (`file-1`, …),
+            `markdown` is the report about them or the text they belong to, and
+            `documents` offers that text as files.
           examples: [text, image, files]
         suggested_filename:
           type: string
@@ -3834,6 +3882,13 @@ components:
         files:
           type: array
           items: { $ref: "#/components/schemas/ResultFile" }
+        documents:
+          type: array
+          items: { $ref: "#/components/schemas/ResultFile" }
+          description: |
+            Only with `kind` `files`: `markdown` as a Markdown, Word and PDF
+            file (`md`, `docx`, `pdf`), the files a text answer lists in
+            `files`.
         assistant:
           description: "Set for an `assistant_turn`: everything its answer carries besides `markdown`."
           $ref: "#/components/schemas/AssistantResult"
@@ -4530,6 +4585,10 @@ components:
         id: { type: string }
         role: { type: string, enum: [user, assistant] }
         markdown: { type: string, description: Assistant text is untrusted. }
+        notices:
+          type: array
+          description: "What an assistant message lacks (an end the model did not reach), for the person: shown under `markdown`, which never holds it. The producing run names it in a `notice` event and in `RunResult.notices` too. Absent or empty: nothing to name."
+          items: { type: string }
         created_at: { $ref: "#/components/schemas/Timestamp" }
         attachments:
           type: array
@@ -5540,8 +5599,8 @@ components:
       properties:
         status: { type: string, description: "`active` or `completed` (open set)." }
         current_step: { type: string, description: "The step the person is on, `end` past the last one, empty before the first." }
-        steps_seen: { type: integer, minimum: 0 }
-        steps_total: { type: integer, minimum: 0, description: The steps of the course; a branching course's way takes fewer. }
+        steps_seen: { type: integer, minimum: 0, description: The steps of the person's way they have seen. }
+        steps_total: { type: integer, minimum: 0, description: "The steps of the person's way as far as it is known: those taken and those that follow while no choice leads elsewhere, counted like `total` of `getCourseStep`." }
         started_at: { type: string, format: date-time }
         completed_at: { type: [string, "null"], format: date-time }
     CourseSummary:
