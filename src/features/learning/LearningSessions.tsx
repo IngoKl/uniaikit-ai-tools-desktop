@@ -105,7 +105,7 @@ export function LearningSessions() {
   const { t } = useTranslation();
   const sessions = useStudySessions();
   if (sessions.isPending) return <Spinner label={t("app.loading")} />;
-  if (sessions.isError) {
+  if (sessions.data === undefined) {
     return <ErrorState error={sessions.error} onRetry={() => void sessions.refetch()} />;
   }
   const { totals } = sessions.data;

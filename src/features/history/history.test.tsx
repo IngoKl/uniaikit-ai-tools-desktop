@@ -1,7 +1,8 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { queryKeys } from "@/app/queryClient";
 import { tools } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
@@ -86,6 +87,22 @@ describe("Verlauf", () => {
     expect(within(result).getByText("1,50 Credits verbraucht")).toBeVisible();
     expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
     expect(screen.getByText("Eingabe: Projektbericht.pdf")).toBeVisible();
+  });
+
+  it("says so when the open run is deleted meanwhile", async () => {
+    const { queryClient } = await renderApp({ path: "/history/hist-3" });
+    await screen.findByRole("region", { name: "Ergebnis" });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/hist-3/`, () =>
+        HttpResponse.json(
+          { success: false, error: "not_found", detail: "Diesen Lauf gibt es nicht." },
+          { status: 404 },
+        ),
+      ),
+    );
+    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.runs }));
+    expect(await screen.findByText("Diesen Lauf gibt es nicht mehr.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Ergebnis" })).not.toBeInTheDocument();
   });
 
   it("shows why a run failed", async () => {

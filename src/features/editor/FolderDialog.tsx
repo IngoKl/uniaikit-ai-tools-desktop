@@ -133,7 +133,7 @@ export function FolderDialog(props: FolderDialogProps) {
                 />
                 {folders.isPending ? (
                   <Spinner size="small" label={t("editor.folders.loading")} />
-                ) : folders.isError ? (
+                ) : folders.data === undefined ? (
                   <MessageBar intent="error">
                     <MessageBarBody>{errorMessage(t, folders.error)}</MessageBarBody>
                   </MessageBar>
@@ -177,7 +177,7 @@ export function FolderDialog(props: FolderDialogProps) {
               </Field>
             ) : tree.isPending ? (
               <Spinner size="small" label={t("editor.folders.loading")} />
-            ) : tree.isError ? (
+            ) : tree.data === undefined ? (
               <MessageBar intent="error">
                 <MessageBarBody>{errorMessage(t, tree.error)}</MessageBarBody>
               </MessageBar>

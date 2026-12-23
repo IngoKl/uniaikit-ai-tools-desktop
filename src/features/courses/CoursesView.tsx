@@ -187,14 +187,12 @@ function CourseList() {
       <PageHeader title={t("courses.title")} lead={t("courses.lead")} />
       {courses.isPending ? (
         <Spinner label={t("courses.loading")} />
-      ) : courses.isError ? (
-        isCoursesDisabled(courses.error) ? (
-          <MessageBar intent="info">
-            <MessageBarBody>{t("courses.disabledShort")}</MessageBarBody>
-          </MessageBar>
-        ) : (
-          <ErrorState error={courses.error} onRetry={() => void courses.refetch()} />
-        )
+      ) : isCoursesDisabled(courses.error) ? (
+        <MessageBar intent="info">
+          <MessageBarBody>{t("courses.disabledShort")}</MessageBarBody>
+        </MessageBar>
+      ) : courses.data === undefined ? (
+        <ErrorState error={courses.error} onRetry={() => void courses.refetch()} />
       ) : courses.data.courses.length === 0 ? (
         <EmptyState
           sketch="empty-shelf"

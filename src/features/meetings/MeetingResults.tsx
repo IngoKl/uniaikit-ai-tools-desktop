@@ -108,7 +108,7 @@ export function MeetingResults({
         recording={recording}
         analyses={saved}
         transcript={transcript.data ?? ""}
-        transcriptReady={!hasTranscript || transcript.isSuccess}
+        transcriptReady={!hasTranscript || transcript.data !== undefined}
         transcriptError={hasTranscript && transcript.isError ? transcript.error : null}
       />
 
@@ -141,7 +141,7 @@ export function MeetingResults({
           <Text>{t("meetings.results.noTranscript")}</Text>
         ) : transcript.isPending ? (
           <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
-        ) : transcript.isError ? (
+        ) : transcript.data === undefined ? (
           <MessageBar intent="error" role="alert">
             <MessageBarBody>{meetingErrorMessage(t, transcript.error)}</MessageBarBody>
           </MessageBar>
@@ -187,7 +187,7 @@ function WholeMeeting({
     })),
   });
   const name = recordingTitle(recording, i18n.language);
-  const ready = transcriptReady && bodies.every((body) => body.isSuccess);
+  const ready = transcriptReady && bodies.every((body) => body.data !== undefined);
   // A part that cannot be read would otherwise leave the spinner forever.
   const failed = bodies.find((body) => body.isError)?.error ?? transcriptError;
   const markdown = [
@@ -256,7 +256,7 @@ function SavedAnalysisItem({
       {open &&
         (body.isPending ? (
           <Spinner size="tiny" label={t("app.loading")} labelPosition="after" />
-        ) : body.isError ? (
+        ) : body.data === undefined ? (
           <MessageBar intent="error" role="alert">
             <MessageBarBody>{meetingErrorMessage(t, body.error)}</MessageBarBody>
           </MessageBar>

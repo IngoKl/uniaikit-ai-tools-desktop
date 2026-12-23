@@ -45,6 +45,7 @@ export function RunDetailView({ runId }: { runId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const run = useRun(runId);
+  const gone = isApiError(run.error) && run.error.status === 404;
 
   return (
     <div className={styles.root}>
@@ -56,18 +57,17 @@ export function RunDetailView({ runId }: { runId: string }) {
       >
         {t("history.back")}
       </Button>
-      {run.isPending ? (
-        <Spinner label={t("app.loading")} />
-      ) : run.isError ? (
-        isApiError(run.error) && run.error.status === 404 ? (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t("history.notFound")}</MessageBarBody>
-          </MessageBar>
-        ) : (
-          <ErrorState error={run.error} onRetry={() => void run.refetch()} />
-        )
-      ) : (
+      {gone ? (
+        <MessageBar intent="warning">
+          <MessageBarBody>{t("history.notFound")}</MessageBarBody>
+        </MessageBar>
+      ) : run.data !== undefined ? (
+        // Any other failed refetch keeps the result on the screen.
         <RunDetail run={run.data} />
+      ) : run.isPending ? (
+        <Spinner label={t("app.loading")} />
+      ) : (
+        <ErrorState error={run.error} onRetry={() => void run.refetch()} />
       )}
     </div>
   );

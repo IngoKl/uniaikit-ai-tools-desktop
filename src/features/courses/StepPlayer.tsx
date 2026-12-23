@@ -109,7 +109,7 @@ export function StepPlayer({ courseId, stepId }: { courseId: string; stepId: str
   }, [arrived]);
 
   if (step.isPending) return <Spinner label={t("courses.stepLoading")} />;
-  if (step.isError) {
+  if (step.data === undefined) {
     return (
       <div className={styles.root}>
         <Button

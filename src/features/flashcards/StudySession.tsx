@@ -493,7 +493,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
       </div>
     );
   }
-  if (session.isError) {
+  if (session.data === undefined) {
     return (
       <div className={styles.root}>
         {backButton}

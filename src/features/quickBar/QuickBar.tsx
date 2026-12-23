@@ -304,10 +304,10 @@ function ToolSearch({
           onKeyDown={onKeyDown}
         />
         {catalog.isPending && <Spinner label={t("app.loading")} />}
-        {catalog.isError && (
+        {catalog.isError && catalog.data === undefined && (
           <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
         )}
-        {catalog.isSuccess && matches.length === 0 && (
+        {catalog.data !== undefined && matches.length === 0 && (
           <Text role="status">{t("quickBar.empty")}</Text>
         )}
         <div id={listId} role="listbox" aria-label={t("quickBar.results")} className={styles.list}>

@@ -225,7 +225,7 @@ export function ConversationPane({
   if (conversationId === null && chatbots.isPending) {
     return <Spinner label={t("app.loading")} />;
   }
-  if (conversationId === null && chatbots.isError) {
+  if (conversationId === null && chatbots.data === undefined) {
     return <ErrorState error={chatbots.error} onRetry={() => void chatbots.refetch()} />;
   }
   if (conversationId === null && bot === undefined) {

@@ -131,9 +131,9 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
   };
 
   if (state.isPending) return <Spinner label={t("app.loading")} />;
-  if (state.isError) {
-    // Refused for the person (switched off): the server's sentence, nothing to retry.
-    const refused = isApiError(state.error) && state.error.status === 403;
+  // Refused for the person (switched off): the server's sentence, nothing to retry.
+  const refused = isApiError(state.error) && state.error.status === 403;
+  if (refused || state.data === undefined) {
     return (
       <div className={styles.root}>
         <PageHeader title={title} />
