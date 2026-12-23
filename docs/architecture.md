@@ -154,7 +154,7 @@ Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
 | `tool_folders.rs`                            | [Tool folders](#tool-folders): picking, listing and reading an input folder, the output folder |
 | `store.rs`                                   | [Local data](#local-data)                                                                      |
 | `poller.rs`, `activity.rs`                   | Background polling: feature switches, unread count, balance, running jobs                      |
-| `tray.rs`, `notify.rs`                       | Tray icon and menu; Windows toasts                                                             |
+| `tray.rs`, `notify.rs`                       | Tray icon and menu (in the account's language); Windows toasts                                 |
 | `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                           |
 | `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                                |
 | `nib_pet.rs`, `nib_timer.rs`, `reminders.rs` | [Nib on the desktop](#nib-on-the-desktop): window, speech bubble, timer, reminders             |

@@ -114,6 +114,8 @@ pub trait Sink: Send + Sync {
     /// The Lernbegleitung's next planned session (`None`: nothing to
     /// remind of), fetched in the store's `epoch`; see `learning.rs`.
     fn planned_session(&self, _epoch: u64, _session: Option<crate::learning::PlannedSession>) {}
+    /// The signed-in account's language, for what has words of its own (the tray).
+    fn language(&self, _english: bool) {}
     /// The tray's balance line (`None`: credits off or signed out); see `activity.rs`.
     fn credits(&self, _line: Option<String>) {}
     /// The tray's running-jobs line (`None`: nothing runs).
@@ -342,6 +344,8 @@ impl Engine {
                 Err(error) => return Step::Sleep(self.setup.failure(&error)),
             }
         }
+        let english = self.store.account().is_some_and(|a| a.locale.starts_with("en"));
+        self.sink.language(english);
         let stale = self.features.as_ref().is_none_or(|(at, _)| now >= *at + CONFIG_TTL)
             && self.config_retry.is_none_or(|retry| now >= retry);
         if stale {
@@ -729,6 +733,7 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     publish_unread(app, None);
     tray::set_credits(app, None);
     tray::set_running(app, None);
+    tray::set_language(app, false);
     crate::quick_bar::shutdown(app);
     crate::screen_agent::pill::shutdown(app);
     crate::nib_pet::shutdown(app);
@@ -782,6 +787,10 @@ impl Sink for CoreSink {
         if let Some(reminder) = self.app.try_state::<crate::learning::SessionReminder>() {
             reminder.schedule(&self.app, epoch, session);
         }
+    }
+
+    fn language(&self, english: bool) {
+        tray::set_language(&self.app, english);
     }
 
     fn credits(&self, line: Option<String>) {
@@ -982,11 +991,15 @@ mod tests {
         toasts: Arc<Mutex<Vec<Toast>>>,
         counts: Arc<Mutex<Vec<Option<u32>>>>,
         dictation: Arc<Mutex<Vec<Handed>>>,
+        english: Arc<Mutex<Option<bool>>>,
     }
 
     impl Sink for FakeSink {
         fn toast(&self, toast: Toast) {
             lock(&self.toasts).push(toast);
+        }
+        fn language(&self, english: bool) {
+            *lock(&self.english) = Some(english);
         }
         fn unread(&self, count: Option<u32>) {
             lock(&self.counts).push(count);
@@ -1252,6 +1265,19 @@ mod tests {
         let short = PollError::RateLimited(Some(Duration::from_secs(1)));
         assert_eq!(limited.failure(&short), MIN_INTERVAL);
         assert_eq!(schedule.success(None), DEFAULT_INTERVAL, "a success resets");
+    }
+
+    #[tokio::test]
+    async fn the_accounts_language_reaches_the_tray() {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), FakeSink::default());
+        let me = r#"{"success": true, "user": {"id": "7", "locale": "en"}}"#;
+        fetch.on("api/v1/me/", Ok((200, me))).on("api/v1/client/config/", Ok((200, CONFIG_OFF)));
+        let (mut engine, _store) = make_engine(&dir, &fetch, &sink);
+
+        engine.tick(Instant::now()).await;
+
+        assert_eq!(*lock(&sink.english), Some(true));
     }
 
     #[tokio::test]

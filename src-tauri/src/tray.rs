@@ -1,7 +1,9 @@
 //! The tray icon: open the window, the quick bar and quit; the unread
 //! count, the credit balance and the running jobs in the tooltip and as
-//! menu entries (from the poller: `poller.rs`, `activity.rs`).
+//! menu entries (from the poller: `poller.rs`, `activity.rs`). Its words
+//! follow the signed-in account's language, German while there is none.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use tauri::menu::{Menu, MenuItem};
@@ -26,6 +28,10 @@ pub struct TrayStatus {
     credits: Mutex<Option<String>>,
     /// „2 Aufträge laufen“ while something runs (`activity`).
     running: Mutex<Option<String>>,
+    /// The words are English ([`set_language`]).
+    english: AtomicBool,
+    /// The count behind the inbox entry, to word it again.
+    unread: Mutex<Option<u32>>,
 }
 
 /// Menu ids of the entries that come and go; top to bottom as listed.
@@ -34,6 +40,7 @@ const RUNNING_ITEM: &str = "running";
 const CREDITS_ITEM: &str = "credits";
 const QUICK_BAR_ITEM: &str = "quick_bar";
 const OPEN_ITEM: &str = "open";
+const QUIT_ITEM: &str = "quit";
 /// The route „n Aufträge laufen“ opens.
 const HISTORY_ROUTE: &str = "/history";
 
@@ -74,12 +81,42 @@ impl Entry {
 }
 
 /// The inbox entry's text: „Nachrichten“, with the unread count when there is one.
-pub fn inbox_label(count: u32) -> String {
+pub fn inbox_label(count: u32, english: bool) -> String {
+    let name = if english { "Messages" } else { "Nachrichten" };
     if count == 0 {
-        "Nachrichten".to_owned()
+        name.to_owned()
     } else {
-        format!("Nachrichten ({count})")
+        format!("{name} ({count})")
     }
+}
+
+/// The entries that are always there: open the window, and quit.
+fn fixed_labels(english: bool) -> [(&'static str, &'static str); 2] {
+    if english {
+        [(OPEN_ITEM, "Open UniAiKit"), (QUIT_ITEM, "Quit")]
+    } else {
+        [(OPEN_ITEM, "UniAiKit öffnen"), (QUIT_ITEM, "Beenden")]
+    }
+}
+
+/// Words the tray's own entries in the account's language (from the poller;
+/// German again at sign-out).
+pub fn set_language<R: Runtime>(app: &AppHandle<R>, english: bool) {
+    let Some(status) = app.try_state::<TrayStatus>() else { return };
+    if status.english.swap(english, Ordering::SeqCst) == english {
+        return;
+    }
+    if let Some(menu) = app.try_state::<TrayMenu<R>>() {
+        for (id, label) in fixed_labels(english) {
+            if let Some(item) = menu.0.get(id) {
+                if let Some(item) = item.as_menuitem() {
+                    let _ = item.set_text(label);
+                }
+            }
+        }
+    }
+    let unread = *status.unread.lock().unwrap_or_else(PoisonError::into_inner);
+    set_entry(app, Entry::Inbox, unread.map(|count| inbox_label(count, english)));
 }
 
 fn compose_tooltip(status: &TrayStatus) -> String {
@@ -98,7 +135,10 @@ fn refresh_tooltip<R: Runtime>(app: &AppHandle<R>, status: &TrayStatus) {
 /// Shows the unread count in the tooltip and the menu („Nachrichten (3)“,
 /// which opens the inbox); `None` removes both (inbox off, signed out).
 pub fn set_unread<R: Runtime>(app: &AppHandle<R>, count: Option<u32>) {
-    set_entry(app, Entry::Inbox, count.map(inbox_label));
+    let Some(status) = app.try_state::<TrayStatus>() else { return };
+    *status.unread.lock().unwrap_or_else(PoisonError::into_inner) = count;
+    let english = status.english.load(Ordering::SeqCst);
+    set_entry(app, Entry::Inbox, count.map(|count| inbox_label(count, english)));
 }
 
 /// The balance line („Guthaben: 12 Credits“); `None` removes it.
@@ -185,8 +225,9 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, OPEN_ITEM, "UniAiKit öffnen", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
+    let [(open_id, open_label), (quit_id, quit_label)] = fixed_labels(false);
+    let open = MenuItem::with_id(app, open_id, open_label, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main")
@@ -195,7 +236,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             OPEN_ITEM => show_main_window(app),
-            "quit" => app.exit(0),
+            QUIT_ITEM => app.exit(0),
             INBOX_ITEM => crate::notify::open(app, Some(crate::poller::INBOX_ROUTE)),
             RUNNING_ITEM => crate::notify::open(app, Some(HISTORY_ROUTE)),
             QUICK_BAR_ITEM => crate::quick_bar::show(app),
@@ -219,4 +260,19 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     app.manage(TrayMenu(menu));
     app.manage(TrayStatus::default());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tray_speaks_the_accounts_language() {
+        assert_eq!(inbox_label(0, false), "Nachrichten");
+        assert_eq!(inbox_label(3, false), "Nachrichten (3)");
+        assert_eq!(inbox_label(0, true), "Messages");
+        assert_eq!(inbox_label(3, true), "Messages (3)");
+        assert_eq!(fixed_labels(false).map(|(_, l)| l), ["UniAiKit öffnen", "Beenden"]);
+        assert_eq!(fixed_labels(true).map(|(_, l)| l), ["Open UniAiKit", "Quit"]);
+    }
 }

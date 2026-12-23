@@ -797,13 +797,58 @@ pub fn clock_text(seconds: u32) -> String {
 }
 
 /// The tray tooltip's line for the timer.
-pub fn tray_line(state: TimerState, remaining_seconds: u32) -> String {
+pub fn tray_line(state: TimerState, remaining_seconds: u32, english: bool) -> String {
+    let (name, paused, over) = if english {
+        ("Study session", "paused", "Study session over")
+    } else {
+        ("Lerneinheit", "pausiert", "Lerneinheit vorbei")
+    };
+    let clock = clock_text(remaining_seconds);
     match state {
-        TimerState::Running => format!("Lerneinheit · {}", clock_text(remaining_seconds)),
-        TimerState::Paused => {
-            format!("Lerneinheit · pausiert · {}", clock_text(remaining_seconds))
+        TimerState::Running => format!("{name} · {clock}"),
+        TimerState::Paused => format!("{name} · {paused} · {clock}"),
+        TimerState::Done => over.to_owned(),
+    }
+}
+
+/// The words of the timer's tray entries.
+struct MenuWords {
+    pause: &'static str,
+    resume: &'static str,
+    stop: &'static str,
+    open: &'static str,
+}
+
+fn menu_words(english: bool) -> MenuWords {
+    if english {
+        MenuWords {
+            pause: "Pause",
+            resume: "Resume",
+            stop: "End Study Session",
+            open: "Open Learning Companion",
         }
-        TimerState::Done => "Lerneinheit vorbei".to_owned(),
+    } else {
+        MenuWords {
+            pause: "Pausieren",
+            resume: "Fortsetzen",
+            stop: "Lerneinheit beenden",
+            open: "Lernbegleitung öffnen",
+        }
+    }
+}
+
+/// The toast when the time is up.
+fn over_toast(label: &str, english: bool) -> Toast {
+    let body = match (english, label.is_empty()) {
+        (false, true) => "Halte kurz fest, was du geschafft hast.".to_owned(),
+        (false, false) => format!("„{label}“ – halte kurz fest, was du geschafft hast."),
+        (true, true) => "Take a moment to note what you got done.".to_owned(),
+        (true, false) => format!("“{label}” – take a moment to note what you got done."),
+    };
+    Toast {
+        title: tray_line(TimerState::Done, 0, english),
+        body,
+        action: Some(LEARNING_ROUTE.to_owned()),
     }
 }
 
@@ -825,12 +870,20 @@ impl<R: Runtime> TauriSink<R> {
         Self { app, items: Mutex::new(None) }
     }
 
+    fn english(&self) -> bool {
+        self.app
+            .try_state::<AppStore>()
+            .and_then(|store| store.account())
+            .is_some_and(|account| account.locale.starts_with("en"))
+    }
+
     fn add_items(&self) -> tauri::Result<TrayItems<R>> {
         let app = &self.app;
+        let words = menu_words(self.english());
         let items = TrayItems {
-            toggle: MenuItem::with_id(app, MENU_TOGGLE, "Pausieren", true, None::<&str>)?,
-            stop: MenuItem::with_id(app, MENU_STOP, "Lerneinheit beenden", true, None::<&str>)?,
-            open: MenuItem::with_id(app, MENU_OPEN, "Lernbegleitung öffnen", true, None::<&str>)?,
+            toggle: MenuItem::with_id(app, MENU_TOGGLE, words.pause, true, None::<&str>)?,
+            stop: MenuItem::with_id(app, MENU_STOP, words.stop, true, None::<&str>)?,
+            open: MenuItem::with_id(app, MENU_OPEN, words.open, true, None::<&str>)?,
             separator: PredefinedMenuItem::separator(app)?,
         };
         if let Some(menu) = app.try_state::<TrayMenu<R>>() {
@@ -859,8 +912,9 @@ impl<R: Runtime> TauriSink<R> {
                 }
                 let Some(current) = items.as_ref() else { return Ok(()) };
                 let live = timer.state != TimerState::Done;
+                let words = menu_words(self.english());
                 let toggle =
-                    if timer.state == TimerState::Paused { "Fortsetzen" } else { "Pausieren" };
+                    if timer.state == TimerState::Paused { words.resume } else { words.pause };
                 current.toggle.set_text(toggle)?;
                 current.toggle.set_enabled(live)?;
                 // A finished one is closed with its wrap-up in the window.
@@ -876,7 +930,8 @@ impl<R: Runtime> TimerSink for TauriSink<R> {
         let _ = self.app.emit_to(MAIN_WINDOW, TICK_EVENT, tick);
         let _ = self.app.emit_to(mini_timer::MINI_WINDOW, TICK_EVENT, tick);
         if tick.remaining_seconds.is_multiple_of(TOOLTIP_STEP_SECONDS) {
-            tray::set_timer_line(&self.app, Some(tray_line(tick.state, tick.remaining_seconds)));
+            let line = tray_line(tick.state, tick.remaining_seconds, self.english());
+            tray::set_timer_line(&self.app, Some(line));
         }
     }
 
@@ -887,23 +942,16 @@ impl<R: Runtime> TimerSink for TauriSink<R> {
         mini_timer::sync(&self.app, timer);
         let _ = self.app.emit_to(mini_timer::MINI_WINDOW, STATE_EVENT, timer);
         crate::nib_pet::set_timer(&self.app, timer);
-        tray::set_timer_line(&self.app, timer.map(|t| tray_line(t.state, t.remaining_seconds)));
+        let english = self.english();
+        let line = timer.map(|t| tray_line(t.state, t.remaining_seconds, english));
+        tray::set_timer_line(&self.app, line);
         if let Err(error) = self.update_menu(timer) {
             log::warn!("cannot update the tray menu: {error}");
         }
     }
 
     fn finished(&self, timer: &TimerSnapshot) {
-        let body = if timer.label.is_empty() {
-            "Halte kurz fest, was du geschafft hast.".to_owned()
-        } else {
-            format!("„{}“ – halte kurz fest, was du geschafft hast.", timer.label)
-        };
-        let toast = Toast {
-            title: "Lerneinheit vorbei".to_owned(),
-            body,
-            action: Some(LEARNING_ROUTE.to_owned()),
-        };
+        let toast = over_toast(&timer.label, self.english());
         if let Err(error) = notify::notify(&self.app, &toast) {
             log::warn!("cannot raise the timer's toast: {error}");
         }
@@ -1231,10 +1279,15 @@ mod tests {
 
     #[test]
     fn tray_shows_the_clock() {
-        assert_eq!(tray_line(TimerState::Running, 23 * 60 + 14), "Lerneinheit · 23:14");
-        assert_eq!(tray_line(TimerState::Paused, 65), "Lerneinheit · pausiert · 01:05");
-        assert_eq!(tray_line(TimerState::Running, 4 * 3600), "Lerneinheit · 4:00:00");
-        assert_eq!(tray_line(TimerState::Done, 0), "Lerneinheit vorbei");
+        assert_eq!(tray_line(TimerState::Running, 23 * 60 + 14, false), "Lerneinheit · 23:14");
+        assert_eq!(tray_line(TimerState::Paused, 65, false), "Lerneinheit · pausiert · 01:05");
+        assert_eq!(tray_line(TimerState::Running, 4 * 3600, false), "Lerneinheit · 4:00:00");
+        assert_eq!(tray_line(TimerState::Done, 0, false), "Lerneinheit vorbei");
+        assert_eq!(tray_line(TimerState::Paused, 65, true), "Study session · paused · 01:05");
+        assert_eq!(tray_line(TimerState::Done, 0, true), "Study session over");
+        let toast = over_toast("Kapitel 3", true);
+        assert_eq!(toast.title, "Study session over");
+        assert_eq!(toast.body, "“Kapitel 3” – take a moment to note what you got done.");
     }
 
     #[test]
