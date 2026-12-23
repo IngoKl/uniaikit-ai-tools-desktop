@@ -33,12 +33,12 @@ import { screenFiles } from "@/components/toolForm/dropRules";
 import { useRefusals } from "@/components/toolForm/FileRefusals";
 import { visuallyHidden } from "@/components/visuallyHidden";
 import { errorMessage, folderGrantErrorMessage, runErrorMessage } from "@/lib/errorMessage";
-import type { LocalFolderGrant } from "@/platform/bridge";
 import { isRunActive } from "@/runs/runState";
 import { ApprovalCard } from "./ApprovalCard";
 import { Composer } from "./Composer";
 import {
   type AttachmentRules,
+  type FolderChoice,
   isBeingWritten,
   isMaterialChatbot,
   useChatbots,
@@ -47,7 +47,7 @@ import {
   withoutTurn,
 } from "./chats";
 import { FolderBar } from "./FolderBar";
-import { type FolderMode, KI_CHAT_ID } from "./localFolders";
+import { KI_CHAT_ID } from "./localFolders";
 import { MaterialStart } from "./MaterialStart";
 import { MaterialSummary } from "./MaterialSummary";
 import {
@@ -56,6 +56,7 @@ import {
   type SentAttachment,
   StoredMessageView,
 } from "./MessageView";
+import { NO_FOLDERS, useChatSession } from "./session";
 
 const NARROW = "@media (max-width: 900px)";
 /** Within this distance of the end, new text keeps the view at the end. */
@@ -143,10 +144,17 @@ export function ConversationPane({
   const { refusals, refuse, clear: clearRefusals } = useRefusals();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToEnd = useRef(true);
-  // Local folders: the ones this chat uses, kept only while the pane lives.
+  // Local folders: the ones this chat uses. The session keeps them for a
+  // stored chat; a new one has them here until its first message.
   const queryClient = useQueryClient();
-  const [activeFolders, setActiveFolders] = useState<LocalFolderGrant[]>([]);
-  const [folderMode, setFolderMode] = useState<FolderMode>("ask");
+  const session = useChatSession();
+  const [newChatFolders, setNewChatFolders] = useState(NO_FOLDERS);
+  const chosen =
+    conversationId === null ? newChatFolders : (session.folders.get(conversationId) ?? NO_FOLDERS);
+  const choose = (change: (current: FolderChoice) => FolderChoice) =>
+    conversationId === null
+      ? setNewChatFolders(change)
+      : session.chooseFolders(conversationId, change);
   const [folderError, setFolderError] = useState<string | null>(null);
   const [grantsReset, setGrantsReset] = useState(false);
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
@@ -200,9 +208,9 @@ export function ConversationPane({
     },
     enabled: offersFolders,
   });
-  const folderChoice = offersFolders ? { folders: activeFolders, mode: folderMode } : undefined;
+  const folderChoice = offersFolders ? chosen : undefined;
   const labelOf = (grant: string | null | undefined) =>
-    grant ? activeFolders.find((folder) => folder.grant === grant)?.label : undefined;
+    grant ? chosen.folders.find((folder) => folder.grant === grant)?.label : undefined;
 
   const maxFiles = config.data?.upload.max_files_per_run ?? 0;
   const rules: AttachmentRules | null =
@@ -276,10 +284,10 @@ export function ConversationPane({
     try {
       const grant = await bridge.folders.add(writable);
       if (grant === null) return;
-      setActiveFolders((current) => [
-        ...current.filter((folder) => folder.grant !== grant.grant),
-        grant,
-      ]);
+      choose((current) => ({
+        ...current,
+        folders: [...current.folders.filter((folder) => folder.grant !== grant.grant), grant],
+      }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.localFolders });
     } catch (error) {
       setFolderError(folderGrantErrorMessage(t, error));
@@ -299,7 +307,7 @@ export function ConversationPane({
     const { error } = await turn.confirm({
       runId,
       proposalId: proposal.id,
-      folderChoice: folderChoice ?? { folders: [], mode: "ask" },
+      folderChoice: chosen,
       onAccepted: () => markDecided(proposal.id),
     });
     if (error?.code === ALREADY_DECIDED) markDecided(proposal.id);
@@ -450,15 +458,20 @@ export function ConversationPane({
           {offersFolders && (
             <FolderBar
               grants={grants.data ?? []}
-              active={activeFolders}
-              mode={folderMode}
-              busy={streaming}
+              active={chosen.folders}
+              mode={chosen.mode}
+              busy={streaming || messages.some(isBeingWritten)}
               onAdd={(writable) => void addFolder(writable)}
-              onUse={(grant) => setActiveFolders((current) => [...current, grant])}
-              onRemove={(grant) =>
-                setActiveFolders((current) => current.filter((folder) => folder.grant !== grant))
+              onUse={(grant) =>
+                choose((current) => ({ ...current, folders: [...current.folders, grant] }))
               }
-              onModeChange={setFolderMode}
+              onRemove={(grant) =>
+                choose((current) => ({
+                  ...current,
+                  folders: current.folders.filter((folder) => folder.grant !== grant),
+                }))
+              }
+              onModeChange={(mode) => choose((current) => ({ ...current, mode }))}
               sampleOnly={bridge.kind === "browser" && bridge.folders.pickerAvailable === false}
             />
           )}

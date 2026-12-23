@@ -146,9 +146,11 @@ saved, and the wrap-up says so.
 
 Leaving a view ends its state and the stream it reads; the platform finishes
 the run. What only this app can finish outlives the view in a provider in the
-shell, until sign-out: the drafts and
-analysis runs of Meetings (`features/meetings/session.tsx`) and Nib's conversation with the answer on its
-way (`features/nib/session.tsx`; the platform keeps no copy of it).
+shell, until sign-out: the drafts and analysis runs of Meetings
+(`features/meetings/session.tsx`), Nib's conversation with the answer on its
+way (`features/nib/session.tsx`; the platform keeps no copy of it), and the
+folders of a KI-Chat with its running turn (`features/chats/session.tsx`; the
+platform reaches them only through the app).
 
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
@@ -1021,7 +1023,8 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   starts without folders and in „Nachfragen“, and a turn's call on any other
   granted folder is answered `grant_missing` before it reaches the core
   (`features/chats/chats.ts`). The core itself knows the grants, not which
-  chat uses them.
+  chat uses them. The choice stays with the chat in memory, and its turn goes
+  on when the person opens another view; signing out ends both.
 - A grants file that cannot be parsed is never overwritten: it is moved to
   `<account>.json.damaged` (then `.damaged-2`, …) and the folders are empty.
   The core remembers it, and the KI-Chat tells the person once, through

@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createI18n } from "@/i18n";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
-import { mockServer, renderApp } from "@/test/renderApp";
+import { holdRunEvents, mockServer, renderApp } from "@/test/renderApp";
 import { activityLine, lineDiff } from "./localFolders";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
@@ -255,6 +255,91 @@ describe("KI-Chat on local folders", () => {
         expect(screen.queryByRole("region", { name: /^Der Chat/ })).not.toBeInTheDocument(),
       );
       expect(await messageBox()).toHaveFocus();
+    },
+  );
+
+  it.each([
+    ["another view", { to: "/" }],
+    ["another chat", { to: "/ki-chat", search: { c: "conv-ki-1" } }],
+  ] as const)("goes on with the folder when the person opens %s", async (_, elsewhere) => {
+    const user = userEvent.setup();
+    const release = holdRunEvents();
+    const { router, services } = await renderApp({ path: "/ki-chat" });
+    const execute = vi.spyOn(services.bridge.folders, "execute");
+    await addScans(user);
+    await user.type(await messageBox(), "Sortiere die Scans.{Enter}");
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ c: expect.any(String) }),
+    );
+    const { c } = router.state.location.search as { c: string };
+    const question = screen.getByRole("article", { name: "Deine Nachricht" });
+
+    await router.navigate(elsewhere);
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    release();
+    await waitFor(() =>
+      expect(execute.mock.calls.map(([call]) => call.tool)).toEqual(["list_files", "read_file"]),
+    );
+
+    // Back in the chat, it asks, and still has the folder for the yes.
+    await router.navigate({ to: "/ki-chat", search: { c } });
+    const card = await screen.findByRole("region", { name: "Der Chat fragt nach" });
+    expect(within(await folderBar()).getByText("Scans")).toBeVisible();
+    await user.click(within(card).getByRole("button", { name: "Ausführen" }));
+    expect(await screen.findByText("Verschiebt 3 Dateien")).toBeVisible();
+  });
+
+  it("sends the first message of a chat also when the person leaves at once, and lets them go", async () => {
+    const user = userEvent.setup();
+    let create = () => {};
+    const created = new Promise<void>((resolve) => {
+      create = resolve;
+    });
+    mockServer.use(http.post(`${MOCK_PLATFORM_URL}/api/v1/conversations/`, () => created));
+    const { router, services } = await renderApp({ path: "/ki-chat" });
+    const execute = vi.spyOn(services.bridge.folders, "execute");
+    await addScans(user);
+    await user.type(await messageBox(), "Räum die Scans auf.{Enter}");
+
+    await router.navigate({ to: "/" });
+    create();
+
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+    expect(router.state.location.pathname).toBe("/");
+    await router.navigate({ to: "/ki-chat" });
+    await user.click(await screen.findByRole("link", { name: /Räum die Scans auf/ }));
+    expect(await screen.findByRole("region", { name: "Der Chat fragt nach" })).toBeVisible();
+    expect(within(await folderBar()).getByText("Scans")).toBeVisible();
+  });
+
+  it.each([["the chat"], ["another view"]])(
+    "stops following a folder turn when the person signs out from %s",
+    async (place) => {
+      const user = userEvent.setup();
+      const reading = vi.fn();
+      const stopped = vi.fn();
+      mockServer.use(
+        http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, ({ request }) => {
+          reading();
+          request.signal.addEventListener("abort", stopped);
+          return new Promise<Response>(() => {});
+        }),
+      );
+      const { router } = await renderApp({ path: "/ki-chat" });
+      await addScans(user);
+      await user.type(await messageBox(), "Sortiere die Scans.{Enter}");
+      await waitFor(() => expect(reading).toHaveBeenCalled());
+      if (place === "another view") {
+        const question = screen.getByRole("article", { name: "Deine Nachricht" });
+        await router.navigate({ to: "/" });
+        await waitFor(() => expect(question).not.toBeInTheDocument());
+      }
+      expect(stopped).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: /Ingo/ }));
+      await user.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
+
+      await waitFor(() => expect(stopped).toHaveBeenCalled());
     },
   );
 

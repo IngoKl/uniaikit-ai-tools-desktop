@@ -21,6 +21,7 @@ import type { LocalFolderGrant } from "@/platform/bridge";
 import { refuseTool, SCREEN_ACT, SCREEN_GRANT } from "@/runs/refuseTool";
 import { useStreamedRun } from "@/runs/useStreamedRun";
 import { activityLine, asLocalFolders, type FolderMode, KI_CHAT_ID } from "./localFolders";
+import { useChatSession } from "./session";
 
 export const CONVERSATION_PAGE_SIZE = 30;
 
@@ -261,6 +262,8 @@ export interface ApprovalInput {
 /**
  * Sends a message and follows the answer (a `chat_turn` run). A new chat is
  * created first and reported through `onCreated`, so the view can show it.
+ * A turn with folders goes on when the view is left (`useChatSession`): the
+ * platform reads and changes them only through this app.
  */
 export function useChatTurn(onCreated: (conversationId: string) => void) {
   const { api } = useServices();
@@ -271,6 +274,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
   );
   const { bridge } = useServices();
   const { t } = useTranslation();
+  const { chooseFolders, keepTurn } = useChatSession();
   // The folders given to the turn being followed: each grant with its name.
   const foldersRef = useRef(new Map<string, string>());
   const remember = useCallback((choice: FolderChoice | undefined) => {
@@ -306,13 +310,20 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
     },
     [api, bridge, t],
   );
+  const left = useRef(false);
+  const onLeave = (stop: () => void) => {
+    left.current = true;
+    if (foldersRef.current.size > 0) keepTurn(stop);
+    else stop();
+  };
   // No `cancel`: a chat turn cannot be stopped in v1 (contract: `cancelRun`).
-  const { start, state } = useStreamedRun({ onSettled: refresh, onToolRequest });
+  const { start, state } = useStreamedRun({ onSettled: refresh, onToolRequest, onLeave });
 
   const send = useCallback(
     (input: ChatTurnInput) =>
       start(async (signal) => {
-        remember(input.folderChoice);
+        const { folderChoice } = input;
+        remember(folderChoice);
         let conversationId = input.conversationId;
         if (conversationId === null) {
           const { conversation } = await unwrap(
@@ -324,9 +335,10 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
           );
           conversationId = conversation.id;
           refresh();
+          if (folderChoice !== undefined) chooseFolders(conversationId, () => folderChoice);
           // The person went elsewhere meanwhile: do not pull them back.
           signal.throwIfAborted();
-          onCreated(conversationId);
+          if (!left.current) onCreated(conversationId);
         }
         const { run } = await unwrap(
           api.POST("/api/v1/conversations/{conversation_id}/messages/", {
@@ -335,7 +347,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
               header: { "Idempotency-Key": crypto.randomUUID() },
             },
             body: { text: input.text },
-            bodySerializer: () => buildMessageForm(input.text, input.files, input.folderChoice),
+            bodySerializer: () => buildMessageForm(input.text, input.files, folderChoice),
             signal,
           }),
         );
@@ -344,7 +356,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
         refresh();
         return run;
       }),
-    [api, start, refresh, onCreated, remember],
+    [api, start, refresh, onCreated, remember, chooseFolders],
   );
 
   /** Confirms an approval card: the turn that runs the held call, followed like a sent message. */

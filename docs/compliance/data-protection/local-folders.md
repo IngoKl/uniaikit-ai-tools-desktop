@@ -78,7 +78,10 @@ the result) and for how long is in
   holds this app's own data). A grant is read-only or writable.
 - A chat works only with the folders the person chose for it: a new chat starts
   with none and in „ask“ mode, and the web view answers a call on any other
-  granted folder with `grant_missing` (`src/features/chats/chats.ts`).
+  granted folder with `grant_missing` (`src/features/chats/chats.ts`). The
+  choice is kept in memory until sign-out or the end of the app, and a turn
+  goes on in its folders while the person has another view open
+  (`src/features/chats/session.tsx`).
 - At most 64 grants. A grants file that cannot be parsed is moved to
   `<account key>.json.damaged` and the folders are empty until granted again.
 - Grants are per instance and account. They survive sign-out for the person who

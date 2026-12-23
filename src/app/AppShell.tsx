@@ -45,6 +45,7 @@ import type { FeatureSwitch } from "@/api/types";
 import { useClientConfig, useMe } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useKiChatAvailable } from "@/features/chats/chats";
+import { ChatSessionProvider } from "@/features/chats/session";
 import { useDictationActivation } from "@/features/dictation/useDictation";
 import { useGuardedSignOut } from "@/features/editor/UnsavedGuard";
 import { useLearningName } from "@/features/learning/learning";
@@ -335,17 +336,19 @@ export function AppShell() {
       </nav>
 
       <main className={mergeClasses(surface.surface, styles.main)}>
-        {/* Outlive a switch to another view: transcript drafts, analysis runs and
-            Nib's conversation. */}
+        {/* Outlive a switch to another view: transcript drafts, analysis runs, Nib's
+            conversation, and the turns and folders of chats on local folders. */}
         <MeetingSessionProvider>
           <NibSessionProvider>
-            {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
-            <div
-              key={pathname.split("/")[1] ?? ""}
-              className={mergeClasses(styles.view, motionStyles.enter)}
-            >
-              <Outlet />
-            </div>
+            <ChatSessionProvider>
+              {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
+              <div
+                key={pathname.split("/")[1] ?? ""}
+                className={mergeClasses(styles.view, motionStyles.enter)}
+              >
+                <Outlet />
+              </div>
+            </ChatSessionProvider>
           </NibSessionProvider>
         </MeetingSessionProvider>
       </main>

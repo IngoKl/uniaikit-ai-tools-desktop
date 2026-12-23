@@ -4,7 +4,8 @@
  *
  * The caller's `begin` makes the request that answers 202 with the run; the
  * hook then reads `events_url` until `done`. Leaving the view aborts the
- * stream; the run itself continues on the server.
+ * stream; the run itself continues on the server. A run that needs this app
+ * to go on (local folders) can keep its stream instead (`onLeave`).
  *
  * `cancel` stops the run on the server (`cancelRun`). Asked before the
  * server answered `begin`, it lets that request finish and cancels the run
@@ -52,6 +53,8 @@ export interface StreamedRunOptions {
     runId: string,
     note: (text: string) => void,
   ) => Promise<void>;
+  /** Called instead of `stop` when the view is left after a start; `stop` aborts the stream. */
+  onLeave?: (stop: () => void) => void;
 }
 
 export function useStreamedRun(options: StreamedRunOptions = {}) {
@@ -66,8 +69,19 @@ export function useStreamedRun(options: StreamedRunOptions = {}) {
   onSettledRef.current = options.onSettled;
   const onToolRequestRef = useRef(options.onToolRequest);
   onToolRequestRef.current = options.onToolRequest;
+  const onLeaveRef = useRef(options.onLeave);
+  onLeaveRef.current = options.onLeave;
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      const controller = controllerRef.current;
+      if (controller === null) return;
+      const stop = () => controller.abort();
+      if (onLeaveRef.current) onLeaveRef.current(stop);
+      else stop();
+    },
+    [],
+  );
 
   /**
    * Runs `begin` and follows the run. Resolves with the run's state when it
