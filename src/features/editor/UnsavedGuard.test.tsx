@@ -103,11 +103,14 @@ describe("signing out with unsaved text", () => {
   });
 
   it("forgets what the person did not want to save", async () => {
-    const { user, disk } = await withDraft();
+    const app = await withDraft();
+    const { user, disk } = app;
     await changeFile(user);
     await signOutFromMenu(user);
     await (await question(SIGN_OUT)).answer(user, "Nicht speichern");
     await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+    await waitFor(() => expect(accountButton()).toBeVisible());
+    await goTo(app, "/editor");
 
     expect(await field("Notizblock")).toHaveValue("");
     expect(screen.queryByRole("tab", { name: /Projektskizze/ })).not.toBeInTheDocument();
@@ -313,6 +316,8 @@ describe("an expired sign-in", () => {
       http.get(ME, () => HttpResponse.json({ ...me, user: { ...me.user, id: "somebody-else" } })),
     );
     await signIn();
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/"));
+    await goTo(app, "/editor");
     expect(await field("Notizblock")).toHaveValue("");
   });
 });

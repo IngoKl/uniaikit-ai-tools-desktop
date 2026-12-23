@@ -841,13 +841,18 @@ describe("Kurse: answers not handed in yet", () => {
 
   it("removes what was typed when the person signs out", async () => {
     const user = userEvent.setup();
-    const { services } = await atStep("s-essay", ["s-start"]);
+    const { services, router } = await atStep("s-essay", ["s-start"]);
     const kept = () => services.bridge.store.get(STORE_KEYS.drafts);
     await user.type(await essayField(), "Nur für mich");
     await waitFor(async () => expect(await kept()).toEqual({ [DRAFT]: "Nur für mich" }));
     await user.click(screen.getByRole("button", { name: /Ingo/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
     await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+    expect(await screen.findByRole("button", { name: /Ingo/ })).toBeVisible();
+    await router.navigate({
+      to: "/kurse/$courseId/$stepId",
+      params: { courseId: MOCK_COURSE_ID, stepId: "s-essay" },
+    });
     expect(await essayField()).toHaveValue("");
     expect(await kept()).toBeNull();
   });
