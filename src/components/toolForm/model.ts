@@ -12,6 +12,8 @@ export const KNOWN_FIELD_TYPES = [
   "text",
   "textarea",
   "number",
+  "date",
+  "time",
   "boolean",
   "select",
   "multiselect",

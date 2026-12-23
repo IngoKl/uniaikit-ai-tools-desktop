@@ -33,6 +33,7 @@ describe("fieldKind", () => {
       "text",
     );
     expect(fieldKind({ name: "x", type: "select", label: "X", required: false })).toBe("select");
+    expect(fieldKind({ name: "x", type: "date", label: "X", required: false })).toBe("date");
   });
 });
 

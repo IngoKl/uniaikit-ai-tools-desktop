@@ -249,7 +249,8 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
     validationState: error ? ("error" as const) : ("none" as const),
   };
 
-  switch (fieldKind(field)) {
+  const kind = fieldKind(field);
+  switch (kind) {
     case "textarea":
       return (
         <FluentField {...common}>
@@ -273,6 +274,18 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
             onChange={(_, data) =>
               onChange(field.name, data.value === "" ? null : Number(data.value))
             }
+          />
+        </FluentField>
+      );
+    case "date":
+    case "time":
+      // Windows shows them as the person writes them; the value is ISO, which the platform reads.
+      return (
+        <FluentField {...common}>
+          <Input
+            type={kind}
+            value={typeof value === "string" ? value : ""}
+            onChange={(_, data) => onChange(field.name, data.value)}
           />
         </FluentField>
       );
