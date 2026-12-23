@@ -126,6 +126,16 @@ export function fileStem(title: string): string {
   return cleaned.slice(0, 80) || "Meeting";
 }
 
+/** How long the core keeps a recording's audio (`storage::KEEP_AUDIO`). */
+export const AUDIO_KEPT_DAYS = 30;
+
+/** The day from which the app deletes the audio of a recording made at `createdAtMs`. */
+export function audioDeletionDay(createdAtMs: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+    new Date(createdAtMs + AUDIO_KEPT_DAYS * 24 * 3600 * 1000),
+  );
+}
+
 /** Whether a transcription can be started or resumed now. */
 export function canTranscribe(recording: MeetingRecording): boolean {
   return (

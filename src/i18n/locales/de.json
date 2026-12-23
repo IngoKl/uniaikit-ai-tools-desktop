@@ -1469,7 +1469,8 @@
       "systemLevel": "Pegel PC-Ton",
       "deviceLost": "Ein Aufnahmegerät ist nicht mehr erreichbar. Die Aufnahme läuft mit den übrigen Quellen weiter.",
       "lowDisk": "Auf dem Laufwerk ist kaum noch Platz. Beende die Aufnahme bald, sonst stoppt sie von selbst.",
-      "keepsRunning": "Die Aufnahme wird laufend gespeichert und läuft weiter, wenn du das Fenster schließt."
+      "keepsRunning": "Die Aufnahme wird laufend gespeichert und läuft weiter, wenn du das Fenster schließt.",
+      "audioKept": "Den Ton dieser Aufnahme löscht die App ab dem {{date}}, {{days}} Tage nach der Aufnahme. Transkript und Analysen bleiben."
     },
     "stopReason": {
       "low_disk": "Die letzte Aufnahme wurde beendet, weil auf dem Laufwerk kein Platz mehr war. Alles bis dahin ist gespeichert.",
@@ -1524,7 +1525,9 @@
       "deleteText": "„{{title}}“ wird mit Audio, Transkript und Auswertungen endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
       "deleteSyncedText": "„{{title}}“ wird mit Audio, Transkript und Auswertungen endgültig von diesem PC gelöscht. Das lässt sich nicht rückgängig machen. Die Kopie mit Transkript und Notizen auf der Plattform bleibt erhalten, bis du sie dort löschst.",
       "interrupted": "Diese Aufnahme wurde unerwartet beendet, etwa weil der PC abgestürzt ist. Alles bis zum letzten Speichern ist erhalten.",
-      "stillRecording": "Diese Aufnahme läuft noch. Beende sie, um sie zu verschriftlichen."
+      "stillRecording": "Diese Aufnahme läuft noch. Beende sie, um sie zu verschriftlichen.",
+      "audioUntil": "Ab dem {{date}} löscht die App den Ton, {{days}} Tage nach der Aufnahme. Willst du ihn behalten, speichere ihn vorher unter „Audio speichern unter …“.",
+      "audioRemoved": "Die App hat den Ton {{days}} Tage nach der Aufnahme gelöscht. Transkript und Analysen bleiben."
     },
     "transcript": {
       "title": "Transkript",

@@ -148,6 +148,33 @@ describe("Meetings view", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Das Mikrofon ist nicht erreichbar/);
   });
 
+  it("says where people record when the audio will be deleted", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(CREATED);
+    await renderApp({ path: "/meetings?view=new" });
+    expect(
+      await screen.findByText(/löscht die App ab dem 15\. Januar 2027, 30 Tage/),
+    ).toBeInTheDocument();
+    clock.mockRestore();
+  });
+
+  it("names a recording's deletion day", async () => {
+    const meetings = createFakeMeetings({ recordings: [recording()] });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    expect(
+      await screen.findByText(/Ab dem 15\. Januar 2027 löscht die App den Ton/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Audio speichern unter …" })).toBeEnabled();
+  });
+
+  it("says that the audio is gone and offers no export of it", async () => {
+    const meetings = createFakeMeetings({
+      recordings: [recording({ bytes: 0, audioRemoved: true })],
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    expect(await screen.findByText(/Die App hat den Ton 30 Tage/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Audio speichern unter …" })).toBeDisabled();
+  });
+
   it("keeps the old transcript when a new run fails", async () => {
     const user = userEvent.setup();
     const meetings = createFakeMeetings({

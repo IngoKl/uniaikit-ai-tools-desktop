@@ -89,6 +89,8 @@ export interface MeetingRecording {
   durationSeconds: number;
   /** Size of the audio on disk. */
   bytes: number;
+  /** The audio was deleted after its 30 days; the length and the texts stay. */
+  audioRemoved?: boolean;
   sources: { microphone: boolean; system: boolean };
   state: MeetingState;
   transcript: TranscriptInfo;
@@ -195,7 +197,11 @@ export interface MeetingsBridge {
    * arrives as `meeting://changed`. Each part is uploaded by the core.
    */
   transcribe(id: string, request: TranscribeMeeting): Promise<MeetingRecording>;
-  /** Stops a running transcription after the current part; parts done are kept. */
+  /**
+   * Stops a running transcription (on this PC after the current slice of a
+   * part); parts done are kept. A transcript from an earlier run stays until
+   * a new one is complete.
+   */
   cancelTranscription(id: string): Promise<void>;
   /** The transcript so far (parts in order); `null` when there is none. */
   transcript(id: string): Promise<string | null>;

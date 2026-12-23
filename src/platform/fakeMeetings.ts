@@ -378,7 +378,7 @@ export function createFakeMeetings(options: FakeMeetingsOptions = {}): MeetingsB
       changed(id);
     },
     exportAudio: async (id, suggestedName) => {
-      known(id);
+      if (known(id).audioRemoved) throw fail("no_audio");
       if (live?.id === id) throw fail("meeting_busy");
       const name = (options.chooseExportName ?? ((s: string) => s))(`${suggestedName}.wav`);
       return name === null ? null : { fileName: name };

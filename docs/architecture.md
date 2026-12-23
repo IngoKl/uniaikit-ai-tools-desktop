@@ -329,7 +329,9 @@ arrives. Recordings are kept per instance and account under
 sign-out**; only the person deletes them (for good, not to the Recycle Bin), except the
 audio, which the core deletes 30 days after the recording began (a sweep at
 startup and every 24 hours, `retention.rs`; the transcript and analyses stay
-and the recording keeps its length). Nib's transcript likewise drops messages
+and the recording keeps its length). The recorder and each recording's page
+say so with the day (`AUDIO_KEPT_DAYS` mirrors `storage::KEEP_AUDIO`); once
+the audio is gone the page says that and offers no export. Nib's transcript likewise drops messages
 older than 30 days: the core prunes the stored transcript on the same schedule,
 whether or not the Nib view is open. Transcription runs on the platform
 or, with a dictation model installed, on this PC; either way the core

@@ -51,6 +51,8 @@ import type { MeetingRecording, TranscribeMeeting } from "@/platform/meetings";
 import { AnalysisPanel } from "./AnalysisPanel";
 import { MeetingResults } from "./MeetingResults";
 import {
+  AUDIO_KEPT_DAYS,
+  audioDeletionDay,
   canTranscribe,
   fileStem,
   formatDuration,
@@ -207,6 +209,14 @@ export function RecordingDetail({
             sources,
           })}
         </Caption1>
+        <Caption1 className={styles.meta}>
+          {recording.audioRemoved
+            ? t("meetings.detail.audioRemoved", { days: AUDIO_KEPT_DAYS })
+            : t("meetings.detail.audioUntil", {
+                date: audioDeletionDay(recording.createdAtMs, i18n.language),
+                days: AUDIO_KEPT_DAYS,
+              })}
+        </Caption1>
       </header>
 
       {!renaming && (
@@ -222,7 +232,7 @@ export function RecordingDetail({
           </Button>
           <Button
             icon={<ArrowDownloadRegular />}
-            disabled={live}
+            disabled={live || recording.audioRemoved === true}
             onClick={() =>
               void act(async () => {
                 const saved = await bridge.meetings.exportAudio(recording.id, fileStem(name));

@@ -19,7 +19,7 @@ cover what happens on the PC and what the platform's text does not say.
 | Recipients    | That the app on the PC contacts GitHub for updates and, once, Microsoft when it installs WebView2; the hosts a dictation catalog names | [Recipients](../data-protection/recipients.md)               |
 | Nibdive       | That screenshots of one monitor and the names of the controls in front go to the instance and its model provider while a task runs     | [Nibdive](../data-protection/nibdive.md)                     |
 | Local data    | What stays on the PC, how long, and how a person deletes it                                                                            | [Retention](../data-protection/retention.md)                 |
-| Recordings    | That recordings stay on the PC until deleted and that the audio goes to the platform only for a transcription the person starts        | [Meeting Recorder](../data-protection/meetings.md)           |
+| Recordings    | That recordings stay on the PC, the audio for 30 days and the rest until deleted; the audio goes to the platform only for a transcription the person starts        | [Meeting Recorder](../data-protection/meetings.md)           |
 | Usage reports | The installation id and the opt-in                                                                                                     | [Usage Reports and Updates](../data-protection/telemetry.md) |
 | Logs          | That the app keeps no log file and sends no crash report                                                                               | [Local Data](../data-protection/local-data.md#logs)          |
 

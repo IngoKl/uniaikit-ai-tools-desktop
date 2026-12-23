@@ -164,6 +164,9 @@ pub struct MeetingRecording {
     pub created_at_ms: u64,
     pub duration_seconds: u64,
     pub bytes: u64,
+    /// The age sweep deleted the audio; the length and the texts stay.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub audio_removed: bool,
     pub sources: Sources,
     pub state: &'static str,
     pub transcript: TranscriptInfo,
@@ -281,6 +284,7 @@ fn view(dir: &Path, meeting: &MeetingFile) -> MeetingRecording {
         duration_seconds: (samples + meeting.audio_removed_samples.unwrap_or(0))
             / u64::from(wav::RATE),
         bytes,
+        audio_removed: meeting.audio_removed_samples.is_some(),
         sources: meeting.sources,
         state: meeting.state.as_str(),
         transcript: TranscriptInfo {
@@ -1333,9 +1337,14 @@ impl Meetings {
 }
 
 /// Writes the whole recording as one WAV file at `target` (a new file; a
-/// name that exists gets a number). Answers the file's name.
+/// name that exists gets a number). Answers the file's name; `NoAudio` when
+/// there is none, never an empty file.
 pub fn export_audio(dir: &Path, target: &Path) -> Result<String, MeetingCode> {
-    let timeline = wav::Timeline::open(storage::audio_parts(dir)).map_err(|e| read_failed(&e))?;
+    let parts = storage::audio_parts(dir);
+    if parts.is_empty() {
+        return Err(MeetingCode::NoAudio);
+    }
+    let timeline = wav::Timeline::open(parts).map_err(|e| read_failed(&e))?;
     let (file, written) =
         crate::files::create_new_numbered(target).map_err(|e| write_failed(&e))?;
     let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
@@ -1414,6 +1423,25 @@ mod tests {
 
         assert_eq!(storage::audio_parts(&running).len(), 1);
         assert!(storage::audio_parts(&crashed).is_empty());
+    }
+
+    #[test]
+    fn a_swept_recording_says_so_and_exports_nothing() {
+        let temp = TempDir::new();
+        let (meetings, _) = meetings_in(&temp);
+        let account = meetings.0.base.clone().unwrap_or_default().join("account");
+        let dir = saved_meeting(&account, "old", State::Saved);
+        std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&[0; 32_000]))
+            .unwrap_or_default();
+
+        meetings.sweep(40 * 24 * 3600 * 1000);
+
+        let listed = meetings.get(&account, "old").unwrap_or_else(|_| unreachable!());
+        assert!(listed.audio_removed);
+        assert_eq!(listed.duration_seconds, 2);
+        let target = temp.0.as_path().join("Team.wav");
+        assert_eq!(export_audio(&dir, &target).err(), Some(MeetingCode::NoAudio));
+        assert!(!target.exists());
     }
 
     #[test]

@@ -25,7 +25,7 @@ import { useServices } from "@/app/services";
 import { Surface } from "@/components/Surface";
 import { meetingErrorMessage } from "@/lib/errorMessage";
 import type { MeetingLive, MeetingRecording, MeetingStopReason } from "@/platform/meetings";
-import { formatDuration, stopReasonText } from "./meetings";
+import { AUDIO_KEPT_DAYS, audioDeletionDay, formatDuration, stopReasonText } from "./meetings";
 import { useShareDefault } from "./sync";
 
 const useStyles = makeStyles({
@@ -61,7 +61,7 @@ export function RecorderPanel({
   onStopped: (recording: MeetingRecording) => void;
 }) {
   const styles = useStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { bridge } = useServices();
   const devices = useQuery({
     queryKey: ["meetings", "devices"],
@@ -110,6 +110,15 @@ export function RecorderPanel({
       const recording = await bridge.meetings.stop();
       if (recording) onStopped(recording);
     });
+
+  const audioRule = (
+    <Text size={200} className={styles.hint}>
+      {t("meetings.recorder.audioKept", {
+        date: audioDeletionDay(Date.now(), i18n.language),
+        days: AUDIO_KEPT_DAYS,
+      })}
+    </Text>
+  );
 
   const errorBar = error !== null && (
     <MessageBar intent="error" role="alert">
@@ -178,6 +187,7 @@ export function RecorderPanel({
         <Text size={200} className={styles.hint}>
           {t("meetings.recorder.keepsRunning")}
         </Text>
+        {audioRule}
       </Surface>
     );
   }
@@ -252,6 +262,7 @@ export function RecorderPanel({
       <Text size={200} className={styles.hint}>
         {t("meetings.recorder.consent")}
       </Text>
+      {audioRule}
       {errorBar}
       <div className={styles.row}>
         <Button

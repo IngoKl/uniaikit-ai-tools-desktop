@@ -1469,7 +1469,8 @@
       "systemLevel": "PC sound level",
       "deviceLost": "A recording device can no longer be reached. Recording goes on with the other sources.",
       "lowDisk": "The drive is almost full. Stop the recording soon, or it stops by itself.",
-      "keepsRunning": "The recording is saved as it goes and keeps running when you close the window."
+      "keepsRunning": "The recording is saved as it goes and keeps running when you close the window.",
+      "audioKept": "The app deletes the audio of this recording from {{date}} on, {{days}} days after it was made. The transcript and analyses stay."
     },
     "stopReason": {
       "low_disk": "The last recording stopped because the drive was full. Everything up to then is saved.",
@@ -1524,7 +1525,9 @@
       "deleteText": "“{{title}}” is deleted for good with its audio, transcript and analyses. This cannot be undone.",
       "deleteSyncedText": "“{{title}}” is deleted for good from this PC with its audio, transcript and analyses. This cannot be undone. The copy with the transcript and notes on the platform stays until you delete it there.",
       "interrupted": "This recording ended unexpectedly, for example because the PC crashed. Everything up to the last save is kept.",
-      "stillRecording": "This recording is still running. Stop it to transcribe it."
+      "stillRecording": "This recording is still running. Stop it to transcribe it.",
+      "audioUntil": "From {{date}} on, the app deletes the audio, {{days}} days after the recording. To keep it, save it first with “Save audio as …”.",
+      "audioRemoved": "The app deleted the audio {{days}} days after the recording. The transcript and analyses stay."
     },
     "transcript": {
       "title": "Transcript",

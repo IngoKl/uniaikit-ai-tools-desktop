@@ -56,7 +56,8 @@ more is an operator decision
 ([Operator Decisions](../operator-privacy-notice/decisions.md#meeting-recorder)).
 Where a transcription runs is stated in the view („Zum Verschriftlichen wird
 das Audio in Teilen an die Plattform geschickt. Die Aufnahme selbst bleibt auf
-diesem PC.“ and, locally, „Das Audio bleibt auf diesem PC“).
+diesem PC.“ and, locally, „Das Audio bleibt auf diesem PC“). The recorder and
+each recording's page name the day from which the app deletes the audio.
 
 ## Gaps
 
