@@ -1558,7 +1558,18 @@
       "placeLocal": "Auf diesem PC ({{model}})",
       "placePlatform": "Auf der Plattform",
       "privacyLocal": "Das Audio bleibt auf diesem PC: {{model}} verschriftlicht es hier. Das dauert je nach PC etwas länger und kostet keine Credits.",
+      "partialKept": "{{done}} von {{total}} Teilen sind neu verschriftlicht. Unten steht noch dein bisheriges Transkript.",
       "kept": "Die neue Verschriftlichung ist nicht fertig geworden. Dein bisheriges Transkript ist erhalten."
+    },
+    "transcriptCauses": {
+      "insufficient_credits": "Dein Guthaben reicht nicht.",
+      "rate_limited": "Gerade laufen zu viele Anfragen.",
+      "network_error": "Die Plattform war nicht erreichbar.",
+      "not_signed_in": "Du bist nicht mehr angemeldet.",
+      "canceled": "Du hast die Verschriftlichung abgebrochen.",
+      "interrupted": "Die Verschriftlichung wurde unterbrochen, als die App beendet wurde.",
+      "engine_failed": "Das Sprachmodell auf diesem PC konnte die Aufnahme nicht verschriftlichen.",
+      "other": "Die Verschriftlichung ist fehlgeschlagen."
     },
     "transcriptErrors": {
       "insufficient_credits": "Dein Guthaben reicht nicht. Die fertigen Teile bleiben erhalten; setz die Verschriftlichung fort, sobald du wieder Credits hast.",

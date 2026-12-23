@@ -67,6 +67,8 @@ export interface TranscriptInfo {
   errorCode?: string;
   /** The platform's own words for it (German), when it sent any. */
   errorDetail?: string;
+  /** A new run stopped part way (`partial`): the text is still the earlier one. */
+  previousKept?: boolean;
   /** The person edited the transcript by hand. */
   edited: boolean;
 }

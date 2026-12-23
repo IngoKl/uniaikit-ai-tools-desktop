@@ -448,7 +448,10 @@ function TranscriptSection({
         if (info.errorCode !== undefined) return t("meetings.transcript.kept");
         return info.edited ? t("meetings.transcript.edited") : t("meetings.transcript.done");
       case "partial":
-        return t("meetings.transcript.partial", { done: info.partsDone, total: info.partsTotal });
+        return t(
+          info.previousKept ? "meetings.transcript.partialKept" : "meetings.transcript.partial",
+          { done: info.partsDone, total: info.partsTotal },
+        );
       case "failed":
         return t("meetings.transcript.failed");
       case "none":

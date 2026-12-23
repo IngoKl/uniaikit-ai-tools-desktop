@@ -214,6 +214,7 @@ export function createFakeMeetings(options: FakeMeetingsOptions = {}): MeetingsB
         recording.transcript = {
           ...recording.transcript,
           status: index === 0 ? (stopped ?? "none") : "partial",
+          ...(index > 0 && previous !== undefined && { previousKept: true }),
           errorCode: "canceled",
         };
         changed(id);
@@ -226,6 +227,7 @@ export function createFakeMeetings(options: FakeMeetingsOptions = {}): MeetingsB
         recording.transcript = {
           ...recording.transcript,
           status: index === 0 ? (stopped ?? "failed") : "partial",
+          ...(index > 0 && previous !== undefined && { previousKept: true }),
           errorCode: (error as { code?: string }).code ?? "run_failed",
           ...(typeof detail === "string" && { errorDetail: detail }),
         };

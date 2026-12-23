@@ -189,6 +189,19 @@ describe("Meetings view", () => {
     await user.click(within(dialog).getByRole("button", { name: "Neu beginnen" }));
     expect(await screen.findByText(/bisheriges Transkript ist erhalten/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /^Text/ })).toHaveValue("Von Hand korrigiert.");
+    // Nothing is left to resume, so the reason does not send people there.
+    expect(screen.getByRole("alert")).toHaveTextContent("Die Plattform war nicht erreichbar.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/setz die/);
+  });
+
+  it("says that a half-done new run still shows the old transcript", async () => {
+    const transcript = { status: "partial" as const, partsDone: 1, partsTotal: 3, chars: 3 };
+    const meetings = createFakeMeetings({
+      recordings: [recording({ transcript: { ...transcript, edited: false, previousKept: true } })],
+      transcripts: { "rec-1": "Alt" },
+    });
+    await renderApp({ path: "/meetings?r=rec-1", meetings });
+    expect(await screen.findByText(/noch dein bisheriges Transkript/)).toBeInTheDocument();
   });
 
   it("needs at least one source", async () => {

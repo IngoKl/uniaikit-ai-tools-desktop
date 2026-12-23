@@ -1558,7 +1558,18 @@
       "placeLocal": "On this PC ({{model}})",
       "placePlatform": "On the Platform",
       "privacyLocal": "The audio stays on this PC: {{model}} transcribes it here. Depending on the PC this takes a little longer, and it costs no credits.",
+      "partialKept": "{{done}} of {{total}} parts are transcribed anew. Below is still your previous transcript.",
       "kept": "The new transcription did not finish. Your previous transcript is kept."
+    },
+    "transcriptCauses": {
+      "insufficient_credits": "Your balance is too low.",
+      "rate_limited": "Too many requests are running right now.",
+      "network_error": "The platform could not be reached.",
+      "not_signed_in": "You are no longer signed in.",
+      "canceled": "You canceled the transcription.",
+      "interrupted": "The transcription was interrupted when the app closed.",
+      "engine_failed": "The speech model on this PC could not transcribe the recording.",
+      "other": "The transcription failed."
     },
     "transcriptErrors": {
       "insufficient_credits": "Your balance is too low. Finished parts are kept; resume once you have credits again.",

@@ -169,19 +169,37 @@ const TRANSCRIPT_CODES = [
   "engine_failed",
 ] as const;
 
+/** Codes whose sentence above speaks of parts to resume. */
+const TRANSCRIPT_CAUSES = [
+  "insufficient_credits",
+  "rate_limited",
+  "network_error",
+  "not_signed_in",
+  "canceled",
+  "interrupted",
+  "engine_failed",
+] as const;
+
 /**
  * Why a transcription stopped: the platform's own words when it sent any,
  * else a sentence for the code.
  */
 export function transcriptErrorMessage(
   t: TFunction,
-  transcript: { errorCode?: string; errorDetail?: string },
+  transcript: { status?: string; errorCode?: string; errorDetail?: string },
 ): string | null {
   if (transcript.errorDetail !== undefined && transcript.errorDetail !== "") {
     return transcript.errorDetail;
   }
   if (transcript.errorCode === undefined || transcript.errorCode === "") return null;
   const code = TRANSCRIPT_CODES.find((known) => known === transcript.errorCode);
+  // `done` with an error: a new run stopped before its first part, so there
+  // is nothing to resume and no finished part to keep.
+  if (transcript.status === "done") {
+    if (code === undefined) return t("meetings.transcriptCauses.other");
+    const cause = TRANSCRIPT_CAUSES.find((known) => known === code);
+    if (cause !== undefined) return t(`meetings.transcriptCauses.${cause}`);
+  }
   return code === undefined
     ? t("meetings.transcriptErrors.other")
     : t(`meetings.transcriptErrors.${code}`);

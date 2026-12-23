@@ -154,6 +154,9 @@ pub struct TranscriptInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_detail: Option<String>,
     pub edited: bool,
+    /// A new run stopped part way: the text is still the earlier transcript.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub previous_kept: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -295,6 +298,10 @@ fn view(dir: &Path, meeting: &MeetingFile) -> MeetingRecording {
             error_code: transcript.error_code.clone(),
             error_detail: transcript.error_detail.clone(),
             edited: transcript.edited,
+            // Only a finished or edited text is in the transcript file while
+            // a run is partial.
+            previous_kept: transcript.status == TranscriptStatus::Partial
+                && has_transcript(dir).unwrap_or(false),
         },
         analyses: meeting.analyses.clone(),
         share: ShareInfo {
@@ -935,11 +942,10 @@ impl Meetings {
             storage::write_atomic(&dir.join(storage::TRANSCRIPT_FILE), text.as_bytes())
                 .map_err(|e| write_failed(&e))?;
             m.transcript.edited = true;
-            if m.transcript.status != TranscriptStatus::Done {
-                m.transcript.status = TranscriptStatus::Done;
-                m.transcript.error_code = None;
-                m.transcript.error_detail = None;
-            }
+            // The person's text settles whatever an earlier run left open.
+            m.transcript.status = TranscriptStatus::Done;
+            m.transcript.error_code = None;
+            m.transcript.error_detail = None;
             Ok(())
         })?;
         self.keep_document(&dir);
@@ -1540,10 +1546,25 @@ mod tests {
         let offline = Failure { code: "network_error".into(), detail: None, retry: true };
         meetings.save_outcome(&dir, &request, Some(&offline));
         assert_eq!(text(), "Von Hand korrigiert.");
+        let shown = || meetings.get(&root, "again").unwrap_or_else(|_| unreachable!()).transcript;
+        assert!(!shown().previous_kept, "the whole text is the earlier one");
         assert_eq!(state().status, TranscriptStatus::Done);
         assert!(state().edited);
         assert_eq!(state().engine.as_deref(), Some("local"));
         assert_eq!(state().error_code.as_deref(), Some("network_error"));
+
+        // A run that stops part way says that the text is still the earlier one.
+        meetings.prepare_transcription(&dir, &request).unwrap_or_else(|_| unreachable!());
+        let _ = meetings.update(&dir, |m| {
+            let plan = m.transcript.plan.as_mut().ok_or(MeetingCode::FileReadFailed)?;
+            plan.pieces.push(storage::Piece { start: 0, end: 1, done: false });
+            plan.pieces[0].done = true;
+            Ok(())
+        });
+        meetings.save_outcome(&dir, &request, Some(&offline));
+        assert_eq!(shown().status, "partial");
+        assert!(shown().previous_kept);
+        assert_eq!(text(), "Von Hand korrigiert.");
 
         // A run that finishes every part replaces it.
         meetings.prepare_transcription(&dir, &request).unwrap_or_else(|_| unreachable!());
