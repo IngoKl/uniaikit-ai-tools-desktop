@@ -24,7 +24,6 @@ function Window() {
 async function start(): Promise<void> {
   // The window has no account of its own: it follows the system's language.
   const i18n = await createI18n(navigator.language.toLowerCase().startsWith("en") ? "en" : "de");
-  document.documentElement.lang = i18n.language;
   // `mini-timer.html` carries the German title; the window's name follows the language.
   document.title = i18n.t("learningTimer.title");
   const container = document.getElementById("root");

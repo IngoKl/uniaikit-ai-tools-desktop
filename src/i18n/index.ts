@@ -25,6 +25,10 @@ export function isLocale(value: unknown): value is Locale {
 
 export async function createI18n(locale: Locale = DEFAULT_LOCALE): Promise<i18n> {
   const instance = i18next.createInstance();
+  // Screen readers pronounce the window in this language. Emitted by `init` too.
+  instance.on("languageChanged", (language) => {
+    document.documentElement.lang = language;
+  });
   await instance.use(initReactI18next).init({
     resources,
     lng: locale,

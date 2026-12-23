@@ -25,7 +25,6 @@ function Window() {
 async function start(): Promise<void> {
   // The window has no account of its own: it follows the system's language.
   const i18n = await createI18n(navigator.language.toLowerCase().startsWith("en") ? "en" : "de");
-  document.documentElement.lang = i18n.language;
   const container = document.getElementById("root");
   if (container === null) return;
   createRoot(container).render(
