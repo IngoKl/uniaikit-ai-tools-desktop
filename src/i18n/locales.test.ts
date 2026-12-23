@@ -35,4 +35,8 @@ describe("locales", () => {
   it("German calls flashcards „Lernkarten“, as the web does", () => {
     expect(JSON.stringify(de)).not.toMatch(/karteikarte/i);
   });
+
+  it("English says teacher, as the web does", () => {
+    expect(JSON.stringify(en)).not.toMatch(/instructor/i);
+  });
 });
