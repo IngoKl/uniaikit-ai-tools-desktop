@@ -34,4 +34,4 @@ npm run check      # the gate before every commit
 ## License
 
 MIT License, see [LICENSE](LICENSE). The name, the logo, the Nib artwork and
-the fonts are [not covered](LICENSE-EXCEPTIONS.md).
+the fonts are free to use under [their own terms](LICENSE-EXCEPTIONS.md).
