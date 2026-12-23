@@ -103,6 +103,8 @@ const useStyles = makeStyles({
     flexGrow: 1,
     minHeight: 0,
     overflowY: "auto",
+    // The view keeps the learner's place itself; the browser would move it once more.
+    overflowAnchor: "none",
     display: "flex",
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
