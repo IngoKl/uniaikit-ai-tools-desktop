@@ -1,5 +1,15 @@
 // @vitest-environment node
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { release } from "./release.mjs";
@@ -115,4 +125,16 @@ test("an upload that fails without a replace claims no deletion", () => {
   run("build");
   gh.uploadFails = true;
   expect(() => run("publish")).toThrow(/^gh failed \(exit 1\)\.$/);
+});
+
+test("the script runs when its path goes through a link", () => {
+  const link = join(root, "linked-scripts");
+  symlinkSync(import.meta.dirname, link, "junction");
+  try {
+    const result = spawnSync(process.execPath, [join(link, "release.mjs")], { encoding: "utf8" });
+    expect(result.stderr).toContain("Usage:");
+    expect(result.status).toBe(1);
+  } finally {
+    unlinkSync(link);
+  }
 });

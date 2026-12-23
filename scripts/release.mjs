@@ -45,7 +45,7 @@
 // here: it does not update itself, and its installer must not become the
 // public one.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const TARGET = "x86_64-pc-windows-msvc";
@@ -297,7 +297,8 @@ function fail(message) {
 
 // -------------------------------------------------------------- command line
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+// Node names a module by its real path; the command line may go through a link.
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   const root = resolve(import.meta.dirname, "..");
   const exec = (cmd, args, { show = false } = {}) => {
     const result = spawnSync(cmd, args, {

@@ -11,7 +11,7 @@
 // DLLs and fonts, what is compiled into those, and the texts of packages that
 // publish no license file.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { THIRD_PARTY_NOTICES } from "../src/features/settings/thirdPartyNotices.ts";
 
@@ -192,7 +192,8 @@ function collect(root) {
   return [...packages, ...listed, ...linked];
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+// Node names a module by its real path; the command line may go through a link.
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   const root = resolve(import.meta.dirname, "..");
   const path = join(root, NOTICES_PATH);
   let notices;
