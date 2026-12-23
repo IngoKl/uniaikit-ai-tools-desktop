@@ -442,6 +442,8 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
     const onKey = (event: KeyboardEvent) => {
       if (item === undefined || event.repeat || isTypingTarget(event.target)) return;
       if (isInDialog(event.target)) return;
+      // The sign-in page covers the app (`AuthGate`): keys are not for a card nobody sees.
+      if (cardRef.current?.closest("[hidden]")) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (!revealed && event.key === " " && !isControlTarget(event.target)) {
         event.preventDefault();

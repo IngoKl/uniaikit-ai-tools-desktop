@@ -344,6 +344,24 @@ describe("AuthGate over open work", () => {
     expect(field).not.toBeVisible();
   });
 
+  it("rates no flashcard behind the sign-in page", async () => {
+    const user = userEvent.setup();
+    const platform = platformSees();
+    const app = await renderApp({ path: "/karteikarten" });
+    await user.click(await screen.findByRole("button", { name: "Heute lernen" }));
+    await screen.findByRole("region", { name: /^Karte 1 von/ });
+    platform.failure = { status: 401, error: "unauthorized" };
+    await comeBack(app);
+    expect(await signInButton()).toBeVisible();
+
+    await user.keyboard(" ");
+
+    platform.failure = null;
+    await user.click(await signInButton());
+    await waitFor(() => expect(screen.getByRole("region", { name: /^Karte 1 von/ })).toBeVisible());
+    expect(screen.queryByRole("group", { name: "Wie gut wusstest du es?" })).toBeNull();
+  });
+
   it("puts the sign-in in front of an open dialog", async () => {
     const user = userEvent.setup();
     const platform = platformSees();
