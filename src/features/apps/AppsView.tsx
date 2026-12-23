@@ -128,7 +128,7 @@ function AppCard({ app, onOpen }: { app: BuilderApp; onOpen: (app: BuilderApp) =
 export function AppsView() {
   const { t } = useTranslation();
   const config = useClientConfig();
-  if (config.isSuccess && config.data.features.apps !== true) {
+  if (config.data !== undefined && config.data.features.apps !== true) {
     return (
       <MessageBar intent="info">
         <MessageBarBody>

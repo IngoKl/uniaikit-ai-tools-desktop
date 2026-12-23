@@ -7,7 +7,9 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getResponse, HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { queryKeys } from "@/app/queryClient";
 import { MOCK_COURSE_ID, resetCourses, seedCourseRun } from "@/mocks/courses";
+import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
 import { createHandlers } from "@/mocks/handlers";
 import { learningStateFixture } from "@/mocks/learning";
@@ -35,6 +37,9 @@ const unavailable = () =>
 function failLoads() {
   mockServer.use(http.get(`${MOCK_PLATFORM_URL}/api/v1/*`, unavailable));
 }
+
+/** TanStack Query tells the views in a timer of its own, after the refetch has settled. */
+const rendered = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
 /** The list at `path` goes on after its first page, and the next one cannot be loaded. */
 function failNextPage(path: string) {
@@ -111,9 +116,37 @@ it.each(views)("keeps %s when it cannot be loaded again", async (_name, path, co
       predicate: (query) => query.queryKey[0] !== "me",
     }),
   );
+  await rendered();
 
   expect(shown).toBeInTheDocument();
 });
+
+it.each([
+  ["/chats", /^Chats sind bei .* nicht eingeschaltet/],
+  ["/inbox", /^Nachrichten sind auf .* ausgeschaltet/],
+  ["/apps", /^Apps sind auf .* ausgeschaltet/],
+  ["/kurse", /^Kurse sind auf .* ausgeschaltet/],
+  ["/karteikarten", /^Lernkarten sind auf .* ausgeschaltet/],
+  ["/meetings", /^Die Meeting-Aufnahme ist auf .* ausgeschaltet/],
+])(
+  "goes on saying that %s is switched off when that cannot be asked again",
+  async (path, notice) => {
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/client/config/`, () =>
+        HttpResponse.json({ ...clientConfig, features: { desktop_enabled: true } }),
+      ),
+    );
+    const { queryClient } = await renderApp({ path });
+    const shown = await screen.findByText(notice);
+
+    failLoads();
+    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.clientConfig }));
+    await rendered();
+
+    expect(queryClient.getQueryState(queryKeys.clientConfig)?.status).toBe("error");
+    expect(shown).toBeInTheDocument();
+  },
+);
 
 it("says that more chats could not be loaded, and keeps those that are there", async () => {
   failNextPage("conversations/");

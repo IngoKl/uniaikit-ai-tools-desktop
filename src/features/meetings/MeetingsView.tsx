@@ -169,7 +169,7 @@ export function MeetingsView({
         ? null
         : recorder.data;
 
-  const disabledBar = config.isSuccess && !switchedOn && (
+  const disabledBar = config.data !== undefined && !switchedOn && (
     <MessageBar intent="info">
       <MessageBarBody>
         {t("meetings.disabled", { platform: config.data.platform_name })}

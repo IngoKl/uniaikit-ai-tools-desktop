@@ -107,7 +107,11 @@ export function ChatsView({
   if (conversationId !== undefined && belongsTo !== path) {
     return <Navigate to={belongsTo} search={{ c: conversationId }} replace />;
   }
-  if (kiChat && chatbots.isSuccess && !chatbots.data.some((bot) => bot.id === KI_CHAT_ID)) {
+  if (
+    kiChat &&
+    chatbots.data !== undefined &&
+    !chatbots.data.some((bot) => bot.id === KI_CHAT_ID)
+  ) {
     return (
       <MessageBar intent="info">
         <MessageBarBody>{t("kiChat.unavailable")}</MessageBarBody>
@@ -115,7 +119,7 @@ export function ChatsView({
     );
   }
 
-  if (config.isSuccess && config.data.features?.chats !== true) {
+  if (config.data !== undefined && config.data.features?.chats !== true) {
     return (
       <MessageBar intent="info">
         <MessageBarBody>

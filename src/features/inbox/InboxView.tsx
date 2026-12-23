@@ -119,7 +119,7 @@ export function InboxView({ messageId }: { messageId?: string | undefined }) {
   const config = useClientConfig();
   // List and message share this route, so the request survives the switch.
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
-  if (config.isSuccess && config.data.features.inbox !== true) {
+  if (config.data !== undefined && config.data.features.inbox !== true) {
     return (
       <MessageBar intent="info">
         <MessageBarBody>

@@ -43,7 +43,7 @@ export const ASSIST_MODES: readonly FlashcardAssistMode[] = [
  */
 export function useFlashcardsEnabled(): boolean {
   const config = useClientConfig();
-  return !config.isSuccess || config.data.features.flashcards === true;
+  return config.data === undefined || config.data.features.flashcards === true;
 }
 
 export function useFlashcardDecks(enabled = true) {

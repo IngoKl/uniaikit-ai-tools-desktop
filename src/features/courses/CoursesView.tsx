@@ -82,7 +82,7 @@ export function CoursesView({
 }) {
   const { t } = useTranslation();
   const config = useClientConfig();
-  if (config.isSuccess && config.data.features.courses !== true) {
+  if (config.data !== undefined && config.data.features.courses !== true) {
     return (
       <MessageBar intent="info">
         <MessageBarBody>

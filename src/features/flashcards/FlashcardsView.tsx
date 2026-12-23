@@ -79,7 +79,7 @@ export function FlashcardsView({
 }) {
   const { t } = useTranslation();
   const config = useClientConfig();
-  if (config.isSuccess && config.data.features.flashcards !== true) {
+  if (config.data !== undefined && config.data.features.flashcards !== true) {
     return (
       <MessageBar intent="info">
         <MessageBarBody>
