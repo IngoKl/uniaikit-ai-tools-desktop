@@ -62,6 +62,7 @@ import { PAGE_GRAIN, useAtmosphereStyles } from "./atmosphere";
 import { KeptViewsProvider } from "./keptViews";
 import { useMotionStyles } from "./motion";
 import { fonts, useThemeMode } from "./theme";
+import { useViewFocus } from "./viewFocus";
 
 const NARROW_QUERY = "(max-width: 900px)";
 const NARROW = `@media ${NARROW_QUERY}`;
@@ -267,6 +268,7 @@ export function AppShell() {
   const config = useClientConfig();
   const selected = currentKey(pathname);
   const unread = useUnreadCount();
+  const main = useViewFocus();
   useNavigateEvents();
   useDictationActivation();
   useTelemetryReporter();
@@ -405,7 +407,7 @@ export function AppShell() {
         </TabList>
       </nav>
 
-      <main className={mergeClasses(surface.surface, styles.main)}>
+      <main ref={main} className={mergeClasses(surface.surface, styles.main)}>
         {/* Outlive a switch to another view: transcript drafts, analysis runs, Nib's
             conversation, the turns and folders of chats on local folders, and the tool pages. */}
         <MeetingSessionProvider>

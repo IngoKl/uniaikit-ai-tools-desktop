@@ -209,6 +209,99 @@ describe("the rail", () => {
   });
 });
 
+describe("the focus after a navigation", () => {
+  /** Focuses a link or button and presses Enter. */
+  async function press(target: HTMLElement) {
+    act(() => target.focus());
+    await userEvent.keyboard("{Enter}");
+  }
+
+  it("goes to the title of the view that opened, there and back", async () => {
+    await renderApp({ path: "/tools" });
+    const main = await screen.findByRole("main");
+    main.scrollTop = 500;
+
+    await press(await screen.findByRole("link", { name: "Korrekturlesen" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Korrekturlesen" })).toHaveFocus(),
+    );
+    expect(main.scrollTop, "the view starts at its top").toBe(0);
+
+    await press(screen.getByRole("button", { name: "Zurück zu den Werkzeugen" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Werkzeuge" })).toHaveFocus(),
+    );
+  });
+
+  it("waits in the view for a title that comes with its data", async () => {
+    let answer = () => {};
+    const loaded = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/hist-3/`, async () => {
+        await loaded;
+      }),
+    );
+    await renderApp({ path: "/history" });
+
+    await press(await screen.findByRole("link", { name: "Zusammenfassung" }));
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+
+    answer();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Zusammenfassung" })).toHaveFocus(),
+    );
+  });
+
+  it("goes to the view itself when its title is further down", async () => {
+    await renderApp({ path: "/tools" });
+    const tool = await screen.findByRole("link", { name: "Korrekturlesen" });
+    vi.spyOn(HTMLHeadingElement.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 900,
+    } as DOMRect);
+
+    await press(tool);
+
+    await screen.findByRole("heading", { level: 1, name: "Korrekturlesen" });
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  });
+
+  it("stays where it is when its element is still there", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const tools = within(await rail()).getByRole("tab", { name: "Werkzeuge" });
+    const main = screen.getByRole("main");
+    main.scrollTop = 500;
+
+    await user.click(tools);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Werkzeuge" })).toBeVisible();
+    expect(tools).toHaveFocus();
+    expect(main.scrollTop, "the view starts at its top").toBe(0);
+  });
+
+  it("stays in a view the person moves around in, which stays where it is", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/lernen" });
+    const sessions = await screen.findByRole("tab", { name: "Lerneinheiten" });
+    const main = screen.getByRole("main");
+    main.scrollTop = 200;
+
+    await user.click(sessions);
+
+    await waitFor(() => expect(sessions).toHaveAttribute("aria-selected", "true"));
+    expect(sessions).toHaveFocus();
+    expect(main.scrollTop).toBe(200);
+  });
+
+  it("is left alone in the view the app starts with", async () => {
+    await renderApp({ path: "/tools" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Werkzeuge" })).toBeVisible();
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe("Benachrichtigungen", () => {
   it("is on by default and can be turned off for the core's toasts", async () => {
     const user = userEvent.setup();

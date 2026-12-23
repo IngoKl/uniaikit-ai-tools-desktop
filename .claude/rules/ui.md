@@ -54,7 +54,9 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
 - **Accessibility:** accessible names on every control, visible label inside
   the accessible name, groups as `fieldset` + `legend`, live regions for
   progress (`role="status"`), errors as `role="alert"`. Motion respects
-  `prefers-reduced-motion` through `motion.ts`.
+  `prefers-reduced-motion` through `motion.ts`. A view's h1 takes
+  `ref={viewTitle}` (`PageHeader` has it), so that it gets the focus when a
+  navigation took the focused element away.
 - Check a visual change in the browser (`npm run dev:mock`, port 1430) in
   light and dark, wide, below 900 px and at 320 × 240 px (the smallest window
   at 200 % zoom).

@@ -24,6 +24,7 @@ import type { ProposalCard } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { fonts } from "@/app/theme";
+import { viewTitle } from "@/app/viewFocus";
 import { useClientConfig } from "@/auth/session";
 import { AiNotice } from "@/components/AiNotice";
 import { ErrorState } from "@/components/ErrorState";
@@ -392,7 +393,9 @@ export function ConversationPane({
           onClick={() => void navigate({ to: botId === KI_CHAT_ID ? "/ki-chat" : "/chats" })}
         />
         <ToolIconChip icon={bot?.icon} fallback={BotRegular} small />
-        <h1 className={styles.title}>{title}</h1>
+        <h1 ref={viewTitle} className={styles.title}>
+          {title}
+        </h1>
         {webUrl && (
           <Button
             className={styles.noShrink}

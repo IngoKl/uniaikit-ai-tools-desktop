@@ -35,6 +35,7 @@ if (typeof window !== "undefined") {
 
   window.scrollTo = () => {};
   Element.prototype.scrollIntoView ??= () => {};
+  Element.prototype.checkVisibility ??= () => true;
 
   window.ResizeObserver ??= class {
     observe() {}

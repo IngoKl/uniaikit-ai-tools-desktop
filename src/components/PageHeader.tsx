@@ -5,6 +5,7 @@
 import { Body1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import type { ReactNode } from "react";
 import { fonts } from "@/app/theme";
+import { viewTitle } from "@/app/viewFocus";
 
 const useStyles = makeStyles({
   root: {
@@ -21,6 +22,8 @@ const useStyles = makeStyles({
     gap: tokens.spacingVerticalXS,
   },
   title: {
+    // Only as wide as its text, for the focus ring.
+    alignSelf: "flex-start",
     margin: 0,
     fontFamily: fonts.display,
     fontWeight: 400,
@@ -50,7 +53,9 @@ export function PageHeader({
     <div className={mergeClasses(styles.root, className)}>
       {icon}
       <div className={styles.text}>
-        <h1 className={styles.title}>{title}</h1>
+        <h1 ref={viewTitle} className={styles.title}>
+          {title}
+        </h1>
         {lead !== undefined && <Body1 className={styles.lead}>{lead}</Body1>}
       </div>
       {actions}

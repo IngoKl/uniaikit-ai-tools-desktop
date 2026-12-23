@@ -197,6 +197,12 @@ a toast (`useOpenExternal`, `components/OpenLink.tsx`); a failure while the
 app starts shows a message with a retry (`app/StartupError.tsx`) instead of a
 blank window.
 
+After a navigation the next view starts at its top (`app/viewFocus.ts`). When
+the focused element went away with the old view, the title of the new one takes
+the focus: a screen reader reads it, and Tab goes on from there. An element
+that is still there keeps the focus (the rail's tab), and so does one the view
+focuses itself.
+
 Besides the main window there are small windows, each with its own HTML
 entry and its own narrow capability: the quick bar (`quick-bar.html`), the
 dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
