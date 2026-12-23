@@ -68,7 +68,7 @@ pub fn toast_for(due: u32, english: bool) -> Toast {
     } else {
         let cards =
             if due == 1 { "1 Karte fällig".to_owned() } else { format!("{due} Karten fällig") };
-        ("Karteikarten", format!("{cards}. Jetzt lernen."))
+        ("Lernkarten", format!("{cards}. Jetzt lernen."))
     };
     Toast { title: title.to_owned(), body, action: Some(ROUTE.to_owned()) }
 }
@@ -141,7 +141,7 @@ mod tests {
         let de = toast_for(3, false);
         assert_eq!(
             (de.title.as_str(), de.body.as_str()),
-            ("Karteikarten", "3 Karten fällig. Jetzt lernen.")
+            ("Lernkarten", "3 Karten fällig. Jetzt lernen.")
         );
         assert_eq!(de.action.as_deref(), Some(ROUTE));
         assert!(crate::notify::valid_route(ROUTE));

@@ -464,7 +464,7 @@ shared**; it stays on this PC.
 
 ### Flashcards
 
-„Karteikarten“ (`features/flashcards/`, route `/karteikarten`, switch
+„Lernkarten“ (`features/flashcards/`, route `/karteikarten`, switch
 `flashcards`) studies the person's decks online; decks are made, imported
 and edited on the web.
 

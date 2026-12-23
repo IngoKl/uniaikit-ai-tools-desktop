@@ -31,4 +31,8 @@ describe("locales", () => {
   it("English uses the same placeholders as German", () => {
     expect(placeholders(en)).toEqual(placeholders(de));
   });
+
+  it("German calls flashcards „Lernkarten“, as the web does", () => {
+    expect(JSON.stringify(de)).not.toMatch(/karteikarte/i);
+  });
 });

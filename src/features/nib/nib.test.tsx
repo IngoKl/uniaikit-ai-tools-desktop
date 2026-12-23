@@ -507,7 +507,7 @@ describe("Nib settings", () => {
     const reminders = await screen.findByRole("switch", { name: "Anstehendes ankündigen" });
     await waitFor(() => expect(reminders).toBeEnabled());
     expect(reminders).toHaveAccessibleDescription(
-      "Sind Karteikarten fällig, bekommst du einmal am Tag eine Benachrichtigung. " +
+      "Sind Lernkarten fällig, bekommst du einmal am Tag eine Benachrichtigung. " +
         "Ist eine Kursfrist heute oder morgen, bekommst du eine Benachrichtigung. " +
         "Gilt nur für diesen PC.",
     );
