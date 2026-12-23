@@ -50,7 +50,7 @@ const useStyles = makeStyles({
   heading: { margin: 0 },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(232px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 232px), 1fr))",
     gap: tokens.spacingHorizontalL,
     listStyle: "none",
     margin: 0,

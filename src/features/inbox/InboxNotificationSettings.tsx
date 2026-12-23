@@ -37,7 +37,8 @@ const useStyles = makeStyles({
   },
   legend: { padding: 0, marginBottom: tokens.spacingVerticalXS },
   muted: { color: tokens.colorNeutralForeground3 },
-  action: { alignSelf: "flex-start" },
+  // „Benachrichtigungen“ is longer than a line of the smallest window at 200 % zoom.
+  action: { alignSelf: "flex-start", overflowWrap: "anywhere" },
 });
 
 const parseOn = (raw: unknown) => raw !== false;

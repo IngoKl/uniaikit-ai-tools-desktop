@@ -229,6 +229,7 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
+            .zoom_hotkeys_enabled(true)
             .visible(false)
             .build()?
     };

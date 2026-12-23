@@ -352,3 +352,13 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_main_window_can_be_zoomed() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap_or_default();
+        assert_eq!(config["app"]["windows"][0]["zoomHotkeysEnabled"], true);
+    }
+}

@@ -45,7 +45,7 @@ const useStyles = makeStyles({
   },
   columns: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
     gap: tokens.spacingHorizontalXXL,
     alignItems: "start",
   },
@@ -66,7 +66,7 @@ const useStyles = makeStyles({
     margin: 0,
     padding: 0,
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))",
     gap: tokens.spacingHorizontalM,
   },
   rows: {

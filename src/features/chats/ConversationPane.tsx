@@ -74,11 +74,16 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
   },
-  header: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
+  header: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+  },
   back: { display: "none", [NARROW]: { display: "inline-flex" } },
   noShrink: { flexShrink: 0 },
   title: {
-    flexGrow: 1,
+    flex: "1 1 96px",
     minWidth: 0,
     margin: 0,
     fontFamily: fonts.display,

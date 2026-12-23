@@ -69,9 +69,9 @@ const NARROW = `@media ${NARROW_QUERY}`;
 const useStyles = makeStyles({
   root: {
     display: "grid",
-    // Only the rail and the view scroll, never the window.
+    // Only the rail and the view scroll, never the window: it may be short, or zoomed in.
     gridTemplateRows: "auto minmax(0, 1fr)",
-    gridTemplateColumns: "auto 1fr",
+    gridTemplateColumns: "auto minmax(0, 1fr)",
     columnGap: tokens.spacingHorizontalM,
     height: "100vh",
     overflow: "hidden",
@@ -129,13 +129,30 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     [NARROW]: { display: "none" },
   },
-  badge: { marginInlineStart: tokens.spacingHorizontalXS },
+  // Beside the icon's corner in the narrow rail, which stays as wide as its icons.
+  badge: {
+    marginInlineStart: tokens.spacingHorizontalXS,
+    [NARROW]: { position: "absolute", top: "2px", insetInlineEnd: "2px" },
+  },
   main: {
     display: "block",
     minHeight: 0,
     overflowY: "auto",
     padding: tokens.spacingHorizontalXXXL,
-    [NARROW]: { padding: tokens.spacingHorizontalXL },
+    [NARROW]: {
+      padding: `clamp(${tokens.spacingHorizontalM}, 4vw, ${tokens.spacingHorizontalXL})`,
+    },
+    // Fluent keeps a field as wide as 20 characters or its longest option, and tabs in one row.
+    "& .fui-Field > *": { minWidth: 0 },
+    "& textarea": { maxWidth: "100%" },
+    "& [role='tablist']": { flexWrap: "wrap" },
+    "& [role='tab']": { flexShrink: 1 },
+    // In the smallest window at 200 % zoom some words are longer than their line, and some
+    // badges need two.
+    "@media (max-width: 480px)": {
+      "& h1, & h2, & h3, & label": { overflowWrap: "anywhere" },
+      "& .fui-Badge": { height: "auto" },
+    },
   },
 });
 

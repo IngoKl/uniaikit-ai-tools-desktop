@@ -31,7 +31,7 @@ const useStyles = makeStyles({
     boxSizing: "border-box",
     alignSelf: "flex-start",
     maxWidth: "100%",
-    minWidth: "160px",
+    minWidth: "min(100%, 160px)",
     minHeight: "160px",
     display: "flex",
     alignItems: "center",

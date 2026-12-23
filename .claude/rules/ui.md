@@ -43,7 +43,8 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
 - **Layout:** the view sits on the main card in `AppShell`; nested panels are
   inset (`colorNeutralBackground3`), not raised again. The window never
   scrolls, only the rail's groups and the view; a box in the view that scrolls
-  by itself keeps a `minHeight`.
+  by itself keeps a `minHeight`. A grid of cards takes
+  `minmax(min(100%, …px), 1fr)`, so that it fits a small or zoomed window.
 - **Griffel:** merge with `mergeClasses`; shorthands that Griffel types forbid
   (`borderColor`, …) go through `shorthands.*`.
 - **Server state** in TanStack Query (keys in `src/app/queryClient.ts`);
@@ -55,4 +56,5 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
   progress (`role="status"`), errors as `role="alert"`. Motion respects
   `prefers-reduced-motion` through `motion.ts`.
 - Check a visual change in the browser (`npm run dev:mock`, port 1430) in
-  light and dark, wide and below 900 px.
+  light and dark, wide, below 900 px and at 320 × 240 px (the smallest window
+  at 200 % zoom).

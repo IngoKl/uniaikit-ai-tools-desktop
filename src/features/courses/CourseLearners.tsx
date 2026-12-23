@@ -29,7 +29,7 @@ const useStyles = makeStyles({
     margin: 0,
     padding: 0,
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))",
     gap: tokens.spacingVerticalS,
   },
   person: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, minWidth: 0 },

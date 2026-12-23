@@ -84,7 +84,7 @@ const useStyles = makeStyles({
   header: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS },
   row: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS, alignItems: "center" },
   meta: { color: tokens.colorNeutralForeground3 },
-  grow: { flexGrow: 1, minWidth: "200px" },
+  grow: { flexGrow: 1, minWidth: "min(100%, 200px)" },
   transcript: { minHeight: "240px" },
   // `display: flex` would beat the browser's `[hidden] { display: none }`.
   panel: {

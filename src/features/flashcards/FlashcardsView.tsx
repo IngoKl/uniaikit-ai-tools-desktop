@@ -39,7 +39,7 @@ const useStyles = makeStyles({
     margin: 0,
     padding: 0,
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
     gap: tokens.spacingHorizontalL,
   },
   card: { height: "100%", boxSizing: "border-box", gap: tokens.spacingVerticalS },

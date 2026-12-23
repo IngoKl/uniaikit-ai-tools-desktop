@@ -85,7 +85,7 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
   },
-  list: { display: "grid", gap: "2px" },
+  list: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "2px" },
   option: {
     display: "flex",
     alignItems: "center",
