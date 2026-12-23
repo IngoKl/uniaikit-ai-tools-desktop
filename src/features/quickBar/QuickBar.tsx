@@ -86,6 +86,12 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
   },
+  // Fluent draws a button's focus ring only after Tab, but the focus comes here with Enter.
+  runner: {
+    "& button:focus-visible": {
+      outline: `${tokens.strokeWidthThick} solid ${tokens.colorStrokeFocus2}`,
+    },
+  },
   list: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "2px" },
   option: {
     display: "flex",
@@ -368,7 +374,7 @@ function QuickRunner({
   const run = useToolRun();
 
   return (
-    <div ref={bodyRef} className={styles.body}>
+    <div ref={bodyRef} className={mergeClasses(styles.body, styles.runner)}>
       {tool.description && <Caption1 className={styles.muted}>{tool.description}</Caption1>}
       <ToolForm
         tool={tool}
