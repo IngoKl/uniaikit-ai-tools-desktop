@@ -18,7 +18,7 @@
 //! permission could also hear events emitted to `main`; they carry nothing
 //! sensitive, see `.claude/rules/rust-core.md`.)
 
-use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewWindowBuilder};
 
 use crate::store::AppStore;
 use crate::timer::{TimerSnapshot, TimerState, Timers};
@@ -60,19 +60,22 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if app.get_webview_window(MINI_WINDOW).is_some() {
         return Ok(());
     }
-    let window =
-        WebviewWindowBuilder::new(app, MINI_WINDOW, WebviewUrl::App("mini-timer.html".into()))
-            .title(crate::window_titles::current(app, MINI_WINDOW))
-            .inner_size(WIDTH, HEIGHT)
-            .resizable(false)
-            .maximizable(false)
-            .minimizable(false)
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .focused(false)
-            .visible(false)
-            .build()?;
+    let window = WebviewWindowBuilder::new(
+        app,
+        MINI_WINDOW,
+        crate::window_titles::page(app, "mini-timer.html"),
+    )
+    .title(crate::window_titles::current(app, MINI_WINDOW))
+    .inner_size(WIDTH, HEIGHT)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .visible(false)
+    .build()?;
     place(&window)?;
     window.show()
 }

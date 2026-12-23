@@ -49,9 +49,7 @@ use std::time::{Duration, Instant};
 
 use device_query::{DeviceQuery, DeviceState};
 use serde::{Deserialize, Serialize};
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewWindowBuilder};
 
 use crate::error::{AppError, AppResult};
 use crate::nib_timer::NibTimerSnapshot;
@@ -670,20 +668,21 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if app.get_webview_window(PET_WINDOW).is_some() {
         return Ok(());
     }
-    let window = WebviewWindowBuilder::new(app, PET_WINDOW, WebviewUrl::App("nib-pet.html".into()))
-        .title("Nib")
-        .inner_size(WIDTH, HEIGHT)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focused(false)
-        .visible(false)
-        .build()?;
+    let window =
+        WebviewWindowBuilder::new(app, PET_WINDOW, crate::window_titles::page(app, "nib-pet.html"))
+            .title("Nib")
+            .inner_size(WIDTH, HEIGHT)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false)
+            .build()?;
     if let Some(state) = app.try_state::<NibPet>() {
         *lock(&state.expanded) = None;
     }

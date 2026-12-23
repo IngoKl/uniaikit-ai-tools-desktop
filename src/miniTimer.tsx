@@ -5,9 +5,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { createThemes, useThemeMode } from "@/app/theme";
+import { createWindowI18n } from "@/app/windowI18n";
 import { MiniTimer } from "@/features/learning/timer/MiniTimer";
-import { createI18n } from "@/i18n";
-import { createMiniTimerBridge } from "@/platform/miniTimer";
+import { createMiniTimerBridge, MINI_TIMER_WINDOW } from "@/platform/miniTimer";
 
 const THEMES = createThemes(null);
 const bridge = createMiniTimerBridge();
@@ -22,10 +22,13 @@ function Window() {
 }
 
 async function start(): Promise<void> {
-  // The window has no account of its own: it follows the system's language.
-  const i18n = await createI18n(navigator.language.toLowerCase().startsWith("en") ? "en" : "de");
+  const i18n = await createWindowI18n(MINI_TIMER_WINDOW);
   // `mini-timer.html` carries the German title; the window's name follows the language.
-  document.title = i18n.t("learningTimer.title");
+  const name = () => {
+    document.title = i18n.t("learningTimer.title");
+  };
+  name();
+  i18n.on("languageChanged", name);
   const container = document.getElementById("root");
   if (container === null) return;
   createRoot(container).render(
