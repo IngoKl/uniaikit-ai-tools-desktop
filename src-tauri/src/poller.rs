@@ -114,7 +114,8 @@ pub trait Sink: Send + Sync {
     /// The Lernbegleitung's next planned session (`None`: nothing to
     /// remind of), fetched in the store's `epoch`; see `learning.rs`.
     fn planned_session(&self, _epoch: u64, _session: Option<crate::learning::PlannedSession>) {}
-    /// The signed-in account's language, for what has words of its own (the tray).
+    /// The signed-in account's language, for what has words of its own (the tray, the
+    /// small windows' titles).
     fn language(&self, _english: bool) {}
     /// The tray's balance line (`None`: credits off or signed out); see `activity.rs`.
     fn credits(&self, _line: Option<String>) {}
@@ -755,6 +756,7 @@ pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     tray::set_credits(app, None);
     tray::set_running(app, None);
     tray::set_language(app, false);
+    crate::window_titles::set_language(app, false);
     crate::quick_bar::shutdown(app);
     crate::screen_agent::pill::shutdown(app);
     crate::nib_pet::shutdown(app);
@@ -812,6 +814,7 @@ impl Sink for CoreSink {
 
     fn language(&self, english: bool) {
         tray::set_language(&self.app, english);
+        crate::window_titles::set_language(&self.app, english);
     }
 
     fn credits(&self, line: Option<String>) {

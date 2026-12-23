@@ -221,7 +221,7 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         window
     } else {
         WebviewWindowBuilder::new(app, QUICK_BAR_WINDOW, WebviewUrl::App("quick-bar.html".into()))
-            .title("UniAiKit – Schnellleiste")
+            .title(crate::window_titles::current(app, QUICK_BAR_WINDOW))
             .inner_size(WIDTH, HEIGHT)
             .resizable(false)
             .maximizable(false)

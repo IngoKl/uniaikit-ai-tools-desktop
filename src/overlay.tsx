@@ -2,9 +2,9 @@
 import "@/app/fonts.css";
 import { FluentProvider } from "@fluentui/react-components";
 import type { i18n } from "i18next";
-import { StrictMode, useCallback } from "react";
+import { StrictMode, useCallback, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nextProvider } from "react-i18next";
+import { I18nextProvider, useTranslation } from "react-i18next";
 import { createThemes, useThemeMode } from "@/app/theme";
 import { OverlayPill, useOverlayState } from "@/features/dictation/OverlayPill";
 import { createI18n, isLocale } from "@/i18n";
@@ -14,6 +14,11 @@ const THEMES = createThemes(null);
 
 function Overlay({ i18n }: { i18n: i18n }) {
   const mode = useThemeMode();
+  const { t } = useTranslation();
+  // `overlay.html` carries the German title; the window's name follows the language.
+  useEffect(() => {
+    document.title = `UniAiKit ${t("dictation.title")}`;
+  }, [t]);
   const onLanguage = useCallback(
     (lang: string) => {
       if (isLocale(lang) && i18n.language !== lang) void i18n.changeLanguage(lang);

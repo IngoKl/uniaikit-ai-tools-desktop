@@ -37,6 +37,7 @@ before clippy on a fresh checkout.
 | `tray.rs` | Tray menu; closing the main window hides it; entries that come and go (`set_unread`, `set_running`, `set_credits`, `set_quick_bar`) with tooltip lines |
 | `autostart.rs` | Start with Windows (docs/architecture.md#start-with-windows): one value under the current user's `Run` key, behind `Entry` so that tests use a fake and never the registry; `--hidden` keeps the main window hidden (`take_hidden`, read in `lib.rs`) |
 | `activity.rs` | `CreditsTarget` (`/me`; one toast when `credits.low` turns true), `RunsTarget` (`/runs/`; toast when a tool run finishes unfocused), `QuickBarTarget` and `NibPetTarget` (switches only) |
+| `window_titles.rs` | The native titles of the small windows in the account's language: `current` when one is built, `set_language` from the poller |
 | `quick_bar.rs` | The quick bar: shortcut from `settings.quick_bar*` while offered (`shortcut_taken`), window built once then shown/hidden, destroyed on sign-out; `clipboard_offer` (only while `settings.quick_bar_clipboard`, never with a `SECRET_FORMATS` mark); capability `quick-bar` |
 | `store.rs` | Local app data (docs/architecture.md#local-data): `<instance>/store/<account>/<key>.json`, atomic, capped (bytes and keys); web view only `WEB_NAMESPACES`; `epoch` guards `bind_account` against a wipe in between |
 | `notify.rs` | `notify::notify` raises every toast (honors `settings.notifications`); clicks emit `app://navigate` to `main`; no web-facing command |

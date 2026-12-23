@@ -424,7 +424,7 @@ fn window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::WebviewWindow<
     }
     let built =
         WebviewWindowBuilder::new(app, INK_WINDOW, WebviewUrl::App("agent-ink.html".into()))
-            .title("Nibdive (Markierungen)")
+            .title(crate::window_titles::current(app, INK_WINDOW))
             .inner_size(800.0, 600.0)
             .resizable(false)
             .decorations(false)

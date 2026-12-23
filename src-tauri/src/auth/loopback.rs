@@ -26,15 +26,53 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// The pause after a connection that broke off before it was accepted.
 const ACCEPT_RETRY_PAUSE: Duration = Duration::from_millis(50);
 
-const DONE_PAGE: &str = "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\">\
-<title>UniAiKit</title><body style=\"font-family:'Segoe UI',sans-serif;padding:3rem\">\
-<h1>Anmeldung abgeschlossen</h1><p>Du kannst dieses Fenster schließen und zur UniAiKit-App zurückkehren.</p>\
-</body></html>";
+/// The page the browser shows after the redirect. Nobody is signed in yet, so
+/// the browser's own language decides, not the account's.
+fn page(done: bool, english: bool) -> String {
+    let (lang, title, text) = match (done, english) {
+        (true, false) => (
+            "de",
+            "Anmeldung abgeschlossen",
+            "Du kannst dieses Fenster schließen und zur UniAiKit-App zurückkehren.",
+        ),
+        (true, true) => {
+            ("en", "Sign-In Complete", "You can close this window and go back to the UniAiKit app.")
+        }
+        (false, false) => (
+            "de",
+            "Anmeldung nicht abgeschlossen",
+            "Bitte kehre zur UniAiKit-App zurück und versuche es erneut.",
+        ),
+        (false, true) => {
+            ("en", "Sign-In Not Complete", "Please go back to the UniAiKit app and try again.")
+        }
+    };
+    format!(
+        "<!doctype html><html lang=\"{lang}\"><meta charset=\"utf-8\"><title>UniAiKit</title>\
+<body style=\"font-family:'Segoe UI',sans-serif;padding:3rem\"><h1>{title}</h1><p>{text}</p></body></html>"
+    )
+}
 
-const FAILED_PAGE: &str = "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\">\
-<title>UniAiKit</title><body style=\"font-family:'Segoe UI',sans-serif;padding:3rem\">\
-<h1>Anmeldung nicht abgeschlossen</h1><p>Bitte kehre zur UniAiKit-App zurück und versuche es erneut.</p>\
-</body></html>";
+/// Whether the browser asks for English before German (`Accept-Language`,
+/// which browsers send in order of preference). German without either.
+fn prefers_english(request: &str) -> bool {
+    request
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("accept-language"))
+        .and_then(|(_, value)| {
+            value.split(',').find_map(|tag| {
+                let tag = tag.split(';').next()?.trim().to_ascii_lowercase();
+                match tag.split('-').next()? {
+                    "en" => Some(true),
+                    "de" => Some(false),
+                    _ => None,
+                }
+            })
+        })
+        .unwrap_or(false)
+}
 
 /// What the browser brought back for this sign-in.
 #[derive(Debug, PartialEq, Eq)]
@@ -98,13 +136,15 @@ impl LoopbackListener {
 /// Answers one connection; the callback if it brought the redirect.
 async fn serve(mut stream: TcpStream, state: String) -> Option<Callback> {
     let head = tokio::time::timeout(READ_TIMEOUT, read_request_head(&mut stream)).await;
-    let callback = parse_callback(&head.ok()?.ok()?, &state);
-    let (status, page) = match callback {
-        Some(Callback::Code(_)) => ("200 OK", DONE_PAGE),
-        Some(Callback::Error(_)) => ("200 OK", FAILED_PAGE),
-        None => ("404 Not Found", ""),
+    let head = head.ok()?.ok()?;
+    let callback = parse_callback(&head, &state);
+    let english = prefers_english(&head);
+    let (status, body) = match callback {
+        Some(Callback::Code(_)) => ("200 OK", page(true, english)),
+        Some(Callback::Error(_)) => ("200 OK", page(false, english)),
+        None => ("404 Not Found", String::new()),
     };
-    write_response(&mut stream, status, page).await;
+    write_response(&mut stream, status, &body).await;
     callback
 }
 
@@ -189,6 +229,23 @@ mod tests {
     }
 
     /// A bound listener and its address.
+    #[test]
+    fn the_page_follows_the_browsers_language() {
+        let asks = |value: &str| {
+            prefers_english(&format!("GET / HTTP/1.1\r\nAccept-Language: {value}\r\n\r\n"))
+        };
+        assert!(asks("en-US,en;q=0.9,de;q=0.8"));
+        assert!(asks("fr-FR,fr;q=0.9,en;q=0.8"));
+        assert!(!asks("de-DE,de;q=0.9,en;q=0.8"));
+        assert!(!asks("fr"));
+        assert!(!prefers_english("GET / HTTP/1.1\r\n\r\n"));
+
+        assert!(page(true, true).contains("lang=\"en\"") && page(true, true).contains("Complete"));
+        assert!(page(false, true).contains("Not Complete"));
+        assert!(page(true, false).contains("Anmeldung abgeschlossen"));
+        assert!(page(false, false).contains("Anmeldung nicht abgeschlossen"));
+    }
+
     async fn listening() -> (LoopbackListener, String) {
         let listener = LoopbackListener::bind().await.unwrap_or_else(|_| unreachable!());
         let uri = listener.redirect_uri().to_owned();

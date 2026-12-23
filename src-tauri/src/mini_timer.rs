@@ -62,7 +62,7 @@ fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     }
     let window =
         WebviewWindowBuilder::new(app, MINI_WINDOW, WebviewUrl::App("mini-timer.html".into()))
-            .title("Lerneinheit")
+            .title(crate::window_titles::current(app, MINI_WINDOW))
             .inner_size(WIDTH, HEIGHT)
             .resizable(false)
             .maximizable(false)

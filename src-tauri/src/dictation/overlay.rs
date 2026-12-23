@@ -72,7 +72,7 @@ fn window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::WebviewWindow<
         return Ok(existing);
     }
     WebviewWindowBuilder::new(app, OVERLAY_WINDOW, WebviewUrl::App("overlay.html".into()))
-        .title("UniAiKit Diktat")
+        .title(crate::window_titles::current(app, OVERLAY_WINDOW))
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .decorations(false)

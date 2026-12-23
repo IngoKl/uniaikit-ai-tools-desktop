@@ -41,6 +41,7 @@ mod tray;
 mod uninstall;
 mod updater;
 mod webview_profile;
+mod window_titles;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, WindowEvent};
