@@ -107,6 +107,8 @@ export interface DictationState {
   configured: boolean;
   /** The button is being watched. */
   active: boolean;
+  /** Why the button cannot be watched (`shortcut_taken`, …); absent while it can. */
+  bindingError?: string;
   settings: DictationSettings;
   models: DictationModelStatus[];
   serverAvailable: boolean;

@@ -284,6 +284,9 @@ cursor in any app.
 - **Recognition** runs on the PC with sherpa-onnx and Parakeet models, or on
   the platform as a normal run. Mode `Automatisch` stays local when the PC
   is fast enough. An optional cleanup run tidies the text on the platform.
+- **A taken button.** When Windows refuses the shortcut because another
+  program holds it, the settings say so instead of „Bereit“, and the next
+  settings refresh tries it again.
 - **Models** come only from the platform's catalog, are downloaded by the
   core (https only, sha256 checked before unpacking, no path escapes) and
   are shared by all accounts in `speech-models\<sha256>\`.

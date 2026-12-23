@@ -133,6 +133,36 @@ describe("Einstellungen › Diktieren", () => {
     expect(await screen.findByText(/gerade nicht angeschlossen/)).toBeInTheDocument();
   });
 
+  it("says that another program holds the button instead of being ready", async () => {
+    const dictation = createFakeDictation();
+    dictation.setPlatformConfig(CONFIG);
+    const state = await dictation.state();
+    const services = await createServices(
+      createBrowserBridge({ storage: window.sessionStorage, dictation }),
+      await createI18n("de"),
+    );
+    render(
+      <I18nextProvider i18n={services.i18n}>
+        <QueryClientProvider client={createQueryClient()}>
+          <ServicesProvider services={services}>
+            <FluentProvider theme={webLightTheme}>
+              <DictationSection
+                state={{
+                  ...state,
+                  settings: { ...state.settings, enabled: true },
+                  active: false,
+                  bindingError: "shortcut_taken",
+                }}
+              />
+            </FluentProvider>
+          </ServicesProvider>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/schon ein anderes Programm/);
+    expect(screen.queryByText(/^Bereit/)).not.toBeInTheDocument();
+  });
+
   it("saves where the overlay sits", async () => {
     const user = userEvent.setup();
     const { dictation } = await renderSection();

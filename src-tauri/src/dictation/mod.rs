@@ -197,6 +197,9 @@ pub struct DictationState {
     pub configured: bool,
     /// The button is being watched.
     pub active: bool,
+    /// Why the button cannot be watched, e.g. `shortcut_taken`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binding_error: Option<&'static str>,
     pub settings: DictationSettings,
     pub models: Vec<ModelStatus>,
     pub server_available: bool,
@@ -236,6 +239,8 @@ struct Inner {
     session: Mutex<Session>,
     /// The capture field („Taste festlegen“) is open: the button is not watched.
     capturing: Mutex<bool>,
+    /// Why the last attempt to watch the button failed.
+    button_error: Mutex<Option<DictationCode>>,
     mic_test: Mutex<MicTest>,
     started: Instant,
 }
@@ -302,6 +307,7 @@ impl Dictation {
             settings: Mutex::new(DictationSettings::default()),
             session: Mutex::new(Session::default()),
             capturing: Mutex::new(false),
+            button_error: Mutex::new(None),
             mic_test: Mutex::new(MicTest::default()),
             started: Instant::now(),
         }))
@@ -336,9 +342,11 @@ impl Dictation {
             models: Vec::new(),
         };
         let shown = config.as_ref().unwrap_or(&empty);
+        let (active, binding_error) = self.button_state();
         DictationState {
             configured: config.is_some(),
-            active: self.is_active(),
+            active,
+            binding_error,
             settings: self.settings(),
             models: self.0.models.statuses(shown),
             server_available: Self::server_available(shown),
@@ -351,6 +359,12 @@ impl Dictation {
     fn is_active(&self) -> bool {
         let settings = self.settings();
         settings.enabled && self.config().is_some() && !*lock(&self.0.capturing)
+    }
+
+    /// Whether the button is watched, and why not when watching it failed.
+    fn button_state(&self) -> (bool, Option<&'static str>) {
+        let error = *lock(&self.0.button_error);
+        (self.is_active() && error.is_none(), error.map(DictationCode::as_str))
     }
 
     /// Takes the platform's settings the poller fetched while the store was
@@ -393,6 +407,11 @@ impl Dictation {
         let config = config.zip(instance).map(|(config, url)| config.restricted_to(&url));
         let settings = store(app).map(|s| SettingsStore::load(&s)).unwrap_or_default();
         if *lock(&self.0.config) == config && *lock(&self.0.settings) == settings {
+            // The other program may have let go of the button since.
+            let failed = lock(&self.0.button_error).is_some();
+            if failed && self.apply(app).is_ok() {
+                let _ = app.emit_to(tray::MAIN_WINDOW, STATE_EVENT, self.state(app));
+            }
             return;
         }
         if let Some(config) = &config {
@@ -417,6 +436,7 @@ impl Dictation {
         *lock(&self.0.config) = None;
         *lock(&self.0.settings) = DictationSettings::default();
         *lock(&self.0.capturing) = false;
+        *lock(&self.0.button_error) = None;
         let mut session = lock(&self.0.session);
         session.recording = None;
         session.logic.reset();
@@ -428,8 +448,19 @@ impl Dictation {
         bound && self.is_active()
     }
 
-    /// Watches the bound button when [`Self::wants_button`], else nothing.
+    /// Watches the bound button when [`Self::wants_button`], else nothing,
+    /// and keeps the outcome for the settings.
     fn apply(&self, app: &AppHandle) -> Result<(), DictationCode> {
+        let result = self.watch_button(app);
+        self.note_button(result);
+        result
+    }
+
+    fn note_button(&self, result: Result<(), DictationCode>) {
+        *lock(&self.0.button_error) = result.err();
+    }
+
+    fn watch_button(&self, app: &AppHandle) -> Result<(), DictationCode> {
         if !self.wants_button(store(app).is_some()) {
             self.0.hotkeys.deactivate(app);
             return Ok(());
@@ -1016,6 +1047,21 @@ mod tests {
         let json = serde_json::to_value(&error).unwrap_or_default();
         assert_eq!(json["code"], "model_checksum_mismatch");
         assert_eq!(DictationCode::NotConfigured.as_str(), "dictation_not_configured");
+    }
+
+    #[test]
+    fn a_button_that_cannot_be_watched_is_not_shown_as_ready() {
+        let dir = crate::folders::tests::TempDir::new();
+        let dictation = Dictation::new(&dir.0, None);
+        *lock(&dictation.0.config) = Some(catalog::tests::config(vec![]));
+        *lock(&dictation.0.settings) = DictationSettings { enabled: true, ..Default::default() };
+
+        dictation.note_button(Err(DictationCode::ShortcutTaken));
+        assert_eq!(dictation.button_state(), (false, Some("shortcut_taken")));
+        assert!(dictation.wants_button(true), "still wanted, so it is tried again");
+
+        dictation.note_button(Ok(()));
+        assert_eq!(dictation.button_state(), (true, None));
     }
 
     #[test]

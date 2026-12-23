@@ -172,7 +172,12 @@ export function DictationSection({ state }: DictationSectionProps) {
         <Caption1 id="dictation-enable-hint" className={styles.muted}>
           {t("dictation.enableHint")}
         </Caption1>
-        {settings.enabled && (
+        {settings.enabled && state.bindingError !== undefined && (
+          <Text role="alert">
+            {dictationErrorMessage(t, { code: state.bindingError, message: "" })}
+          </Text>
+        )}
+        {settings.enabled && state.bindingError === undefined && (
           <Body1 role="status">
             {ready
               ? t(
