@@ -267,20 +267,26 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
   );
   const { bridge } = useServices();
   const { t } = useTranslation();
-  // The folders of the turn being followed, for the activity log's names.
-  const labelsRef = useRef(new Map<string, string>());
+  // The folders given to the turn being followed: each grant with its name.
+  const foldersRef = useRef(new Map<string, string>());
   const remember = useCallback((choice: FolderChoice | undefined) => {
-    labelsRef.current = new Map(
+    foldersRef.current = new Map(
       (choice?.folders ?? []).map((folder) => [folder.grant, folder.label]),
     );
   }, []);
   const onToolRequest = useCallback(
     async (request: RunEventToolRequest, runId: string, note: (text: string) => void) => {
-      // Only a folder grant of this turn reaches the folder tools. A `screen`
-      // grant or `screen_act` belongs to Nibdive's own turn
+      // A `screen` grant or `screen_act` belongs to Nibdive's own turn
       // (`useDesktopAgentTurn`), never to a chat: answer it as unknown.
       if (request.tool === SCREEN_ACT || request.grant === SCREEN_GRANT) {
         await refuseTool(api, runId, request.call_id);
+        return;
+      }
+      // The core runs a call on any folder granted on this PC, also one the
+      // person gave to another chat: only this turn's folders reach it.
+      const folder = foldersRef.current.get(request.grant);
+      if (folder === undefined) {
+        await refuseTool(api, runId, request.call_id, "grant_missing");
         return;
       }
       const outcome = await bridge.folders.execute({
@@ -290,7 +296,7 @@ export function useChatTurn(onCreated: (conversationId: string) => void) {
         grant: request.grant,
         args: request.args,
       });
-      note(activityLine(t, request, outcome, labelsRef.current.get(request.grant) ?? ""));
+      note(activityLine(t, request, outcome, folder));
       // The turn waits for this answer: without it the run cannot go on.
       if (outcome.code === "upload_failed") throw new Error("tool result not delivered");
     },

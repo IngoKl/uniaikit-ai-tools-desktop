@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createI18n } from "@/i18n";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { activityLine, lineDiff } from "./localFolders";
 
@@ -21,6 +23,46 @@ async function addScans(user: UserEvent): Promise<HTMLElement> {
   );
   await within(bar).findByText("Scans");
   return bar;
+}
+
+/** The test sends the events of every run itself, framed as the platform does. */
+function scriptRunEvents(): (type: string, data: Record<string, unknown>) => void {
+  const encoder = new TextEncoder();
+  let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let id = 0;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      stream = controller;
+    },
+  });
+  mockServer.use(
+    http.get(
+      `${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`,
+      () => new HttpResponse(body, { headers: { "Content-Type": "text/event-stream" } }),
+    ),
+  );
+  return (type, data) => {
+    id += 1;
+    const frame = `id: ${id}\nevent: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+    stream?.enqueue(encoder.encode(frame));
+  };
+}
+
+/** What the app answers to the folder calls of a run, in order. */
+function recordToolAnswers(): Record<string, FormDataEntryValue | null>[] {
+  const answers: Record<string, FormDataEntryValue | null>[] = [];
+  mockServer.use(
+    http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/tool-results/`, async ({ request }) => {
+      const form = await request.formData();
+      answers.push({
+        call_id: form.get("call_id"),
+        outcome: form.get("outcome"),
+        error_code: form.get("error_code"),
+      });
+      return HttpResponse.json({ success: true });
+    }),
+  );
+  return answers;
 }
 
 describe("KI-Chat on local folders", () => {
@@ -123,6 +165,40 @@ describe("KI-Chat on local folders", () => {
     expect(within(await folderBar()).queryByText("Scans")).not.toBeInTheDocument();
     // The next folder starts with asking again.
     expect(within(await addScans(user)).getByRole("radio", { name: "Nachfragen" })).toBeChecked();
+  });
+
+  it("runs a call only on a folder the chat was given; another granted one is refused", async () => {
+    const user = userEvent.setup();
+    const answers = recordToolAnswers();
+    const emit = scriptRunEvents();
+    const { services } = await renderApp({ path: "/ki-chat" });
+    const { folders } = services.bridge;
+    // Granted on this PC for another chat.
+    const other = await folders.add(true);
+    await addScans(user);
+    const given = (await folders.list()).find((folder) => folder.grant !== other?.grant);
+    const execute = vi.spyOn(folders, "execute");
+    const read = (callId: string, grant: string | undefined) =>
+      emit("tool_request", {
+        call_id: callId,
+        tool: "read_file",
+        grant,
+        args: { path: "Notizen/Ideen.txt" },
+        timeout_seconds: 10,
+      });
+
+    await user.type(await messageBox(), "Hallo{Enter}");
+    read("call-1", other?.grant);
+    read("call-2", given?.grant);
+
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(answers).toEqual(
+      expect.arrayContaining([
+        { call_id: "call-1", outcome: "error", error_code: "grant_missing" },
+        { call_id: "call-2", outcome: "ok", error_code: null },
+      ]),
+    );
+    expect(execute.mock.calls.map(([request]) => request.callId)).toEqual(["call-2"]);
   });
 
   it("words a delete the person did not confirm", async () => {

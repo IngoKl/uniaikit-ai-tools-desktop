@@ -76,8 +76,9 @@ the result) and for how long is in
 - Never grantable: a drive root, the profile folder or anything above it, and
   anything under Windows, the program folders, `ProgramData` or `AppData` (which
   holds this app's own data). A grant is read-only or writable.
-- A chat works only with the folders the person chose for it. A new chat starts
-  with none and in „ask“ mode.
+- A chat works only with the folders the person chose for it: a new chat starts
+  with none and in „ask“ mode, and the web view answers a call on any other
+  granted folder with `grant_missing` (`src/features/chats/chats.ts`).
 - At most 64 grants. A grants file that cannot be parsed is moved to
   `<account key>.json.damaged` and the folders are empty until granted again.
 - Grants are per instance and account. They survive sign-out for the person who
