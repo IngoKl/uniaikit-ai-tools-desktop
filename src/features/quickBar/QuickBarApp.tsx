@@ -1,7 +1,8 @@
 /**
  * The quick bar window's provider stack: the main window's services and
  * theme, no router. It never signs in itself; without a session it points
- * to the main window.
+ * to the main window. Whatever it shows, Esc hides it: the window has no
+ * title bar of its own.
  */
 import { MessageBar, MessageBarBody, Spinner } from "@fluentui/react-components";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -23,6 +24,16 @@ export interface QuickBarAppProps {
 }
 
 export function QuickBarApp({ services, queryClient, window }: QuickBarAppProps) {
+  // On the document, so Esc works while no control has the focus.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // A dropdown or menu that handled Esc itself keeps the window open.
+      if (event.key === "Escape" && !event.defaultPrevented) void window.hide();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [window]);
+
   return (
     <I18nextProvider i18n={services.i18n}>
       <QueryClientProvider client={queryClient}>

@@ -1,8 +1,8 @@
 /**
  * The quick bar: find a tool by typing, run it, take the result — over
- * whatever app the person is in. Esc hides the window; a run keeps going
- * and is there when it comes back (and in Verlauf, with a toast when it
- * finishes out of sight).
+ * whatever app the person is in. Hiding the window (Esc, see `QuickBarApp`)
+ * keeps a run going; it is there when the window comes back (and in Verlauf,
+ * with a toast when it finishes out of sight).
  *
  * Each time it is shown it asks the core for the clipboard's text. While
  * there is some, the search offers it: the list narrows to tools that take
@@ -157,17 +157,8 @@ export function QuickBar({ window }: { window: QuickBarWindow }) {
     setTool(picked);
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    // A dropdown or menu that handled Esc itself keeps the window open.
-    if (event.key === "Escape" && !event.defaultPrevented) {
-      event.preventDefault();
-      void window.hide();
-    }
-  };
-
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Esc anywhere in the window hides it.
-    <div className={styles.root} onKeyDown={onKeyDown}>
+    <div className={styles.root}>
       <div className={styles.bar}>
         {tool !== null && (
           <Button
@@ -195,7 +186,7 @@ export function QuickBar({ window }: { window: QuickBarWindow }) {
           onDismissClipboard={() => setDismissed(offered)}
         />
       ) : (
-        <QuickRunner key={tool.id} tool={tool} startText={startText} />
+        <QuickRunner key={tool.id} window={window} tool={tool} startText={startText} />
       )}
     </div>
   );
@@ -346,10 +337,30 @@ function ToolSearch({
   );
 }
 
-function QuickRunner({ tool, startText }: { tool: Tool; startText: string }) {
+function QuickRunner({
+  window,
+  tool,
+  startText,
+}: {
+  window: QuickBarWindow;
+  tool: Tool;
+  startText: string;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const config = useClientConfig();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // Typing goes into the form when the tool opens and when the window comes
+  // back, unless the person was somewhere in the form or the result.
+  useEffect(() => {
+    const focusForm = () => {
+      const body = bodyRef.current;
+      if (body === null || body.contains(document.activeElement)) return;
+      body.querySelector<HTMLElement>("textarea, input, select, button")?.focus();
+    };
+    focusForm();
+    return window.onShown(focusForm);
+  }, [window]);
   const [draft, setDraft] = useState(() => ({
     ...initialDraft(tool, undefined),
     text: startText,
@@ -357,7 +368,7 @@ function QuickRunner({ tool, startText }: { tool: Tool; startText: string }) {
   const run = useToolRun();
 
   return (
-    <div className={styles.body}>
+    <div ref={bodyRef} className={styles.body}>
       {tool.description && <Caption1 className={styles.muted}>{tool.description}</Caption1>}
       <ToolForm
         tool={tool}

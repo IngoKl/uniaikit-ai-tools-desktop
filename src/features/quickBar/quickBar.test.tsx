@@ -33,6 +33,48 @@ describe("Schnellleiste", () => {
     expect(screen.getByRole("button", { name: "Ausführen" })).toBeVisible();
   });
 
+  it("starts typing in the picked tool's form, and Esc still hides the window", async () => {
+    const user = userEvent.setup();
+    const { hide, show } = await renderQuickBar();
+
+    await user.type(await screen.findByRole("combobox", { name: "Werkzeug suchen" }), "korrektur");
+    await user.keyboard("{Enter}");
+    const text = await screen.findByRole("textbox", { name: "Text" });
+    expect(text).toHaveFocus();
+
+    // Brought back up, it goes on where the person was, or in the form.
+    const run = screen.getByRole("button", { name: "Ausführen" });
+    act(() => run.focus());
+    show();
+    expect(run).toHaveFocus();
+    act(() => run.blur());
+    show();
+    expect(text).toHaveFocus();
+
+    act(() => text.blur());
+    await user.keyboard("{Escape}");
+    expect(hide).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts at the file button of a tool that takes no text", async () => {
+    const user = userEvent.setup();
+    await renderQuickBar();
+
+    await user.click(await screen.findByRole("option", { name: /Alt-Text schreiben/ }));
+
+    expect(await screen.findByRole("button", { name: "Dateien auswählen" })).toHaveFocus();
+  });
+
+  it("stays open when an open list takes the Esc", async () => {
+    const { hide } = await renderQuickBar();
+    const search = await screen.findByRole("combobox", { name: "Werkzeug suchen" });
+    search.addEventListener("keydown", (event) => event.preventDefault());
+
+    await userEvent.type(search, "{Escape}");
+
+    expect(hide).not.toHaveBeenCalled();
+  });
+
   it("runs a tool as a quick bar run and shows the result", async () => {
     let source: FormDataEntryValue | null = null;
     mockServer.events.on("request:start", async ({ request }) => {
@@ -135,14 +177,17 @@ describe("Schnellleiste", () => {
     expect(preview.length).toBeLessThanOrEqual(161);
   });
 
-  it("points to the main window when nobody is signed in", async () => {
-    await renderQuickBar({ signedIn: false });
+  it("points to the main window when nobody is signed in, and Esc hides it", async () => {
+    const { hide } = await renderQuickBar({ signedIn: false });
 
     expect(
       await screen.findByText(
         "Melde dich im Hauptfenster von UniAiKit an, um die Schnellleiste zu nutzen.",
       ),
     ).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    expect(hide).toHaveBeenCalledTimes(1);
   });
 
   it("says so when the platform does not offer it", async () => {
