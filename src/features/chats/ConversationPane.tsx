@@ -88,6 +88,8 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   messages: {
+    // The hidden labels in it are placed here, so that they scroll along.
+    position: "relative",
     flexGrow: 1,
     minHeight: 0,
     overflowY: "auto",

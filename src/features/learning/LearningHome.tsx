@@ -28,7 +28,7 @@ import {
 } from "@fluentui/react-components";
 import { SendRegular } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AssistantResult, LearningAssistantState, LearningMessage } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
@@ -75,16 +75,48 @@ import {
 import { applyPageMoves, type SessionLogEntry, timerForTurn, useLearningTimer } from "./timer";
 
 const NARROW = "@media (max-width: 900px)";
+/** Within this distance of the end, new messages keep the view at the end. */
+const STICKY_PX = 80;
 
 const useStyles = makeStyles({
+  // The chat fills the height it is given: the messages and the panel scroll
+  // on their own, and the message box stays in sight. In one column the panel
+  // follows below the chat.
   layout: {
+    height: "100%",
     display: "grid",
     gridTemplateColumns: "minmax(0, 1fr) 340px",
-    gap: tokens.spacingHorizontalXL,
-    alignItems: "start",
-    [NARROW]: { gridTemplateColumns: "minmax(0, 1fr)" },
+    gridTemplateRows: "minmax(0, 1fr)",
+    columnGap: tokens.spacingHorizontalXL,
+    [NARROW]: { display: "block" },
   },
-  chat: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, minWidth: 0 },
+  chat: {
+    height: "100%",
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+  },
+  messages: {
+    // The hidden labels in it are placed here, so that they scroll along.
+    position: "relative",
+    flexGrow: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    // Room for focus outlines at the edges.
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalXS}`,
+    "& > *": { flexShrink: 0 },
+  },
+  side: {
+    minHeight: 0,
+    overflowY: "auto",
+    // Room for the cards' shadows.
+    padding: tokens.spacingHorizontalXS,
+    [NARROW]: { overflowY: "visible", padding: `${tokens.spacingVerticalXXL} 0` },
+  },
   log: {
     display: "flex",
     flexDirection: "column",
@@ -191,7 +223,12 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
   const queryClient = useQueryClient();
   const composerId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const logRef = useRef<HTMLOListElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToEnd = useRef(true);
+  /** The oldest message shown and where it stood after the last render. */
+  const oldest = useRef<{ element: HTMLElement; top: number } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [thread, setThread] = useState<string>(GENERAL_THREAD);
   const controls = useLearningTimer(bridge.timer);
@@ -222,6 +259,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
 
   const sendMessage = useCallback((text: string, at: string) => {
     const timer = timerForTurn(timerRef.current);
+    stickToEnd.current = true;
     setNotice(null);
     setPendingText(text);
     liveThread.current = at;
@@ -238,6 +276,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
   }, []);
 
   const startCheckin = useCallback((at: string, kind?: string, minutes?: number) => {
+    stickToEnd.current = true;
     setNotice(null);
     setPendingText(null);
     liveThread.current = at;
@@ -351,6 +390,29 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
       : null;
   const disabled = turn.busy || !state.active;
 
+  // A conversation opens on its newest message, with the message box in sight
+  // also where the window is too short for the whole chat.
+  const opened = history.isSuccess ? thread : null;
+  useLayoutEffect(() => {
+    if (opened === null) return;
+    stickToEnd.current = true;
+    formRef.current?.scrollIntoView({ block: "nearest" });
+  }, [opened]);
+
+  // New messages keep the view at the end while the learner is there. Older
+  // ones go in above: what they were reading stays where it is.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (element === null) return;
+    const moved = oldest.current?.element.isConnected
+      ? oldest.current.element.offsetTop - oldest.current.top
+      : 0;
+    if (stickToEnd.current) element.scrollTop = element.scrollHeight;
+    else if (moved !== 0) element.scrollTop += moved;
+    const first = logRef.current?.firstElementChild;
+    oldest.current = first instanceof HTMLElement ? { element: first, top: first.offsetTop } : null;
+  });
+
   const onCard = (next: CardProposal) => {
     setCards((current) => ({ ...current, [next.id]: next }));
     if (next.state === "applied" || next.state === "undone") {
@@ -459,129 +521,139 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
           </Field>
         )}
 
-        {history.isPending && <Spinner size="small" label={t("learning.chat.loading")} />}
-        {history.isError && (
-          <ErrorState error={history.error} onRetry={() => void history.refetch()} />
-        )}
-        {history.hasNextPage && (
-          <Button
-            appearance="subtle"
-            disabledFocusable={history.isFetchingNextPage}
-            onClick={async () => {
-              const result = await history.fetchNextPage();
-              // The button goes once everything is read: focus moves to the messages.
-              if (!result.hasNextPage) logRef.current?.focus();
-            }}
-          >
-            {t("learning.chat.older")}
-          </Button>
-        )}
-
-        {empty && (
-          <div className={styles.card}>
-            <Body1>{t("learning.chat.empty", { name: title })}</Body1>
-            <div>
-              <Button
-                appearance={accent === "begin" ? "primary" : "secondary"}
-                disabledFocusable={disabled}
-                onClick={() => {
-                  focusComposer();
-                  setNotice(null);
-                  setPendingText(null);
-                  liveThread.current = thread;
-                  sendRef.current({
-                    kind: "welcome",
-                    body: { kind: "welcome", client_turn_id: newTurnId(), thread },
-                  });
-                }}
-              >
-                {t("learning.chat.begin")}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        <ol
-          ref={logRef}
-          tabIndex={-1}
-          className={styles.log}
-          aria-label={t("learning.chat.messages")}
+        <div
+          ref={scrollRef}
+          className={styles.messages}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            stickToEnd.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight < STICKY_PX;
+          }}
         >
-          {messages.map(renderMessage)}
-          {live && pendingText !== null && (
-            <li className={styles.user}>
-              <span className={styles.srOnly}>{t("learning.chat.you")}: </span>
-              {pendingText}
-            </li>
+          {history.isPending && <Spinner size="small" label={t("learning.chat.loading")} />}
+          {history.isError && (
+            <ErrorState error={history.error} onRetry={() => void history.refetch()} />
           )}
-          {live && !turn.busy && turn.state.result !== null && (
-            <li className={styles.assistant}>
-              <Caption1 className={styles.who}>{title}</Caption1>
-              <MarkdownView markdown={turn.state.text} />
-              {liveAnswer !== null && (
-                <AnswerExtras
-                  proposals={liveAnswer.proposals}
-                  activities={liveAnswer.activities}
-                  answer={liveAnswer}
-                  busy={turn.busy}
-                  cards={cards}
-                  acts={acts}
-                  onCard={onCard}
-                  onActivity={onActivity}
-                  onReply={(text) => {
-                    sendMessage(text, thread);
-                    focusComposer();
-                  }}
-                />
-              )}
-            </li>
+          {history.hasNextPage && (
+            <Button
+              appearance="subtle"
+              disabledFocusable={history.isFetchingNextPage}
+              onClick={async () => {
+                const result = await history.fetchNextPage();
+                // The button goes once everything is read: focus moves to the messages.
+                if (!result.hasNextPage) logRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              {t("learning.chat.older")}
+            </Button>
           )}
-        </ol>
 
-        {pulse !== null && (
-          <fieldset className={mergeClasses(styles.card, styles.fieldset)}>
-            <legend className={styles.legend}>
-              <Body1>{pulse.question}</Body1>
-            </legend>
-            <div className={styles.chips}>
-              {pulse.words.map((word) => (
+          {empty && (
+            <div className={styles.card}>
+              <Body1>{t("learning.chat.empty", { name: title })}</Body1>
+              <div>
                 <Button
-                  key={word.key}
-                  shape="circular"
+                  appearance={accent === "begin" ? "primary" : "secondary"}
                   disabledFocusable={disabled}
                   onClick={() => {
-                    sendMessage(word.says, thread);
+                    focusComposer();
+                    setNotice(null);
+                    setPendingText(null);
+                    liveThread.current = thread;
+                    sendRef.current({
+                      kind: "welcome",
+                      body: { kind: "welcome", client_turn_id: newTurnId(), thread },
+                    });
+                  }}
+                >
+                  {t("learning.chat.begin")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <ol
+            ref={logRef}
+            tabIndex={-1}
+            className={styles.log}
+            aria-label={t("learning.chat.messages")}
+          >
+            {messages.map(renderMessage)}
+            {live && pendingText !== null && (
+              <li className={styles.user}>
+                <span className={styles.srOnly}>{t("learning.chat.you")}: </span>
+                {pendingText}
+              </li>
+            )}
+            {live && !turn.busy && turn.state.result !== null && (
+              <li className={styles.assistant}>
+                <Caption1 className={styles.who}>{title}</Caption1>
+                <MarkdownView markdown={turn.state.text} />
+                {liveAnswer !== null && (
+                  <AnswerExtras
+                    proposals={liveAnswer.proposals}
+                    activities={liveAnswer.activities}
+                    answer={liveAnswer}
+                    busy={turn.busy}
+                    cards={cards}
+                    acts={acts}
+                    onCard={onCard}
+                    onActivity={onActivity}
+                    onReply={(text) => {
+                      sendMessage(text, thread);
+                      focusComposer();
+                    }}
+                  />
+                )}
+              </li>
+            )}
+          </ol>
+
+          {pulse !== null && (
+            <fieldset className={mergeClasses(styles.card, styles.fieldset)}>
+              <legend className={styles.legend}>
+                <Body1>{pulse.question}</Body1>
+              </legend>
+              <div className={styles.chips}>
+                {pulse.words.map((word) => (
+                  <Button
+                    key={word.key}
+                    shape="circular"
+                    disabledFocusable={disabled}
+                    onClick={() => {
+                      sendMessage(word.says, thread);
+                      focusComposer();
+                    }}
+                  >
+                    {word.word}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          {due && (
+            <div className={styles.card}>
+              <Body1>
+                {overview.data?.checkins.dormant
+                  ? t("learning.checkins.welcomeBack", { name: title })
+                  : t("learning.checkins.due")}
+              </Body1>
+              <div>
+                <Button
+                  appearance={accent === "checkin" ? "primary" : "secondary"}
+                  disabledFocusable={disabled}
+                  onClick={() => {
+                    startCheckin(thread);
                     focusComposer();
                   }}
                 >
-                  {word.word}
+                  {t("learning.checkins.startDue")}
                 </Button>
-              ))}
+              </div>
             </div>
-          </fieldset>
-        )}
-
-        {due && (
-          <div className={styles.card}>
-            <Body1>
-              {overview.data?.checkins.dormant
-                ? t("learning.checkins.welcomeBack", { name: title })
-                : t("learning.checkins.due")}
-            </Body1>
-            <div>
-              <Button
-                appearance={accent === "checkin" ? "primary" : "secondary"}
-                disabledFocusable={disabled}
-                onClick={() => {
-                  startCheckin(thread);
-                  focusComposer();
-                }}
-              >
-                {t("learning.checkins.startDue")}
-              </Button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
 
         <div role="status" className={mergeClasses(progress === null && styles.srOnly)}>
           {progress !== null ? (
@@ -599,6 +671,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         <AiNotice kind="chat" />
 
         <form
+          ref={formRef}
           className={styles.composer}
           onSubmit={(event) => {
             event.preventDefault();
@@ -629,22 +702,24 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         </form>
       </section>
 
-      <LearningPanel
-        state={state}
-        overview={overview}
-        thread={thread}
-        controls={controls}
-        busy={disabled}
-        nowHasAccent={accent === "now" && controls.timer === null}
-        onCheckin={(kind) => {
-          startCheckin(thread, kind);
-          focusComposer();
-        }}
-        onStartPlanned={(request) => void startPlanned(request)}
-        onTimerStarted={onTimerStarted}
-        onLog={onLog}
-        onOpenThread={switchThread}
-      />
+      <div className={styles.side}>
+        <LearningPanel
+          state={state}
+          overview={overview}
+          thread={thread}
+          controls={controls}
+          busy={disabled}
+          nowHasAccent={accent === "now" && controls.timer === null}
+          onCheckin={(kind) => {
+            startCheckin(thread, kind);
+            focusComposer();
+          }}
+          onStartPlanned={(request) => void startPlanned(request)}
+          onTimerStarted={onTimerStarted}
+          onLog={onLog}
+          onOpenThread={switchThread}
+        />
+      </div>
     </div>
   );
 }

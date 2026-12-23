@@ -13,6 +13,7 @@ import {
   MessageBarActions,
   MessageBarBody,
   makeStyles,
+  mergeClasses,
   Spinner,
   Tab,
   TabList,
@@ -35,8 +36,14 @@ import { learningErrorMessage, useLearningState, useUpdateLearningSettings } fro
 
 export type LearningPane = "chat" | "sessions" | "settings";
 
+const NARROW = "@media (max-width: 900px)";
+
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+  // The chat fills the view and scrolls inside. In a window too short for it
+  // the page scrolls too, as it does where the panel follows below the chat.
+  chatRoot: { height: "100%", minHeight: "min-content", [NARROW]: { minHeight: 0 } },
+  chatPanel: { flexGrow: 1, flexShrink: 0, flexBasis: 0, minHeight: "420px" },
   setup: { maxWidth: "640px" },
   actions: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
 });
@@ -158,7 +165,7 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
   }
 
   return (
-    <div className={styles.root}>
+    <div className={mergeClasses(styles.root, pane === "chat" && styles.chatRoot)}>
       <PageHeader
         title={title}
         {...(data.role_label !== undefined && data.role_label !== "" && { lead: data.role_label })}
@@ -180,7 +187,12 @@ export function LearningView({ pane = "chat" }: { pane?: LearningPane }) {
         ))}
       </TabList>
       <StateBanners state={data} title={title} />
-      <div role="tabpanel" id={panelId} aria-labelledby={tabId(pane)}>
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={tabId(pane)}
+        className={mergeClasses(pane === "chat" && styles.chatPanel)}
+      >
         {pane === "chat" && <LearningHome state={data} title={title} />}
         {pane === "sessions" && <LearningSessions />}
         {pane === "settings" && <LearningSettings state={data} title={title} />}

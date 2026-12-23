@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { getResponse, HttpResponse, http, type RequestHandler } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -74,6 +74,25 @@ function loseFirstAnswer() {
     return HttpResponse.error();
   });
 }
+
+/** jsdom lays nothing out: here every message is 100 px high, and four fit into the log. */
+function layOutMessages() {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.querySelectorAll("ol > li").length * 100;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return [...(this.parentElement?.children ?? [])].indexOf(this) * 100;
+  });
+}
+
+/** What scrolls in the chat: the element around the messages. */
+const scroller = () =>
+  screen.getByRole("list", { name: "Nachrichten" }).parentElement as HTMLElement;
 
 describe("the Lernbegleitung", () => {
   it("tells the learner they are chatting with an AI", async () => {
@@ -169,6 +188,33 @@ describe("the Lernbegleitung", () => {
     expect(accentButtons(screen.getByRole("main"))).toEqual([
       within(chat).getByRole("button", { name: first }),
     ]);
+  it("opens on the newest message, with the message box beside it, and follows the answers", async () => {
+    layOutMessages();
+    const { user } = await openChat();
+    // The ten newest messages.
+    await waitFor(() => expect(scroller().scrollTop).toBe(1000));
+    const composer = screen.getByRole("textbox", { name: "Nachricht an Lumi" });
+    expect(scroller()).not.toContainElement(composer);
+
+    // From further up: the question, then the answer come into view.
+    fireEvent.scroll(scroller(), { target: { scrollTop: 100 } });
+    await user.type(composer, "Bitte einen Timer{Enter}");
+    expect(await screen.findByText(/Los geht’s/)).toBeVisible();
+    expect(scroller().scrollTop).toBe(scroller().scrollHeight);
+  });
+
+  it("leaves the learner's place alone when older messages load", async () => {
+    layOutMessages();
+    const { user } = await openChat();
+    const older = await screen.findByRole("button", { name: "Ältere Nachrichten laden" });
+    const oldest = screen.getByRole("list", { name: "Nachrichten" })
+      .firstElementChild as HTMLElement;
+
+    fireEvent.scroll(scroller(), { target: { scrollTop: 0 } });
+    await user.click(older);
+
+    await waitFor(() => expect(oldest.offsetTop).toBeGreaterThan(0));
+    expect(scroller().scrollTop).toBe(oldest.offsetTop);
   });
 
   it("starts the timer from an answer's page move and sends it with the next turn", async () => {
