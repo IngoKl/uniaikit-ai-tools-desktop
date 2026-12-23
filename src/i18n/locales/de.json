@@ -90,6 +90,7 @@
     "chooseFile": "Datei auswählen",
     "removeFile": "{{name}} entfernen",
     "required": "Pflichtfeld",
+    "choose": "Bitte wählen",
     "run": "Ausführen",
     "cancel": "Abbrechen",
     "stop": "Stopp",

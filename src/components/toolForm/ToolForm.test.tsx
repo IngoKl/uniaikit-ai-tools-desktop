@@ -98,4 +98,28 @@ describe("the fields of a tool", () => {
       { event_title: "", event_date: "2026-12-24", event_start: "14:00", event_end: "" },
     ]);
   });
+
+  it("shows that a required choice is still open, also with a single option", async () => {
+    const { user, sent } = await openTool([
+      {
+        name: "collection_id",
+        type: "select",
+        label: "Sammlung",
+        required: true,
+        default: null,
+        options: [{ value: "7", label: "Skripte" }],
+      },
+    ]);
+    const choice = screen.getByRole("combobox", { name: /Sammlung/ });
+    expect(choice).toHaveDisplayValue("Bitte wählen");
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    expect(await screen.findByText("Pflichtfeld")).toBeVisible();
+    expect(sent).toEqual([]);
+
+    await user.selectOptions(choice, "Skripte");
+    expect(within(choice).getAllByRole("option")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    await expectResult();
+    expect(sent).toEqual([{ collection_id: "7" }]);
+  });
 });

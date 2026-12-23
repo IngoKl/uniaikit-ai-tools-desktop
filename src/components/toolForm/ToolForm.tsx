@@ -240,6 +240,7 @@ export interface SchemaFieldProps {
 /** One field of the server's form; an unknown type is a text field. */
 export function SchemaField({ field, values, onChange, error }: SchemaFieldProps) {
   const styles = useStyles();
+  const { t } = useTranslation();
   const value = values[field.name];
   const common = {
     label: field.label,
@@ -299,14 +300,18 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
           />
         </FluentField>
       );
-    case "select":
+    case "select": {
+      const selected = typeof value === "string" ? value : "";
       return (
         <FluentField {...common}>
-          <Select
-            value={typeof value === "string" ? value : ""}
-            onChange={(_, data) => onChange(field.name, data.value)}
-          >
+          <Select value={selected} onChange={(_, data) => onChange(field.name, data.value)}>
             {!field.required && <option value="" />}
+            {/* Without it the list would show its first option as if it were chosen. */}
+            {field.required && selected === "" && (
+              <option value="" disabled>
+                {t("form.choose")}
+              </option>
+            )}
             {(field.options ?? []).map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -315,6 +320,7 @@ export function SchemaField({ field, values, onChange, error }: SchemaFieldProps
           </Select>
         </FluentField>
       );
+    }
     case "multiselect": {
       const selected = Array.isArray(value)
         ? value.filter((v): v is string => typeof v === "string")

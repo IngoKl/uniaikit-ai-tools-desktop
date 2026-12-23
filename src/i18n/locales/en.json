@@ -90,6 +90,7 @@
     "chooseFile": "Choose File",
     "removeFile": "Remove {{name}}",
     "required": "Required",
+    "choose": "Please select",
     "run": "Run",
     "cancel": "Cancel",
     "stop": "Stop",
