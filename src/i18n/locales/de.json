@@ -1683,7 +1683,7 @@
     "progress": "{{percent}} % geladen",
     "restartHint": "Die App schließt sich zum Installieren und startet danach neu. Nach ungespeicherten Texten fragt sie vorher, laufende Aufnahmen speichert sie. Ein laufendes Diktat und Aufgaben, die gerade in deinen Ordnern arbeiten, brechen ab.",
     "installFailed": "Das Installationsprogramm konnte nicht starten, etwa weil ein Virenschutz es blockiert hat. Versuche es noch einmal.",
-    "inProgress": "Das Update wird bereits installiert.",
+    "inProgress": "Das Update wird bereits geladen.",
     "disabled": "Diese Version wird von deiner Einrichtung verteilt und aktualisiert sich nicht selbst.",
     "failed": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es noch einmal."
   },

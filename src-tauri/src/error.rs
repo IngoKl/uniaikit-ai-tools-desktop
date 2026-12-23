@@ -73,7 +73,7 @@ pub enum AppError {
     UpdatesDisabled,
     #[error("no newer version is available")]
     NoUpdate,
-    #[error("an update is already being installed")]
+    #[error("an update is already being downloaded")]
     UpdateInProgress,
     #[error("the update failed: {0}")]
     UpdateFailed(String),

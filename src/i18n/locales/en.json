@@ -1683,7 +1683,7 @@
     "progress": "{{percent}} % downloaded",
     "restartHint": "The app closes to install and then starts again. It asks about unsaved texts first and saves running recordings. A running dictation and tasks working in your folders are canceled.",
     "installFailed": "The installer could not start, for example because antivirus software blocked it. Please try again.",
-    "inProgress": "The update is already being installed.",
+    "inProgress": "The update is already being downloaded.",
     "disabled": "This version is distributed by your organization and does not update itself.",
     "failed": "That did not work. Check your internet connection and try again."
   },
