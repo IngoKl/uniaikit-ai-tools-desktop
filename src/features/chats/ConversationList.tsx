@@ -17,6 +17,7 @@ import { ComposeRegular } from "@fluentui/react-icons";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { currentEntryBar } from "@/components/currentEntryBar";
 import { ErrorState } from "@/components/ErrorState";
 import { formatShortDate } from "@/lib/dates";
 import { type ConversationScope, useConversationList } from "./chats";
@@ -66,6 +67,7 @@ const useStyles = makeStyles({
   selected: {
     backgroundColor: tokens.colorBrandBackground2,
     ":hover": { backgroundColor: tokens.colorBrandBackground2Hover },
+    ...currentEntryBar,
   },
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   meta: {

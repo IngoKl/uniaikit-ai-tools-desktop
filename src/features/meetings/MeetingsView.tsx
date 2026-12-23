@@ -27,6 +27,7 @@ import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig } from "@/auth/session";
+import { currentEntryBar } from "@/components/currentEntryBar";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
@@ -79,6 +80,7 @@ const useStyles = makeStyles({
   current: {
     backgroundColor: tokens.colorNeutralBackground1Selected,
     ...shorthands.borderColor(tokens.colorNeutralStroke1),
+    ...currentEntryBar,
   },
   itemTitle: { overflowWrap: "anywhere" },
   itemMeta: {

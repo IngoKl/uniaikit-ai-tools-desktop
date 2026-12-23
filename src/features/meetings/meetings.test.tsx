@@ -16,6 +16,7 @@ import type { DictationConfig } from "@/platform/dictation";
 import { createFakeDictation } from "@/platform/fakeDictation";
 import { createFakeMeetings } from "@/platform/fakeMeetings";
 import type { MeetingRecording } from "@/platform/meetings";
+import { contrastStyle } from "@/test/contrastStyle";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { canTranscribe, fileStem, formatDuration, recordingTitle } from "./meetings";
 
@@ -135,6 +136,19 @@ describe("Meetings view", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Verschriftlichen" })).toBeEnabled();
+  });
+
+  it("marks the open recording also under a contrast theme", async () => {
+    const meetings = createFakeMeetings({
+      recordings: [recording(), recording({ id: "rec-2", title: "Planung" })],
+    });
+    await renderApp({ path: "/meetings?r=rec-2", meetings });
+
+    const list = await screen.findByRole("list", { name: "Aufnahmen" });
+    const open = within(list).getByRole("button", { name: /Planung/ });
+    expect(contrastStyle(open)).toMatch(/highlight/i);
+    const other = within(list).getByRole("button", { name: /Jour fixe/ });
+    expect(contrastStyle(other)).not.toMatch(/highlight/i);
   });
 
   it("words a recorder error by its code", async () => {

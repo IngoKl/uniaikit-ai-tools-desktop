@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import type { Chatbot, Message } from "@/api/types";
 import { chatbots, clientConfig, sampleRun, storedConversations } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { contrastStyle } from "@/test/contrastStyle";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { attachmentProblems, groupChatbots, isBeingWritten, withoutTurn } from "./chats";
 
@@ -81,6 +82,17 @@ describe("Chats", () => {
       "aria-current",
       "page",
     );
+  });
+
+  it("marks the open conversation also under a contrast theme", async () => {
+    await renderApp({ path: "/chats?c=conv-3" });
+
+    const list = await screen.findByRole("navigation", { name: "Deine Chats" });
+    const links = await within(list).findAllByRole("link");
+    const marked = links.filter((link) => /highlight/i.test(contrastStyle(link)));
+    expect(links.length).toBeGreaterThan(1);
+    expect(marked).toEqual(links.filter((link) => link.getAttribute("aria-current") === "page"));
+    expect(marked).toHaveLength(1);
   });
 
   it("starts a new chat with a chatbot and streams the answer", async () => {
