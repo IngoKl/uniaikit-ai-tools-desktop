@@ -18,7 +18,9 @@
 //!
 //! With `local`, each part is recognized on this PC instead, by dictation's
 //! installed model (`Dictation::transcribe_samples`, VAD-chunked); nothing
-//! is uploaded. A cancel then takes effect after the current part.
+//! is uploaded. The engine takes a part in slices of at most
+//! [`LOCAL_SLICE_SAMPLES`], so a dictation meanwhile waits for one slice,
+//! not for the part, and a cancel takes effect after the current slice.
 
 use std::future::Future;
 use std::io;
@@ -50,6 +52,8 @@ const MIN_PIECE_SAMPLES: u64 = RATE as u64;
 const QUIET_WINDOW: u64 = RATE as u64 / 10;
 /// … within the last 15 s before the limit.
 const QUIET_SEARCH: u64 = 15 * RATE as u64;
+/// The most of a part the engine on this PC takes at once (30 s).
+const LOCAL_SLICE_SAMPLES: u64 = 30 * RATE as u64;
 /// Tries per part for passing failures.
 const MAX_ATTEMPTS: u32 = 3;
 /// One upload of up to ~25 MB.
@@ -479,6 +483,30 @@ fn to_float(samples: &[i16]) -> Vec<f32> {
     samples.iter().map(|&s| f32::from(s) / 32_768.0).collect()
 }
 
+/// Recognizes a part slice by slice, each cut in a quiet moment.
+async fn in_slices<F: Future<Output = Result<String, Failure>>>(
+    samples: &[i16],
+    cancel: &AtomicBool,
+    mut recognize: impl FnMut(Vec<f32>) -> F,
+) -> Result<String, Failure> {
+    let at = |i: u64| usize::try_from(i).map_or(samples.len(), |i| i.min(samples.len()));
+    let slices = plan(samples.len() as u64, LOCAL_SLICE_SAMPLES, |from, to| {
+        Ok(samples[at(from)..at(to)].to_vec())
+    })
+    .map_err(|_| Failure::new("file_read_failed", false))?;
+    let mut texts = Vec::new();
+    for slice in slices {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(Failure::canceled());
+        }
+        let text = recognize(to_float(&samples[at(slice.start)..at(slice.end)])).await?;
+        if !text.trim().is_empty() {
+            texts.push(text.trim().to_owned());
+        }
+    }
+    Ok(texts.join(" "))
+}
+
 /// Runs a transcription to its end (or its cancel), part by part.
 pub async fn run_job(
     app: AppHandle,
@@ -534,10 +562,13 @@ async fn transcribe_parts(
         .and_then(Result::ok)
         .ok_or_else(|| Failure::new("file_read_failed", false))?;
         let text = match &engine {
-            Engine::Local { dictation, model } => dictation
-                .transcribe_samples(model.clone(), to_float(&samples))
-                .await
-                .map_err(|code| Failure::new(code.as_str(), false))?,
+            Engine::Local { dictation, model } => {
+                in_slices(&samples, cancel, |slice| {
+                    let recognized = dictation.transcribe_samples(model.clone(), slice);
+                    async move { recognized.await.map_err(|c| Failure::new(c.as_str(), false)) }
+                })
+                .await?
+            }
             Engine::Platform(uploader) => {
                 let name = if count > 1 {
                     format!("aufnahme-teil-{:02}.wav", index + 1)
@@ -650,6 +681,30 @@ mod tests {
         }))
         .unwrap_or_else(|_| unreachable!());
         assert!(!older.local);
+    }
+
+    #[tokio::test]
+    async fn a_part_on_this_pc_goes_in_slices_and_cancels_between_them() {
+        let samples = vec![1_000_i16; 100 * RATE as usize];
+        let cancel = AtomicBool::new(false);
+        let mut lengths = Vec::new();
+        let text = in_slices(&samples, &cancel, |slice| {
+            lengths.push(slice.len());
+            async { Ok(" Wort ".to_owned()) }
+        })
+        .await;
+        assert!(lengths.iter().all(|&n| n as u64 <= LOCAL_SLICE_SAMPLES), "{lengths:?}");
+        assert_eq!(lengths.iter().sum::<usize>(), samples.len(), "nothing is left out");
+        assert_eq!(text, Ok(vec!["Wort"; lengths.len()].join(" ")));
+
+        let mut calls = 0;
+        let stopped = in_slices(&samples, &cancel, |_| {
+            calls += 1;
+            cancel.store(true, Ordering::SeqCst);
+            async { Ok(String::new()) }
+        })
+        .await;
+        assert_eq!((stopped, calls), (Err(Failure::canceled()), 1));
     }
 
     fn frame(event: &str, data: &str) -> Frame {

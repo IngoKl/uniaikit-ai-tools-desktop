@@ -364,7 +364,8 @@ handles the audio, so it never enters the web view.
   der Plattform“. The request then carries `local: true`; the core runs
   each part through dictation's engine worker (`Dictation::meeting_model`,
   the same model dictation uses; VAD chunks), uploads nothing and spends no
-  credits. The platform's part limits are used when known, so a
+  credits. A part goes to the worker in slices of at most 30 s, so a
+  dictation meanwhile waits for one slice, and a cancel too. The platform's part limits are used when known, so a
   transcription can switch places without starting over.
 - **Analyses** are the platform's text tools that `getMeetingRecorder`
   lists (minutes with a „Vorlage“, action items, summaries), run on the
