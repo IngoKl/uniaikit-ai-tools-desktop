@@ -29,3 +29,9 @@ npm run check      # the gate before every commit
   agents
 - [contract/openapi.yaml](contract/openapi.yaml): the API contract, synced
   from the platform
+- [SECURITY.md](SECURITY.md): how to report a vulnerability
+
+## License
+
+MIT License, see [LICENSE](LICENSE). The name, the logo, the Nib artwork and
+the fonts are [not covered](LICENSE-EXCEPTIONS.md).

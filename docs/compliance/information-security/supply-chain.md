@@ -48,8 +48,8 @@ checkout and pins third-party actions by commit.
 
 ### Open Items
 
-- The repository gaps (no SBOM, no dependency audit, no `SECURITY.md`, no
-  `LICENSE`, no Authenticode signature) are in
+- The repository gaps (no SBOM, no dependency audit, no Authenticode
+  signature) are in
   [Cyber Resilience Act](../frameworks/cyber-resilience-act.md#gaps).
 - The update check cannot be turned off in the app except by a locked build
   ([Usage Reports and Updates](../data-protection/telemetry.md#updates)).

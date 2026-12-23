@@ -3,7 +3,7 @@
 Audience: Operators and compliance officers
 Status: Core document
 Primary source files: `package-lock.json`, `src-tauri/Cargo.lock`, `src-tauri/Cargo.toml`, `src-tauri/build.rs`, `src-tauri/tauri.conf.json`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/releasing.md`
-Last verified: 2026-12-21
+Last verified: 2026-12-23
 
 The Cyber Resilience Act, Regulation (EU) 2024/2847, binds manufacturers and
 stewards of products with digital elements, not operators. The platform's
@@ -29,12 +29,13 @@ institution distributes itself, is not decided here.
 
 ### Open Items
 
-- No `SECURITY.md` or reporting address in this repository.
+- Reports arrive through GitHub private vulnerability reporting
+  ([`SECURITY.md`](../../../SECURITY.md)), which works only while it is switched
+  on in the repository settings; the page names no other address.
 - No SBOM is generated or published with a release.
 - No dependency vulnerability audit: `.github/workflows/ci.yml` runs neither
   `npm audit` nor `cargo audit`/`cargo deny`; no automated update pull requests
   exist in `.github/`.
-- No `LICENSE` file in the repository root.
 - No Authenticode signing is configured: `src-tauri/tauri.conf.json` names no
   Windows certificate or signing command; the installer carries the updater's
   minisign signature only.
