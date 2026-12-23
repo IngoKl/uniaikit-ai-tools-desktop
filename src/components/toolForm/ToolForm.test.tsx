@@ -2,7 +2,7 @@
  * The fields and the buttons of the tool form, on the tool page against the
  * mock platform with a catalog of its own.
  */
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -72,6 +72,24 @@ async function openTool(fields: Field[]) {
   return { ...app, user, text, sent };
 }
 
+/** Keeps every run going until `end`; `stops` counts the requests to stop one. */
+function holdRuns() {
+  let end = () => {};
+  const gate = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  const held = { end: () => end(), stops: 0 };
+  mockServer.use(
+    http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/events/`, async () => {
+      await gate;
+    }),
+    http.post(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/cancel/`, () => {
+      held.stops += 1;
+    }),
+  );
+  return held;
+}
+
 async function expectResult() {
   const result = await screen.findByRole("region", { name: "Ergebnis" });
   expect(await within(result).findByText("wichtigsten Ergebnisse")).toBeVisible();
@@ -121,5 +139,31 @@ describe("the fields of a tool", () => {
     await user.click(screen.getByRole("button", { name: "Ausführen" }));
     await expectResult();
     expect(sent).toEqual([{ collection_id: "7" }]);
+  });
+});
+
+describe("running a tool", () => {
+  it("runs once on a double-click, and is not stopped by its second click", async () => {
+    const { user, sent } = await openTool([]);
+    const runs = holdRuns();
+    await user.dblClick(screen.getByRole("button", { name: "Ausführen" }));
+    const stop = await screen.findByRole("button", { name: "Stopp" });
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(runs.stops).toBe(0);
+
+    // A click of its own stops the run.
+    await user.click(stop);
+    await waitFor(() => expect(runs.stops).toBe(1));
+  });
+
+  it("does not start again when a double-click on Stopp meets the end of the run", async () => {
+    const { user, sent } = await openTool([]);
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    await expectResult();
+    const run = await screen.findByRole("button", { name: "Ausführen" });
+
+    fireEvent.click(run, { detail: 2 });
+    expect(screen.queryByRole("button", { name: "Stopp" })).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
   });
 });

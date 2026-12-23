@@ -210,9 +210,17 @@ export function ToolForm({
         />
       ))}
 
+      {/* The buttons take each other's place under the pointer: the second click of a
+          double-click (`detail` 2) was not meant for the other one. */}
       <div className={styles.actions}>
         {running ? (
-          <Button icon={<StopRegular />} onClick={onCancel} disabled={onCancel === undefined}>
+          <Button
+            icon={<StopRegular />}
+            onClick={(event) => {
+              if (event.detail <= 1) onCancel?.();
+            }}
+            disabled={onCancel === undefined}
+          >
             {t("form.stop")}
           </Button>
         ) : (
@@ -220,6 +228,9 @@ export function ToolForm({
             type="submit"
             appearance="primary"
             icon={<PlayRegular />}
+            onClick={(event) => {
+              if (event.detail > 1) event.preventDefault();
+            }}
             disabledFocusable={runBlocked}
           >
             {runLabel ?? t("form.run")}
