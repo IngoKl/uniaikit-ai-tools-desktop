@@ -21,6 +21,8 @@ pub struct TrayMenu<R: Runtime>(pub Menu<R>);
 /// something to say (e.g. the Lerneinheit's timer).
 #[derive(Default)]
 pub struct TrayStatus {
+    /// „Aufnahme läuft“ while the meeting recorder records.
+    recording: Mutex<Option<String>>,
     timer: Mutex<Option<String>>,
     /// „Nachrichten (3)“ while the inbox is on (`poller`).
     inbox: Mutex<Option<String>>,
@@ -35,6 +37,7 @@ pub struct TrayStatus {
 }
 
 /// Menu ids of the entries that come and go; top to bottom as listed.
+const RECORDING_ITEM: &str = "recording";
 const INBOX_ITEM: &str = "inbox";
 const RUNNING_ITEM: &str = "running";
 const CREDITS_ITEM: &str = "credits";
@@ -47,6 +50,7 @@ const HISTORY_ROUTE: &str = "/history";
 /// One of the entries that come and go, with its tooltip line.
 #[derive(Clone, Copy)]
 enum Entry {
+    Recording,
     Inbox,
     Running,
     Credits,
@@ -54,10 +58,12 @@ enum Entry {
 }
 
 impl Entry {
-    const ORDER: [Self; 4] = [Self::Inbox, Self::Running, Self::Credits, Self::QuickBar];
+    const ORDER: [Self; 5] =
+        [Self::Recording, Self::Inbox, Self::Running, Self::Credits, Self::QuickBar];
 
     fn id(self) -> &'static str {
         match self {
+            Self::Recording => RECORDING_ITEM,
             Self::Inbox => INBOX_ITEM,
             Self::Running => RUNNING_ITEM,
             Self::Credits => CREDITS_ITEM,
@@ -72,6 +78,7 @@ impl Entry {
 
     fn line(self, status: &TrayStatus) -> Option<&Mutex<Option<String>>> {
         match self {
+            Self::Recording => Some(&status.recording),
             Self::Inbox => Some(&status.inbox),
             Self::Running => Some(&status.running),
             Self::Credits => Some(&status.credits),
@@ -120,7 +127,8 @@ pub fn set_language<R: Runtime>(app: &AppHandle<R>, english: bool) {
 }
 
 fn compose_tooltip(status: &TrayStatus) -> String {
-    let lines = [&status.timer, &status.inbox, &status.running, &status.credits]
+    // The recording comes first: Windows cuts a long tooltip at its end.
+    let lines = [&status.recording, &status.timer, &status.inbox, &status.running, &status.credits]
         .into_iter()
         .filter_map(|line| line.lock().unwrap_or_else(PoisonError::into_inner).clone());
     std::iter::once(BASE_TOOLTIP.to_owned()).chain(lines).collect::<Vec<_>>().join("\n")
@@ -130,6 +138,13 @@ fn refresh_tooltip<R: Runtime>(app: &AppHandle<R>, status: &TrayStatus) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(compose_tooltip(status)));
     }
+}
+
+/// While a recording runs: its state in the tooltip (`line`) and a menu item
+/// that ends it (`stop`); `None` removes both.
+pub fn set_recording<R: Runtime>(app: &AppHandle<R>, texts: Option<(&str, &str)>) {
+    let (line, stop) = texts.unzip();
+    set_texts(app, Entry::Recording, line.map(str::to_owned), stop.map(str::to_owned));
 }
 
 /// Shows the unread count in the tooltip and the menu („Nachrichten (3)“,
@@ -158,14 +173,24 @@ pub fn set_quick_bar<R: Runtime>(app: &AppHandle<R>, label: Option<String>) {
 
 /// Sets an entry's tooltip line and menu item; `None` removes both.
 fn set_entry<R: Runtime>(app: &AppHandle<R>, entry: Entry, text: Option<String>) {
+    set_texts(app, entry, text.clone(), text);
+}
+
+/// [`set_entry`] with a menu item that reads differently from the line.
+fn set_texts<R: Runtime>(
+    app: &AppHandle<R>,
+    entry: Entry,
+    tooltip: Option<String>,
+    text: Option<String>,
+) {
     let Some(status) = app.try_state::<TrayStatus>() else { return };
     if let Some(line) = entry.line(&status) {
         {
             let mut current = line.lock().unwrap_or_else(PoisonError::into_inner);
-            if *current == text {
+            if *current == tooltip {
                 return;
             }
-            current.clone_from(&text);
+            *current = tooltip;
         }
         refresh_tooltip(app, &status);
     }
@@ -224,7 +249,7 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let [(open_id, open_label), (quit_id, quit_label)] = fixed_labels(false);
     let open = MenuItem::with_id(app, open_id, open_label, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
@@ -237,6 +262,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             OPEN_ITEM => show_main_window(app),
             QUIT_ITEM => app.exit(0),
+            RECORDING_ITEM => crate::meetings::stop_from_tray(app),
             INBOX_ITEM => crate::notify::open(app, Some(crate::poller::INBOX_ROUTE)),
             RUNNING_ITEM => crate::notify::open(app, Some(HISTORY_ROUTE)),
             QUICK_BAR_ITEM => crate::quick_bar::show(app),
@@ -274,5 +300,15 @@ mod tests {
         assert_eq!(inbox_label(3, true), "Messages (3)");
         assert_eq!(fixed_labels(false).map(|(_, l)| l), ["UniAiKit öffnen", "Beenden"]);
         assert_eq!(fixed_labels(true).map(|(_, l)| l), ["Open UniAiKit", "Quit"]);
+    }
+
+    #[test]
+    fn a_running_recording_is_the_first_tooltip_line() {
+        let status = TrayStatus::default();
+        assert_eq!(compose_tooltip(&status), "UniAiKit");
+        *status.timer.lock().unwrap_or_else(PoisonError::into_inner) = Some("Timer".into());
+        *status.recording.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some("Aufnahme läuft".into());
+        assert_eq!(compose_tooltip(&status), "UniAiKit\nAufnahme läuft\nTimer");
     }
 }

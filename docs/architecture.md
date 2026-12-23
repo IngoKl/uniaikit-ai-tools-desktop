@@ -346,7 +346,9 @@ handles the audio, so it never enters the web view.
   start; `DeviceChanged`; `RealtimeDenied`), and treating those as fatal
   would leave a source silent. A stop or pause writes what the recorder's
   200 ms cushion still held back. When the app stops a recording itself (low
-  disk, the longest length, sign-out or a rejected sign-in), a toast says so. Time the PC slept counts like a pause
+  disk, the longest length, sign-out or a rejected sign-in), a toast says so.
+  While a recording runs, the tray's tooltip says so (also „pausiert“) and its
+  menu ends it, so a closed window does not hide a recording. Time the PC slept counts like a pause
   (`mixer::MAX_TICK_GAP`), so waking does not write hours of silence.
 - **Transcription in parts.** `getMeetingRecorder` names
   the transcription tool, its fields and the largest part (bytes, seconds).

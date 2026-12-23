@@ -364,6 +364,26 @@ fn toast_stopped(app: &AppHandle, reason: StopReason) {
     }
 }
 
+/// The tray's line and its stop item for the running recording.
+fn tray_texts(paused: bool, german: bool) -> (&'static str, &'static str) {
+    match (paused, german) {
+        (false, true) => ("Aufnahme läuft", "Aufnahme beenden"),
+        (true, true) => ("Aufnahme pausiert", "Aufnahme beenden"),
+        (false, false) => ("Recording", "Stop Recording"),
+        (true, false) => ("Recording paused", "Stop Recording"),
+    }
+}
+
+/// The tray's „Aufnahme beenden“; off the main thread, as stopping waits for
+/// the recording to be closed.
+pub fn stop_from_tray(app: &AppHandle) {
+    let Some(meetings) = app.try_state::<Meetings>().map(|state| state.inner().clone()) else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || meetings.stop(&app, None));
+}
+
 impl Meetings {
     /// `local_data` is the app's local data folder.
     pub fn new(local_data: &Path, instance: Option<&Url>) -> Self {
@@ -502,6 +522,7 @@ impl Meetings {
         };
         *active = Some(Active { id: id.clone(), dir: dir.clone(), control, thread: Some(thread) });
         drop(active);
+        self.show_in_tray(app);
         changed(app, &id, None);
         Ok(view(&dir, &meeting))
     }
@@ -565,6 +586,15 @@ impl Meetings {
         Ok((control, thread))
     }
 
+    /// Keeps the tray in step: with the window closed, it is where the app
+    /// shows that it records.
+    fn show_in_tray(&self, app: &AppHandle) {
+        let paused = lock(&self.0.active)
+            .as_ref()
+            .map(|active| active.control.paused.load(Ordering::SeqCst));
+        tray::set_recording(app, paused.map(|paused| tray_texts(paused, german(app))));
+    }
+
     /// The recording thread stopped by itself (disk, length).
     fn ended_by_itself(&self, app: &AppHandle, id: &str, reason: StopReason) {
         let taken = {
@@ -589,6 +619,7 @@ impl Meetings {
         }) {
             log::warn!("a finished recording could not be marked saved: {}", code.as_str());
         }
+        self.show_in_tray(app);
         changed(app, id, reason);
         if let Some(reason) = reason {
             toast_stopped(app, reason);
@@ -602,6 +633,7 @@ impl Meetings {
             active.control.paused.store(paused, Ordering::SeqCst);
             (active.id.clone(), active.dir.clone())
         };
+        self.show_in_tray(app);
         self.update(&dir, |m| {
             m.state = if paused { State::Paused } else { State::Recording };
             Ok(())
