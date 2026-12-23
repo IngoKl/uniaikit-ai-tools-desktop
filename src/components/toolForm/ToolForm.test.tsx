@@ -177,6 +177,18 @@ describe("running a tool", () => {
     expect(sent[1]).toMatchObject({ event_title: "Projekttreffen" });
   });
 
+  it("does not start a second run on Enter in the form's only line while one is going", async () => {
+    const { user, sent } = await openTool(EVENT_FIELDS.slice(0, 1));
+    const runs = holdRuns();
+    await user.click(screen.getByRole("button", { name: "Ausführen" }));
+    await screen.findByRole("button", { name: "Stopp" });
+
+    await user.type(screen.getByRole("textbox", { name: "Titel des Termins" }), "Treffen{Enter}");
+    runs.end();
+    await expectResult();
+    expect(sent).toHaveLength(1);
+  });
+
   it("does not run on Strg+Eingabe while a word is being composed", async () => {
     const { text, sent } = await openTool([]);
     fireEvent.keyDown(text, { key: "Enter", ctrlKey: true, isComposing: true });

@@ -135,7 +135,8 @@ export function ToolForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (runBlocked) return;
+    // Enter in a form's only line submits it even while Stopp has the submit button's place.
+    if (running || runBlocked) return;
     if (problems.length > 0) {
       setShowProblems(true);
       return;
