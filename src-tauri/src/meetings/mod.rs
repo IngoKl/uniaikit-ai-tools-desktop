@@ -1431,7 +1431,7 @@ mod tests {
         let (meetings, _) = meetings_in(&temp);
         let account = meetings.0.base.clone().unwrap_or_default().join("account");
         let dir = saved_meeting(&account, "old", State::Saved);
-        std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&[0; 32_000]))
+        std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&vec![0; 32_000]))
             .unwrap_or_default();
 
         meetings.sweep(40 * 24 * 3600 * 1000);
@@ -1518,7 +1518,7 @@ mod tests {
         let temp = TempDir::new();
         let (meetings, root) = meetings_in(&temp);
         let dir = with_transcript(&root, "again", "Von Hand korrigiert.");
-        std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&[0; 16_000]))
+        std::fs::write(dir.join(storage::audio_name(1)), wav::encode(&vec![0; 16_000]))
             .unwrap_or_default();
         let _ = meetings.update(&dir, |m| {
             m.transcript.edited = true;

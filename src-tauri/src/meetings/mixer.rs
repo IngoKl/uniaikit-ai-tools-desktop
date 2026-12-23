@@ -91,7 +91,10 @@ mod tests {
         let before = Duration::from_secs(60);
         let after = recorded_after(before, Duration::from_secs(3600));
         assert_eq!(after, before + MAX_TICK_GAP);
-        assert_eq!(recorded_after(before, Duration::from_millis(100)), Duration::from_millis(60_100));
+        assert_eq!(
+            recorded_after(before, Duration::from_millis(100)),
+            Duration::from_millis(60_100)
+        );
         // What the first tick after waking writes stays a few seconds.
         assert!(due(clock_samples(after), clock_samples(before)) <= MAX_QUEUE_SAMPLES);
     }
