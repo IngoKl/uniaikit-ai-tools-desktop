@@ -11,6 +11,7 @@ import {
   seedCourseRun,
 } from "@/mocks/courses";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { accentButtons } from "@/test/accent";
 import { mockServer, renderApp } from "@/test/renderApp";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
@@ -204,6 +205,15 @@ describe("Kurse: Mein Lernweg", () => {
     const table = screen.getAllByRole("table")[0] as HTMLElement;
     expect(within(table).getByRole("columnheader", { name: "Punkte" })).toBeVisible();
     expect(within(table).getAllByText("Nicht bearbeitet").length).toBeGreaterThan(0);
+  });
+
+  it("leaves the main action to the course's header", async () => {
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    await renderApp({ path: `${COURSE_PATH}?ansicht=lernweg` });
+    expect(await screen.findByRole("button", { name: "Weiterlernen" })).toBeVisible();
+    expect(accentButtons(screen.getByRole("main"))).toEqual([
+      screen.getByRole("button", { name: "Fortsetzen" }),
+    ]);
   });
 
   it("counts the checks of a task after the person answers", async () => {

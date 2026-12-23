@@ -14,6 +14,7 @@ import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_COURSE_DECK_ID } from "@/mocks/flashcards";
 import { STORE_KEYS } from "@/platform/bridge";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { accentButtons } from "@/test/accent";
 import { mockServer, renderApp } from "@/test/renderApp";
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
@@ -869,6 +870,45 @@ describe("Kurse: answers not handed in yet", () => {
       params: { courseId: MOCK_COURSE_ID, stepId: "s-essay" },
     });
     expect(await essayField()).toHaveValue("");
+  });
+});
+
+describe("Kurse: one main action per view", () => {
+  const main = () => screen.getByRole("main");
+
+  it("is no single course of the list", async () => {
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    await renderApp({ path: "/kurse" });
+    expect(await screen.findByRole("button", { name: /^Fortsetzen/ })).toBeVisible();
+    expect(accentButtons(main())).toEqual([]);
+  });
+
+  it("is going on with the course, not taking its new version", async () => {
+    seedCourseRun(MOCK_COURSE_ID, "s-quiz", ["s-start"]);
+    seedNewerVersion(MOCK_COURSE_ID, {
+      version: 3,
+      steps_kept: 4,
+      answers_kept: 2,
+      answers_open: 1,
+    });
+    await renderApp({ path: COURSE_PATH });
+    expect(await screen.findByRole("button", { name: "Zu Version 3 wechseln" })).toBeVisible();
+    expect(accentButtons(main())).toEqual([screen.getByRole("button", { name: "Fortsetzen" })]);
+  });
+
+  it("is Weiter in a step, beside every answer", async () => {
+    const user = userEvent.setup();
+    await atStep("s-quiz", ["s-start"]);
+    await heading("Teste dein Wissen");
+    await user.click(screen.getByRole("radio", { name: "Nur bei wörtlichen Zitaten" }));
+    expect(accentButtons(main())).toEqual([screen.getByRole("button", { name: "Weiter" })]);
+  });
+
+  it("is Weiter beside an essay", async () => {
+    const user = userEvent.setup();
+    await atStep("s-essay", ["s-start"]);
+    await user.type(await screen.findByRole("textbox", { name: "Deine Antwort" }), "Ich nutze");
+    expect(accentButtons(main())).toEqual([screen.getByRole("button", { name: "Weiter" })]);
   });
 });
 

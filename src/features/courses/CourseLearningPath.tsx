@@ -277,11 +277,7 @@ export function CourseLearningPathView({
         </div>
         {resumeStep !== null && (
           <span>
-            <Button
-              appearance="primary"
-              icon={<PlayRegular />}
-              onClick={() => onOpenStep(resumeStep)}
-            >
+            <Button icon={<PlayRegular />} onClick={() => onOpenStep(resumeStep)}>
               {data.completed ? t("courses.path.viewAgain") : t("courses.path.continue")}
             </Button>
           </span>

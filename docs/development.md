@@ -121,7 +121,8 @@ Use the core's store ([architecture: Local Data](architecture.md#local-data)).
 - **Unit tests** for pure logic, next to the code (`*.test.ts`).
 - **View tests** render the app against the mock platform with
   `src/test/renderApp.tsx` and find elements by role and name, as a screen
-  reader would.
+  reader would. `accentButtons` (`src/test/accent.ts`) finds the view's main
+  action by its color.
 - **Rust tests** with `npm run rust:test`.
 
 ## Troubleshooting

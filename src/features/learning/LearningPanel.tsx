@@ -138,11 +138,13 @@ function plannedRequest(session: PlannedStudySession): StartTimer {
 function NowCard({
   overview,
   busy,
+  accent,
   onCheckin,
   onStartPlanned,
 }: {
   overview: LearningOverview;
   busy: boolean;
+  accent: boolean;
   onCheckin: () => void;
   onStartPlanned: (request: StartTimer) => void;
 }) {
@@ -151,6 +153,7 @@ function NowCard({
   const openLink = useOpenExternal();
   const now = overview.now;
   if (now === null) return null;
+  const appearance = accent ? "primary" : "secondary";
   let body: ReactNode = null;
   switch (now.kind) {
     case "checkin":
@@ -158,7 +161,7 @@ function NowCard({
         <>
           <Body1>{t("learning.checkins.due")}</Body1>
           <div className={styles.actions}>
-            <Button appearance="primary" disabledFocusable={busy} onClick={onCheckin}>
+            <Button appearance={appearance} disabledFocusable={busy} onClick={onCheckin}>
               {t("learning.checkins.startDue")}
             </Button>
           </div>
@@ -179,16 +182,12 @@ function NowCard({
             <SessionLine session={session} />
             <div className={styles.actions}>
               <Button
-                appearance="primary"
+                appearance={appearance}
                 // While a turn runs the opener could not follow the clock: wait.
                 disabledFocusable={busy}
-                // Apart from the timer card's „Lerneinheit starten“.
-                aria-label={t("learning.panel.startPlanned", {
-                  label: session.label || t("learning.panel.sessionUnnamed"),
-                })}
                 onClick={() => onStartPlanned(plannedRequest(session))}
               >
-                {t("learningTimer.start")}
+                {t("learning.panel.startPlanned")}
               </Button>
             </div>
           </>
@@ -252,7 +251,7 @@ function CheckinsCard({
       {!checkins.can_start && <Body1>{t("learning.checkins.off")}</Body1>}
       <div className={styles.actions}>
         {checkins.due && (
-          <Button appearance="primary" disabledFocusable={busy} onClick={() => onCheckin()}>
+          <Button disabledFocusable={busy} onClick={() => onCheckin()}>
             {t("learning.checkins.startDue")}
           </Button>
         )}
@@ -315,6 +314,8 @@ export interface LearningPanelProps {
   controls: LearningTimerControls;
   /** A turn runs or the assistant is inactive: buttons that send wait. */
   busy: boolean;
+  /** „Jetzt dran“ has the view's accent. */
+  nowHasAccent: boolean;
   onCheckin: (kind?: string) => void;
   onStartPlanned: (request: StartTimer) => void;
   onTimerStarted: (request: StartTimer) => void;
@@ -328,6 +329,7 @@ export function LearningPanel({
   thread,
   controls,
   busy,
+  nowHasAccent,
   onCheckin,
   onStartPlanned,
   onTimerStarted,
@@ -344,6 +346,7 @@ export function LearningPanel({
         <NowCard
           overview={data}
           busy={busy}
+          accent={nowHasAccent}
           onCheckin={() => onCheckin()}
           onStartPlanned={onStartPlanned}
         />

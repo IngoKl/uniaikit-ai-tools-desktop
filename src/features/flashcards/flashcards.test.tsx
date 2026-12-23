@@ -6,6 +6,7 @@ import { clientConfig } from "@/mocks/fixtures";
 import { MOCK_COURSE_DECK_ID, MOCK_DECK_ID, resetFlashcards } from "@/mocks/flashcards";
 import { STORE_KEYS } from "@/platform/bridge";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { accentButtons } from "@/test/accent";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { mediaName, shiftCounts } from "./flashcards";
 
@@ -59,6 +60,14 @@ describe("Lernkarten", () => {
     expect(openExternal).toHaveBeenCalledWith(
       `${MOCK_PLATFORM_URL}/user/content/flashcards/${MOCK_DECK_ID}/study/`,
     );
+  });
+
+  it("has one main action, however many decks are due", async () => {
+    await renderApp({ path: "/karteikarten" });
+    expect(await screen.findByRole("button", { name: "Lernen: Zellbiologie" })).toBeVisible();
+    expect(accentButtons(screen.getByRole("main"))).toEqual([
+      screen.getByRole("button", { name: "Heute lernen" }),
+    ]);
   });
 
   it("opens a deck's session from the list", async () => {

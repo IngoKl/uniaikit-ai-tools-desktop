@@ -687,7 +687,7 @@
       "sessionToday": "Geplante Lerneinheit, heute",
       "sessionLine": "{{label}}: {{start}}–{{end}} ({{minutes}} Min.)",
       "sessionUnnamed": "Lerneinheit",
-      "startPlanned": "Lerneinheit starten: {{label}}",
+      "startPlanned": "Geplante Lerneinheit starten",
       "onboarding": "Lerne die Lernbegleitung kennen: ein paar Fragen, damit sie dich besser unterstützt.",
       "onboardingOpen": "Im Browser öffnen",
       "projects": "Projekte",

@@ -147,11 +147,7 @@ function DeckCard({
           )}
         </span>
         <span className={styles.actions}>
-          <Button
-            appearance={nothingDue ? "secondary" : "primary"}
-            aria-label={t("flashcards.studyDeck", { title: deck.title })}
-            onClick={onStudy}
-          >
+          <Button aria-label={t("flashcards.studyDeck", { title: deck.title })} onClick={onStudy}>
             {t("flashcards.study")}
           </Button>
           <Button

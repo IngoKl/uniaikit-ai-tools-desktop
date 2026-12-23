@@ -385,7 +385,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
     awaitingOpener.current = true;
     startCheckin(thread, "session", request.minutes);
   };
-  /** „Lerneinheit starten“ for a planned session („Jetzt dran“); waits while a turn runs. */
+  /** „Geplante Lerneinheit starten“ („Jetzt dran“); waits while a turn runs. */
   const startPlanned = async (request: StartTimer) => {
     if (turn.busy || !state.active) return;
     focusComposer();
@@ -434,7 +434,11 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
   };
 
   const threadLabelId = `${composerId}-thread`;
-  const due = overview.data?.checkins.due === true && thread === GENERAL_THREAD;
+  const due = overview.data?.checkins.due === true && thread === GENERAL_THREAD && !live;
+  const empty = history.isSuccess && messages.length === 0 && !live;
+  const wrapUp = controls.timer?.state === "done";
+  // The view's one accent goes to the first of these that shows.
+  const accent = wrapUp ? "wrapUp" : due ? "checkin" : empty ? "begin" : "now";
 
   return (
     <div className={styles.layout}>
@@ -473,12 +477,12 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
           </Button>
         )}
 
-        {history.isSuccess && messages.length === 0 && !live && (
+        {empty && (
           <div className={styles.card}>
             <Body1>{t("learning.chat.empty", { name: title })}</Body1>
             <div>
               <Button
-                appearance="primary"
+                appearance={accent === "begin" ? "primary" : "secondary"}
                 disabledFocusable={disabled}
                 onClick={() => {
                   focusComposer();
@@ -557,7 +561,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
           </fieldset>
         )}
 
-        {due && !live && (
+        {due && (
           <div className={styles.card}>
             <Body1>
               {overview.data?.checkins.dormant
@@ -566,7 +570,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
             </Body1>
             <div>
               <Button
-                appearance="primary"
+                appearance={accent === "checkin" ? "primary" : "secondary"}
                 disabledFocusable={disabled}
                 onClick={() => {
                   startCheckin(thread);
@@ -631,6 +635,7 @@ export function LearningHome({ state, title }: { state: LearningAssistantState; 
         thread={thread}
         controls={controls}
         busy={disabled}
+        nowHasAccent={accent === "now" && controls.timer === null}
         onCheckin={(kind) => {
           startCheckin(thread, kind);
           focusComposer();

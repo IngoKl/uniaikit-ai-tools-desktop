@@ -134,7 +134,6 @@ export function TimerCard({ controls, minuteChoices, project, onLog, onStarted }
         )}
         <div className={styles.actions}>
           <Button
-            appearance="primary"
             icon={<PlayRegular />}
             disabled={chosen === undefined}
             onClick={() => void start()}

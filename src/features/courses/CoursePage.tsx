@@ -557,11 +557,7 @@ function NewVersion({ course }: { course: CourseView }) {
           <li>{t("courses.version.answersOpen", { count: move.answers_open })}</li>
         </ul>
         <span>
-          <Button
-            appearance="primary"
-            disabledFocusable={change.isPending}
-            onClick={() => change.mutate()}
-          >
+          <Button disabledFocusable={change.isPending} onClick={() => change.mutate()}>
             {change.isPending
               ? t("courses.version.switching")
               : t("courses.version.switch", { version: move.version })}

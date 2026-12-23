@@ -898,6 +898,11 @@ adjusts its shade where it misses contrast, and high contrast ignores it.
 The light theme is warm paper: a parchment page under cream cards. Shadows
 are two warm layers, a contact shadow and a faint ambient one.
 
+- **One accent per view** (`appearance="primary"`): the view's main action.
+  What stands on every card or row is secondary: a deck's „Lernen“, a
+  course's „Fortsetzen“, a step's answers beside „Weiter“. In the
+  Lernbegleitung the accent goes to what comes first: the end of a
+  Lerneinheit, a due check-in, the first message, then „Jetzt dran“.
 - **Atmosphere** (`app/atmosphere.ts`): a fine paper grain on the page and
   on every surface, a dot grid and a soft glow in the primary, none in high
   contrast. The theme root sets the grain per mode as two custom

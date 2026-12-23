@@ -97,11 +97,7 @@ export function EssayBlock({
       </Field>
       <div className={styles.actions}>
         {!resting && (
-          <Button
-            appearance="primary"
-            disabledFocusable={grading || text.trim() === ""}
-            onClick={submit}
-          >
+          <Button disabledFocusable={grading || text.trim() === ""} onClick={submit}>
             {grading
               ? t("courses.essay.submitting")
               : verdict === null

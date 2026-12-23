@@ -3,8 +3,9 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { getResponse, HttpResponse, http, type RequestHandler } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHandlers } from "@/mocks/handlers";
-import { learningStateFixture } from "@/mocks/learning";
+import { learningOverviewFixture, learningStateFixture } from "@/mocks/learning";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
+import { accentButtons } from "@/test/accent";
 import { mockServer, renderApp } from "@/test/renderApp";
 
 const ROOT = `${MOCK_PLATFORM_URL}/api/v1/assistants/learning_assistant`;
@@ -114,10 +115,8 @@ describe("the Lernbegleitung", () => {
     expect(within(panel).queryByRole("region", { name: "Jetzt dran" })).toBeNull();
     const now = nowHeading.parentElement as HTMLElement;
     expect(within(now).getByText(/Kapitel 3 lesen/)).toBeVisible();
-    // Apart from the timer card's „Lerneinheit starten“: named with its label.
-    expect(
-      within(now).getByRole("button", { name: "Lerneinheit starten: Kapitel 3 lesen" }),
-    ).toBeVisible();
+    // Apart from the timer card's „Lerneinheit starten“.
+    expect(within(now).getByRole("button", { name: "Geplante Lerneinheit starten" })).toBeVisible();
     expect(within(panel).getByRole("radio", { name: "25 Min." })).toBeChecked();
     expect(within(panel).getByText("Hausarbeit Soziologie")).toBeVisible();
     expect(within(panel).getByText("Klausur Statistik")).toBeVisible();
@@ -126,6 +125,50 @@ describe("the Lernbegleitung", () => {
     // The project's conversation, from the switcher.
     await user.selectOptions(screen.getByRole("combobox", { name: "Gespräch" }), "hausarbeit");
     expect(await screen.findByText("Gliederung")).toBeVisible();
+  });
+
+  it("gives the accent to what comes first", async () => {
+    const { user } = await openChat();
+    const main = screen.getByRole("main");
+    const planned = await screen.findByRole("button", { name: "Geplante Lerneinheit starten" });
+    expect(accentButtons(main)).toEqual([planned]);
+
+    // A running Lerneinheit competes with nothing; its end asks for the key points.
+    await finishLerneinheit(user);
+    expect(planned).toBeVisible();
+    expect(accentButtons(main)).toEqual([
+      screen.getByRole("button", { name: "Lerneinheit abschließen" }),
+    ]);
+  });
+
+  it.each([
+    { due: true, first: "Check-in starten" },
+    { due: false, first: "Gespräch beginnen" },
+  ])("gives it to „$first“ before a planned session", async ({ due, first }) => {
+    mockServer.use(
+      http.get(`${ROOT}/overview/`, () => {
+        const overview = learningOverviewFixture("", false);
+        return HttpResponse.json({ ...overview, checkins: { ...overview.checkins, due } });
+      }),
+      http.get(`${ROOT}/history/`, () =>
+        HttpResponse.json({
+          success: true,
+          thread: "",
+          messages: [],
+          has_more: false,
+          next_before: null,
+        }),
+      ),
+    );
+    await openChat();
+    const chat = screen.getByRole("region", { name: "Gespräch mit Lumi" });
+    expect(await within(chat).findByRole("button", { name: "Gespräch beginnen" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Geplante Lerneinheit starten" }),
+    ).toBeVisible();
+    expect(accentButtons(screen.getByRole("main"))).toEqual([
+      within(chat).getByRole("button", { name: first }),
+    ]);
   });
 
   it("starts the timer from an answer's page move and sends it with the next turn", async () => {

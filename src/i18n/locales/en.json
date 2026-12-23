@@ -687,7 +687,7 @@
       "sessionToday": "Planned study session, today",
       "sessionLine": "{{label}}: {{start}}–{{end}} ({{minutes}} min)",
       "sessionUnnamed": "Study Session",
-      "startPlanned": "Start study session: {{label}}",
+      "startPlanned": "Start Planned Study Session",
       "onboarding": "Get to know your learning companion: a few questions so it can support you better.",
       "onboardingOpen": "Open in the Browser",
       "projects": "Projects",

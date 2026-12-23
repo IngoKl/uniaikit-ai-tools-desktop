@@ -162,7 +162,6 @@ function CourseCard({ course, onOpen }: { course: CourseSummary; onOpen: () => v
         )}
         <span className={styles.actions}>
           <Button
-            appearance={enrollment === null || done ? "secondary" : "primary"}
             aria-label={t("courses.openCourse", { label, title: course.title })}
             onClick={onOpen}
           >

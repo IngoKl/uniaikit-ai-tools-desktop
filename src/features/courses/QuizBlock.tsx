@@ -145,11 +145,7 @@ function Quiz({
       />
       <div className={styles.actions}>
         {!done && (
-          <Button
-            appearance="primary"
-            disabledFocusable={grading || !hasAnswer(model, value)}
-            onClick={submit}
-          >
+          <Button disabledFocusable={grading || !hasAnswer(model, value)} onClick={submit}>
             {grading
               ? t("courses.quiz.checking")
               : verdict === null
