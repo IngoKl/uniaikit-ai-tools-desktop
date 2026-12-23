@@ -40,6 +40,7 @@
     "dataFlow": "Files and text you process here are sent to {{platform}} and handled there just like on the web.",
     "signIn": "Sign In with Browser",
     "signingIn": "Waiting for sign-in in the browser …",
+    "cancel": "Cancel",
     "openWork": "What you have open stays if you sign in with the same account.",
     "signOut": "Sign Out",
     "refused": {
@@ -50,6 +51,12 @@
       "otherAccount": "Sign In with Another Account",
       "openWork": "What you have open is still there. Save it before you update the app or switch accounts.",
       "back": "Back to the App"
+    },
+    "errors": {
+      "timedOut": "Sign-in wasn't finished in time. Start it again.",
+      "declined": "You declined the sign-in in the browser. Start it again if you want to use UniAiKit on this PC.",
+      "browser": "Your browser couldn't be opened. Choose a default browser in the Windows settings, then start sign-in again.",
+      "failed": "Sign-in didn't work. Start it again."
     }
   },
   "start": {

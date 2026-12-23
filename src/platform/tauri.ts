@@ -57,6 +57,7 @@ export const COMMANDS = {
   refresh: "auth_refresh",
   hasSession: "auth_has_session",
   signIn: "auth_sign_in",
+  cancelSignIn: "auth_sign_in_cancel",
   signOut: "auth_sign_out",
   openExternal: "open_external",
   openNotices: "notices_open",
@@ -192,6 +193,7 @@ export function createTauriBridge(): PlatformBridge {
       refreshAccessToken: () => invoke<string | null>(COMMANDS.refresh),
       hasSession: () => invoke<boolean>(COMMANDS.hasSession),
       signIn: () => invoke<void>(COMMANDS.signIn),
+      cancelSignIn: () => invoke<void>(COMMANDS.cancelSignIn),
       signOut: () => invoke<void>(COMMANDS.signOut),
     },
     instance: {

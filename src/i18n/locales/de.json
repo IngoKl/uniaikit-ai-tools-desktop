@@ -40,6 +40,7 @@
     "dataFlow": "Dateien und Texte, die du hier verarbeitest, werden an {{platform}} gesendet und dort wie im Web verarbeitet.",
     "signIn": "Im Browser anmelden",
     "signingIn": "Warte auf die Anmeldung im Browser …",
+    "cancel": "Abbrechen",
     "openWork": "Was du offen hast, bleibt da, wenn du dich mit demselben Konto anmeldest.",
     "signOut": "Abmelden",
     "refused": {
@@ -50,6 +51,12 @@
       "otherAccount": "Mit anderem Konto anmelden",
       "openWork": "Was du offen hast, ist noch da. Sichere es, bevor du die App aktualisierst oder das Konto wechselst.",
       "back": "Zurück zur App"
+    },
+    "errors": {
+      "timedOut": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen. Starte sie noch einmal.",
+      "declined": "Du hast die Anmeldung im Browser abgelehnt. Starte sie noch einmal, wenn du UniAiKit auf diesem PC nutzen möchtest.",
+      "browser": "Dein Browser ließ sich nicht öffnen. Lege in den Windows-Einstellungen einen Standardbrowser fest und starte die Anmeldung noch einmal.",
+      "failed": "Die Anmeldung hat nicht geklappt. Starte sie noch einmal."
     }
   },
   "start": {

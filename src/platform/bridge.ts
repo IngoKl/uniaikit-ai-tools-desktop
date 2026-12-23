@@ -109,6 +109,8 @@ export interface AuthBridge extends TokenSource {
   hasSession(): Promise<boolean>;
   /** Opens the browser sign-in and waits for the loopback redirect. */
   signIn(): Promise<void>;
+  /** Ends that wait: `signIn` rejects with `sign_in_canceled`. Nothing happens when none waits. */
+  cancelSignIn(): Promise<void>;
   /** Revokes the grant on the server (best effort) and forgets it locally. */
   signOut(): Promise<void>;
 }

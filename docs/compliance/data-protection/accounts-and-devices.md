@@ -24,7 +24,8 @@ tokens) is
 - **The sign-in runs in the system browser.** The app opens the platform's
   authorize page and listens on `127.0.0.1` (a loopback port) for the code, with
   PKCE and the scope `desktop`; the person's password is never typed into the
-  app. The consent page on the platform names the device
+  app. It waits at most five minutes, and the person can cancel. The consent
+  page on the platform names the device
   ([Desktop App Devices](../../../../uniaikit-ai-tools/docs/compliance/data-protection/devices.md)).
 - **The device name.** The app sends the Windows computer name (`COMPUTERNAME`,
   at most 100 characters; „Windows-PC“ when empty). The platform stores it in

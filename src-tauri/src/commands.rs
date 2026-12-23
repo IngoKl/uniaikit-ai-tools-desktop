@@ -191,10 +191,17 @@ pub async fn auth_sign_in(app: AppHandle, session: State<'_, Session>) -> AppRes
         .sign_in(&device_name(), |url| {
             app.opener()
                 .open_url(url.as_str(), None::<&str>)
-                .map_err(|e| AppError::SignInFailed(format!("cannot open the browser: {e}")))
+                .map_err(|e| AppError::BrowserUnavailable(e.to_string()))
         })
         .await?;
     poller::start(&app);
+    Ok(())
+}
+
+/// Ends the wait for the browser; `auth_sign_in` then answers `sign_in_canceled`.
+#[tauri::command]
+pub fn auth_sign_in_cancel(session: State<'_, Session>) -> AppResult<()> {
+    session.auth()?.cancel_sign_in();
     Ok(())
 }
 

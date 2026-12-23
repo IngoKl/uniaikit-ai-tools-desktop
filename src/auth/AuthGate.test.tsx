@@ -370,18 +370,75 @@ describe("AuthGate over open work", () => {
   });
 });
 
-describe("Sign-in errors", () => {
-  it("words a failing credential store instead of a generic error", async () => {
+describe("Sign-in", () => {
+  it.each([
+    [
+      "credential_store_error",
+      "Deine Anmeldung lässt sich auf diesem PC nicht sicher speichern oder lesen. Starte die App neu und melde dich erneut an.",
+    ],
+    ["network_error", "Keine Verbindung zu UniAiKit. Prüfe deine Internetverbindung."],
+    [
+      "sign_in_timed_out",
+      "Die Anmeldung wurde nicht rechtzeitig abgeschlossen. Starte sie noch einmal.",
+    ],
+    [
+      "sign_in_declined",
+      "Du hast die Anmeldung im Browser abgelehnt. Starte sie noch einmal, wenn du UniAiKit auf diesem PC nutzen möchtest.",
+    ],
+    [
+      "browser_unavailable",
+      "Dein Browser ließ sich nicht öffnen. Lege in den Windows-Einstellungen einen Standardbrowser fest und starte die Anmeldung noch einmal.",
+    ],
+    ["sign_in_failed", "Die Anmeldung hat nicht geklappt. Starte sie noch einmal."],
+    ["internal_error", "Die Anmeldung hat nicht geklappt. Starte sie noch einmal."],
+  ])("says what happened and what to do after %s", async (code, sentence) => {
     const user = userEvent.setup();
-    const result = await renderApp({ signedIn: false });
-    vi.spyOn(result.services.bridge.auth, "signIn").mockRejectedValue({
-      code: "credential_store_error",
-      message: "Credential Manager refused the write",
-    });
+    const { services } = await renderApp({ signedIn: false });
+    vi.spyOn(services.bridge.auth, "signIn").mockRejectedValue({ code, message: "for the log" });
     await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+    expect(screen.getByRole("button", { name: "Im Browser anmelden" })).toBeEnabled();
+  });
+
+  it("stops waiting for the browser when the person cancels", async () => {
+    const user = userEvent.setup();
+    const { services, queryClient } = await renderApp({ signedIn: false });
+    const { auth } = services.bridge;
+    let endWait: (error: unknown) => void = () => {};
+    vi.spyOn(auth, "signIn").mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        endWait = reject;
+      }),
+    );
+    // As the core does: the wait ends, and with it the sign-in.
+    vi.spyOn(auth, "cancelSignIn").mockImplementation(async () =>
+      endWait({ code: "sign_in_canceled", message: "" }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+    expect(await screen.findByText("Warte auf die Anmeldung im Browser …")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+
+    const signIn = await screen.findByRole("button", { name: "Im Browser anmelden" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(queryClient.getQueryData(queryKeys.session)).toBe(false);
+    await user.click(signIn);
+    expect(await screen.findByText(`Hallo ${me.user.display_name}`)).toBeVisible();
+  });
+
+  it("says why when the stored sign-in cannot be read", async () => {
+    const { services, queryClient } = await renderApp({ signedIn: false });
+    vi.spyOn(services.bridge.auth, "hasSession").mockRejectedValue({
+      code: "credential_store_error",
+      message: "Credential Manager refused the read",
+    });
+    await act(() => queryClient.resetQueries({ queryKey: queryKeys.session }));
+
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Deine Anmeldung lässt sich auf diesem PC nicht sicher speichern oder lesen.",
     );
+    expect(screen.getByRole("button", { name: "Im Browser anmelden" })).toBeVisible();
   });
 });
 

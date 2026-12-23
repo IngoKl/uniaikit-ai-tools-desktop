@@ -242,6 +242,7 @@ pub fn run() {
             commands::save_write,
             commands::save_reveal,
             commands::tool_folder_pick,
+            commands::auth_sign_in_cancel,
             commands::tool_folder_remembered,
             commands::tool_folder_list,
             commands::tool_folder_read,

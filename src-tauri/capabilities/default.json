@@ -18,6 +18,7 @@
     "allow-auth-refresh",
     "allow-auth-has-session",
     "allow-auth-sign-in",
+    "allow-auth-sign-in-cancel",
     "allow-auth-sign-out",
     "allow-open-external",
     "allow-notices-open",

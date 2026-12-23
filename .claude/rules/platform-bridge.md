@@ -25,4 +25,5 @@ installed license texts.
 - `VITE_PLATFORM_URL` locks the browser build to one instance, like
   `UNIAIKIT_PLATFORM_URL` locks the app.
 - Errors from either side are `BridgeError` (`isBridgeError`); word them with
-  `instanceErrorMessage` / `errorMessage` in `src/lib/errorMessage.ts`.
+  `instanceErrorMessage` / `signInErrorMessage` / `errorMessage` in
+  `src/lib/errorMessage.ts`.

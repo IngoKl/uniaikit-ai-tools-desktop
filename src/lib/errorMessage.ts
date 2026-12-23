@@ -30,6 +30,25 @@ export function errorMessage(t: TFunction, error: unknown): string {
   return t("errors.generic");
 }
 
+/** The sentence for a sign-in that did not finish (native core codes). */
+export function signInErrorMessage(t: TFunction, error: unknown): string {
+  if (!isBridgeError(error)) return errorMessage(t, error);
+  switch (error.code) {
+    case "credential_store_error":
+      return t("errors.credentialStore");
+    case "network_error":
+      return t("errors.network");
+    case "sign_in_timed_out":
+      return t("auth.errors.timedOut");
+    case "sign_in_declined":
+      return t("auth.errors.declined");
+    case "browser_unavailable":
+      return t("auth.errors.browser");
+    default:
+      return t("auth.errors.failed");
+  }
+}
+
 /** The sentence for a run that failed, from the run's `{code, message}`. */
 export function runErrorMessage(
   t: TFunction,

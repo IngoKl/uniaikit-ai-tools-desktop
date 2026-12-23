@@ -9,6 +9,7 @@ import { unwrap } from "@/api/client";
 import { type ApiError, isApiError } from "@/api/errors";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
+import { isBridgeError } from "@/platform/bridge";
 
 /** Whether this device holds a grant. The server confirms it through `/me`. */
 export function useHasSession() {
@@ -65,13 +66,23 @@ export function isAppData(query: Query): boolean {
   return !WINDOW_DATA.includes(query.queryKey[0]);
 }
 
+/** Signs in through the browser. The result is `false` when the person canceled the wait. */
 export function useSignIn() {
   const { bridge } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => bridge.auth.signIn(),
+    mutationFn: async () => {
+      try {
+        await bridge.auth.signIn();
+        return true;
+      } catch (error) {
+        if (isBridgeError(error) && error.code === "sign_in_canceled") return false;
+        throw error;
+      }
+    },
     onMutate: () => queryClient.setQueryData(queryKeys.signOutError, null),
-    onSuccess: async () => {
+    onSuccess: async (signedIn) => {
+      if (!signedIn) return;
       queryClient.setQueryData(queryKeys.session, true);
       await Promise.all([
         // Reset, not only asked for again: who signed in is not known yet,

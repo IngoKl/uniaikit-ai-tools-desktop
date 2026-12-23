@@ -13,10 +13,16 @@ pub enum AppError {
     Network(String),
     #[error("the platform answered unexpectedly: {0}")]
     InvalidResponse(String),
-    #[error("sign-in was canceled or failed: {0}")]
+    #[error("sign-in failed: {0}")]
     SignInFailed(String),
     #[error("sign-in timed out")]
     SignInTimedOut,
+    #[error("sign-in was canceled in the app")]
+    SignInCanceled,
+    #[error("the person declined the sign-in in the browser")]
+    SignInDeclined,
+    #[error("the browser could not be opened: {0}")]
+    BrowserUnavailable(String),
     #[error("credential store error: {0}")]
     CredentialStore(String),
     #[error("invalid argument: {0}")]
@@ -94,6 +100,9 @@ impl AppError {
             Self::InvalidResponse(_) => "invalid_response",
             Self::SignInFailed(_) => "sign_in_failed",
             Self::SignInTimedOut => "sign_in_timed_out",
+            Self::SignInCanceled => "sign_in_canceled",
+            Self::SignInDeclined => "sign_in_declined",
+            Self::BrowserUnavailable(_) => "browser_unavailable",
             Self::CredentialStore(_) => "credential_store_error",
             Self::InvalidArgument(_) => "invalid_argument",
             Self::InstanceInvalidUrl => "instance_invalid_url",

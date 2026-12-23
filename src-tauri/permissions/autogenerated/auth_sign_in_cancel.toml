@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-auth-sign-in-cancel"
+description = "Enables the auth_sign_in_cancel command without any pre-configured scope."
+commands.allow = ["auth_sign_in_cancel"]
+
+[[permission]]
+identifier = "deny-auth-sign-in-cancel"
+description = "Denies the auth_sign_in_cancel command without any pre-configured scope."
+commands.deny = ["auth_sign_in_cancel"]

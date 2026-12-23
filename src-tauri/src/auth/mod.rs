@@ -21,9 +21,10 @@ pub mod oauth;
 pub mod pkce;
 pub mod store;
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use tokio::sync::oneshot;
 use url::Url;
 
 use crate::error::{AppError, AppResult};
@@ -64,6 +65,8 @@ pub struct AuthManager {
     access: Mutex<Option<CachedToken>>,
     refresh_gate: tokio::sync::Mutex<()>,
     sign_in_gate: tokio::sync::Mutex<()>,
+    /// Held for the sign-in that waits for the browser; dropping it ends the wait.
+    sign_in_waits: Mutex<Option<oneshot::Sender<()>>>,
     /// Runs whenever the grant is forgotten (sign-out, or the platform
     /// rejected it): wipes the local store and stops the poller.
     signed_out: OnceLock<SignedOutHook>,
@@ -89,6 +92,7 @@ impl AuthManager {
             access: Mutex::new(None),
             refresh_gate: tokio::sync::Mutex::new(()),
             sign_in_gate: tokio::sync::Mutex::new(()),
+            sign_in_waits: Mutex::new(None),
             signed_out: OnceLock::new(),
             unsaved: Mutex::new(None),
             token_unsaved: OnceLock::new(),
@@ -230,16 +234,16 @@ impl AuthManager {
     }
 
     /// Runs the browser sign-in. `open_browser` opens the given URL in the
-    /// system browser.
+    /// system browser. A sign-in that still waits gives way to a new one;
+    /// [`Self::cancel_sign_in`] ends it without one.
     pub async fn sign_in(
         &self,
         device_name: &str,
         open_browser: impl FnOnce(&Url) -> AppResult<()>,
     ) -> AppResult<()> {
-        let _gate = self
-            .sign_in_gate
-            .try_lock()
-            .map_err(|_| AppError::SignInFailed("a sign-in is already in progress".into()))?;
+        let (waits, canceled) = oneshot::channel();
+        self.set_sign_in_waits(Some(waits));
+        let _gate = self.sign_in_gate.lock().await;
 
         let listener = LoopbackListener::bind().await?;
         let pkce = pkce::Pkce::generate();
@@ -254,12 +258,19 @@ impl AuthManager {
         let redirect_uri = listener.redirect_uri().to_owned();
 
         open_browser(&url)?;
-        let code = match listener.wait(&state, SIGN_IN_TIMEOUT).await? {
+        let callback = tokio::select! {
+            callback = listener.wait(&state, SIGN_IN_TIMEOUT) => callback?,
+            _ = canceled => return Err(AppError::SignInCanceled),
+        };
+        let code = match callback {
             Callback::Code(code) => code,
             Callback::Error(error) => return Err(AppError::SignInFailed(error)),
         };
 
         let tokens = self.oauth.exchange_code(&code, &redirect_uri, &pkce.verifier).await.map_err(
+            Callback::Error(error) if error == "access_denied" => {
+                return Err(AppError::SignInDeclined)
+            }
             |error| match error {
                 TokenError::GrantRejected(code) => AppError::SignInFailed(code),
                 TokenError::Other(error) => error,
@@ -280,6 +291,16 @@ impl AuthManager {
     /// (a sign-in over a live session, perhaps of another account), that
     /// session is forgotten first: the sign-out hook wipes the local store,
     /// stops the poller and clears the timer and dictation, so nothing of
+    /// Ends a sign-in that waits for the browser; it returns
+    /// `sign_in_canceled`. Nothing happens when none waits.
+    pub fn cancel_sign_in(&self) {
+        self.set_sign_in_waits(None);
+    }
+
+    fn set_sign_in_waits(&self, waits: Option<oneshot::Sender<()>>) {
+        *self.sign_in_waits.lock().unwrap_or_else(PoisonError::into_inner) = waits;
+    }
+
     /// it carries over to the new one. Returns the replaced refresh token.
     async fn accept_sign_in(&self, tokens: TokenResponse) -> Option<String> {
         let previous = self.refresh_token().ok().flatten();
@@ -573,3 +594,69 @@ mod tests {
         assert!(!device_name().is_empty());
     }
 }
+    /// No browser on this PC: ends a sign-in before its wait.
+    fn no_browser(_: &Url) -> AppResult<()> {
+        Err(AppError::BrowserUnavailable("none installed".into()))
+    }
+
+    #[tokio::test]
+    async fn canceling_ends_the_wait_and_frees_the_way() -> AppResult<()> {
+        let manager = manager_with(store::MemoryStore::default())?;
+        let canceled = manager.sign_in("PC", |_| {
+            manager.cancel_sign_in();
+            Ok(())
+        });
+        assert!(matches!(canceled.await, Err(AppError::SignInCanceled)));
+
+        // The next one starts at once: nothing of the canceled one is left.
+        let next = manager.sign_in("PC", no_browser).await;
+        assert!(matches!(next, Err(AppError::BrowserUnavailable(_))));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_new_sign_in_replaces_one_that_still_waits() -> AppResult<()> {
+        let manager = std::sync::Arc::new(manager_with(store::MemoryStore::default())?);
+        let (opened, browser_open) = oneshot::channel();
+        let waiting = manager.clone();
+        let first = tokio::spawn(async move {
+            waiting
+                .sign_in("PC", |_| {
+                    let _ = opened.send(());
+                    Ok(())
+                })
+                .await
+        });
+        assert!(browser_open.await.is_ok());
+
+        let second = manager.sign_in("PC", no_browser).await;
+        assert!(matches!(second, Err(AppError::BrowserUnavailable(_))));
+        assert!(matches!(first.await, Ok(Err(AppError::SignInCanceled))));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_declined_in_the_browser_says_so() -> AppResult<()> {
+        use tokio::io::AsyncWriteExt;
+
+        let manager = manager_with(store::MemoryStore::default())?;
+        let declined = manager.sign_in("PC", |url| {
+            // What the platform's consent page does on „Ablehnen“.
+            let param = |name: &str| {
+                url.query_pairs().find(|(key, _)| key == name).map(|(_, value)| value.into_owned())
+            };
+            let redirect = param("redirect_uri").and_then(|uri| Url::parse(&uri).ok());
+            let port = redirect.and_then(|uri| uri.port()).unwrap_or_default();
+            let state = param("state").unwrap_or_default();
+            tokio::spawn(async move {
+                let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+                let head =
+                    format!("GET /callback?error=access_denied&state={state} HTTP/1.1\r\n\r\n");
+                stream.write_all(head.as_bytes()).await
+            });
+            Ok(())
+        });
+        assert!(matches!(declined.await, Err(AppError::SignInDeclined)));
+        Ok(())
+    }
+

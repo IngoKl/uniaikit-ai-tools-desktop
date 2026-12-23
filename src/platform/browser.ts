@@ -230,6 +230,8 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
       signIn: async () => {
         storage.setItem(SESSION_KEY, "1");
       },
+      // The stand-in signs in at once: nothing ever waits.
+      cancelSignIn: async () => {},
       signOut: async () => {
         storage.removeItem(SESSION_KEY);
         wipeBrowserStore(storage);

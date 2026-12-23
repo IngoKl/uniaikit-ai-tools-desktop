@@ -13,10 +13,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServices } from "@/app/services";
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
-import { errorMessage } from "@/lib/errorMessage";
+import { errorMessage, signInErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
 import { AuthPage } from "./AuthPage";
-import { useClientConfig, useSignIn, useSignOutError } from "./session";
+import { useClientConfig, useHasSession, useSignIn, useSignOutError } from "./session";
 
 const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
@@ -38,10 +38,13 @@ export interface SignInViewProps {
 export function SignInView({ expired = false, openWork = false }: SignInViewProps) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { appInfo } = useServices();
+  const { appInfo, bridge } = useServices();
   const config = useClientConfig();
   const signIn = useSignIn();
+  const session = useHasSession();
   const signOutError = useSignOutError();
+  // The sign-in kept on this PC could not be read, or not deleted at the last sign-out.
+  const storeError = session.error ?? signOutError;
   const host = instanceHost(appInfo.platformUrl);
   const platform = config.data?.platform_name ?? host;
   const [switching, setSwitching] = useState(false);
@@ -79,20 +82,25 @@ export function SignInView({ expired = false, openWork = false }: SignInViewProp
           </MessageBarBody>
         </MessageBar>
       )}
-      {signOutError !== null && (
+      {storeError !== null && (
         <MessageBar intent="error" role="alert">
-          <MessageBarBody>{errorMessage(t, signOutError)}</MessageBarBody>
+          <MessageBarBody>{errorMessage(t, storeError)}</MessageBarBody>
         </MessageBar>
       )}
       <Body1>{t("auth.welcomeBody")}</Body1>
       <Caption1 className={styles.muted}>{t("auth.dataFlow", { platform })}</Caption1>
       {signIn.isError && (
         <MessageBar intent="error" role="alert">
-          <MessageBarBody>{errorMessage(t, signIn.error)}</MessageBarBody>
+          <MessageBarBody>{signInErrorMessage(t, signIn.error)}</MessageBarBody>
         </MessageBar>
       )}
       {signIn.isPending ? (
-        <Spinner size="small" label={t("auth.signingIn")} />
+        <>
+          <Spinner size="small" label={t("auth.signingIn")} />
+          <Button size="large" onClick={() => void bridge.auth.cancelSignIn()}>
+            {t("auth.cancel")}
+          </Button>
+        </>
       ) : (
         <Button
           appearance="primary"
