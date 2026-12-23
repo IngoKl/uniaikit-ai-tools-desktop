@@ -20,19 +20,21 @@ import {
   Subtitle2,
   tokens,
 } from "@fluentui/react-components";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RunResult } from "@/api/types";
 import { SURFACE_GRAIN } from "@/app/atmosphere";
+import { usePrefersReducedMotion } from "@/app/motion";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { interruptionText } from "@/runs/interruptionText";
-import { isRunActive, type RunState } from "@/runs/runState";
+import { isRunActive, type RunPhase, type RunState } from "@/runs/runState";
 import { isFilesResult, isPictureResult } from "@/runs/saveResult";
 import { AiNotice } from "./AiNotice";
 import { FilesResult } from "./FilesResult";
 import { MarkdownView } from "./MarkdownView";
 import { PictureResult } from "./PictureResult";
 import { ResultActions } from "./ResultActions";
+import { visuallyHidden } from "./visuallyHidden";
 
 const useStyles = makeStyles({
   root: {
@@ -55,6 +57,7 @@ const useStyles = makeStyles({
     paddingLeft: tokens.spacingHorizontalL,
     color: tokens.colorNeutralForeground3,
   },
+  srOnly: visuallyHidden,
 });
 
 /** What a running run is doing, for the polite status line; `null` once it ended. */
@@ -73,12 +76,34 @@ export function useProgressText(state: RunState): string | null {
     : t("result.running");
 }
 
+/**
+ * Tells a screen reader when the run on the screen has succeeded. It is
+ * mounted before the run ends and stands outside of the busy element, whose
+ * changes may not be read out. A run opened when it is over says nothing.
+ */
+export function ReadyAnnouncement({ phase, text }: { phase: RunPhase; text: string }) {
+  const styles = useStyles();
+  const seenActive = useRef(false);
+  const [announced, setAnnounced] = useState("");
+  useEffect(() => {
+    if (phase !== "succeeded") setAnnounced("");
+    else if (seenActive.current) setAnnounced(text);
+    seenActive.current = isRunActive(phase);
+  }, [phase, text]);
+  return (
+    <div role="status" className={styles.srOnly}>
+      {announced}
+    </div>
+  );
+}
+
 export function RunResultView({
   state,
   errorText,
   fileName,
   toolId,
   onShowRun,
+  announceReady = true,
 }: {
   state: RunState;
   errorText: string | null;
@@ -88,50 +113,57 @@ export function RunResultView({
   toolId?: string | undefined;
   /** Opens a run in Verlauf, where a run this view lost ends up; for views that can go there. */
   onShowRun?: ((runId: string) => void) | undefined;
+  /** `false` where something else says that the run has succeeded. */
+  announceReady?: boolean;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const reducedMotion = usePrefersReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
   const { phase, runId, stillRunning } = state;
 
   // Bring a new run's result into view; the form above can be long.
   useEffect(() => {
     if (phase === "starting") {
-      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      sectionRef.current?.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
     }
-  }, [phase]);
-
-  if (phase === "idle") return null;
+  }, [phase, reducedMotion]);
 
   return (
     <>
+      {announceReady && <ReadyAnnouncement phase={phase} text={t("result.ready")} />}
       {/* Below the form with its Stop button, and outside of the busy element. */}
       <StopFailed state={state} />
-      <section
-        ref={sectionRef}
-        className={styles.root}
-        aria-label={t("result.title")}
-        aria-busy={isRunActive(phase)}
-      >
-        <div className={styles.header}>
-          <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
-          <ProgressStatus state={state} />
-        </div>
-        <RunBody
-          state={state}
-          errorText={stillRunning ? t("result.stillRunning") : errorText}
-          errorAction={
-            stillRunning &&
-            runId !== null &&
-            onShowRun !== undefined && (
-              <Button onClick={() => onShowRun(runId)}>{t("result.showInHistory")}</Button>
-            )
-          }
-          fileName={fileName}
-          toolId={toolId}
-        />
-        {phase === "succeeded" && <AiNotice kind="result" />}
-      </section>
+      {phase !== "idle" && (
+        <section
+          ref={sectionRef}
+          className={styles.root}
+          aria-label={t("result.title")}
+          aria-busy={isRunActive(phase)}
+        >
+          <div className={styles.header}>
+            <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
+            <ProgressStatus state={state} />
+          </div>
+          <RunBody
+            state={state}
+            errorText={stillRunning ? t("result.stillRunning") : errorText}
+            errorAction={
+              stillRunning &&
+              runId !== null &&
+              onShowRun !== undefined && (
+                <Button onClick={() => onShowRun(runId)}>{t("result.showInHistory")}</Button>
+              )
+            }
+            fileName={fileName}
+            toolId={toolId}
+          />
+          {phase === "succeeded" && <AiNotice kind="result" />}
+        </section>
+      )}
     </>
   );
 }

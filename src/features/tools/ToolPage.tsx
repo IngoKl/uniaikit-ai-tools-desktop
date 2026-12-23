@@ -131,6 +131,8 @@ function ToolRunner({
     setDraft(next);
   };
   const usesFolders = folderTool && (fromFolder || selection.output !== null);
+  // The folder summary says how the folder's runs went; only the last run speaks here.
+  const summarized = selection.output !== null && (folderRun.running || folderRun.outcome !== null);
   // Several runs need somewhere to put the results of the earlier ones.
   const needsOutput = fromFolder && plan.parts.length > 1 && selection.output === null;
   const runBlocked =
@@ -247,6 +249,7 @@ function ToolRunner({
         fileName={tool.name}
         toolId={tool.id}
         onShowRun={(runId) => void navigate({ to: "/history/$runId", params: { runId } })}
+        announceReady={!summarized}
       />
     </div>
   );

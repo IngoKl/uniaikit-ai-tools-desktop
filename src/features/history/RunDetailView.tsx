@@ -14,7 +14,7 @@ import { isApiError } from "@/api/errors";
 import type { Run } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
-import { RunResultView } from "@/components/RunResultView";
+import { ReadyAnnouncement, RunResultView } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { runErrorMessage } from "@/lib/errorMessage";
 import { isRunActive, runStateFromRun } from "@/runs/runState";
@@ -118,6 +118,8 @@ function RunDetail({ run }: { run: Run }) {
           <MessageBarBody>{t("history.toolGone")}</MessageBarBody>
         </MessageBar>
       )}
+      {/* Here, because the result only takes the place of the notice when the run has ended. */}
+      <ReadyAnnouncement phase={state.phase} text={t("result.ready")} />
       {isRunActive(state.phase) ? (
         <MessageBar intent="info">
           <MessageBarBody>{t("history.stillRunning")}</MessageBarBody>
@@ -128,6 +130,7 @@ function RunDetail({ run }: { run: Run }) {
           errorText={runErrorMessage(t, state.error)}
           fileName={run.tool?.name}
           toolId={run.tool?.id}
+          announceReady={false}
         />
       )}
     </>

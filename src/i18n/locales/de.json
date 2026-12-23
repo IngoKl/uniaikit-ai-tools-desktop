@@ -122,6 +122,7 @@
     "saveAll": "Alle speichern …",
     "saveAllFailed_one": "{{count}} Datei konnte nicht gespeichert werden: {{names}}",
     "saveAllFailed_other": "{{count}} Dateien konnten nicht gespeichert werden: {{names}}",
+    "ready": "Das Ergebnis ist da.",
     "queued": "In der Warteschlange …",
     "running": "Läuft …",
     "reconnecting": "Verbindung wird wiederhergestellt …",
@@ -280,6 +281,7 @@
     "startHintFiles": "Stell eine Frage oder ziehe Dateien hierher, um den Chat zu beginnen.",
     "stillWriting": "Die Antwort wird noch geschrieben …",
     "noAnswer": "Auf diese Nachricht gibt es keine Antwort.",
+    "announceAnswer": "Antwort von {{name}}: {{text}}",
     "answerContinues": "Die Verbindung zu UniAiKit ist abgerissen. Die Antwort wird dort weitergeschrieben und erscheint hier, sobald sie fertig ist.",
     "openInBrowser": "Im Browser öffnen",
     "material": {

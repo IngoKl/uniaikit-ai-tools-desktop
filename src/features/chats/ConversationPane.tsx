@@ -28,9 +28,11 @@ import { useClientConfig } from "@/auth/session";
 import { AiNotice } from "@/components/AiNotice";
 import { ErrorState } from "@/components/ErrorState";
 import { useOpenExternal } from "@/components/OpenLink";
+import { ReadyAnnouncement } from "@/components/RunResultView";
 import { ToolIconChip } from "@/components/ToolIcon";
 import { screenFiles } from "@/components/toolForm/dropRules";
 import { useRefusals } from "@/components/toolForm/FileRefusals";
+import { announcementText } from "@/features/assistants/answer";
 import { errorMessage, folderGrantErrorMessage, runErrorMessage } from "@/lib/errorMessage";
 import type { LocalFolderGrant } from "@/platform/bridge";
 import { isRunActive } from "@/runs/runState";
@@ -370,6 +372,14 @@ export function ConversationPane({
       <MaterialSummary material={stored?.conversation.material} />
       {/* The transparency line of every AI chat (Art. 50 EU-KI-Verordnung), as on the web. */}
       <AiNotice kind="chat" />
+      {/* Here and not at the answer: the stored message takes the place of the live one. */}
+      <ReadyAnnouncement
+        phase={turn.state.phase}
+        text={t("chats.announceAnswer", {
+          name: botName,
+          text: turn.state.phase === "succeeded" ? announcementText(turn.state.text) : "",
+        })}
+      />
 
       {startsFromMaterial && isMaterialChatbot(bot) ? (
         <MaterialStart bot={bot} onCreated={onCreated} />

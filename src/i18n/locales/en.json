@@ -122,6 +122,7 @@
     "saveAll": "Save All …",
     "saveAllFailed_one": "{{count}} file could not be saved: {{names}}",
     "saveAllFailed_other": "{{count}} files could not be saved: {{names}}",
+    "ready": "The result is ready.",
     "queued": "Queued …",
     "running": "Running …",
     "reconnecting": "Reconnecting …",
@@ -280,6 +281,7 @@
     "startHintFiles": "Ask a question or drop files here to start the chat.",
     "stillWriting": "The answer is still being written …",
     "noAnswer": "There is no answer to this message.",
+    "announceAnswer": "Answer from {{name}}: {{text}}",
     "answerContinues": "The connection to UniAiKit was lost. The answer is still being written there and appears here when it is done.",
     "openInBrowser": "Open in Browser",
     "material": {

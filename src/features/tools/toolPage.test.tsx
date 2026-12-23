@@ -164,6 +164,29 @@ describe("a run on the tool page", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ausführen" })).toBeVisible();
   });
+
+  it("tells a screen reader that the result is there", async () => {
+    await runSummary();
+    const announced = await screen.findByText("Das Ergebnis ist da.");
+    expect(announced).toHaveRole("status");
+    expect(announced.closest("[aria-busy]")).toBeNull();
+  });
+
+  it.each([
+    { motion: "scrolls", reduced: false, behavior: "smooth" },
+    { motion: "jumps under reduced motion", reduced: true, behavior: "auto" },
+  ])("$motion to the result of a new run", async ({ reduced, behavior }) => {
+    const { matchMedia } = window;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      Object.assign(matchMedia(query), {
+        matches: reduced && query === "(prefers-reduced-motion: reduce)",
+      }),
+    );
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    await runSummary();
+    await screen.findByRole("region", { name: "Ergebnis" });
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior, block: "start" });
+  });
 });
 
 describe("leaving a tool page", () => {

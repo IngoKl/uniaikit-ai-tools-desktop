@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { queryKeys } from "@/app/queryClient";
-import { tools } from "@/mocks/fixtures";
+import { sampleRun, tools } from "@/mocks/fixtures";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { rerunValues } from "./history";
@@ -86,7 +86,27 @@ describe("Verlauf", () => {
     expect(within(result).getByText("wichtigsten Ergebnisse")).toBeVisible();
     expect(within(result).getByText("1,50 Credits verbraucht")).toBeVisible();
     expect(within(result).getByRole("button", { name: "Kopieren" })).toBeVisible();
+    // Only a run that ends in front of the person is announced.
+    expect(screen.queryByText("Das Ergebnis ist da.")).not.toBeInTheDocument();
     expect(screen.getByText("Eingabe: Projektbericht.pdf")).toBeVisible();
+  });
+
+  it("shows the result of a running run once it is there, and says so", async () => {
+    let running = true;
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/hist-3/`, () =>
+        running
+          ? HttpResponse.json({ success: true, run: sampleRun("hist-3", "summary-v1") })
+          : undefined,
+      ),
+    );
+    const { queryClient } = await renderApp({ path: "/history/hist-3" });
+    expect(await screen.findByText(/^Dieser Lauf ist noch nicht fertig/)).toBeVisible();
+
+    running = false;
+    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.runs }));
+    expect(await screen.findByRole("region", { name: "Ergebnis" })).toBeVisible();
+    expect(await screen.findByText("Das Ergebnis ist da.")).toHaveRole("status");
   });
 
   it("says so when the open run is deleted meanwhile", async () => {

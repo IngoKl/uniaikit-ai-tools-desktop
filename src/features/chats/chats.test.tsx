@@ -130,6 +130,22 @@ describe("Chats", () => {
     ]);
   });
 
+  it("reads a new answer out to a screen reader, and nothing of an opened chat", async () => {
+    const user = userEvent.setup();
+    await renderApp({ path: "/chats?c=conv-3" });
+    const box = await screen.findByRole("textbox", { name: "Nachricht an Didaktik-Coach" });
+    expect(screen.queryByText(/^Antwort von Didaktik-Coach: /)).not.toBeInTheDocument();
+
+    await user.type(box, "Und für die dritte Sitzung?{Enter}");
+
+    const announced = await screen.findByText(/^Antwort von Didaktik-Coach: .*Think-Pair-Share/);
+    expect(announced).toHaveRole("status");
+    // Changes inside of a busy element may not be read out.
+    expect(announced.closest("[aria-busy]")).toBeNull();
+    // The marks of the Markdown are not for the ear.
+    expect(announced).not.toHaveTextContent("*");
+  });
+
   it("sends the message although the person leaves at once, and does not pull them back", async () => {
     const user = userEvent.setup();
     let open = () => {};
