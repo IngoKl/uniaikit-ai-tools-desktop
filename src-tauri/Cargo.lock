@@ -6323,6 +6323,7 @@ dependencies = [
  "trash",
  "uiautomation",
  "url",
+ "uuid",
  "winsafe",
  "xcap",
 ]

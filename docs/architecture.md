@@ -502,6 +502,10 @@ handles the audio, so it never enters the web view.
   credits. A part goes to the worker in slices of at most 30 s, so a
   dictation meanwhile waits for one slice, and a cancel too. The platform's part limits are used when known, so a
   transcription can switch places without starting over.
+- **A part is charged once.** Each part is sent with an `Idempotency-Key`,
+  kept through lost answers and broken streams, so another try leads back to
+  the run the platform already started. Only a run that itself ended with a
+  passing error is followed by a new one, with a new key.
 - **Analyses** are the platform's text tools that `getMeetingRecorder`
   lists (minutes with a „Vorlage“, action items, summaries), run on the
   transcript from the view like any tool; each result is kept with the

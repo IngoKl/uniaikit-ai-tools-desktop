@@ -31,6 +31,14 @@ use crate::error::AppError;
 /// The header that names the client on every request (contract „Client identity“).
 pub const CLIENT_HEADER: &str = "X-UniAiKit-Client";
 
+/// The contract's `Idempotency-Key` ([`Authorized::send_keyed`]).
+const IDEMPOTENCY_HEADER: &str = "Idempotency-Key";
+
+/// A fresh `Idempotency-Key`: a random UUID.
+pub fn idempotency_key() -> String {
+    uuid::Builder::from_random_bytes(rand::random()).into_uuid().to_string()
+}
+
 /// What this build can do, for `caps=` in [`CLIENT_HEADER`].
 /// Keep in step with `CAPABILITIES` in `src/app/services.tsx`.
 pub const CAPABILITIES: &str = "local_folders,computer_use";
@@ -238,6 +246,18 @@ impl Authorized<'_> {
         url: &Url,
         body: Option<&Body>,
     ) -> Result<reqwest::Response, SendError> {
+        self.send_keyed(method, url, body, None).await
+    }
+
+    /// [`Self::send`] with an `Idempotency-Key`: sent again with the same
+    /// key, the platform gives its first answer instead of working twice.
+    pub async fn send_keyed(
+        &self,
+        method: Method,
+        url: &Url,
+        body: Option<&Body>,
+        key: Option<&str>,
+    ) -> Result<reqwest::Response, SendError> {
         let mut token = self.auth.access_token().await.map_err(SendError::Auth)?;
         let mut retried = false;
         loop {
@@ -247,6 +267,9 @@ impl Authorized<'_> {
                 .request(method.clone(), url.clone())
                 .bearer_auth(bearer)
                 .header(CLIENT_HEADER, self.client_header);
+            if let Some(key) = key {
+                request = request.header(IDEMPOTENCY_HEADER, key);
+            }
             if let Some(body) = body {
                 request = request
                     .header(header::CONTENT_TYPE, &body.content_type)

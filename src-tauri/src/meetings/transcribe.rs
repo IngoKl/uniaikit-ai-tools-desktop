@@ -12,7 +12,8 @@
 //! WAV file built in memory (`source: meeting_recorder`), then the run's
 //! event stream, resumed with `?after=` when the server closes it. The web
 //! view never sees the audio. A part that fails for a passing reason
-//! (network, a 5xx, the server's own timeout) is tried again; a refusal
+//! (network, a 5xx, the server's own timeout) is tried again, with the same
+//! `Idempotency-Key` unless its run has ended, so that no part runs twice; a refusal
 //! (402, 403, 413, a validation error) stops the transcription with the
 //! platform's `error` and `detail`, so the person can read why.
 //!
@@ -41,7 +42,7 @@ use crate::config;
 use crate::dictation::runs::{Frame, SseParser};
 use crate::dictation::Dictation;
 use crate::folders::upload::{is_plain_id, same_instance_url};
-use crate::http::{self, Authorized, Body, Form, SendError};
+use crate::http::{self, Authorized, Body, CapError, Form, SendError};
 use crate::instance::Session as InstanceSession;
 
 /// `CreateRunForm.source`.
@@ -56,6 +57,12 @@ const QUIET_SEARCH: u64 = 15 * RATE as u64;
 const LOCAL_SLICE_SAMPLES: u64 = 30 * RATE as u64;
 /// Tries per part for passing failures.
 const MAX_ATTEMPTS: u32 = 3;
+/// The wait before another try, times the number of tries so far.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
+/// The platform's answer while the first request with a key still works.
+const IN_PROGRESS: &str = "idempotency_in_progress";
+/// How often the core asks again after [`IN_PROGRESS`].
+const MAX_WAITS: u32 = 30;
 /// One upload of up to ~25 MB.
 const CREATE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// One stream connection; the server closes it after about 120 s.
@@ -261,7 +268,8 @@ impl Uploader {
         })
     }
 
-    /// Transcribes one part, trying passing failures again.
+    /// Transcribes one part, trying passing failures again. A run the core
+    /// gives up on is canceled.
     pub async fn transcribe(
         &self,
         tool_id: &str,
@@ -270,68 +278,131 @@ impl Uploader {
         wav: &[u8],
         cancel: &AtomicBool,
     ) -> Result<String, Failure> {
-        let mut attempt = 0;
-        loop {
-            attempt += 1;
-            let body = Form::default()
-                .text("tool_id", tool_id)
-                .text("source", SOURCE)
-                .json("fields", fields)
-                .file("files", name, "audio/wav", wav)
-                .finish();
-            match self.run(&body, cancel).await {
-                Ok(text) => return Ok(text),
-                Err((failure, wait)) if failure.retry && attempt < MAX_ATTEMPTS => {
-                    log::info!("a recording's part failed ({}); trying again", failure.code);
-                    let pause = wait.unwrap_or(Duration::from_secs(2 * u64::from(attempt)));
-                    if or_cancel(tokio::time::sleep(pause), cancel).await.is_none() {
-                        return Err(Failure::canceled());
-                    }
-                }
-                Err((failure, _)) => return Err(failure),
+        let body = Form::default()
+            .text("tool_id", tool_id)
+            .text("source", SOURCE)
+            .json("fields", fields)
+            .file("files", name, "audio/wav", wav)
+            .finish();
+        let session = self.app.state::<InstanceSession>();
+        let auth = session.auth().map_err(|_| Failure::new("not_signed_in", false))?;
+        let client = |http| Authorized { http, auth, client_header: &self.header };
+        let part = PartRun {
+            base: &self.base,
+            create: client(&self.create_http),
+            stream: client(&self.stream_http),
+            pause: RETRY_PAUSE,
+        };
+        let mut open = None;
+        let outcome = part.transcribe(&body, cancel, &mut open).await;
+        if let (Err(failure), Some(run)) = (&outcome, open) {
+            if failure.code != "not_signed_in" {
+                self.cancel_in_background(&run);
             }
         }
+        outcome
     }
 
-    /// One run: create and follow. A failure may carry the server's wait.
-    async fn run(
+    fn cancel_in_background(&self, run_id: &str) {
+        let Some(url) = config::endpoint(&self.base, &format!("api/v1/runs/{run_id}/cancel/"))
+        else {
+            return;
+        };
+        let app = self.app.clone();
+        let http = self.create_http.clone();
+        let header = self.header.clone();
+        tauri::async_runtime::spawn(async move {
+            let session = app.state::<InstanceSession>();
+            let Ok(auth) = session.auth() else { return };
+            let client = Authorized { http: &http, auth, client_header: &header };
+            if !matches!(
+                tokio::time::timeout(CANCEL_TIMEOUT, client.send(Method::POST, &url, None)).await,
+                Ok(Ok(_))
+            ) {
+                log::info!("a recording part's run could not be canceled");
+            }
+        });
+    }
+}
+
+/// One part on its way through the platform.
+struct PartRun<'a> {
+    base: &'a Url,
+    create: Authorized<'a>,
+    stream: Authorized<'a>,
+    /// The wait before another try, times the number of tries so far.
+    pause: Duration,
+}
+
+impl PartRun<'_> {
+    /// Creates the part's run and follows it. A lost answer or stream is
+    /// tried again with the same `Idempotency-Key`, which leads back to the
+    /// run the platform already started, so no part is charged twice; only
+    /// a run that itself ended with a passing failure is followed by a new
+    /// one. `open` names the run that may still be working on return.
+    async fn transcribe(
         &self,
         body: &Body,
         cancel: &AtomicBool,
-    ) -> Result<String, (Failure, Option<Duration>)> {
-        let session = self.app.state::<InstanceSession>();
-        let auth = session.auth().map_err(|_| (Failure::new("not_signed_in", false), None))?;
-        let create = Authorized { http: &self.create_http, auth, client_header: &self.header };
-        let run = or_cancel(self.create(&create, body), cancel)
-            .await
-            .ok_or((Failure::canceled(), None))??;
-        let stream = Authorized { http: &self.stream_http, auth, client_header: &self.header };
-        let outcome = or_cancel(self.follow(&stream, &run), cancel).await;
-        match outcome {
-            Some(Ok(Ok(text))) => Ok(text),
-            Some(Ok(Err(failure))) => Err((failure, None)),
-            Some(Err(failure)) => {
-                if failure.code != "not_signed_in" {
-                    self.cancel_in_background(&run.id);
+        open: &mut Option<String>,
+    ) -> Result<String, Failure> {
+        let mut key = http::idempotency_key();
+        let mut attempt = 0;
+        let mut waits = 0;
+        loop {
+            let created =
+                or_cancel(self.create(body, &key), cancel).await.ok_or_else(Failure::canceled)?;
+            let (failure, wait) = match created {
+                Ok(run) => {
+                    *open = Some(run.id.clone());
+                    let outcome =
+                        or_cancel(self.follow(&run), cancel).await.ok_or_else(Failure::canceled)?;
+                    match outcome {
+                        Ok(ended) => {
+                            *open = None;
+                            key = http::idempotency_key();
+                            match ended {
+                                Ok(text) => return Ok(text),
+                                Err(failure) => (failure, None),
+                            }
+                        }
+                        Err(failure) => (failure, None),
+                    }
                 }
-                Err((failure, None))
+                // The first request still works on it: not a failure of its own.
+                Err((failure, wait)) if failure.code == IN_PROGRESS => {
+                    waits += 1;
+                    if waits > MAX_WAITS {
+                        return Err(Failure::new("network_error", false));
+                    }
+                    let pause = wait.unwrap_or(self.pause);
+                    or_cancel(tokio::time::sleep(pause), cancel)
+                        .await
+                        .ok_or_else(Failure::canceled)?;
+                    continue;
+                }
+                Err(failed) => failed,
+            };
+            attempt += 1;
+            if !failure.retry || attempt >= MAX_ATTEMPTS {
+                return Err(failure);
             }
-            None => {
-                self.cancel_in_background(&run.id);
-                Err((Failure::canceled(), None))
-            }
+            log::info!("a recording's part failed ({}); trying again", failure.code);
+            let pause = wait.unwrap_or(self.pause * attempt);
+            or_cancel(tokio::time::sleep(pause), cancel).await.ok_or_else(Failure::canceled)?;
         }
     }
 
     async fn create(
         &self,
-        client: &Authorized<'_>,
         body: &Body,
+        key: &str,
     ) -> Result<CreatedRun, (Failure, Option<Duration>)> {
-        let url = config::endpoint(&self.base, "api/v1/runs/")
+        let url = config::endpoint(self.base, "api/v1/runs/")
             .ok_or((Failure::new("invalid_response", false), None))?;
-        let mut response = client
-            .send(Method::POST, &url, Some(body))
+        let mut response = self
+            .create
+            .send_keyed(Method::POST, &url, Some(body), Some(key))
             .await
             .map_err(|e| (send_failure(&e), None))?;
         let status = response.status();
@@ -345,8 +416,12 @@ impl Uploader {
             return Err((refusal(status, &bytes), None));
         }
         let invalid = || (Failure::new("invalid_response", false), None);
-        let bytes =
-            http::read_limited(&mut response, MAX_CREATE_BYTES).await.ok_or_else(invalid)?;
+        let bytes = match http::read_capped(&mut response, MAX_CREATE_BYTES).await {
+            Ok(bytes) => bytes,
+            // The run exists; the key leads back to it.
+            Err(CapError::Broken) => return Err((Failure::new("network_error", true), None)),
+            Err(CapError::TooLarge) => return Err(invalid()),
+        };
         let run = serde_json::from_slice::<RunEnvelope>(&bytes).map_err(|_| invalid())?.run;
         if !is_plain_id(&run.id) {
             return Err(invalid());
@@ -356,12 +431,8 @@ impl Uploader {
 
     /// Reads the run's events until its outcome (`Ok`), resuming after a
     /// close; `Err` when the core gave up following it.
-    async fn follow(
-        &self,
-        client: &Authorized<'_>,
-        run: &CreatedRun,
-    ) -> Result<Result<String, Failure>, Failure> {
-        let events = same_instance_url(&self.base, &run.events_url)
+    async fn follow(&self, run: &CreatedRun) -> Result<Result<String, Failure>, Failure> {
+        let events = same_instance_url(self.base, &run.events_url)
             .ok_or_else(|| Failure::new("invalid_response", false))?;
         let mut tracker = Tracker::default();
         let mut last_id: Option<String> = None;
@@ -379,7 +450,7 @@ impl Uploader {
             {
                 url.query_pairs_mut().append_pair("after", id);
             }
-            let mut response = match client.send(Method::GET, &url, None).await {
+            let mut response = match self.stream.send(Method::GET, &url, None).await {
                 Ok(response) => response,
                 Err(SendError::SignedOut) => return Err(Failure::new("not_signed_in", false)),
                 Err(_) => {
@@ -425,27 +496,6 @@ impl Uploader {
                 failures += 1;
             }
         }
-    }
-
-    fn cancel_in_background(&self, run_id: &str) {
-        let Some(url) = config::endpoint(&self.base, &format!("api/v1/runs/{run_id}/cancel/"))
-        else {
-            return;
-        };
-        let app = self.app.clone();
-        let http = self.create_http.clone();
-        let header = self.header.clone();
-        tauri::async_runtime::spawn(async move {
-            let session = app.state::<InstanceSession>();
-            let Ok(auth) = session.auth() else { return };
-            let client = Authorized { http: &http, auth, client_header: &header };
-            if !matches!(
-                tokio::time::timeout(CANCEL_TIMEOUT, client.send(Method::POST, &url, None)).await,
-                Ok(Ok(_))
-            ) {
-                log::info!("a recording part's run could not be canceled");
-            }
-        });
     }
 }
 
@@ -612,7 +662,160 @@ pub fn end_status(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
     use super::*;
+    use crate::auth::store::{MemoryStore, RefreshTokenStore};
+    use crate::auth::AuthManager;
+
+    /// How the fake platform treats the next `createRun`.
+    enum Create {
+        /// Takes the upload and hangs up without an answer.
+        Drop,
+        /// Answers 202 and hangs up within the body.
+        CutShort,
+        InProgress,
+        /// Starts (or names) this run.
+        Run(&'static str),
+    }
+
+    const SUCCEEDED: &str = "id: 1\nevent: result\ndata: {\"result\": {\"markdown\": \"Hallo\"}}\n\nid: 2\nevent: done\ndata: {\"status\": \"succeeded\"}\n\n";
+    const TIMED_OUT: &str = "id: 1\nevent: error\ndata: {\"code\": \"timeout\", \"message\": \"…\"}\n\nid: 2\nevent: done\ndata: {\"status\": \"failed\"}\n\n";
+
+    async fn read_request(socket: &mut TcpStream) -> Option<String> {
+        let mut request = Vec::new();
+        let mut buffer = [0_u8; 4096];
+        loop {
+            let text = String::from_utf8_lossy(&request).into_owned();
+            if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                let length = head
+                    .lines()
+                    .filter_map(|line| line.split_once(':'))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+                if body.len() >= length.unwrap_or(0) {
+                    return Some(head.to_owned());
+                }
+            }
+            match socket.read(&mut buffer).await {
+                Ok(0) | Err(_) => return None,
+                Ok(read) => request.extend_from_slice(&buffer[..read]),
+            }
+        }
+    }
+
+    /// Transcribes one part against a platform that answers as scripted:
+    /// the outcome, the key of each `createRun`, and the run left open.
+    async fn transcribe_against(
+        creates: Vec<Create>,
+        events: Vec<&'static str>,
+    ) -> (Result<String, Failure>, Vec<String>, Option<String>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap_or_else(|_| unreachable!());
+        let port = listener.local_addr().unwrap_or_else(|_| unreachable!()).port();
+        let base =
+            Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap_or_else(|_| unreachable!());
+        let keys = Arc::new(Mutex::new(Vec::new()));
+        let seen = keys.clone();
+        let origin = base.clone();
+        let server = tokio::spawn(async move {
+            let (mut creates, mut events) = (VecDeque::from(creates), VecDeque::from(events));
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let Some(head) = read_request(&mut socket).await else { continue };
+                let (status, kind, body, announced) = if head.starts_with("POST /oauth/token") {
+                    let body = r#"{"access_token": "a", "refresh_token": "r2", "expires_in": 900}"#;
+                    ("200 OK", "application/json", body.to_owned(), body.len())
+                } else if head.starts_with("POST /api/v1/runs/ ") {
+                    let key = head
+                        .lines()
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.eq_ignore_ascii_case("idempotency-key"))
+                        .map(|(_, value)| value.trim().to_owned());
+                    seen.lock().unwrap_or_else(|_| unreachable!()).push(key.unwrap_or_default());
+                    let run = |id: &str| {
+                        format!(
+                            r#"{{"run": {{"id": "{id}", "events_url": "{origin}api/v1/runs/{id}/events/"}}}}"#
+                        )
+                    };
+                    match creates.pop_front() {
+                        None | Some(Create::Drop) => continue,
+                        Some(Create::CutShort) => {
+                            ("202 Accepted", "application/json", "{".to_owned(), 200)
+                        }
+                        Some(Create::InProgress) => {
+                            let body = r#"{"error": "idempotency_in_progress", "detail": "…"}"#;
+                            ("409 Conflict", "application/json", body.to_owned(), body.len())
+                        }
+                        Some(Create::Run(id)) => {
+                            let body = run(id);
+                            let length = body.len();
+                            ("202 Accepted", "application/json", body, length)
+                        }
+                    }
+                } else {
+                    let body = events.pop_front().unwrap_or_default();
+                    ("200 OK", "text/event-stream", body.to_owned(), body.len())
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {announced}\r\nconnection: close\r\n\r\n{body}"
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        let store = MemoryStore::default();
+        store.save("r1").unwrap_or_else(|_| unreachable!());
+        let auth =
+            AuthManager::new(base.clone(), "desktop/0.0.0 (test; caps=)".into(), Box::new(store))
+                .unwrap_or_else(|_| unreachable!());
+        let http = http::client(&base, Duration::from_secs(5)).unwrap_or_else(|_| unreachable!());
+        let client =
+            || Authorized { http: &http, auth: &auth, client_header: "desktop/0.0.0 (test)" };
+        let runs = PartRun {
+            base: &base,
+            create: client(),
+            stream: client(),
+            pause: Duration::from_millis(1),
+        };
+        let body = Form::default().text("tool_id", "transcription-v1").finish();
+        let mut open = None;
+        let outcome = runs.transcribe(&body, &AtomicBool::new(false), &mut open).await;
+        server.abort();
+        let keys = keys.lock().unwrap_or_else(|_| unreachable!()).clone();
+        (outcome, keys, open)
+    }
+
+    #[tokio::test]
+    async fn a_lost_answer_is_asked_for_again_with_the_same_key() {
+        let creates =
+            vec![Create::Drop, Create::InProgress, Create::CutShort, Create::Run("run-1")];
+        let (outcome, keys, open) = transcribe_against(creates, vec![SUCCEEDED]).await;
+        assert_eq!(outcome, Ok("Hallo".to_owned()));
+        assert_eq!(keys.len(), 4);
+        assert!(uuid::Uuid::parse_str(&keys[0]).is_ok(), "{keys:?}");
+        assert!(keys.iter().all(|key| *key == keys[0]), "{keys:?}");
+        assert_eq!(open, None);
+    }
+
+    #[tokio::test]
+    async fn a_run_that_timed_out_is_followed_by_a_new_one() {
+        let creates = vec![Create::Run("run-1"), Create::Run("run-2")];
+        let (outcome, keys, _) = transcribe_against(creates, vec![TIMED_OUT, SUCCEEDED]).await;
+        assert_eq!(outcome, Ok("Hallo".to_owned()));
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0], keys[1]);
+    }
+
+    #[tokio::test]
+    async fn a_part_that_never_gets_an_answer_fails_after_three_tries() {
+        let (outcome, keys, open) = transcribe_against(Vec::new(), Vec::new()).await;
+        assert_eq!(outcome.map_err(|failure| failure.code), Err("network_error".to_owned()));
+        assert_eq!(keys.len(), 3);
+        assert_eq!(open, None);
+    }
 
     #[test]
     fn the_longest_part_follows_time_and_size() {

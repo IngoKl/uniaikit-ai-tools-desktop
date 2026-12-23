@@ -53,6 +53,7 @@ dunce = "1"
 sha2 = "0.10"
 base64 = "0.22"
 rand = "0.9"
+uuid = "1"
 log = "0.4"
 # Dictation (docs/architecture.md#dictation). The engine: sherpa-onnx's own safe bindings over
 # its prebuilt C API (`shared`: four DLLs next to the exe, no CMake/clang;
