@@ -571,7 +571,10 @@
     "device": "This device: {{name}}",
     "about": "About",
     "version": "Version {{version}} · {{platform}}",
-    "notices": "Components Used and Their Licenses",
+    "notices": "Speech Recognition and Fonts",
+    "licensesHint": "All libraries of the app with their license texts, as a text file.",
+    "openLicenses": "Open License Texts",
+    "openLicensesFailed": "The license texts could not be opened.",
     "notice": "{{name}} · {{by}} · {{license}}"
   },
   "telemetry": {

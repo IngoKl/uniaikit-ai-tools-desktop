@@ -17,6 +17,7 @@
     "allow-auth-sign-in",
     "allow-auth-sign-out",
     "allow-open-external",
+    "allow-notices-open",
     "allow-save-choose",
     "allow-save-write",
     "allow-save-reveal",

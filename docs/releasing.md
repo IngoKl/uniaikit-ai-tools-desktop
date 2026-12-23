@@ -168,6 +168,7 @@ The script refuses:
 
 - a locked build (`UNIAIKIT_PLATFORM_URL` set);
 - a build from a working tree with uncommitted or untracked files;
+- a build whose license notices are out of date (`npm run notices`);
 - a version that already has a release, or is not newer than the latest one.
   It would become „latest“ and hold everyone on it;
 - publishing when `HEAD` is no longer the commit that was built, or when

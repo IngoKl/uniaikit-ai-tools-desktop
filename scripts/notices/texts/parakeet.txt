@@ -1,0 +1,8 @@
+Parakeet TDT 0.6B v3, a speech recognition model by NVIDIA; the Ultra
+fine-tune is by Moondream.
+
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/legalcode
+
+The model is not part of the installer. The app downloads it when you set up
+dictation, converted to ONNX (int8) for sherpa-onnx.

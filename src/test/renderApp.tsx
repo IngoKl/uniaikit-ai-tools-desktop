@@ -71,11 +71,13 @@ function testBridge(
   const saveFile = vi.fn<(fileName: string, bytes: Uint8Array) => void>();
   /** Emits what the core's poller and toast clicks would (`emitUnreadCount`, `emitNavigate`). */
   const events = createBrowserAppEvents();
+  const openNotices = vi.fn();
   const bridge = createBrowserBridge({
     storage,
     fetch: (request) => globalThis.fetch(request),
     restart,
     saveFile,
+    openNotices,
     events,
     ...(chooseSaveFormat && { chooseSaveFormat }),
     ...(meetings && { meetings }),
@@ -83,7 +85,7 @@ function testBridge(
     ...(dictation && { dictation }),
     ...(toolFolders && { toolFolders }),
   });
-  return { bridge, storage, restart, saveFile, events };
+  return { bridge, storage, restart, saveFile, openNotices, events };
 }
 
 /** First start: no instance chosen yet. */
@@ -107,7 +109,7 @@ export async function renderApp({
 }: RenderAppOptions = {}) {
   window.sessionStorage.clear();
   storeBrowserInstance(window.sessionStorage, MOCK_PLATFORM_URL);
-  const { bridge, storage, restart, saveFile, events } = testBridge(
+  const { bridge, storage, restart, saveFile, openNotices, events } = testBridge(
     chooseSaveFormat,
     meetings,
     updates,
@@ -124,7 +126,7 @@ export async function renderApp({
 
   const app = <App services={services} queryClient={queryClient} router={router} />;
   const result = render(strict ? <StrictMode>{app}</StrictMode> : app);
-  return { ...result, router, services, storage, restart, saveFile, events };
+  return { ...result, router, services, storage, restart, saveFile, openNotices, events };
 }
 
 /**

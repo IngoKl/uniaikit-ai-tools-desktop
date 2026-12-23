@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "auth_sign_in",
     "auth_sign_out",
     "open_external",
+    "notices_open",
     "save_choose",
     "save_write",
     "save_reveal",

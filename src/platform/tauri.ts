@@ -56,6 +56,7 @@ export const COMMANDS = {
   signIn: "auth_sign_in",
   signOut: "auth_sign_out",
   openExternal: "open_external",
+  openNotices: "notices_open",
   saveChoose: "save_choose",
   saveWrite: "save_write",
   saveReveal: "save_reveal",
@@ -343,5 +344,6 @@ export function createTauriBridge(): PlatformBridge {
         subscribe<{ version: string }>(EVENTS.updateAvailable, (p) => listener(p.version)),
     },
     openExternal: (url) => invoke<void>(COMMANDS.openExternal, { url }),
+    openNotices: () => invoke<void>(COMMANDS.openNotices),
   };
 }

@@ -29,10 +29,12 @@
     "contract:gen": "openapi-typescript contract/openapi.yaml -o src/api/generated/schema.ts && biome format --write src/api/generated/schema.ts",
     "contract:check": "node scripts/check-contract-fresh.mjs",
     "tokens:sync": "node scripts/sync-tokens.mjs",
+    "notices": "node scripts/third-party-notices.mjs",
+    "notices:check": "node scripts/third-party-notices.mjs --check",
     "rust:fmt": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check",
     "rust:lint": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "check": "npm run contract:lint && npm run contract:check && npm run lint && npm run typecheck && npm run test && npm run rust:fmt && npm run rust:lint && npm run rust:test"
+    "check": "npm run contract:lint && npm run contract:check && npm run notices:check && npm run lint && npm run typecheck && npm run test && npm run rust:fmt && npm run rust:lint && npm run rust:test"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.75.3",

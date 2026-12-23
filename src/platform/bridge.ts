@@ -616,4 +616,6 @@ export interface PlatformBridge {
   readonly updates: UpdatesBridge;
   /** Opens a URL in the default browser. */
   openExternal(url: string): Promise<void>;
+  /** Opens the license texts the installer carries, in the person's text editor. */
+  openNotices(): Promise<void>;
 }

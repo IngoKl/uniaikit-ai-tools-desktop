@@ -1,0 +1,112 @@
+{
+  "listed": {
+    "Parakeet TDT 0.6B (Sprachmodell, Ultra-Feinabstimmung)": ["parakeet.txt"],
+    "sherpa-onnx": ["Apache-2.0.txt"],
+    "ONNX Runtime": ["onnxruntime.txt", "onnxruntime-third-party.txt"],
+    "Silero VAD": ["silero-vad.txt"],
+    "Hanken Grotesk, Instrument Serif, Fraunces": [
+      "../../../src/assets/fonts/OFL-HankenGrotesk.txt",
+      "../../../src/assets/fonts/OFL-InstrumentSerif.txt",
+      "../../../src/assets/fonts/OFL-Fraunces.txt"
+    ]
+  },
+  "linked": [
+    {
+      "name": "Eigen (in sherpa-onnx)",
+      "license": "MPL-2.0",
+      "url": "https://gitlab.com/libeigen/eigen/-/tree/5.0.1",
+      "texts": ["MPL-2.0.txt"]
+    },
+    {
+      "name": "hclust-cpp (in sherpa-onnx)",
+      "license": "BSD-2-Clause",
+      "url": "https://github.com/csukuangfj/hclust-cpp",
+      "texts": ["hclust-cpp.txt"]
+    },
+    {
+      "name": "JSON for Modern C++ (in sherpa-onnx)",
+      "license": "MIT",
+      "url": "https://github.com/nlohmann/json",
+      "texts": ["nlohmann-json.txt"]
+    },
+    {
+      "name": "kaldi-decoder (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/k2-fsa/kaldi-decoder",
+      "texts": ["kaldi-decoder.txt"]
+    },
+    {
+      "name": "kaldi-hmm-gmm (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/csukuangfj/kaldi-hmm-gmm",
+      "texts": ["kaldi-hmm-gmm.txt"]
+    },
+    {
+      "name": "kaldi-native-fbank (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/csukuangfj/kaldi-native-fbank",
+      "texts": ["kaldi-native-fbank.txt"]
+    },
+    {
+      "name": "kaldi_native_io (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/csukuangfj/kaldi_native_io",
+      "texts": ["kaldi-native-io.txt"]
+    },
+    {
+      "name": "kaldifst (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/k2-fsa/kaldifst",
+      "texts": ["kaldifst.txt"]
+    },
+    {
+      "name": "KISS FFT (in sherpa-onnx)",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/mborgerding/kissfft",
+      "texts": ["kissfft.txt"]
+    },
+    {
+      "name": "OpenFst (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/csukuangfj/openfst",
+      "texts": ["openfst.txt", "Apache-2.0.txt"]
+    },
+    {
+      "name": "simple-sentencepiece (in sherpa-onnx)",
+      "license": "Apache-2.0",
+      "url": "https://github.com/pkufool/simple-sentencepiece",
+      "texts": ["simple-sentencepiece.txt"]
+    },
+    {
+      "name": "utf8proc (in sherpa-onnx)",
+      "license": "MIT",
+      "url": "https://github.com/JuliaStrings/utf8proc",
+      "texts": ["utf8proc.txt"]
+    },
+    {
+      "name": "Microsoft Edge WebView2 Loader",
+      "license": "BSD-3-Clause",
+      "url": "https://www.nuget.org/packages/Microsoft.Web.WebView2",
+      "texts": ["webview2-loader.txt"]
+    },
+    {
+      "name": "Rust standard library",
+      "license": "MIT OR Apache-2.0",
+      "url": "https://github.com/rust-lang/rust",
+      "texts": ["rust-mit.txt", "Apache-2.0.txt"]
+    }
+  ],
+  "withoutLicenseFile": {
+    "cargo:alloc-stdlib": ["alloc-stdlib.txt"],
+    "cargo:clipboard-win": ["clipboard-win.txt"],
+    "cargo:dasp_sample": ["dasp_sample.txt"],
+    "cargo:selectors": ["MPL-2.0.txt"],
+    "cargo:uiautomation": ["uiautomation.txt"],
+    "cargo:webview2-com": ["webview2-com.txt"],
+    "cargo:webview2-com-sys": ["webview2-com.txt"],
+    "npm:@fluentui/react-icons": ["fluentui-react-icons.txt"],
+    "npm:embla-carousel": ["embla-carousel.txt"],
+    "npm:embla-carousel-autoplay": ["embla-carousel.txt"],
+    "npm:embla-carousel-fade": ["embla-carousel.txt"]
+  }
+}

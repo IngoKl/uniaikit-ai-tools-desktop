@@ -23,7 +23,7 @@ permissions and credits
 Run before you report any change as done:
 
 ```bash
-npm run check   # contract lint + freshness, Biome, tsc, Vitest, rustfmt, clippy -D warnings, cargo test
+npm run check   # contract lint + freshness, license notices, Biome, tsc, Vitest, rustfmt, clippy -D warnings, cargo test
 ```
 
 Mid-loop: `npm run test`, `npm run typecheck`, `npm run lint`,

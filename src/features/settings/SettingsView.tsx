@@ -12,7 +12,13 @@ import {
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowSwapRegular, MicRegular, SignOutRegular } from "@fluentui/react-icons";
+import {
+  ArrowSwapRegular,
+  DocumentTextRegular,
+  MicRegular,
+  SignOutRegular,
+} from "@fluentui/react-icons";
+import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,7 +58,8 @@ const useStyles = makeStyles({
 export function SettingsView() {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { appInfo } = useServices();
+  const { appInfo, bridge } = useServices();
+  const openNotices = useMutation({ mutationFn: () => bridge.openNotices() });
   const me = useMe();
   const signOut = useSignOut();
   const config = useClientConfig();
@@ -169,6 +176,18 @@ export function SettingsView() {
             </AccordionPanel>
           </AccordionItem>
         </Accordion>
+        <Caption1 id="settings-licenses-hint" className={styles.muted}>
+          {t("settings.licensesHint")}
+        </Caption1>
+        <Button
+          className={styles.action}
+          icon={<DocumentTextRegular />}
+          aria-describedby="settings-licenses-hint"
+          onClick={() => openNotices.mutate()}
+        >
+          {t("settings.openLicenses")}
+        </Button>
+        {openNotices.isError && <Text role="alert">{t("settings.openLicensesFailed")}</Text>}
       </Surface>
     </div>
   );

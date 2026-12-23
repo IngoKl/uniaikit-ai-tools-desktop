@@ -48,6 +48,8 @@ export interface BrowserBridgeOptions {
   restart?: () => void;
   /** Stands in for writing a file; defaults to a browser download. */
   saveFile?: (fileName: string, bytes: Uint8Array) => void;
+  /** Stands in for opening the license texts; the browser has no installed file. */
+  openNotices?: () => void;
   /** Stands in for the person's choice in the save dialog; `null` cancels. Defaults to the first format. */
   chooseSaveFormat?: (formats: readonly SaveFormat[]) => SaveFormat | null;
   /** Stands in for the folder dialog of „Ordner hinzufügen“; `null` cancels. Defaults to a sample folder. */
@@ -288,6 +290,9 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
     updates: options.updates ?? createFakeUpdates({ restart }),
     openExternal: async (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
+    },
+    openNotices: async () => {
+      options.openNotices?.();
     },
   };
 }

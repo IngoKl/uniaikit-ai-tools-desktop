@@ -45,7 +45,8 @@
     "targets": ["nsis"],
     "category": "Education",
     "resources": {
-      "resources/silero_vad.onnx": "resources/silero_vad.onnx"
+      "resources/silero_vad.onnx": "resources/silero_vad.onnx",
+      "resources/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
     },
     "shortDescription": "UniAiKit-Werkzeuge und Chats auf dem Desktop",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],

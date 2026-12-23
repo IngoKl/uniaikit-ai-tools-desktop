@@ -73,6 +73,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # The license texts the installer carries, against both lock files.
+      - run: npm run notices:check
       - run: npm run rust:fmt
       - run: npm run rust:lint
       - run: npm run rust:test

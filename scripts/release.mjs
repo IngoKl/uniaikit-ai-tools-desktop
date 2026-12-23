@@ -108,6 +108,8 @@ function build(context) {
   if (!commit) fail("Cannot read the commit to build (git rev-parse HEAD).");
   // A build that fails halfway must leave nothing to publish.
   for (const file of [manifest, builtCommit]) rmSync(file, { force: true });
+  // The installer carries the license texts of what is built into it.
+  run(context, "node", ["scripts/third-party-notices.mjs", "--check"]);
   console.log(`Release ${tag} for ${repo}`);
   // One instant for the app and for latest.json, whole seconds as pub_date has.
   const published = Math.floor(Date.now() / 1000);

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
+use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
@@ -192,6 +193,19 @@ pub fn open_external(app: AppHandle, url: String) -> AppResult<()> {
     }
     app.opener()
         .open_url(parsed.as_str(), None::<&str>)
+        .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Opens the license texts of everything the installer ships
+/// (`scripts/third-party-notices.mjs`) in the person's text editor.
+#[tauri::command]
+pub fn notices_open(app: AppHandle) -> AppResult<()> {
+    let path = app
+        .path()
+        .resolve("THIRD_PARTY_NOTICES.txt", BaseDirectory::Resource)
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 

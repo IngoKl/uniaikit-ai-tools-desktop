@@ -27,21 +27,22 @@ follows are in [AGENTS.md](../AGENTS.md).
 
 ## Scripts
 
-| Command                                        | What it does                                                                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `npm run check`                                | **The gate before every commit:** contract lint + freshness, Biome, typecheck, tests, rustfmt, clippy, cargo test |
-| `npm run dev:mock`                             | The UI in the browser against the mock platform, `http://localhost:1430`                                          |
-| `npm run app:dev`                              | The real app (Tauri), Vite on port 1420                                                                           |
-| `npm run test` / `test:watch`                  | Vitest                                                                                                            |
-| `npm run lint` / `lint:fix`                    | Biome                                                                                                             |
-| `npm run typecheck`                            | `tsc -b`                                                                                                          |
-| `npm run contract:sync`                        | Copy the contract as committed in the platform repo (`../uniaikit-ai-tools`), regenerate the client               |
-| `npm run contract:gen`                         | Regenerate `src/api/generated/schema.ts` from `contract/openapi.yaml`                                             |
-| `npm run contract:lint` / `contract:check`     | Redocly lint of the contract; fail if the generated client is out of date                                         |
-| `npm run tokens:sync`                          | Copy the platform's committed `tokens.css` to `contract/tokens.css`; `src/app/tokens.test.ts` checks the theme    |
-| `npm run rust:fmt` / `rust:lint` / `rust:test` | Rust checks                                                                                                       |
-| `npm run app:build` / `app:build:windows`      | The installer; see [building.md](building.md)                                                                     |
-| `npm run release:build` / `release:publish`    | A signed release for the updater; see [releasing.md](releasing.md)                                                |
+| Command                                        | What it does                                                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                                | **The gate before every commit:** contract lint + freshness, license notices, Biome, typecheck, tests, rustfmt, clippy, cargo test |
+| `npm run dev:mock`                             | The UI in the browser against the mock platform, `http://localhost:1430`                                                           |
+| `npm run app:dev`                              | The real app (Tauri), Vite on port 1420                                                                                            |
+| `npm run test` / `test:watch`                  | Vitest                                                                                                                             |
+| `npm run lint` / `lint:fix`                    | Biome                                                                                                                              |
+| `npm run typecheck`                            | `tsc -b`                                                                                                                           |
+| `npm run contract:sync`                        | Copy the contract as committed in the platform repo (`../uniaikit-ai-tools`), regenerate the client                                |
+| `npm run contract:gen`                         | Regenerate `src/api/generated/schema.ts` from `contract/openapi.yaml`                                                              |
+| `npm run contract:lint` / `contract:check`     | Redocly lint of the contract; fail if the generated client is out of date                                                          |
+| `npm run tokens:sync`                          | Copy the platform's committed `tokens.css` to `contract/tokens.css`; `src/app/tokens.test.ts` checks the theme                     |
+| `npm run notices` / `notices:check`            | Write the license texts the installer carries ([below](#change-a-dependency)); fail if the file is out of date                     |
+| `npm run rust:fmt` / `rust:lint` / `rust:test` | Rust checks                                                                                                                        |
+| `npm run app:build` / `app:build:windows`      | The installer; see [building.md](building.md)                                                                                      |
+| `npm run release:build` / `release:publish`    | A signed release for the updater; see [releasing.md](releasing.md)                                                                 |
 
 ## The Loop
 
@@ -57,6 +58,22 @@ For the real app against a local platform, start the platform's
 `http://127.0.0.1:8000` as the instance.
 
 ## Common Tasks
+
+### Change a Dependency
+
+After adding, removing or updating an npm or cargo dependency, run
+`npm run notices` and commit
+`src-tauri/resources/THIRD_PARTY_NOTICES.txt` with the lock file. The script
+reads the license files of the npm production packages (from `node_modules`)
+and of the crates linked into the Windows build (through `cargo metadata`).
+
+A package that publishes no license file stops it: copy the project's own
+license text into `scripts/notices/texts/` and name it under
+`withoutLicenseFile` in `scripts/notices/components.json`. What is not a
+package (the speech models and DLLs, the fonts, the libraries compiled into
+the DLLs, the Rust standard library) is listed by hand in that file and in
+`src/features/settings/thirdPartyNotices.ts`; check it when the sherpa-onnx
+version changes.
 
 ### Use a New or Changed API Field
 

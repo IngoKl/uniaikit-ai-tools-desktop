@@ -1,6 +1,9 @@
 /**
- * Third-party components the app ships or downloads, with their licenses
- * (shown under Einstellungen › Über). Names and licenses are not translated.
+ * The speech models, speech libraries and fonts the app ships or downloads,
+ * listed under Einstellungen › Über. Names and licenses are not translated.
+ * The license texts of these and of every library in the app are in the file
+ * `scripts/third-party-notices.mjs` writes, which also reads this list: a new
+ * entry needs its text named in `scripts/notices/components.json`.
  */
 export interface Notice {
   name: string;

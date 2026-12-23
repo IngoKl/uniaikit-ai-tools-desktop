@@ -229,6 +229,7 @@ pub fn run() {
             commands::auth_sign_in,
             commands::auth_sign_out,
             commands::open_external,
+            commands::notices_open,
             commands::save_choose,
             commands::save_write,
             commands::save_reveal,
