@@ -65,6 +65,12 @@ export interface UpdatesBridge {
   onAvailable(listener: (version: string) => void): () => void;
 }
 
+/** „Mit Windows starten“ (`autostart.rs`): kept by Windows, for this person on this PC. */
+export interface AutostartBridge {
+  isOn(): Promise<boolean>;
+  set(on: boolean): Promise<void>;
+}
+
 /** An instance that answered the address check. */
 export interface InstanceCandidate {
   /** Normalized base URL, e.g. `https://demo.uniaikit.de`. */
@@ -647,6 +653,7 @@ export interface PlatformBridge {
   readonly events: AppEventsBridge;
   /** App updates from the releases (docs/architecture.md#updates). */
   readonly updates: UpdatesBridge;
+  readonly autostart: AutostartBridge;
   /** Opens a URL in the default browser. */
   openExternal(url: string): Promise<void>;
   /** Opens the license texts the installer carries, in the person's text editor. */

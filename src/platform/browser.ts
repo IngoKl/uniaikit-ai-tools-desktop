@@ -158,6 +158,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
   const toolFolders = options.toolFolders ?? createFakeToolFolders();
   const store = createBrowserStore(storage);
   const events = options.events ?? createBrowserAppEvents();
+  let startsWithWindows = false;
   const screenAgent =
     options.screenAgent ??
     createFakeScreenAgent({
@@ -291,6 +292,12 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
     store,
     events,
     updates: options.updates ?? createFakeUpdates({ restart }),
+    autostart: {
+      isOn: async () => startsWithWindows,
+      set: async (on) => {
+        startsWithWindows = on;
+      },
+    },
     openExternal: async (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

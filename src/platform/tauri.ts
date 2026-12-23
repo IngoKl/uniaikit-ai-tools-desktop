@@ -51,6 +51,8 @@ export const COMMANDS = {
   updateCheck: "update_check",
   updateDownload: "update_download",
   updateInstall: "update_install",
+  autostartGet: "autostart_get",
+  autostartSet: "autostart_set",
   instanceProbe: "instance_probe",
   instanceSelect: "instance_select",
   accessToken: "auth_access_token",
@@ -357,6 +359,10 @@ export function createTauriBridge(): PlatformBridge {
       onProgress: (listener) => subscribe<UpdateProgress>(EVENTS.updateProgress, listener),
       onAvailable: (listener) =>
         subscribe<{ version: string }>(EVENTS.updateAvailable, (p) => listener(p.version)),
+    },
+    autostart: {
+      isOn: () => invoke<boolean>(COMMANDS.autostartGet),
+      set: (on) => invoke<void>(COMMANDS.autostartSet, { on }),
     },
     openExternal: (url) => invoke<void>(COMMANDS.openExternal, { url }),
     openNotices: () => invoke<void>(COMMANDS.openNotices),

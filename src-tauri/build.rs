@@ -27,6 +27,8 @@ const COMMANDS: &[&str] = &[
     "update_check",
     "update_download",
     "update_install",
+    "autostart_get",
+    "autostart_set",
     "instance_probe",
     "instance_select",
     "auth_access_token",

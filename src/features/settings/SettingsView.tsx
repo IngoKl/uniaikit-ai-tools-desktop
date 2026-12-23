@@ -36,6 +36,7 @@ import { QuickBarSettings } from "@/features/quickBar/QuickBarSettings";
 import { TelemetrySettings } from "@/features/telemetry/TelemetrySettings";
 import { localStoreErrorMessage } from "@/lib/errorMessage";
 import { instanceHost } from "@/platform/instanceAddress";
+import { AutostartSettings } from "./AutostartSettings";
 import { THIRD_PARTY_NOTICES } from "./thirdPartyNotices";
 import { UpdateSettings } from "./UpdateSettings";
 
@@ -111,6 +112,7 @@ export function SettingsView() {
           <InboxNotificationSettings notificationsOn={notifications.query.data ?? true} />
         )}
       </Surface>
+      <AutostartSettings />
       <QuickBarSettings />
       <DesktopAgentSettings />
       <Surface compact aria-labelledby="settings-dictation">

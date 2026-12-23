@@ -21,6 +21,7 @@ use tokio::sync::oneshot;
 use url::Url;
 
 use crate::auth::device_name;
+use crate::autostart;
 use crate::config;
 use crate::dictation::capture::Microphone;
 use crate::dictation::settings::DictationSettings;
@@ -127,6 +128,18 @@ pub async fn update_download(app: AppHandle) -> AppResult<()> {
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> AppResult<()> {
     updater::install(&app)
+}
+
+/// Whether Windows starts the app at sign-in.
+#[tauri::command]
+pub async fn autostart_get() -> AppResult<bool> {
+    blocking(autostart::is_on).await
+}
+
+/// Turns the start with Windows on or off.
+#[tauri::command]
+pub async fn autostart_set(on: bool) -> AppResult<()> {
+    blocking(move || autostart::set(on)).await
 }
 
 /// Checks an address before the person connects to it.

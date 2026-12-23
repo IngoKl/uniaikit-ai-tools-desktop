@@ -114,4 +114,6 @@ export const queryKeys = {
   platformMeetingSearch: (query: string) => ["platform-meetings", "search", query] as const,
   /** Whether a newer app version is out (docs/architecture.md#updates); `update://available` invalidates it. */
   update: ["update"] as const,
+  /** Whether Windows starts the app („Mit Windows starten“). */
+  autostart: ["autostart"] as const,
 };

@@ -54,6 +54,7 @@ The person can switch each of these on the PC; none is stored on the platform.
 | -------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
 | Nibdive (the shortcut and the pill)    | Off                                   | `settings.desktop_agent`                             |
 | Nibdive listens when it opens          | Off                                   | `settings.desktop_agent_voice`                       |
+| Start with Windows, hidden in the tray | Off                                   | Kept by Windows (`src-tauri/src/autostart.rs`)       |
 | Quick bar and its clipboard offer      | On, On                                | `settings.quick_bar`, `settings.quick_bar_clipboard` |
 | Dictation                              | Off until turned on; engine Lokal     | `dictation.settings`                                 |
 | Share new recordings with the platform | Off                                   | `settings.meeting_share`                             |

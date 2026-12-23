@@ -116,10 +116,11 @@ state, answers not handed in yet) live in one store in the core (`store.rs`):
   keeps (messages, runs, chats).
 - Exceptions outside the store: speech models (shared, public data),
   [meeting recordings](#meeting-recorder) (the audio 30 days, the rest until
-  the person deletes them) and the folders granted to the KI-Chat
-  (`<instance>\grants\<account>.json`). Recordings and grants stay when the
-  person signs out and are the account's own: the next account on this PC
-  neither sees nor uses them.
+  the person deletes them), the registry value that
+  [starts the app with Windows](#start-with-windows) and the folders granted
+  to the KI-Chat (`<instance>\grants\<account>.json`). Recordings and grants
+  stay when the person signs out and are the account's own: the next account
+  on this PC neither sees nor uses them.
 
 ## UI (`src/`)
 
@@ -245,6 +246,7 @@ to the platform fails and says so.
 | `store.rs`                                   | [Local data](#local-data)                                                                      |
 | `poller.rs`, `activity.rs`                   | Background polling: feature switches, unread count, balance, running jobs                      |
 | `tray.rs`, `notify.rs`                       | Tray icon and menu (in the account's language); Windows toasts                                 |
+| `autostart.rs`                               | [Start with Windows](#start-with-windows): the registry value and the hidden start             |
 | `quit.rs`                                    | „Beenden“ in the tray: asks first while the [text editor](#text-editor) holds unsaved text     |
 | `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                           |
 | `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                                |
@@ -932,6 +934,22 @@ screen changed (`useDesktopAgentTurn`, `screen_execute`).
   settings keep a line that a language model drives Nibdive. The pill has
   no store access: it reads and sets only this flag
   (`agent_pill_notice_seen`, `agent_pill_mark_notice_seen`).
+
+### Start with Windows
+
+„Mit Windows starten“ (Einstellungen → Autostart, `src-tauri/src/autostart.rs`)
+is off until the person turns it on. Then reminders, the quick bar's shortcut
+and dictation are there without opening the app.
+
+- **Windows keeps the setting,** not the store: it is one value under the
+  current user's `Run` key, so it belongs to the Windows account and a
+  sign-out leaves it. What the person switches off in Windows' own settings
+  shows as off in the app, and turning it on in the app undoes that.
+- **The start is hidden.** Windows starts the app with `--hidden`. The main
+  window is created hidden (`visible: false`), and `lib.rs` shows it at every
+  other start, also at the restart after an update or a new instance.
+- **The uninstaller removes the value.** Tauri's NSIS template deletes the one
+  named like the product; a test keeps the two names the same.
 
 ### Updates
 

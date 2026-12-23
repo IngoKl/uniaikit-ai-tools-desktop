@@ -9,6 +9,7 @@
 
 mod activity;
 mod auth;
+mod autostart;
 mod commands;
 mod config;
 mod course_deadline_reminder;
@@ -43,6 +44,7 @@ mod webview_profile;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, WindowEvent};
+use tauri_plugin_window_state::StateFlags;
 use url::Url;
 
 /// Lets the web views of the main window, the quick bar and the agent pill reach exactly
@@ -75,13 +77,25 @@ pub fn run() {
         uninstall::forget_sign_in(&context);
         return;
     }
+    // A start by Windows leaves the main window hidden; a restart repeats the
+    // arguments without that (`autostart.rs`).
+    let mut env = tauri::Env::default();
+    let hidden = autostart::take_hidden(&mut env.args_os);
     tauri::Builder::default()
-        // Must be registered first: a second start only focuses the first.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
+        .manage(env)
+        // Must be registered first: a second start only focuses the first, and
+        // one by Windows leaves it alone.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == autostart::HIDDEN_ARG) {
+                tray::show_main_window(app);
+            }
+        }))
         // The overlay places itself each time it shows; restoring its saved
         // position and visibility put it in odd places and showed it at start.
         .plugin(
             tauri_plugin_window_state::Builder::default()
+                // Restoring this would show the main window at a hidden start.
+                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .with_denylist(&[
                     dictation::overlay::OVERLAY_WINDOW,
                     nib_pet::PET_WINDOW,
@@ -98,7 +112,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Dictation's push-to-talk button, used from Rust only (no `global-shortcut:*` permission).
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
+            if !hidden {
+                tray::show_main_window(app.handle());
+            }
             let file = instance::InstanceFile::in_folder(&app.path().app_config_dir()?);
             let chosen = instance::resolve(config::locked_platform_url(), &file);
             // Without an instance the UI shows the instance picker; no HTTP scope yet.
@@ -235,6 +252,8 @@ pub fn run() {
             commands::update_check,
             commands::update_download,
             commands::update_install,
+            commands::autostart_get,
+            commands::autostart_set,
             commands::instance_probe,
             commands::instance_select,
             commands::auth_access_token,
