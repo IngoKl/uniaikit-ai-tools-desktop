@@ -53,7 +53,7 @@ export function useLearningTimer(bridge: TimerBridge): LearningTimerControls {
       if (next === null) {
         if (before !== null && before.state !== "done") announce(t("learningTimer.say.stopped"));
       } else if (!sameTimer && next.state === "running") {
-        announce(t("learningTimer.say.started", { minutes: next.totalMinutes }));
+        announce(t("learningTimer.say.started", { count: next.totalMinutes }));
       } else if (before?.state !== next.state) {
         if (next.state === "paused") announce(t("learningTimer.say.paused"));
         else if (next.state === "running") announce(t("learningTimer.say.resumed"));

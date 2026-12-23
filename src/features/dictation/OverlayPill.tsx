@@ -93,7 +93,7 @@ export function OverlayPill({ state, onStop, onCancel }: OverlayPillProps) {
   const secondsLeft = listening ? state.secondsLeft : undefined;
   const label = listening
     ? secondsLeft !== undefined
-      ? t("dictation.overlay.endsIn", { seconds: secondsLeft })
+      ? t("dictation.overlay.endsIn", { count: secondsLeft })
       : t("dictation.overlay.listening")
     : state.phase === "recognizing_remote"
       ? t("dictation.overlay.recognizingServer")

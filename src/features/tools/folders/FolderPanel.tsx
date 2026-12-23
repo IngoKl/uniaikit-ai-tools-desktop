@@ -213,7 +213,13 @@ export function FolderPanel({
       {plan.parts.length > 1 && (
         <MessageBar intent="info">
           <MessageBarBody>
-            {t("toolFolders.parts", { max: perRun, count: plan.count, parts: plan.parts.length })}
+            {perRun === 1
+              ? t("toolFolders.partsOfOne", { count: plan.count, parts: plan.parts.length })
+              : t("toolFolders.parts", {
+                  max: perRun,
+                  count: plan.count,
+                  parts: plan.parts.length,
+                })}
           </MessageBarBody>
         </MessageBar>
       )}

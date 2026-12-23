@@ -1,5 +1,7 @@
 // @vitest-environment node
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
+import { resources } from "./index";
 import de from "./locales/de.json";
 import en from "./locales/en.json";
 
@@ -38,5 +40,19 @@ describe("locales", () => {
 
   it("English says teacher, as the web does", () => {
     expect(JSON.stringify(en)).not.toMatch(/instructor/i);
+  });
+
+  it.each(["de", "en"] as const)("%s words a count of one in the singular", async (locale) => {
+    const t = await i18next.createInstance().init({ resources, lng: locale });
+    const one = [
+      t("toolFolders.listingLimits", { count: 1, size: "5 MB" }),
+      t("toolFolders.listingLimitsCount", { count: 1 }),
+      t("errors.rateLimited", { count: 1 }),
+      t("learningTimer.say.started", { count: 1 }),
+      t("learningTimer.wrapUp.body", { count: 1 }),
+      t("dictation.overlay.endsIn", { count: 1 }),
+    ].join("\n");
+    expect(one).not.toMatch(/Dateien|Sekunden|Minuten|files|seconds|minutes/);
+    expect(one.match(/\b1 (Datei|Sekunde|Minute|file|second|minute)\b/g)).toHaveLength(6);
   });
 });

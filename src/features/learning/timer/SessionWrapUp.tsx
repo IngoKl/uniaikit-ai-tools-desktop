@@ -83,7 +83,7 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
       <h3 id={titleId} className={styles.title}>
         {t("learningTimer.wrapUp.title")}
       </h3>
-      <Body1>{t("learningTimer.wrapUp.body", { minutes: entry.minutes })}</Body1>
+      <Body1>{t("learningTimer.wrapUp.body", { count: entry.minutes })}</Body1>
       <Field label={t("learningTimer.wrapUp.note")}>
         <Textarea
           value={note}

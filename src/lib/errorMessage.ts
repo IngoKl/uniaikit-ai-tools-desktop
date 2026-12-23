@@ -22,7 +22,7 @@ export function errorMessage(t: TFunction, error: unknown): string {
   if (error.isRateLimited) {
     return error.retryAfterSeconds === undefined
       ? t("errors.rateLimitedShort")
-      : t("errors.rateLimited", { seconds: error.retryAfterSeconds });
+      : t("errors.rateLimited", { count: error.retryAfterSeconds });
   }
   if (error.isClientOutdated) return t("errors.clientOutdated");
   if (error.code === "desktop_not_allowed") return t("errors.desktopNotAllowed");
