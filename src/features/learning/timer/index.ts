@@ -5,6 +5,7 @@ export {
   formatClock,
   type SessionLogEntry,
   sessionLogEntry,
+  sessionLogKey,
   type TurnTimer,
   timerForTurn,
 } from "./timerTurn";

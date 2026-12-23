@@ -311,6 +311,8 @@ export function learningHandlers(base: string, frameDelayMs: number) {
   let due = false;
   const transcripts = learningTranscriptFixture();
   const sessions = studySessionsFixture();
+  /** What each `Idempotency-Key` logged: a repeat gets the first answer. */
+  const logged = new Map<string, { sent: string; session: StudySession }>();
   /** Answers waiting for their run's stream. */
   const pending = new Map<string, { thread: string; answer: AssistantResult }>();
   let nextId = 1;
@@ -400,6 +402,18 @@ export function learningHandlers(base: string, frameDelayMs: number) {
       if (typeof minutes !== "number" || minutes < 1 || minutes > 240) {
         return refusal(400, "invalid", "Die Dauer liegt außerhalb der erlaubten Grenzen.");
       }
+      const key = request.headers.get("Idempotency-Key") ?? "";
+      const sent = JSON.stringify(body);
+      const first = logged.get(key);
+      if (first !== undefined) {
+        return first.sent === sent
+          ? HttpResponse.json({ success: true, session: first.session }, { status: 201 })
+          : refusal(
+              422,
+              "idempotency_key_reused",
+              "Diese Anfrage kam schon einmal mit anderem Inhalt.",
+            );
+      }
       const started =
         typeof body.started_at === "string" ? body.started_at : new Date().toISOString();
       const project = state.threads.find((t) => t.slug === body.project)?.title ?? "";
@@ -419,6 +433,7 @@ export function learningHandlers(base: string, frameDelayMs: number) {
             : [],
       };
       sessions.unshift(session);
+      if (key !== "") logged.set(key, { sent, session });
       return HttpResponse.json({ success: true, session }, { status: 201 });
     }),
 

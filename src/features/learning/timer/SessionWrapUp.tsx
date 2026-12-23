@@ -3,7 +3,9 @@
  * it under „Lerneinheiten“ (optionally in the learning journal too), or
  * discards it. The POST is injected (`onLog`), so the card does not know
  * the route; nothing is sent until the learner presses a button. What they
- * typed is kept as drafts until then (`app/drafts.tsx`).
+ * typed is kept as drafts until then (`app/drafts.tsx`). When an earlier
+ * press counted although its answer was lost, what it sent stands: the card
+ * says so and only closes.
  */
 import {
   Body1,
@@ -18,6 +20,7 @@ import {
 } from "@fluentui/react-components";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isAlreadyRecorded } from "@/api/idempotency";
 import { useDraft, useDrafts } from "@/app/drafts";
 import { errorMessage } from "@/lib/errorMessage";
 import type { LearningTimer } from "@/platform/bridge";
@@ -49,6 +52,7 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
   const journal = journalDraft === true;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState(false);
   const entry = sessionLogEntry(timer, note, journal);
 
   const close = async () => {
@@ -62,8 +66,12 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
     try {
       await onLog(entry);
     } catch (error) {
-      const message = errorMessage(t, error);
-      setFailure(message === t("errors.generic") ? t("learningTimer.wrapUp.failed") : message);
+      if (isAlreadyRecorded(error)) {
+        setRecorded(true);
+      } else {
+        const message = errorMessage(t, error);
+        setFailure(message === t("errors.generic") ? t("learningTimer.wrapUp.failed") : message);
+      }
       setBusy(false);
       return;
     }
@@ -81,11 +89,13 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
           value={note}
           placeholder={t("learningTimer.wrapUp.notePlaceholder")}
           resize="vertical"
+          readOnly={recorded}
           onChange={(_, data) => setNote(data.value)}
         />
       </Field>
       <Checkbox
         checked={journal}
+        disabled={recorded}
         label={t("learningTimer.wrapUp.journal")}
         onChange={(_, data) => setJournal(data.checked === true)}
       />
@@ -94,13 +104,24 @@ export function SessionWrapUp({ timer, onLog, onClose }: SessionWrapUpProps) {
           <MessageBarBody>{failure}</MessageBarBody>
         </MessageBar>
       )}
+      {recorded && (
+        <MessageBar intent="warning" role="alert">
+          <MessageBarBody>{t("learningTimer.wrapUp.recorded")}</MessageBarBody>
+        </MessageBar>
+      )}
       <div className={styles.actions}>
-        <Button appearance="primary" disabled={busy} onClick={() => void keep()}>
-          {t("learningTimer.wrapUp.save")}
+        <Button
+          appearance="primary"
+          disabledFocusable={busy}
+          onClick={() => void (recorded ? close() : keep())}
+        >
+          {t(recorded ? "learningTimer.wrapUp.close" : "learningTimer.wrapUp.save")}
         </Button>
-        <Button disabled={busy} onClick={() => void close()}>
-          {t("learningTimer.wrapUp.discard")}
-        </Button>
+        {!recorded && (
+          <Button disabledFocusable={busy} onClick={() => void close()}>
+            {t("learningTimer.wrapUp.discard")}
+          </Button>
+        )}
       </div>
     </section>
   );

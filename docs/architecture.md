@@ -132,6 +132,14 @@ state, answers not handed in yet) live in one store in the core (`store.rs`):
 Server state lives in TanStack Query; local UI state stays in components.
 **Nothing is persisted in the web view.**
 
+A flashcard's rating and a finished Lerneinheit count once. Each keeps its
+`Idempotency-Key` until the platform has answered, so pressing again after a
+lost answer repeats the request instead of sending a second one
+(`api/idempotency.ts`). A Lerneinheit's key is made from its start
+(`sessionLogKey`), so it is the same after leaving the view or reopening the
+app. Key points changed after the platform kept the first version are not
+saved, and the wrap-up says so.
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):

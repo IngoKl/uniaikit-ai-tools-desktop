@@ -772,7 +772,9 @@
       "journal": "Also Write to the Learning Journal",
       "save": "Finish Study Session",
       "discard": "Discard",
-      "failed": "The study session could not be saved. Please try again."
+      "failed": "The study session could not be saved. Please try again.",
+      "recorded": "This study session is already saved the way you first sent it. Your later changes are not included.",
+      "close": "Close"
     }
   },
   "apps": {

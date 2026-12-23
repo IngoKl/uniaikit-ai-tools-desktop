@@ -168,6 +168,21 @@ describe("TimerCard", () => {
     expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
   });
 
+  it("logs once for two presses in a row", async () => {
+    const { user, onLog } = renderCard();
+    let arrive = () => {};
+    onLog.mockReturnValue(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    await finishSession(user);
+    await user.dblClick(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    arrive();
+    expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
+    expect(onLog).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the key points while the person is elsewhere, until they are logged", async () => {
     const bridge = fakeTimer();
     const first = renderCard(bridge);

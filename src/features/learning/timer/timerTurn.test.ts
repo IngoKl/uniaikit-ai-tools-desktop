@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LearningTimer, TimerBridge } from "@/platform/bridge";
 import { createFakeTimer } from "@/platform/fakeTimer";
-import { applyPageMoves, formatClock, sessionLogEntry, timerForTurn } from "./timerTurn";
+import {
+  applyPageMoves,
+  formatClock,
+  sessionLogEntry,
+  sessionLogKey,
+  timerForTurn,
+} from "./timerTurn";
 
 const T0 = Date.UTC(2026, 11, 13, 9, 30);
 
@@ -56,6 +62,17 @@ describe("sessionLogEntry", () => {
       started_at: "2026-12-13T09:30:00.000Z",
       journal: true,
     });
+  });
+});
+
+describe("sessionLogKey", () => {
+  it("is one UUID per Lerneinheit, whatever its key points", () => {
+    const done = timer({ state: "done" });
+    const key = sessionLogKey(sessionLogEntry(done, "", false));
+    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(sessionLogKey(sessionLogEntry(done, "Kettenregel", true))).toBe(key);
+    const next = timer({ state: "done", startedAtMs: T0 + 60_000 });
+    expect(sessionLogKey(sessionLogEntry(next, "", false))).not.toBe(key);
   });
 });
 

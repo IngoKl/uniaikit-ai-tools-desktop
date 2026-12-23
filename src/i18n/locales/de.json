@@ -772,7 +772,9 @@
       "journal": "Auch ins Lerntagebuch schreiben",
       "save": "Lerneinheit abschließen",
       "discard": "Verwerfen",
-      "failed": "Die Lerneinheit konnte nicht gespeichert werden. Versuche es noch einmal."
+      "failed": "Die Lerneinheit konnte nicht gespeichert werden. Versuche es noch einmal.",
+      "recorded": "Diese Lerneinheit ist schon gespeichert, so wie du sie beim ersten Mal abgeschickt hast. Deine späteren Änderungen sind nicht dabei.",
+      "close": "Schließen"
     }
   },
   "apps": {

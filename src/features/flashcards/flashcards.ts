@@ -10,7 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { unwrap } from "@/api/client";
-import { isApiError } from "@/api/errors";
+import { isAlreadyRecorded, retryWhileAtWork } from "@/api/idempotency";
 import type {
   FlashcardAssistAnswer,
   FlashcardAssistMode,
@@ -101,22 +101,6 @@ export interface RateInput {
 }
 
 /**
- * The platform already holds this item's rating: a press after a lost answer
- * repeated the attempt with another rating, and the first one stands.
- */
-export function isRatingAlreadyRecorded(error: unknown): boolean {
-  return isApiError(error) && error.code === "idempotency_key_reused";
-}
-
-/**
- * The platform still works on this attempt's first request (its answer was
- * lost on the way), so only that answer can say whether the rating stands.
- */
-function isRatingAtWork(error: unknown): boolean {
-  return isApiError(error) && error.code === "idempotency_in_progress";
-}
-
-/**
  * „Heute lernen“ counts every deck: one deck's counts went from `before` to
  * `after`, so the sum moves by the difference (never below zero).
  */
@@ -134,9 +118,6 @@ export function shiftCounts(
     total: shift("total"),
   };
 }
-
-const AT_WORK_RETRIES = 3;
-const AT_WORK_RETRY_DELAY_MS = 500;
 
 export function useRateFlashcard() {
   const { api } = useServices();
@@ -169,8 +150,7 @@ export function useRateFlashcard() {
           body: { key, rating, duration_ms: Math.max(0, Math.round(durationMs)) },
         }),
       ),
-    retry: (failureCount, error) => failureCount < AT_WORK_RETRIES && isRatingAtWork(error),
-    retryDelay: AT_WORK_RETRY_DELAY_MS,
+    ...retryWhileAtWork,
     onSuccess: (rated, { deckId, key }) => {
       finish(deckId, key);
       // The counts on screen follow each rating at once (`FlashcardRated.counts`
@@ -205,7 +185,8 @@ export function useRateFlashcard() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.flashcardDecks });
     },
     onError: (error, { deckId, key }) => {
-      if (isRatingAlreadyRecorded(error)) finish(deckId, key);
+      // A repeat with another rating: the first one stands.
+      if (isAlreadyRecorded(error)) finish(deckId, key);
     },
   });
 }

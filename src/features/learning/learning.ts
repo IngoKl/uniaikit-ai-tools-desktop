@@ -15,19 +15,20 @@ import type { TFunction } from "i18next";
 import { useRef } from "react";
 import { type ApiClient, unwrap } from "@/api/client";
 import { isApiError } from "@/api/errors";
+import { isAlreadyRecorded, retryWhileAtWork } from "@/api/idempotency";
 import type {
   AssistantTurnRequest,
   CheckinRequest,
   LearningAssistantState,
   LearningMessagePage,
   LearningSettingsUpdate,
-  LogStudySessionRequest,
   Run,
 } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { postAssistantTurn } from "@/features/assistants/useAssistantTurn";
 import { errorMessage } from "@/lib/errorMessage";
+import { type SessionLogEntry, sessionLogKey } from "./timer";
 
 /** The assistant's key in `startAssistantTurn`. */
 export const LEARNING_KEY = "learning_assistant";
@@ -139,21 +140,29 @@ export function useStudySessions() {
   });
 }
 
-/** Keeps a finished Lerneinheit; rejects with the server's error. */
+/**
+ * Keeps a finished Lerneinheit, once however often the learner presses;
+ * rejects with the server's error.
+ */
 export function useLogStudySession() {
   const { api } = useServices();
   const queryClient = useQueryClient();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.learningSessions });
+    void queryClient.invalidateQueries({ queryKey: ["learning", "overview"] });
+  };
   return useMutation({
-    mutationFn: (body: LogStudySessionRequest) =>
+    mutationFn: (entry: SessionLogEntry) =>
       unwrap(
         api.POST("/api/v1/assistants/learning_assistant/sessions/", {
-          params: { header: { "Idempotency-Key": crypto.randomUUID() } },
-          body,
+          params: { header: { "Idempotency-Key": sessionLogKey(entry) } },
+          body: entry,
         }),
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.learningSessions });
-      void queryClient.invalidateQueries({ queryKey: ["learning", "overview"] });
+    ...retryWhileAtWork,
+    onSuccess: refresh,
+    onError: (error) => {
+      if (isAlreadyRecorded(error)) refresh();
     },
   });
 }

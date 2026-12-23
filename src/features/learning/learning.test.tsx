@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { getResponse, HttpResponse, http, type RequestHandler } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHandlers } from "@/mocks/handlers";
 import { learningStateFixture } from "@/mocks/learning";
 import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { mockServer, renderApp } from "@/test/renderApp";
@@ -9,7 +10,8 @@ import { mockServer, renderApp } from "@/test/renderApp";
 const ROOT = `${MOCK_PLATFORM_URL}/api/v1/assistants/learning_assistant`;
 
 beforeAll(() => mockServer.listen({ onUnhandledFrame: "error" }));
-afterEach(() => mockServer.resetHandlers());
+// The mock keeps what a learner starts and logs, so each test gets a new one.
+afterEach(() => mockServer.resetHandlers(...createHandlers({ frameDelayMs: 0 })));
 afterAll(() => mockServer.close());
 
 /** The JSON bodies sent to `path` while the test runs. */
@@ -34,6 +36,42 @@ async function openChat() {
   const app = await renderApp({ path: "/lernen" });
   expect(await screen.findByRole("heading", { level: 1, name: "Lumi" })).toBeVisible();
   return { user, ...app };
+}
+
+/** A Lerneinheit of three minutes just ended; the wrap-up holds „Mittelwert“ as key point. */
+async function finishLerneinheit(user: UserEvent) {
+  const card = await screen.findByRole("region", { name: "Lerneinheit" });
+  await user.type(within(card).getByRole("textbox", { name: "Wofür?" }), "Statistik üben");
+  await user.click(within(card).getByRole("button", { name: "Lerneinheit starten" }));
+  expect(await within(card).findByRole("timer")).toBeVisible();
+  const later = Date.now() + 3 * 60_000;
+  vi.spyOn(Date, "now").mockReturnValue(later);
+  await user.click(within(card).getByRole("button", { name: "Beenden" }));
+  await user.type(await within(card).findByRole("textbox", { name: "Kernpunkte" }), "Mittelwert");
+}
+
+/**
+ * Handles the first request that logs a Lerneinheit with `first`; the mock
+ * platform answers the others. Returns the `Idempotency-Key` of each.
+ */
+function firstLog(first: (request: Request) => Promise<Response> | Response) {
+  const keys: (string | null)[] = [];
+  mockServer.use(
+    http.post(`${ROOT}/sessions/`, ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      return keys.length === 1 ? first(request) : undefined;
+    }),
+  );
+  return keys;
+}
+
+/** The platform keeps the first Lerneinheit, but its answer never arrives. */
+function loseFirstAnswer() {
+  const platform = [...mockServer.listHandlers()] as RequestHandler[];
+  return firstLog(async (request) => {
+    await getResponse(platform, request);
+    return HttpResponse.error();
+  });
 }
 
 describe("the Lernbegleitung", () => {
@@ -193,6 +231,68 @@ describe("the Lernbegleitung", () => {
       journal: false,
     });
     expect(typeof logs.bodies[0]?.started_at).toBe("string");
+  });
+
+  it("counts a Lerneinheit once when it is sent again after a lost answer", async () => {
+    const keys = loseFirstAnswer();
+    const { user, router } = await openChat();
+    await finishLerneinheit(user);
+    await user.click(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+
+    // The person looks something up before trying again.
+    await router.navigate({ to: "/karteikarten", search: {} });
+    expect(await screen.findByRole("heading", { level: 1, name: "Lernkarten" })).toBeVisible();
+    await router.navigate({ to: "/lernen" });
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Kernpunkte" })).toHaveValue("Mittelwert"),
+    );
+    await user.click(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
+
+    await user.click(screen.getByRole("tab", { name: "Lerneinheiten" }));
+    expect(await screen.findAllByText("Statistik üben")).toHaveLength(1);
+  });
+
+  it("says so when the platform already keeps the key points as first sent", async () => {
+    loseFirstAnswer();
+    const { user } = await openChat();
+    await finishLerneinheit(user);
+    await user.click(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+
+    const note = screen.getByRole("textbox", { name: "Kernpunkte" });
+    await user.type(note, " und Median");
+    await user.click(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    expect(await screen.findByText(/^Diese Lerneinheit ist schon gespeichert/)).toBeVisible();
+    // The later text stays readable; it cannot be sent, nor the Lerneinheit discarded.
+    expect(note).toHaveValue("Mittelwert und Median");
+    expect(note).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: "Verwerfen" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
+  });
+
+  it("waits for a Lerneinheit the platform is still logging", async () => {
+    const keys = firstLog(() =>
+      HttpResponse.json(
+        {
+          success: false,
+          error: "idempotency_in_progress",
+          detail: "Diese Anfrage wird noch bearbeitet.",
+        },
+        { status: 409 },
+      ),
+    );
+    const { user } = await openChat();
+    await finishLerneinheit(user);
+    await user.click(screen.getByRole("button", { name: "Lerneinheit abschließen" }));
+    expect(await screen.findByRole("button", { name: "Lerneinheit starten" })).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it("lists the logged Lerneinheiten with their totals", async () => {

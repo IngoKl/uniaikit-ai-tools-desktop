@@ -31,6 +31,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isAlreadyRecorded } from "@/api/idempotency";
 import type {
   FlashcardAssistMode,
   FlashcardDeck,
@@ -48,7 +49,6 @@ import {
   ASSIST_MODES,
   cardDraft,
   type FlashcardSideName,
-  isRatingAlreadyRecorded,
   RATINGS,
   useAssistFlashcard,
   useFlashcardMediaUrl,
@@ -425,7 +425,7 @@ export function StudySession({ deckId }: { deckId?: string | undefined }) {
         {
           onSuccess: advance,
           onError: (error) => {
-            if (!isRatingAlreadyRecorded(error)) return;
+            if (!isAlreadyRecorded(error)) return;
             rate.reset();
             advance();
           },

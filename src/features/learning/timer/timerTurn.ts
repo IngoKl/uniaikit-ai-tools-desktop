@@ -63,6 +63,16 @@ export function sessionLogEntry(
   };
 }
 
+/**
+ * The `Idempotency-Key` a Lerneinheit is logged under. It is made from the
+ * start, so every press for the same Lerneinheit sends the same key, also
+ * after the app was reopened.
+ */
+export function sessionLogKey(entry: SessionLogEntry): string {
+  const start = Date.parse(entry.started_at).toString(16).padStart(12, "0");
+  return `00000000-0000-8000-8000-${start}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
