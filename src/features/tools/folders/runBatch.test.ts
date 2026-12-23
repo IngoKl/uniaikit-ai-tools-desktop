@@ -145,6 +145,18 @@ describe("runBatch", () => {
     ]);
   });
 
+  it("calls a file of a refused type not saved, not one that failed to load", async () => {
+    const target = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "file_type_refused", message: "" })
+      .mockImplementation(async (_output, fileName) => ({ token: fileName, fileName }));
+    const outcome = await runBatch([part("a.exe", "b.pdf")], deps({ folders: { target } }));
+    expect(outcome.written.map((file) => file.fileName)).toEqual(["neu b.pdf"]);
+    expect(outcome.problems).toEqual([
+      { name: "neu a.exe", reason: { kind: "write_failed", message: "Fehler" } },
+    ]);
+  });
+
   it("ends a step that never settles with a problem instead of waiting for ever", async () => {
     const never = new Promise<Uint8Array>(() => {});
     const outcome = await runBatch(

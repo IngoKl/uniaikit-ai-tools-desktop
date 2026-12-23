@@ -83,6 +83,7 @@ export function instanceErrorMessage(t: TFunction, error: unknown, platformName?
 export function saveErrorMessage(t: TFunction, error: unknown): string {
   if (isApiError(error)) return errorMessage(t, error);
   if (isBridgeError(error) && error.code === "file_write_failed") return t("save.writeFailed");
+  if (isBridgeError(error) && error.code === "file_type_refused") return t("save.typeRefused");
   return t("save.failed");
 }
 

@@ -213,7 +213,8 @@
     "saved": "Saved as {{name}}",
     "reveal": "Show in Folder",
     "failed": "The file could not be saved.",
-    "writeFailed": "The file could not be written. Check that you may save in this folder."
+    "writeFailed": "The file could not be written. Check that you may save in this folder.",
+    "typeRefused": "The app does not save programs, scripts or shortcuts. Opening one could run something on your PC."
   },
   "history": {
     "title": "History",

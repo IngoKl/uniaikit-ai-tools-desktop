@@ -41,7 +41,8 @@ folder do not leave the PC; the page says so next to the picker. The result
 files of a run are downloaded from the instance with the person's token and
 written, unchanged, into the output folder under the file name the server
 gave, reduced to a plain name; a name that exists gets a number and nothing
-is overwritten. The originals are only read. The last input and output
+is overwritten. A program, a script or a shortcut is never written; the page
+names it as not saved. The originals are only read. The last input and output
 folder per tool are kept as paths in the local store (`toolfolders.*`, not
 readable by the web view) and wiped with it on sign-out. Source:
 `src-tauri/src/tool_folders.rs`, `src/features/tools/folders/`.

@@ -347,8 +347,8 @@ pub async fn tool_folder_relation(
 }
 
 /// A place in the output folder for a result file, named as the server named
-/// it (made safe first). The bytes then go through `save_write`, which never
-/// overwrites.
+/// it (made safe first; a type that would run is refused). The bytes then go
+/// through `save_write`, which never overwrites.
 #[tauri::command]
 pub async fn tool_folder_target(
     folders: State<'_, ToolFolders>,
@@ -356,11 +356,7 @@ pub async fn tool_folder_target(
     token: String,
     file_name: String,
 ) -> AppResult<SaveTarget> {
-    let dir = folders.dir(&token)?;
-    let name = files::sanitize_file_name(&file_name, "Ergebnis");
-    let extension =
-        name.rsplit_once('.').map(|(_, extension)| extension.to_owned()).unwrap_or_default();
-    saves.remember(dir.join(name), extension)
+    saves.remember_result(&folders.dir(&token)?, &file_name)
 }
 
 /// Shows a picked folder in Explorer.

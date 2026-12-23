@@ -61,6 +61,15 @@ const MAX_PENDING: usize = 16;
 const MAX_NUMBER: u32 = 999;
 const MAX_STEM_CHARS: usize = 120;
 const MAX_EXTENSION_CHARS: usize = 10;
+/// File types that run something when a person opens them: programs,
+/// installers, scripts and the shortcuts and libraries that lead to one. The
+/// platform returns documents, pictures and the person's own files, and names
+/// them; it is never the one to bring a program onto this PC.
+const RUNNABLE_TYPES: &[&str] = &[
+    "appx", "bat", "chm", "cmd", "com", "cpl", "dll", "exe", "hta", "jar", "js", "jse", "lnk",
+    "msc", "msi", "msix", "msp", "pif", "ps1", "psm1", "reg", "scf", "scr", "tvlink", "url", "vbe",
+    "vbs", "website", "wsf", "wsh", "xll",
+];
 
 impl Saves {
     /// Remembers a chosen path and returns what the web view may know of it.
@@ -73,6 +82,18 @@ impl Saves {
         }
         pending.insert(token.clone(), path);
         Ok(SaveTarget { token, file_name, extension })
+    }
+
+    /// Remembers a place in `folder` for a result file, under the name the
+    /// server gave it, made safe ([`sanitize_file_name`]). No dialog shows the
+    /// person this name before the file is there, so one of
+    /// [`RUNNABLE_TYPES`] is refused, judged by the name the file would get.
+    pub fn remember_result(&self, folder: &Path, server_name: &str) -> AppResult<SaveTarget> {
+        let name = sanitize_file_name(server_name, "Ergebnis");
+        let extension =
+            name.rsplit_once('.').map(|(_, extension)| extension.to_owned()).unwrap_or_default();
+        refuse_runnable(&extension)?;
+        self.remember(folder.join(name), extension)
     }
 
     /// Writes the bytes to the target behind `token`; each token works once.
@@ -106,7 +127,15 @@ fn file_name_of(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Checks the formats the UI offers: 1 to 8 ASCII letters or digits each.
+fn refuse_runnable(extension: &str) -> AppResult<()> {
+    if RUNNABLE_TYPES.iter().any(|known| known.eq_ignore_ascii_case(extension)) {
+        return Err(AppError::FileTypeRefused);
+    }
+    Ok(())
+}
+
+/// Checks the formats the UI offers: 1 to 8 ASCII letters or digits each, and
+/// none of [`RUNNABLE_TYPES`] (the type of a result file is the server's word).
 pub fn validate_formats(formats: &[SaveFormat]) -> AppResult<()> {
     if formats.is_empty() {
         return Err(AppError::InvalidArgument("no save format".into()));
@@ -116,6 +145,7 @@ pub fn validate_formats(formats: &[SaveFormat]) -> AppResult<()> {
         if ext.is_empty() || ext.len() > 8 || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Err(AppError::InvalidArgument(format!("bad extension {ext:?}")));
         }
+        refuse_runnable(ext)?;
     }
     Ok(())
 }
@@ -293,6 +323,40 @@ mod tests {
         assert!(validate_formats(&formats(&["exe/.."])).is_err());
         assert!(validate_formats(&formats(&[""])).is_err());
         assert!(validate_formats(&formats(&["md;rm"])).is_err());
+    }
+
+    #[test]
+    fn no_result_is_saved_as_something_that_runs() {
+        let dir = TempDir::new();
+        let saves = Saves::default();
+        let refused = |result: AppResult<()>| matches!(result, Err(AppError::FileTypeRefused));
+        for name in [
+            "Meier 2021.pdf.exe",
+            "Rechnung\u{202E}fdp.exe",
+            "start.BAT",
+            "x.lnk",
+            "version.dll",
+            // The type that counts is the one of the cleaned name.
+            "Meier 2021.exe...",
+            "Meier 2021.exe.???",
+            "Meier 2021.e x e",
+            "../.ps1",
+        ] {
+            assert!(refused(saves.remember_result(&dir.0, name).map(drop)), "{name}");
+        }
+        assert!(refused(validate_formats(&formats(&["pdf", "Exe"]))));
+
+        for (name, saved) in [
+            ("Meier 2021 - Lernen.pdf", "Meier 2021 - Lernen.pdf"),
+            ("setup.exe.docx", "setup.exe.docx"),
+            ("exe", "exe"),
+            ("a/b/", "Ergebnis"),
+        ] {
+            let Ok(target) = saves.remember_result(&dir.0, name) else { panic!("refused {name}") };
+            assert_eq!(target.file_name, saved);
+            let written = saves.write(&target.token, b"x");
+            assert_eq!(written.ok().map(|file| file.file_name).as_deref(), Some(saved));
+        }
     }
 
     #[test]

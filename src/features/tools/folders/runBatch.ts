@@ -191,6 +191,7 @@ function isWriteError(error: unknown): boolean {
       : "";
   return [
     "file_write_failed",
+    "file_type_refused",
     "save_target_unknown",
     "tool_folder_unknown",
     "invalid_argument",

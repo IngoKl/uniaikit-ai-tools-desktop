@@ -131,7 +131,9 @@ export interface SavedFile {
 /**
  * Saving results as new files. The native core shows the dialog and writes;
  * the UI never names a path. Existing files are never replaced: the name
- * gets a number instead.
+ * gets a number instead. A type that would run something when opened (a
+ * program, a script, a shortcut) is refused with `file_type_refused`, here
+ * and for a tool folder's `target`.
  */
 export interface FilesBridge {
   /** Shows the save dialog; `null` when the person cancels. */

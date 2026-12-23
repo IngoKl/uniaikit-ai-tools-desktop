@@ -1,8 +1,11 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TFunction } from "i18next";
+import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { historyRuns } from "@/mocks/fixtures";
 import type { SaveFormat } from "@/platform/bridge";
+import { MOCK_PLATFORM_URL } from "@/platform/browser";
 import { createFakeToolFolders, type FakeToolFolder } from "@/platform/fakeToolFolders";
 import { mockServer, renderApp } from "@/test/renderApp";
 import { isFilesResult, saveFormats } from "./saveResult";
@@ -177,6 +180,40 @@ describe("a files result", () => {
     );
     expect(alert).toHaveTextContent("Die Datei konnte nicht geschrieben werden.");
     expect(within(result).queryByText(/in „sortiert“ gespeichert/)).not.toBeInTheDocument();
+    expect(saveFile).not.toHaveBeenCalled();
+  });
+
+  it("saves no program: it is named with the reason, the others are written", async () => {
+    const files = [
+      file("file-1", "Meier 2021.pdf.exe"),
+      file("file-2", "Schmidt 2022.pdf"),
+      file("file-3", "Weber 2023.LNK"),
+    ];
+    mockServer.use(
+      http.get(`${MOCK_PLATFORM_URL}/api/v1/runs/:runId/`, () =>
+        HttpResponse.json({
+          success: true,
+          run: { ...historyRuns()[0], result: { kind: "files", markdown: "3 Dateien.", files } },
+        }),
+      ),
+      http.get(`${MOCK_PLATFORM_URL}/:fileId`, () => HttpResponse.arrayBuffer(new ArrayBuffer(1))),
+    );
+    const toolFolders = createFakeToolFolders({ pick: () => sorted() });
+    const user = userEvent.setup();
+    const { saveFile } = await renderApp({ path: "/history/hist-3", toolFolders });
+    const reason = "Programme, Skripte und Verknüpfungen speichert die App nicht.";
+
+    await user.click(await screen.findByRole("button", { name: "Alle speichern …" }));
+
+    expect(await screen.findByText("1 Datei in „sortiert“ gespeichert.")).toBeVisible();
+    expect(toolFolders.written.map((written) => written.fileName)).toEqual(["Schmidt 2022.pdf"]);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Meier 2021.pdf.exe, Weber 2023.LNK");
+    expect(alert).toHaveTextContent(reason);
+
+    const row = screen.getByText("Meier 2021.pdf.exe").closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: /^Speichern/ }));
+    expect(await within(row).findByRole("alert")).toHaveTextContent(reason);
     expect(saveFile).not.toHaveBeenCalled();
   });
 });

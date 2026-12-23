@@ -241,6 +241,11 @@ the first.
   through the save path's `save_write`, which never overwrites: a name that
   exists gets „ (2)“. The bytes are the server's, unchanged. The originals
   are only read, never moved or deleted.
+- **No programs.** A result of a type that runs something when opened
+  (`files::RUNNABLE_TYPES`: programs, installers, scripts, shortcuts) is
+  refused with `file_type_refused`, here and in the save dialog's path: the
+  file is named as not saved, the others are written. The server chooses
+  the names, and no tool returns such a file.
 - **Folders must differ.** The same folder (resolved on disk) is refused; an
   output inside the input is allowed with a warning.
 - **Remembered per tool.** The last input and output folder are kept in the
@@ -267,9 +272,10 @@ is text as before.
 - **„Alle speichern …“** asks for a folder (the tool folders' output-folder
   picker, so the folder is remembered as the tool's output folder), then for
   each file makes a target (`tool_folder_target`) and writes it through
-  `files.write`: same safe names, same „ (2)“ numbering, no new core
-  command (`useSaveAllFiles`). A file that fails is named; the others are
-  still written. The button needs the tool's id (`RunResultView`'s `toolId`).
+  `files.write`: same safe names, same refused types, same „ (2)“
+  numbering, no new core command (`useSaveAllFiles`). A file that fails is
+  named; the others are still written. The button needs the tool's id
+  (`RunResultView`'s `toolId`).
 - **The report** stays shown and is saved with „Als Datei speichern“ as
   Markdown only: the files are not renderings of the text, so the per-type
   document formats are not offered.
@@ -896,7 +902,8 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   [Tool folders](#tool-folders) widen this to the files of one folder the
   person picked and to writing into one folder the person picked, still by
   token only; a result's file name from the server is reduced to a plain
-  name before it is joined onto that folder.
+  name before it is joined onto that folder, and a type that runs something
+  when opened is never saved.
 - Local folders: the core checks every `folder_execute` request itself
   (plain run and call ids, a known tool, the contract's argument shapes,
   every path inside the grant) before anything runs. No name is created with

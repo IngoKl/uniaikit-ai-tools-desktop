@@ -41,6 +41,8 @@ pub enum AppError {
     SaveTargetUnknown,
     #[error("the file could not be written: {0}")]
     FileWriteFailed(String),
+    #[error("a file of this type is not saved: opening it would run something")]
+    FileTypeRefused,
     #[error("the file could not be read: {0}")]
     FileReadFailed(String),
     #[error("the folder is unknown or no longer there")]
@@ -102,6 +104,7 @@ impl AppError {
             Self::NoInstance => "no_instance",
             Self::SaveTargetUnknown => "save_target_unknown",
             Self::FileWriteFailed(_) => "file_write_failed",
+            Self::FileTypeRefused => "file_type_refused",
             Self::FileReadFailed(_) => "file_read_failed",
             Self::ToolFolderUnknown => "tool_folder_unknown",
             Self::DocumentUnknown => "document_unknown",

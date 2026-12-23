@@ -28,7 +28,7 @@ import { createFakeFolders, type FakeFolder } from "./fakeFolders";
 import { createFakeMeetings } from "./fakeMeetings";
 import { createFakeScreenAgent, type FakeScreenAgent } from "./fakeScreenAgent";
 import { createFakeTimer } from "./fakeTimer";
-import { createFakeToolFolders, type FakeToolFolders } from "./fakeToolFolders";
+import { createFakeToolFolders, type FakeToolFolders, refuseRunnable } from "./fakeToolFolders";
 import { createFakeUpdates } from "./fakeUpdates";
 import { parseInstanceAddress } from "./instanceAddress";
 import type { MeetingsBridge } from "./meetings";
@@ -253,6 +253,7 @@ export function createBrowserBridge(options: BrowserBridgeOptions = {}): Platfor
       // No dialog in a browser: the suggested name in the first format.
       chooseSaveTarget: async (suggestedName, formats) => {
         if (formats.length === 0) throw bridgeError("invalid_argument", "no save format");
+        for (const offered of formats) refuseRunnable(offered.extension);
         const format = chooseSaveFormat(formats);
         if (format === null) return null;
         return {

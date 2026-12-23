@@ -5,8 +5,9 @@
 //! folder. The web view never names a path: a folder is picked in a dialog
 //! the core shows (`tool_folder_pick`) and from then on is an opaque token.
 //! Listing and reading are relative to the input folder and checked on every
-//! call; the output file's name comes from the server and passes
-//! [`files::sanitize_file_name`] before it is joined onto the output folder.
+//! call; the output file's name comes from the server and is made safe before
+//! it is joined onto the output folder ([`files::Saves::remember_result`],
+//! which also refuses a type that runs when opened).
 //! The write itself is the save path's ([`files::Saves`]): never overwrites,
 //! numbers an existing name. Originals are only read, never moved or deleted.
 //!

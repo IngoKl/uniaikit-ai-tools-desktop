@@ -213,7 +213,8 @@
     "saved": "Gespeichert als {{name}}",
     "reveal": "Im Ordner zeigen",
     "failed": "Die Datei konnte nicht gespeichert werden.",
-    "writeFailed": "Die Datei konnte nicht geschrieben werden. Prüfe, ob du in diesem Ordner speichern darfst."
+    "writeFailed": "Die Datei konnte nicht geschrieben werden. Prüfe, ob du in diesem Ordner speichern darfst.",
+    "typeRefused": "Programme, Skripte und Verknüpfungen speichert die App nicht. Beim Öffnen könnten sie etwas auf deinem PC ausführen."
   },
   "history": {
     "title": "Verlauf",

@@ -129,6 +129,15 @@ export function fakeSafeFileName(name: string, fallback = "Ergebnis"): string {
   return extension === "" ? stem : `${stem}.${extension}`;
 }
 
+/** The core's `files::RUNNABLE_TYPES`: what is never saved as a result. */
+const RUNNABLE =
+  /^(appx|bat|chm|cmd|com|cpl|dll|exe|hta|jar|jse?|lnk|ms[cip]|msix|pif|psm?1|reg|scf|scr|url|vb[es]|ws[fh]|xll)$/i;
+
+/** Refuses a result of such a type, as the core does. */
+export function refuseRunnable(extension: string): void {
+  if (RUNNABLE.test(extension)) throw bridgeError("file_type_refused");
+}
+
 /** `Bericht.pdf` → `Bericht (2).pdf`, the first name that is free. */
 function numbered(name: string, taken: Set<string>): string {
   if (!taken.has(name.toLowerCase())) return name;
@@ -234,7 +243,9 @@ export function createFakeToolFolders(options: FakeToolFoldersOptions = {}): Fak
     },
     target: async (output, fileName) => {
       const folder = spec(output);
-      const name = numbered(fakeSafeFileName(fileName), namesIn(folder));
+      const safeName = fakeSafeFileName(fileName);
+      refuseRunnable(extensionOf(safeName).slice(1));
+      const name = numbered(safeName, namesIn(folder));
       // Claimed now, as the core's create-new write would at the write.
       namesIn(folder).add(name.toLowerCase());
       const token = crypto.randomUUID();
