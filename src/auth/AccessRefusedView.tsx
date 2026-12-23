@@ -10,9 +10,9 @@ import { useTranslation } from "react-i18next";
 import type { ApiError } from "@/api/errors";
 import { useServices } from "@/app/services";
 import { useOpenExternal } from "@/components/OpenLink";
+import { useGuardedSignOut } from "@/features/editor/UnsavedGuard";
 import { errorMessage } from "@/lib/errorMessage";
 import { AuthPage } from "./AuthPage";
-import { useSignOut } from "./session";
 
 const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
@@ -41,7 +41,7 @@ export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry
   const { t } = useTranslation();
   const { appInfo } = useServices();
   const openLink = useOpenExternal();
-  const signOut = useSignOut();
+  const { signOut, isPending: signingOut } = useGuardedSignOut();
   const outdated = error.isClientOutdated;
   const downloadUrl = outdated ? downloadUrlOf(error) : null;
   const minVersion = error.extra.min_client_version;
@@ -69,11 +69,7 @@ export function AccessRefusedView({ error, onRetry }: { error: ApiError; onRetry
             {t("errors.retry")}
           </Button>
         )}
-        <Button
-          icon={<SignOutRegular />}
-          disabled={signOut.isPending}
-          onClick={() => signOut.mutate()}
-        >
+        <Button icon={<SignOutRegular />} disabled={signingOut} onClick={() => void signOut()}>
           {t("auth.refused.otherAccount")}
         </Button>
       </div>

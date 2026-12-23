@@ -30,7 +30,6 @@ import {
   SaveRegular,
   SparkleRegular,
 } from "@fluentui/react-icons";
-import type { TFunction } from "i18next";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useClientConfig } from "@/auth/session";
@@ -38,16 +37,10 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MarkdownView } from "@/components/MarkdownView";
 import { documentErrorMessage } from "@/lib/errorMessage";
 import { AiPanel } from "./AiPanel";
+import { documentTitle, sourceLine } from "./documentLabels";
 import { useWritingHelp } from "./editorApi";
 import { FolderDialog, type FolderDialogMode } from "./FolderDialog";
-import {
-  type EditorDocument,
-  isDirty,
-  isReadOnly,
-  SAVE_FORMATS,
-  SCRATCH_ID,
-  useEditorSession,
-} from "./session";
+import { type EditorDocument, isDirty, isReadOnly, SCRATCH_ID, useEditorSession } from "./session";
 import type { Selection } from "./writingHelp";
 
 const NARROW = "@media (max-width: 900px)";
@@ -126,17 +119,6 @@ function allowsHelp(doc: EditorDocument): boolean {
   return !isReadOnly(doc) && (doc.source.kind !== "platform" || doc.source.writingHelp);
 }
 
-function sourceLine(t: TFunction, doc: EditorDocument): string {
-  switch (doc.source.kind) {
-    case "scratch":
-      return t("editor.source.scratch");
-    case "local":
-      return t("editor.source.local");
-    case "platform":
-      return t("editor.source.platform", { folder: doc.source.folderName, path: doc.source.path });
-  }
-}
-
 export function EditorView() {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
@@ -160,10 +142,6 @@ export function EditorView() {
   const help = writingHelp.data ?? null;
   const helpAllowed = help !== null && allowsHelp(doc);
   const showPanel = panelOpen && helpAllowed && !preview;
-  const formats = SAVE_FORMATS({
-    markdown: t("editor.formats.markdown"),
-    text: t("editor.formats.text"),
-  });
 
   // A tab switch shows that document's caret, not the last one's.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on a new document only
@@ -198,8 +176,7 @@ export function EditorView() {
   };
 
   const openLocal = () => attempt(() => session.openLocal(t("editor.formats.textAndMarkdown")));
-  const saveAsLocal = () =>
-    attempt(() => session.saveAsLocal(doc.id, formats, t("editor.defaultName")));
+  const saveAsLocal = () => attempt(() => session.saveAsLocal(doc.id));
   const canSave = doc.source.kind !== "scratch" && !readOnly && doc.status !== "saving";
 
   // The AI button and Ctrl+Alt+K alike: over the preview the panel opens
@@ -235,8 +212,6 @@ export function EditorView() {
   const words = countWords(doc.text);
   const selected = Math.abs(selection.to - selection.from);
   const number = (count: number) => count.toLocaleString(i18n.language);
-  const title = (item: EditorDocument) =>
-    item.id === SCRATCH_ID ? t("editor.scratch") : item.title;
   const statusText =
     doc.source.kind === "scratch"
       ? null
@@ -263,7 +238,7 @@ export function EditorView() {
       >
         {session.docs.map((item) => (
           <Tab key={item.id} value={item.id}>
-            {isDirty(item) ? `${title(item)} •` : title(item)}
+            {isDirty(item) ? `${documentTitle(t, item)} •` : documentTitle(t, item)}
           </Tab>
         ))}
       </TabList>
@@ -370,7 +345,7 @@ export function EditorView() {
           <textarea
             ref={textareaRef}
             className={mergeClasses(styles.text, showPanel && styles.textWithPanel)}
-            aria-label={t("editor.textLabel", { title: title(doc) })}
+            aria-label={t("editor.textLabel", { title: documentTitle(t, doc) })}
             placeholder={doc.id === SCRATCH_ID ? t("editor.scratchPlaceholder") : undefined}
             value={doc.text}
             readOnly={readOnly}
@@ -425,7 +400,7 @@ export function EditorView() {
       <ConfirmDialog
         open={closing !== null}
         title={t("editor.closeConfirm.title")}
-        text={t("editor.closeConfirm.text", { title: closing ? title(closing) : "" })}
+        text={t("editor.closeConfirm.text", { title: closing ? documentTitle(t, closing) : "" })}
         confirmLabel={t("editor.closeConfirm.confirm")}
         onConfirm={() => {
           if (closing) session.close(closing.id);

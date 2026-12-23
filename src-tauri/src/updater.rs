@@ -5,8 +5,10 @@
 //! signature against the public key there and runs the NSIS installer
 //! (passive: a progress bar, no questions), which restarts the app. All of
 //! it runs in the core: the web view gets no `updater:*` permission, only
-//! [`update_check`](crate::commands::update_check) and
-//! [`update_install`](crate::commands::update_install).
+//! [`update_check`](crate::commands::update_check),
+//! [`update_download`](crate::commands::update_download) and
+//! [`update_install`](crate::commands::update_install). Two steps, because
+//! the installer ends the app: between them the person saves what is open.
 //!
 //! A build locked to one instance (`UNIAIKIT_PLATFORM_URL`) never updates
 //! from the public releases: their installer is not locked and would drop
@@ -25,7 +27,7 @@
 //! build without it (a developer build) only takes higher versions.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -140,8 +142,10 @@ pub struct Updates {
     /// The last release (version and publication) a toast announced, so
     /// each gets one toast.
     announced: Mutex<Option<(String, Option<i64>)>>,
-    /// Set while an update downloads or installs; a second install is refused.
-    installing: AtomicBool,
+    /// Set while an update downloads; a second download is refused.
+    downloading: AtomicBool,
+    /// The verified installer, from [`download`] until [`install`] runs it.
+    ready: Mutex<Option<(Update, Vec<u8>)>>,
 }
 
 impl Updates {
@@ -154,6 +158,10 @@ impl Updates {
         }
         *announced = Some(release);
         true
+    }
+
+    fn ready(&self) -> MutexGuard<'_, Option<(Update, Vec<u8>)>> {
+        self.ready.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -177,24 +185,22 @@ pub async fn check(app: &AppHandle) -> AppResult<Option<UpdateInfo>> {
     Ok(update.as_ref().map(UpdateInfo::from))
 }
 
-/// Downloads, verifies and installs the newest version. On Windows the
-/// installer takes over and this process ends; it returns only on failure
-/// (or on other systems, where the app restarts itself).
-pub async fn install(app: &AppHandle) -> AppResult<()> {
+/// Downloads the newest version and verifies it. The installer then waits
+/// for [`install`]; a release that waits already is not downloaded again.
+pub async fn download(app: &AppHandle) -> AppResult<()> {
     if !enabled() {
         return Err(AppError::UpdatesDisabled);
     }
     let updates = app.state::<Updates>();
-    if updates.installing.swap(true, Ordering::SeqCst) {
+    if updates.downloading.swap(true, Ordering::SeqCst) {
         return Err(AppError::UpdateInProgress);
     }
-    let result = download_and_install(app).await;
-    updates.installing.store(false, Ordering::SeqCst);
-    result?;
-    app.restart()
+    let result = download_newest(app, &updates).await;
+    updates.downloading.store(false, Ordering::SeqCst);
+    result
 }
 
-async fn download_and_install(app: &AppHandle) -> AppResult<()> {
+async fn download_newest(app: &AppHandle, state: &Updates) -> AppResult<()> {
     let handle = app.clone();
     let updater = updater_builder(app)
         // The updater ends the process with `exit(0)`, past `RunEvent::Exit`:
@@ -210,8 +216,12 @@ async fn download_and_install(app: &AppHandle) -> AppResult<()> {
     let Some(mut update) = updater.check().await.map_err(failed)? else {
         return Err(AppError::NoUpdate);
     };
+    let found = UpdateInfo::from(&update);
+    if state.ready().as_ref().is_some_and(|(waiting, _)| UpdateInfo::from(waiting) == found) {
+        return Ok(());
+    }
     update.timeout = Some(DOWNLOAD_TIMEOUT);
-    log::info!("installing update {} over {}", update.version, update.current_version);
+    log::info!("downloading update {} over {}", update.version, update.current_version);
     let progress = app.clone();
     let mut meter = ProgressMeter::default();
     // `download` checks the signature; a mismatch fails here, before anything runs.
@@ -226,8 +236,20 @@ async fn download_and_install(app: &AppHandle) -> AppResult<()> {
         )
         .await
         .map_err(failed)?;
+    *state.ready() = Some((update, bytes));
+    Ok(())
+}
+
+/// Runs the installer [`download`] left. On Windows it takes over and this
+/// process ends; it returns only on failure (or on other systems, where the
+/// app restarts itself).
+pub fn install(app: &AppHandle) -> AppResult<()> {
+    let ready = app.state::<Updates>().ready().take();
+    let Some((update, bytes)) = ready else { return Err(AppError::NoUpdate) };
+    log::info!("installing update {} over {}", update.version, update.current_version);
     // Only fails when the installer cannot start (an antivirus, a full disk).
-    update.install(bytes).map_err(|error| AppError::UpdateInstallFailed(error.to_string()))
+    update.install(bytes).map_err(|error| AppError::UpdateInstallFailed(error.to_string()))?;
+    app.restart()
 }
 
 /// Counts the download and says when a progress event is worth sending:

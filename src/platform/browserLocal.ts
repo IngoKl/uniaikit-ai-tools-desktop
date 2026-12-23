@@ -78,13 +78,17 @@ export function wipeBrowserStore(storage: Storage): void {
 export interface BrowserAppEvents extends AppEventsBridge {
   emitUnreadCount(count: number | null): void;
   emitNavigate(route: string): void;
+  /** „Beenden“ in the tray: like the core, asks only while something is unsaved. */
+  emitQuit(): void;
 }
 
 export function createBrowserAppEvents(): BrowserAppEvents {
   let unread: number | null = null;
   const unreadListeners = new Set<(count: number | null) => void>();
   const navigateListeners = new Set<(route: string) => void>();
-  return {
+  let unsaved = false;
+  const quitListeners = new Set<() => void>();
+  const events: BrowserAppEvents = {
     unreadCount: async () => unread,
     onUnreadCount: (listener) => {
       unreadListeners.add(listener);
@@ -107,5 +111,19 @@ export function createBrowserAppEvents(): BrowserAppEvents {
       if (!isAppRoute(route)) return;
       for (const listener of navigateListeners) listener(route);
     },
+    setUnsaved: async (now) => {
+      unsaved = now;
+    },
+    onQuitRequested: (listener) => {
+      quitListeners.add(listener);
+      return () => quitListeners.delete(listener);
+    },
+    // Nothing to end in a browser.
+    quit: async () => {},
+    emitQuit: () => {
+      if (!unsaved) void events.quit();
+      else for (const listener of quitListeners) listener();
+    },
   };
+  return events;
 }

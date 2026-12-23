@@ -24,10 +24,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNotificationsSetting } from "@/app/appEvents";
 import { useServices } from "@/app/services";
-import { useClientConfig, useMe, useSignOut } from "@/auth/session";
+import { useClientConfig, useMe } from "@/auth/session";
 import { PageHeader } from "@/components/PageHeader";
 import { Surface } from "@/components/Surface";
 import { DesktopAgentSettings } from "@/features/desktopAgent/DesktopAgentSettings";
+import { useGuardedSignOut } from "@/features/editor/UnsavedGuard";
 import { InboxNotificationSettings } from "@/features/inbox/InboxNotificationSettings";
 import { InstanceSwitchDialog } from "@/features/instance/InstanceSwitchDialog";
 import { NibSettingsLink } from "@/features/nib/NibSettingsLink";
@@ -65,7 +66,7 @@ export function SettingsView() {
     networkMode: "always",
   });
   const me = useMe();
-  const signOut = useSignOut();
+  const { signOut } = useGuardedSignOut();
   const config = useClientConfig();
   const [switching, setSwitching] = useState(false);
   const notifications = useNotificationsSetting();
@@ -84,11 +85,7 @@ export function SettingsView() {
             {t("settings.device", { name: me.data.device.name })}
           </Caption1>
         )}
-        <Button
-          className={styles.action}
-          icon={<SignOutRegular />}
-          onClick={() => signOut.mutate()}
-        >
+        <Button className={styles.action} icon={<SignOutRegular />} onClick={() => void signOut()}>
           {t("auth.signOut")}
         </Button>
       </Surface>

@@ -42,11 +42,11 @@ import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import type { FeatureSwitch } from "@/api/types";
-import { useClientConfig, useMe, useSignOut } from "@/auth/session";
+import { useClientConfig, useMe } from "@/auth/session";
 import { useSurfaceStyles } from "@/components/Surface";
 import { useKiChatAvailable } from "@/features/chats/chats";
 import { useDictationActivation } from "@/features/dictation/useDictation";
-import { EditorSessionProvider } from "@/features/editor/session";
+import { useGuardedSignOut } from "@/features/editor/UnsavedGuard";
 import { useLearningName } from "@/features/learning/learning";
 import { MeetingSessionProvider } from "@/features/meetings/session";
 import { TelemetryConsentDialog } from "@/features/telemetry/TelemetryConsentDialog";
@@ -196,7 +196,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const me = useMe();
-  const signOut = useSignOut();
+  const { signOut } = useGuardedSignOut();
   const config = useClientConfig();
   const selected = currentKey(pathname);
   const unread = useUnreadCount();
@@ -283,7 +283,7 @@ export function AppShell() {
             </MenuTrigger>
             <MenuPopover>
               <MenuList>
-                <MenuItem icon={<SignOutRegular />} onClick={() => signOut.mutate()}>
+                <MenuItem icon={<SignOutRegular />} onClick={() => void signOut()}>
                   {t("auth.signOut")}
                 </MenuItem>
               </MenuList>
@@ -334,18 +334,16 @@ export function AppShell() {
       </nav>
 
       <main className={mergeClasses(surface.surface, styles.main)}>
-        {/* Open documents, transcript drafts and analysis runs outlive a switch of view. */}
-        <EditorSessionProvider>
-          <MeetingSessionProvider>
-            {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
-            <div
-              key={pathname.split("/")[1] ?? ""}
-              className={mergeClasses(styles.view, motionStyles.enter)}
-            >
-              <Outlet />
-            </div>
-          </MeetingSessionProvider>
-        </EditorSessionProvider>
+        {/* Transcript drafts and analysis runs outlive a switch of view. */}
+        <MeetingSessionProvider>
+          {/* Keyed by the top-level route: a new view arrives, a move inside one does not. */}
+          <div
+            key={pathname.split("/")[1] ?? ""}
+            className={mergeClasses(styles.view, motionStyles.enter)}
+          >
+            <Outlet />
+          </div>
+        </MeetingSessionProvider>
       </main>
     </div>
   );

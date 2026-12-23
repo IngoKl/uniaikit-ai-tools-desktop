@@ -1385,6 +1385,16 @@
       "text": "„{{title}}“ hat Änderungen, die noch nicht gespeichert sind. Ohne Speichern schließen?",
       "confirm": "Ohne Speichern schließen"
     },
+    "unsaved": {
+      "title": {
+        "signOut": "Vor dem Abmelden speichern?",
+        "switchInstance": "Vor dem Wechsel speichern?",
+        "update": "Vor dem Update speichern?",
+        "quit": "Vor dem Beenden speichern?"
+      },
+      "text": "Im Texteditor ist noch nicht alles gespeichert. Was du nicht speicherst, geht verloren.",
+      "discard": "Nicht speichern"
+    },
     "errors": {
       "notText": "Diese Datei ist keine Textdatei. Der Editor öffnet Markdown- und Textdateien in UTF-8.",
       "tooLarge": "Die Datei ist zu groß für den Editor.",
@@ -1671,7 +1681,7 @@
     "install": "Jetzt aktualisieren",
     "installing": "Update wird geladen …",
     "progress": "{{percent}} % geladen",
-    "restartHint": "Die App schließt sich zum Installieren und startet danach neu. Laufende Aufnahmen werden vorher gespeichert; ein laufendes Diktat und Aufgaben, die gerade in deinen Ordnern arbeiten, brechen ab.",
+    "restartHint": "Die App schließt sich zum Installieren und startet danach neu. Nach ungespeicherten Texten fragt sie vorher, laufende Aufnahmen speichert sie. Ein laufendes Diktat und Aufgaben, die gerade in deinen Ordnern arbeiten, brechen ab.",
     "installFailed": "Das Installationsprogramm konnte nicht starten, etwa weil ein Virenschutz es blockiert hat. Versuche es noch einmal.",
     "inProgress": "Das Update wird bereits installiert.",
     "disabled": "Diese Version wird von deiner Einrichtung verteilt und aktualisiert sich nicht selbst.",

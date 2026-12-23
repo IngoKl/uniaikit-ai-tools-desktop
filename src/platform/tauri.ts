@@ -46,7 +46,10 @@ import { createTauriMeetings } from "./tauriMeetings";
  */
 export const COMMANDS = {
   appInfo: "app_info",
+  appSetUnsaved: "app_set_unsaved",
+  appQuit: "app_quit",
   updateCheck: "update_check",
+  updateDownload: "update_download",
   updateInstall: "update_install",
   instanceProbe: "instance_probe",
   instanceSelect: "instance_select",
@@ -130,6 +133,8 @@ export const EVENTS = {
   inboxUnread: "inbox://unread",
   /** `NAVIGATE_EVENT` in `src-tauri/src/notify.rs`. */
   navigate: "app://navigate",
+  /** `REQUESTED_EVENT` in `src-tauri/src/quit.rs`. */
+  quitRequested: "app://quit-requested",
   /** `AVAILABLE_EVENT` / `PROGRESS_EVENT` in `src-tauri/src/updater.rs`. */
   updateAvailable: "update://available",
   updateProgress: "update://progress",
@@ -335,10 +340,14 @@ export function createTauriBridge(): PlatformBridge {
       setUnreadCount: (count) => invoke<void>(COMMANDS.inboxSetUnread, { count }),
       onNavigate: (listener) =>
         subscribe<{ route: string }>(EVENTS.navigate, (p) => listener(p.route)),
+      setUnsaved: (unsaved) => invoke<void>(COMMANDS.appSetUnsaved, { unsaved }),
+      onQuitRequested: (listener) => subscribe<null>(EVENTS.quitRequested, () => listener()),
+      quit: () => invoke<void>(COMMANDS.appQuit),
     },
     // The core checks the signature and runs the installer; no `updater:*` permission here.
     updates: {
       check: () => invoke<UpdateInfo | null>(COMMANDS.updateCheck),
+      download: () => invoke<void>(COMMANDS.updateDownload),
       install: () => invoke<void>(COMMANDS.updateInstall),
       onProgress: (listener) => subscribe<UpdateProgress>(EVENTS.updateProgress, listener),
       onAvailable: (listener) =>

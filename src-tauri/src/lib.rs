@@ -29,6 +29,7 @@ mod nib_timer;
 mod notify;
 mod poller;
 mod quick_bar;
+mod quit;
 mod reminders;
 mod retention;
 mod screen_agent;
@@ -189,6 +190,8 @@ pub fn run() {
             app.manage(screen_agent::ink::Ink::default());
             app.manage(updater::Updates::default());
             app.manage(documents::Documents::default());
+            // „Beenden“ in the tray asks first while the editor holds unsaved text.
+            app.manage(quit::Quit::default());
             // Dictation (docs/architecture.md#dictation): models are shared by every instance on this PC.
             let vad = path
                 .resolve("resources/silero_vad.onnx", tauri::path::BaseDirectory::Resource)
@@ -221,7 +224,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::app_set_unsaved,
+            commands::app_quit,
             commands::update_check,
+            commands::update_download,
             commands::update_install,
             commands::instance_probe,
             commands::instance_select,

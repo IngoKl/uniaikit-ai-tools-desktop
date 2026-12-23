@@ -174,6 +174,7 @@ Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
 | `store.rs`                                   | [Local data](#local-data)                                                                      |
 | `poller.rs`, `activity.rs`                   | Background polling: feature switches, unread count, balance, running jobs                      |
 | `tray.rs`, `notify.rs`                       | Tray icon and menu (in the account's language); Windows toasts                                 |
+| `quit.rs`                                    | „Beenden“ in the tray: asks first while the [text editor](#text-editor) holds unsaved text     |
 | `quick_bar.rs`                               | The quick bar's shortcut, window and clipboard offer                                           |
 | `timer.rs`, `learning.rs`, `mini_timer.rs`   | The Lernbegleitung's timer and planned sessions                                                |
 | `nib_pet.rs`, `nib_timer.rs`, `reminders.rs` | [Nib on the desktop](#nib-on-the-desktop): window, speech bubble, timer, reminders             |
@@ -351,6 +352,19 @@ only while it is unchanged on disk (`file_changed` otherwise), and only text
 (md, txt; at most 5 MiB). A file is open once: opened again it shows its tab
 with the changes made there, and „Speichern unter“ onto the file of another
 tab is refused (`already_open`).
+
+The open documents live in memory (`features/editor/session.tsx`), above the
+sign-in: they outlive another view, the closed window and an expired sign-in.
+They belong to one account, so signing out forgets them, and so does another
+account that signs in. **What would end them asks first**
+(`UnsavedGuard.tsx`): before signing out, another instance, an update and
+„Beenden“ in the tray, one dialog names what is unsaved, the Notizblock
+included, and offers to save it, to leave it or to stay. Loading the web view
+anew (F5) asks with the browser's words. A shutdown of Windows is the
+exception: Tauri does not pass its notice on, so the app ends unasked.
+
+The core knows only whether something is unsaved (`quit.rs`). A web view that
+does not answer cannot hold the app: „Beenden“ once more ends it.
 
 ### Meeting Recorder
 
@@ -827,9 +841,9 @@ Updates). The rules, and why:
 - **The core does it all.** It reads `latest.json`
   (`plugins.updater.endpoints`), checks the installer's minisign signature
   against `plugins.updater.pubkey` and runs the NSIS installer in passive
-  mode, which restarts the app. The web view only calls `update_check` and
-  `update_install` and gets no `updater:*` permission, as with every
-  other plugin.
+  mode, which restarts the app. The web view only calls `update_check`,
+  `update_download` and `update_install` and gets no `updater:*`
+  permission, as with every other plugin.
 - **Signed or refused.** Only an installer signed with the release key
   installs; the key lives outside the repository (docs/releasing.md).
   Losing it means installed apps can no longer be updated.
@@ -849,9 +863,12 @@ Updates). The rules, and why:
   `scripts/release.mjs` bakes the instant it writes as `pub_date` into the
   build (`UNIAIKIT_RELEASE_DATE`), so a build never takes its own release
   for newer. A build without it (development) only takes higher versions.
-- **A clean exit.** On Windows the updater ends the process with
-  `exit(0)`, past `RunEvent::Exit`; `on_before_exit` closes a running
-  meeting recording first, as „Beenden“ does.
+- **A clean exit.** The installer ends the app, so it runs only after the
+  download and the question about [unsaved text](#text-editor), which
+  covers what was typed in the meantime; until then the verified installer
+  waits in memory. On Windows the updater ends the process with `exit(0)`,
+  past `RunEvent::Exit`; `on_before_exit` closes a running meeting
+  recording first, as „Beenden“ does.
 - The release notes are plain text in the app, never Markdown.
 
 ### Usage Reports

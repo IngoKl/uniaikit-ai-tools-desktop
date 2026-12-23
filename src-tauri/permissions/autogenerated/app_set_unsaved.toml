@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-set-unsaved"
+description = "Enables the app_set_unsaved command without any pre-configured scope."
+commands.allow = ["app_set_unsaved"]
+
+[[permission]]
+identifier = "deny-app-set-unsaved"
+description = "Denies the app_set_unsaved command without any pre-configured scope."
+commands.deny = ["app_set_unsaved"]

@@ -38,6 +38,7 @@ use crate::meetings::{
     SaveAnalysis, StartMeeting, TranscribeMeeting,
 };
 use crate::poller::{self, Poller};
+use crate::quit::Quit;
 use crate::screen_agent::ink::{self, AppInk, Ink, InkSet, Messages};
 use crate::screen_agent::pill::{self, AgentPill, PillState, PILL_WINDOW};
 use crate::screen_agent::{self, voice, ScreenAgent, ScreenRequest};
@@ -96,17 +97,36 @@ pub fn app_info(app: AppHandle, session: State<'_, Session>) -> AppInfo {
     }
 }
 
+/// The view's word on whether something is unsaved, so „Beenden“ in the tray
+/// asks first (`quit.rs`).
+#[tauri::command]
+pub fn app_set_unsaved(quit: State<'_, Quit>, unsaved: bool) {
+    quit.report(unsaved);
+}
+
+/// Ends the app: the person decided what happens to the unsaved text.
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
 /// Asks the release endpoint for a newer version; `None` when up to date.
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> AppResult<Option<UpdateInfo>> {
     updater::check(&app).await
 }
 
-/// Downloads, verifies and installs the newest version; the installer
-/// restarts the app, so this returns only on failure.
+/// Downloads the newest version and verifies it, ready for `update_install`.
+#[tauri::command]
+pub async fn update_download(app: AppHandle) -> AppResult<()> {
+    updater::download(&app).await
+}
+
+/// Runs the downloaded installer; it restarts the app, so this returns only
+/// on failure.
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> AppResult<()> {
-    updater::install(&app).await
+    updater::install(&app)
 }
 
 /// Checks an address before the person connects to it.

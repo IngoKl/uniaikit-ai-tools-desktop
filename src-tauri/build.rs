@@ -22,7 +22,10 @@ use sha2::{Digest, Sha256};
 /// window's own capability names what it needs.
 const COMMANDS: &[&str] = &[
     "app_info",
+    "app_set_unsaved",
+    "app_quit",
     "update_check",
+    "update_download",
     "update_install",
     "instance_probe",
     "instance_select",

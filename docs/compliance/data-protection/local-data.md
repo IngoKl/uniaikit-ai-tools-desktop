@@ -51,6 +51,12 @@ clipboard's previous text during a paste. Nib's desktop window also reads how
 long the cursor has been still, in memory, to animate Nib; it is not sent or
 kept. None of it is written to disk or to a log.
 
+The text editor's open documents live in memory only, until the person saves
+them as files. Signing out and ending the app forget them. When the platform
+ends the sign-in, they stay for the account they belong to, so nothing typed
+is lost; another account that signs in never sees them
+(`src/features/editor/session.tsx`).
+
 ## Logs
 
 The core uses the `log` crate for operator-facing diagnostics, but no logging

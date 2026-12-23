@@ -261,7 +261,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             OPEN_ITEM => show_main_window(app),
-            QUIT_ITEM => app.exit(0),
+            QUIT_ITEM => crate::quit::request(app),
             RECORDING_ITEM => crate::meetings::stop_from_tray(app),
             INBOX_ITEM => crate::notify::open(app, Some(crate::poller::INBOX_ROUTE)),
             RUNNING_ITEM => crate::notify::open(app, Some(HISTORY_ROUTE)),

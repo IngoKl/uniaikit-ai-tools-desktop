@@ -7,6 +7,8 @@ import { I18nextProvider } from "react-i18next";
 import { AuthGate } from "@/auth/AuthGate";
 import { useClientConfig } from "@/auth/session";
 import { LinkToaster } from "@/components/OpenLink";
+import { EditorSessionProvider } from "@/features/editor/session";
+import { UnsavedGuard } from "@/features/editor/UnsavedGuard";
 import { InstanceView } from "@/features/instance/InstanceView";
 import type { PlatformBridge } from "@/platform";
 import { useAtmosphereStyles } from "./atmosphere";
@@ -29,11 +31,15 @@ export function App({ services, queryClient, router }: AppProps) {
       <QueryClientProvider client={queryClient}>
         <ServicesProvider services={services}>
           <ThemeRoot>
-            <AuthGate>
-              <DraftsProvider store={services.bridge.store}>
-                <RouterProvider router={router} />
-              </DraftsProvider>
-            </AuthGate>
+            <EditorSessionProvider>
+              <UnsavedGuard>
+                <AuthGate>
+                  <DraftsProvider store={services.bridge.store}>
+                    <RouterProvider router={router} />
+                  </DraftsProvider>
+                </AuthGate>
+              </UnsavedGuard>
+            </EditorSessionProvider>
           </ThemeRoot>
         </ServicesProvider>
       </QueryClientProvider>

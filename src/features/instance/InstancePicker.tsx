@@ -92,7 +92,8 @@ export function InstancePicker({ instance, current = null, onCancel }: InstanceP
     setPhase("connecting");
     setError(null);
     try {
-      // Restarts the app on success; resolves only for the current instance.
+      // Restarts the app on success; resolves when it stays with the
+      // current instance.
       await instance.select(candidate.url);
       onCancel?.();
       setPhase("found");

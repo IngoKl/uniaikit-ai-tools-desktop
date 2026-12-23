@@ -2,7 +2,9 @@
  * Einstellungen → Updates (docs/architecture.md#updates): whether a newer
  * version is out, its notes, and „Jetzt aktualisieren“. The core reads the
  * release, checks the installer's signature and runs it; the installer
- * restarts the app. A locked build does not update itself and says so.
+ * restarts the app. Unsaved documents are asked about right before that, not
+ * before the download, during which the person may go on writing. A locked
+ * build does not update itself and says so.
  */
 import {
   Body1,
@@ -22,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { Surface } from "@/components/Surface";
+import { useMayLeave } from "@/features/editor/UnsavedGuard";
 import { updateErrorMessage } from "@/lib/errorMessage";
 import type { UpdateProgress } from "@/platform/bridge";
 
@@ -42,6 +45,7 @@ export function UpdateSettings() {
   const { t } = useTranslation();
   const { appInfo, bridge } = useServices();
   const queryClient = useQueryClient();
+  const mayLeave = useMayLeave();
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const enabled = appInfo.updatesEnabled;
 
@@ -52,9 +56,10 @@ export function UpdateSettings() {
     staleTime: 5 * 60 * 1000,
   });
   const install = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       setProgress(null);
-      return bridge.updates.install();
+      await bridge.updates.download();
+      if (await mayLeave("update")) await bridge.updates.install();
     },
     // What was found may be gone or changed: ask again, so the view does not
     // offer an update next to an error that says there is none.

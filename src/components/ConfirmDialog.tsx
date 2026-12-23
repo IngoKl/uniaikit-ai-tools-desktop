@@ -1,12 +1,8 @@
 /**
- * Asks once more before something that cannot be taken back.
- *
- * The dialog opens from state, not from a `DialogTrigger`, so Fluent does not
- * restore focus by itself. This component remembers what had focus when it
- * opened and puts focus back there when it closes (Abbrechen, Esc or the
- * confirm button). When that element is gone (the confirmed action removed
- * it), focus goes to `returnFocusTo`, if given. Destructive confirms start on
- * Abbrechen, so Enter alone never deletes anything.
+ * Asks once more before something that cannot be taken back. Closed
+ * (Abbrechen, Esc or the confirm button), it puts focus back where it was
+ * (`useReturnFocus`). Destructive confirms start on Abbrechen, so Enter alone
+ * never deletes anything.
  */
 import {
   Button,
@@ -17,8 +13,9 @@ import {
   DialogSurface,
   DialogTitle,
 } from "@fluentui/react-components";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { useReturnFocus } from "./useReturnFocus";
 
 export type ConfirmDialogProps = {
   open: boolean;
@@ -39,10 +36,6 @@ export type ConfirmDialogProps = {
   cancelLabel?: string;
 };
 
-function focusable(el: Element | null): el is HTMLElement {
-  return el instanceof HTMLElement && el.isConnected && el !== document.body;
-}
-
 export function ConfirmDialog({
   open,
   title,
@@ -57,41 +50,12 @@ export function ConfirmDialog({
   const { t } = useTranslation();
   const textId = useId();
   const cancelId = useId();
-  const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpen = useRef(false);
-  const returnFocusToRef = useRef(returnFocusTo);
-  returnFocusToRef.current = returnFocusTo;
-
-  // Remember the opener while the dialog is still closed: by the time an
-  // effect runs for `open`, Fluent may already have moved focus inside.
-  if (open && !wasOpen.current && typeof document !== "undefined") {
-    const active = document.activeElement;
-    openerRef.current = focusable(active) ? active : null;
-  }
+  useReturnFocus(open, returnFocusTo);
 
   useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      if (destructive) {
-        // Runs after Fluent's own "focus the first element" effect (this
-        // component is the Dialog's parent), so Abbrechen wins.
-        document.getElementById(cancelId)?.focus();
-      }
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    const opener = openerRef.current;
-    openerRef.current = null;
-    // After Fluent has taken the surface down; only when focus was lost, so
-    // a confirmed action that moved focus on purpose keeps it there. Not
-    // cleared on unmount: the confirmed action may remove this very dialog.
-    window.setTimeout(() => {
-      const active = document.activeElement;
-      if (focusable(active) && !active.closest("[role='alertdialog'],[role='dialog']")) return;
-      if (focusable(opener)) opener.focus();
-      else returnFocusToRef.current?.()?.focus();
-    }, 0);
+    // Runs after Fluent's own "focus the first element" effect (this
+    // component is the Dialog's parent), so Abbrechen wins.
+    if (open && destructive) document.getElementById(cancelId)?.focus();
   }, [open, destructive, cancelId]);
 
   return (

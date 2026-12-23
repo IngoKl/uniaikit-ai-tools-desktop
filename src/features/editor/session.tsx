@@ -1,9 +1,11 @@
 /**
- * The editor's open documents, kept while the person moves between views:
- * the Notizblock (in memory only), files on this PC (through the core,
- * docs/architecture.md#text-editor) and files in the person's folders on the platform. One
- * provider in the shell holds them; closing the window hides it to the
- * tray, so nothing is lost until the app quits.
+ * The editor's open documents: the Notizblock (in memory only), files on
+ * this PC (through the core, docs/architecture.md#text-editor) and files in
+ * the person's folders on the platform. One provider above the sign-in holds
+ * them, so they outlive another view, the closed window (it hides to the
+ * tray) and an expired sign-in. What would end them asks first
+ * (`UnsavedGuard`). They are one account's: signing out forgets them, and so
+ * does another account that signs in after an expired one.
  *
  * A save names the state it read (`stamp` on the PC, `updated_at` on the
  * platform), so a file somebody else changed in the meantime is never
@@ -20,15 +22,18 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
+  useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { isApiError } from "@/api/errors";
 import type { PlatformFolder } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
-import { type BridgeError, isBridgeError, type SaveFormat } from "@/platform/bridge";
+import { useHasSession, useMe } from "@/auth/session";
+import { type BridgeError, isBridgeError } from "@/platform/bridge";
 import { readFolderFile, writeFolderFile } from "./editorApi";
 
 export type DocumentSource =
@@ -68,6 +73,13 @@ export function isDirty(doc: EditorDocument): boolean {
   return doc.source.kind !== "scratch" && doc.text !== doc.savedText;
 }
 
+/** What would be lost without the app: changes in a file, and whatever the Notizblock holds. */
+export function unsavedDocuments(docs: readonly EditorDocument[]): EditorDocument[] {
+  return docs.filter((doc) =>
+    doc.source.kind === "scratch" ? doc.text.trim() !== "" : isDirty(doc),
+  );
+}
+
 export function isReadOnly(doc: EditorDocument): boolean {
   return doc.source.kind === "platform" && !doc.source.canEdit;
 }
@@ -93,7 +105,8 @@ type Action =
   | { type: "savedAs"; asked: EditorDocument; title: string; source: DocumentSource }
   | { type: "failed"; asked: EditorDocument; error: unknown }
   | { type: "reload"; asked: EditorDocument; text: string; source: DocumentSource }
-  | { type: "close"; id: string };
+  | { type: "close"; id: string }
+  | { type: "forget" };
 
 const scratch: EditorDocument = {
   id: SCRATCH_ID,
@@ -164,8 +177,11 @@ function reducer(state: State, action: Action): State {
       if (asked.id !== SCRATCH_ID) return answer(asked, (doc) => ({ ...doc, ...saved }));
       // The Notizblock stays: the text opens as the new file and the pad is
       // cleared. Typed in since, it keeps its text and stays in front.
+      const pad = state.docs.find((doc) => doc.id === SCRATCH_ID);
+      // Forgotten since: the text is another account's.
+      if (pad?.key !== asked.key) return state;
       const id = `doc-${state.nextKey}`;
-      const untouched = state.docs.some((doc) => doc.id === SCRATCH_ID && doc.text === asked.text);
+      const untouched = pad.text === asked.text;
       const docs = untouched
         ? update(SCRATCH_ID, (doc) => ({ ...doc, text: "" })).docs
         : state.docs;
@@ -209,13 +225,14 @@ function reducer(state: State, action: Action): State {
           : state.activeId;
       return { ...state, docs, activeId };
     }
+    case "forget":
+      return {
+        docs: [{ ...scratch, key: state.nextKey }],
+        activeId: SCRATCH_ID,
+        nextKey: state.nextKey + 1,
+      };
   }
 }
-
-export const SAVE_FORMATS = (labels: { markdown: string; text: string }): SaveFormat[] => [
-  { extension: "md", label: labels.markdown },
-  { extension: "txt", label: labels.text },
-];
 
 export interface EditorSession {
   docs: EditorDocument[];
@@ -226,13 +243,16 @@ export interface EditorSession {
   openLocal(filterLabel: string): Promise<boolean>;
   /** Opens a file of a platform folder (or shows it when already open). Throws the API error. */
   openPlatform(folder: PlatformFolder, path: string, signal: AbortSignal): Promise<void>;
-  /** Saves back where the document came from; `overwrite` skips the change check. */
-  save(id: string, options?: { overwrite?: boolean }): Promise<void>;
+  /**
+   * Saves back where the document came from; `overwrite` skips the change
+   * check. Resolves `false` when that failed; the document says why.
+   */
+  save(id: string, options?: { overwrite?: boolean }): Promise<boolean>;
   /**
    * Saves as a new file on this PC; resolves `false` when canceled. Throws
    * the core's error, `already_open` for a file in another tab.
    */
-  saveAsLocal(id: string, formats: readonly SaveFormat[], fallbackName: string): Promise<boolean>;
+  saveAsLocal(id: string): Promise<boolean>;
   /**
    * Saves as a new file in a platform folder. Throws `file_exists` when the
    * name is taken, `already_open` for a file in another tab.
@@ -241,6 +261,8 @@ export interface EditorSession {
   /** Reads the file again, dropping the changes (platform files). */
   reload(id: string): Promise<void>;
   close(id: string): void;
+  /** Closes every document and empties the Notizblock, saved or not. */
+  forget(): void;
 }
 
 const EditorSessionContext = createContext<EditorSession | null>(null);
@@ -251,10 +273,16 @@ function fileNameOf(path: string): string {
 
 export function EditorSessionProvider({ children }: { children: ReactNode }) {
   const { api, bridge } = useServices();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, setState] = useState(initialState);
   const stateRef = useRef(state);
-  stateRef.current = state;
+  // Applied at once, not with the next render, so a save that waited for
+  // another one names the state that one left.
+  const dispatch = useCallback((action: Action) => {
+    stateRef.current = reducer(stateRef.current, action);
+    setState(stateRef.current);
+  }, []);
   const docOf = useCallback((id: string) => stateRef.current.docs.find((doc) => doc.id === id), []);
   const folderDocOf = useCallback(
     (folderId: string, path: string) =>
@@ -265,33 +293,61 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const forget = useCallback(() => {
+    for (const { source } of stateRef.current.docs) {
+      if (source.kind === "local") void bridge.documents.close(source.handle);
+    }
+    dispatch({ type: "forget" });
+  }, [bridge, dispatch]);
+
+  const owner = useMe(useHasSession().data === true).data?.user.id;
+  const ownerRef = useRef(owner);
+  // Before anything is painted, so nobody sees another account's texts.
+  useLayoutEffect(() => {
+    if (owner === undefined) return;
+    if (ownerRef.current !== undefined && ownerRef.current !== owner) forget();
+    ownerRef.current = owner;
+  }, [owner, forget]);
+
+  const savesRef = useRef(new Map<string, Promise<boolean>>());
   const save = useCallback(
-    async (id: string, options: { overwrite?: boolean } = {}) => {
-      const asked = docOf(id);
-      if (asked === undefined || asked.source.kind === "scratch" || isReadOnly(asked)) return;
-      const { source, text } = asked;
-      dispatch({ type: "saving", id });
-      try {
-        if (source.kind === "local") {
-          const expected = options.overwrite ? null : source.stamp;
-          const { stamp } = await bridge.documents.save(source.handle, text, expected);
-          dispatch({ type: "saved", asked, source: { ...source, stamp } });
-        } else {
-          const saved = await writeFolderFile(api, source.folderId, source.path, text, {
-            expectedUpdatedAt: options.overwrite ? null : source.updatedAt,
-          });
-          dispatch({
-            type: "saved",
-            asked,
-            source: { ...source, updatedAt: saved.updated_at ?? null },
-          });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.folders });
+    (id: string, { overwrite = false }: { overwrite?: boolean } = {}) => {
+      const write = async (running: Promise<boolean> | undefined) => {
+        // One at a time: the next save names the state the last one left.
+        await running;
+        const asked = docOf(id);
+        if (asked === undefined || asked.source.kind === "scratch" || isReadOnly(asked))
+          return false;
+        if (!isDirty(asked) && !overwrite) return true;
+        const { source, text } = asked;
+        dispatch({ type: "saving", id });
+        try {
+          if (source.kind === "local") {
+            const expected = overwrite ? null : source.stamp;
+            const { stamp } = await bridge.documents.save(source.handle, text, expected);
+            dispatch({ type: "saved", asked, source: { ...source, stamp } });
+          } else {
+            const saved = await writeFolderFile(api, source.folderId, source.path, text, {
+              expectedUpdatedAt: overwrite ? null : source.updatedAt,
+            });
+            dispatch({
+              type: "saved",
+              asked,
+              source: { ...source, updatedAt: saved.updated_at ?? null },
+            });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.folders });
+          }
+          return true;
+        } catch (error) {
+          dispatch({ type: "failed", asked, error });
+          return false;
         }
-      } catch (error) {
-        dispatch({ type: "failed", asked, error });
-      }
+      };
+      const saving = write(savesRef.current.get(id));
+      savesRef.current.set(id, saving);
+      return saving;
     },
-    [api, bridge, queryClient, docOf],
+    [api, bridge, queryClient, docOf, dispatch],
   );
 
   const session = useMemo<EditorSession>(() => {
@@ -346,15 +402,21 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         });
       },
       save,
-      async saveAsLocal(id, formats, fallbackName) {
+      async saveAsLocal(id) {
         const asked = docOf(id);
         if (asked === undefined) return false;
         const like = asked.source.kind === "local" ? asked.source.handle : null;
         const others = stateRef.current.docs.flatMap(({ id: other, source }) =>
           source.kind === "local" && other !== id ? [source.handle] : [],
         );
+        const formats = [
+          { extension: "md", label: t("editor.formats.markdown") },
+          { extension: "txt", label: t("editor.formats.text") },
+        ];
         const stem =
-          asked.source.kind === "scratch" ? fallbackName : asked.title.replace(/\.[^.]+$/, "");
+          asked.source.kind === "scratch"
+            ? t("editor.defaultName")
+            : asked.title.replace(/\.[^.]+$/, "");
         const saved = await bridge.documents.saveAs(stem, formats, asked.text, like, others);
         if (saved === null) return false;
         dispatch({
@@ -414,8 +476,9 @@ export function EditorSessionProvider({ children }: { children: ReactNode }) {
         if (doc?.source.kind === "local") void bridge.documents.close(doc.source.handle);
         dispatch({ type: "close", id });
       },
+      forget,
     };
-  }, [state, api, bridge, queryClient, save, docOf, folderDocOf]);
+  }, [state, api, bridge, t, queryClient, dispatch, save, docOf, folderDocOf, forget]);
 
   return <EditorSessionContext.Provider value={session}>{children}</EditorSessionContext.Provider>;
 }

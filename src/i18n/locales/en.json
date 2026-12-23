@@ -1385,6 +1385,16 @@
       "text": "„{{title}}“ has changes that are not saved yet. Close without saving?",
       "confirm": "Close Without Saving"
     },
+    "unsaved": {
+      "title": {
+        "signOut": "Save Before Signing Out?",
+        "switchInstance": "Save Before Switching?",
+        "update": "Save Before the Update?",
+        "quit": "Save Before Quitting?"
+      },
+      "text": "Not everything in the text editor is saved yet. What you don't save is lost.",
+      "discard": "Don't Save"
+    },
     "errors": {
       "notText": "This file is not a text file. The editor opens Markdown and text files in UTF-8.",
       "tooLarge": "The file is too large for the editor.",
@@ -1671,7 +1681,7 @@
     "install": "Update Now",
     "installing": "Downloading the update …",
     "progress": "{{percent}} % downloaded",
-    "restartHint": "The app closes to install and then starts again. Running recordings are saved first; a running dictation and tasks working in your folders are canceled.",
+    "restartHint": "The app closes to install and then starts again. It asks about unsaved texts first and saves running recordings. A running dictation and tasks working in your folders are canceled.",
     "installFailed": "The installer could not start, for example because antivirus software blocked it. Please try again.",
     "inProgress": "The update is already being installed.",
     "disabled": "This version is distributed by your organization and does not update itself.",

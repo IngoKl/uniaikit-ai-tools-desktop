@@ -50,11 +50,16 @@ export interface UpdatesBridge {
   /** Asks for a newer version; `null` when this one is the newest. */
   check(): Promise<UpdateInfo | null>;
   /**
-   * Downloads, verifies and installs the newest version. The installer
-   * restarts the app, so this settles only when it failed.
+   * Downloads the newest version and verifies it. The core keeps it for
+   * `install`; asked again, it does not download the same release twice.
+   */
+  download(): Promise<void>;
+  /**
+   * Runs the downloaded installer. It restarts the app, so this settles only
+   * when it failed.
    */
   install(): Promise<void>;
-  /** The download's progress while installing. Returns the unsubscribe. */
+  /** The download's progress. Returns the unsubscribe. */
   onProgress(listener: (progress: UpdateProgress) => void): () => void;
   /** A background check found a newer version. Returns the unsubscribe. */
   onAvailable(listener: (version: string) => void): () => void;
@@ -576,7 +581,7 @@ export const STORE_KEYS = {
   drafts: "ui.drafts",
 } as const;
 
-/** What the core's background poller and toasts tell the UI. */
+/** What the core's background poller, toasts and tray tell the UI. */
 export interface AppEventsBridge {
   /** The unread inbox count; `null` while unknown or the inbox is off. */
   unreadCount(): Promise<number | null>;
@@ -590,6 +595,16 @@ export interface AppEventsBridge {
   setUnreadCount(count: number): Promise<void>;
   /** A clicked toast or tray entry asks to open a route. Returns the unsubscribe. */
   onNavigate(listener: (route: string) => void): () => void;
+  /**
+   * Tells the core whether something is unsaved. Then „Beenden“ in the tray
+   * asks (`onQuitRequested`) instead of ending the app. Called again as the
+   * answer to that question; the core does not wait for a view that is silent.
+   */
+  setUnsaved(unsaved: boolean): Promise<void>;
+  /** „Beenden“ in the tray, while something is unsaved. Returns the unsubscribe. */
+  onQuitRequested(listener: () => void): () => void;
+  /** Ends the app. */
+  quit(): Promise<void>;
 }
 
 export interface PlatformBridge {
