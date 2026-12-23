@@ -49,6 +49,8 @@ const useStyles = makeStyles({
     backgroundImage: SURFACE_GRAIN,
     scrollMarginTop: tokens.spacingVerticalL,
   },
+  // As high as most of the window, so that the page can scroll a result up that has no text yet.
+  room: { minHeight: "60vh" },
   header: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   grow: { flexGrow: 1 },
   reasoning: { whiteSpace: "pre-wrap" },
@@ -122,7 +124,10 @@ export function RunResultView({
   const sectionRef = useRef<HTMLElement>(null);
   const { phase, runId, stillRunning } = state;
 
-  // Bring a new run's result into view; the form above can be long.
+  // Bring a new run's result into view; the form above can be long. The room
+  // stays afterwards, so nothing jumps; a run opened when it is over has none.
+  const [startedHere, setStartedHere] = useState(false);
+  if (phase === "starting" && !startedHere) setStartedHere(true);
   useEffect(() => {
     if (phase === "starting") {
       sectionRef.current?.scrollIntoView({
@@ -138,31 +143,33 @@ export function RunResultView({
       {/* Below the form with its Stop button, and outside of the busy element. */}
       <StopFailed state={state} />
       {phase !== "idle" && (
-        <section
-          ref={sectionRef}
-          className={styles.root}
-          aria-label={t("result.title")}
-          aria-busy={isRunActive(phase)}
-        >
-          <div className={styles.header}>
-            <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
-            <ProgressStatus state={state} />
-          </div>
-          <RunBody
-            state={state}
-            errorText={stillRunning ? t("result.stillRunning") : errorText}
-            errorAction={
-              stillRunning &&
-              runId !== null &&
-              onShowRun !== undefined && (
-                <Button onClick={() => onShowRun(runId)}>{t("result.showInHistory")}</Button>
-              )
-            }
-            fileName={fileName}
-            toolId={toolId}
-          />
-          {phase === "succeeded" && <AiNotice kind="result" />}
-        </section>
+        <div className={startedHere ? styles.room : undefined}>
+          <section
+            ref={sectionRef}
+            className={styles.root}
+            aria-label={t("result.title")}
+            aria-busy={isRunActive(phase)}
+          >
+            <div className={styles.header}>
+              <Subtitle2 className={styles.grow}>{t("result.title")}</Subtitle2>
+              <ProgressStatus state={state} />
+            </div>
+            <RunBody
+              state={state}
+              errorText={stillRunning ? t("result.stillRunning") : errorText}
+              errorAction={
+                stillRunning &&
+                runId !== null &&
+                onShowRun !== undefined && (
+                  <Button onClick={() => onShowRun(runId)}>{t("result.showInHistory")}</Button>
+                )
+              }
+              fileName={fileName}
+              toolId={toolId}
+            />
+            {phase === "succeeded" && <AiNotice kind="result" />}
+          </section>
+        </div>
       )}
     </>
   );

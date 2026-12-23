@@ -52,6 +52,10 @@ function holdRunStart() {
 const textBox = () => screen.findByRole("textbox", { name: "Text" });
 const openTool = (toolId: string) => ({ to: "/tools/$toolId", params: { toolId } }) as const;
 
+/** The height the page keeps free for the result, in px; 0 for none. */
+const roomOf = (result: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(result.parentElement as HTMLElement).minHeight) || 0;
+
 /** Opens the Zusammenfassung and runs it with a text. */
 async function runSummary() {
   const user = userEvent.setup();
@@ -184,8 +188,11 @@ describe("a run on the tool page", () => {
     );
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     await runSummary();
-    await screen.findByRole("region", { name: "Ergebnis" });
+    const result = await screen.findByRole("region", { name: "Ergebnis" });
     expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior, block: "start" });
+    // A page that ends with the result can scroll it up only with room below
+    // its top, and at the start the result has no text yet.
+    expect(roomOf(result)).toBeGreaterThan(window.innerHeight / 2);
   });
 });
 
