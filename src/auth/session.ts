@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { unwrap } from "@/api/client";
 import { type ApiError, isApiError } from "@/api/errors";
+import type { Me } from "@/api/types";
 import { queryKeys } from "@/app/queryClient";
 import { useServices } from "@/app/services";
 import { isBridgeError } from "@/platform/bridge";
@@ -29,6 +30,15 @@ export function isRefusal(error: unknown): error is ApiError {
 }
 
 /**
+ * Whether coming back to the window asks `/me` again. Not after an expired
+ * sign-in with nothing loaded: only a new sign-in helps, and asking would clear
+ * the error and with it the sign-in page that waits for the browser.
+ */
+function asksAgain({ state }: Query<Me, Error, Me, typeof queryKeys.me>): boolean {
+  return state.data !== undefined || !(isApiError(state.error) && state.error.isUnauthorized);
+}
+
+/**
  * Who is signed in and what they may do. No connection is no answer: a
  * refusal stays until the platform says otherwise.
  */
@@ -46,6 +56,8 @@ export function useMe(enabled = true) {
       }
     },
     enabled,
+    refetchOnWindowFocus: asksAgain,
+    refetchOnReconnect: asksAgain,
   });
 }
 

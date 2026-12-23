@@ -427,6 +427,23 @@ describe("Sign-in", () => {
     expect(await screen.findByText(`Hallo ${me.user.display_name}`)).toBeVisible();
   });
 
+  it("keeps waiting when the person comes back to a sign-in that expired before the start", async () => {
+    const user = userEvent.setup();
+    const platform = platformSees();
+    platform.failure = { status: 401, error: "unauthorized" };
+    const { services } = await renderApp();
+    vi.spyOn(services.bridge.auth, "signIn").mockReturnValueOnce(new Promise(() => {}));
+    await user.click(await screen.findByRole("button", { name: "Im Browser anmelden" }));
+    const cancel = await screen.findByRole("button", { name: "Abbrechen" });
+
+    act(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(cancel).toBeVisible();
+  });
+
   it("says why when the stored sign-in cannot be read", async () => {
     const { services, queryClient } = await renderApp({ signedIn: false });
     vi.spyOn(services.bridge.auth, "hasSession").mockRejectedValue({
