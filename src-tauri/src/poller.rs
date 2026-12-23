@@ -449,6 +449,13 @@ pub struct InboxLatest {
     pub id: String,
 }
 
+/// A page of `listInbox`, only the messages.
+#[derive(Debug, Deserialize)]
+struct InboxPage {
+    #[serde(default)]
+    messages: Vec<InboxItem>,
+}
+
 /// The parts of an `InboxMessage` a toast shows.
 #[derive(Debug, Deserialize)]
 pub struct InboxItem {
@@ -469,6 +476,11 @@ pub struct InboxSender {
 
 /// The inbox route in the UI.
 pub const INBOX_ROUTE: &str = "/inbox";
+/// What is kept as the last message seen while the inbox holds none, so the
+/// first one that arrives counts as new (no message has this id).
+const NONE_SEEN: &str = "";
+/// The unread messages behind that first arrival (`listInbox`).
+const FIRST_MESSAGES_PATH: &str = "api/v1/inbox/?unread=true&limit=20";
 
 /// The person's local choice which new messages toast (Einstellungen →
 /// Benachrichtigungen): all of them, none, or all but some kinds. The
@@ -529,7 +541,7 @@ impl InboxTarget {
 
     async fn run(&self, ctx: &Ctx<'_>) -> Result<Outcome, PollError> {
         let since: Option<String> = ctx.store.read(keys::INBOX_LAST_SEEN);
-        let path = match &since {
+        let path = match since.as_deref().filter(|id| *id != NONE_SEEN) {
             Some(id) => {
                 let id: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
                 format!("api/v1/inbox/summary/?since={id}")
@@ -544,18 +556,27 @@ impl InboxTarget {
         ctx.sink.unread(Some(summary.unread_count));
         // The first run only notes where the inbox stands: history never toasts.
         if since.is_some() {
+            // Without a `since` the summary names nothing new: after an empty
+            // inbox, everything unread is.
+            let first = if since.as_deref() == Some(NONE_SEEN) && summary.latest.is_some() {
+                json_reply::<InboxPage>(&ctx.fetch.get(FIRST_MESSAGES_PATH).await?)?.messages
+            } else {
+                Vec::new()
+            };
             let filter = InboxToastFilter::read(ctx.store);
             let wanted: Vec<&InboxItem> =
-                summary.new.iter().filter(|item| filter.wants(&item.kind)).collect();
+                summary.new.iter().chain(&first).filter(|item| filter.wants(&item.kind)).collect();
             for toast in Self::toasts(&wanted, ctx.english()) {
                 ctx.sink.toast(toast);
             }
         }
-        if let Some(latest) = &summary.latest {
-            if since.as_deref() != Some(latest.id.as_str()) {
-                if let Err(error) = ctx.store.set(keys::INBOX_LAST_SEEN, &latest.id) {
-                    log::warn!("cannot keep the last seen message: {error}");
-                }
+        let seen = match &summary.latest {
+            Some(latest) => Some(latest.id.as_str()),
+            None => since.is_none().then_some(NONE_SEEN),
+        };
+        if let Some(seen) = seen.filter(|seen| since.as_deref() != Some(seen)) {
+            if let Err(error) = ctx.store.set(keys::INBOX_LAST_SEEN, &seen) {
+                log::warn!("cannot keep the last seen message: {error}");
             }
         }
         Ok(Outcome::Again(summary.poll_seconds.map(Duration::from_secs)))
@@ -1295,6 +1316,31 @@ mod tests {
         assert_eq!(store.read::<String>(keys::INBOX_LAST_SEEN).as_deref(), Some("m-9"));
         assert!(lock(&sink.toasts).is_empty());
         assert_eq!(*lock(&sink.counts), [Some(5)]);
+    }
+
+    #[tokio::test]
+    async fn the_first_message_of_an_empty_inbox_toasts() {
+        let dir = TempDir::new();
+        let (fetch, sink) = (FakeFetch::default(), FakeSink::default());
+        fetch.on("api/v1/me/", Ok((200, ME))).on("api/v1/client/config/", Ok((200, CONFIG_ON)));
+        let empty = r#"{"success": true, "unread_count": 0, "latest": null, "new": [],
+            "poll_seconds": 20}"#;
+        fetch.on("api/v1/inbox/summary/", Ok((200, empty)));
+        fetch.on("api/v1/inbox/summary/", Ok((200, &summary(1, "7", &[]))));
+        fetch.on("api/v1/inbox/summary/?since=7", Ok((200, &summary(1, "7", &[]))));
+        let page = r#"{"success": true, "messages": [{"id": "7", "kind": "task",
+            "subject": "Aufgabe 1", "sender": {"name": "Prof. Weber"}, "is_read": false}]}"#;
+        fetch.on("api/v1/inbox/?unread=true&limit=20", Ok((200, page)));
+        let (mut engine, _store) = make_engine(&dir, &fetch, &sink);
+        let start = Instant::now();
+
+        engine.tick(start).await;
+        engine.tick(start + Duration::from_secs(20)).await;
+        engine.tick(start + Duration::from_secs(40)).await;
+
+        let toasts = lock(&sink.toasts).clone();
+        assert_eq!(toasts.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Aufgabe 1"]);
+        assert_eq!(toasts[0].body, "Prof. Weber");
     }
 
     #[tokio::test]
