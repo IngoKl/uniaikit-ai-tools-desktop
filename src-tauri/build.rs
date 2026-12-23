@@ -15,10 +15,11 @@ use sha2::{Digest, Sha256};
 
 /// Every `#[tauri::command]` in `src/commands.rs`. Tauri generates an
 /// `allow-<name>` permission for each (underscores become dashes); a window
-/// may call a command only when one of its capabilities grants it
-/// (`capabilities/default.json` for `main`, a few for the mini timer and
-/// the quick bar; the overlay only its Stop and Abbrechen; Nib's desktop
-/// window only its own).
+/// may call a command only when one of its capabilities grants it.
+/// `capabilities/default.json` grants `main` every command except those of
+/// the small windows (the screen agent's, its pill's and ink's, the quick
+/// bar's clipboard read, the overlay's, Nib's desktop window's); each small
+/// window's own capability names what it needs.
 const COMMANDS: &[&str] = &[
     "app_info",
     "update_check",
