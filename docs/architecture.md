@@ -153,6 +153,29 @@ save open work first. When somebody else signs in, or on a sign-out, the app
 starts afresh: cached answers, open views and their texts are dropped before
 the next account sees anything.
 
+Nothing waits for Windows to report a connection (`networkMode` in
+`app/queryClient.ts`): signing out and local data work without one, and a call
+to the platform fails and says so.
+
+Files are screened where they are picked or dropped (`screenFiles` in
+`components/toolForm/dropRules.ts`), against the limits the server sent
+(`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):
+a file that cannot be used is refused at once with its name and the reason
+in an alert, never kept to fail at submit. Next to the zone and the
+composer one line says which instance the files go to, by host name, and
+that the model processes them there.
+
+A link the core refuses (not http, https or mailto) or cannot open says so in
+a toast (`useOpenExternal`, `components/OpenLink.tsx`); a failure while the
+app starts shows a message with a retry (`app/StartupError.tsx`) instead of a
+blank window.
+
+Besides the main window there are small windows, each with its own HTML
+entry and its own narrow capability: the quick bar (`quick-bar.html`), the
+dictation overlay (`overlay.html`), the Lernbegleitung's mini timer
+(`mini-timer.html`), Nib on the desktop (`nib-pet.html`) and the
+Nibdive's pill (`agent-pill.html`) and ink (`agent-ink.html`).
+
 Files are screened where they are picked or dropped (`screenFiles` in
 `components/toolForm/dropRules.ts`), against the limits the server sent
 (`Tool.accepts.files`, a chatbot's `accepts_files`, the config's `upload`):

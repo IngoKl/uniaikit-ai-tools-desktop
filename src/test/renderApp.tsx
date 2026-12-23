@@ -58,6 +58,17 @@ export interface RenderAppOptions {
   telemetry?: boolean | null;
 }
 
+/** The app's own query client; a failure shows at once, and nothing counts as fresh. */
+function testQueryClient() {
+  const queryClient = createQueryClient();
+  const { queries, mutations } = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({
+    queries: { ...queries, retry: false, staleTime: 0 },
+    ...(mutations && { mutations }),
+  });
+  return queryClient;
+}
+
 function testBridge(
   chooseSaveFormat?: RenderAppOptions["chooseSaveFormat"],
   meetings?: MeetingsBridge,
@@ -120,8 +131,7 @@ export async function renderApp({
   await bridge.store.set(STORE_KEYS.telemetry, telemetry);
 
   const services = await createServices(bridge, await createI18n("de"));
-  const queryClient = createQueryClient();
-  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const queryClient = testQueryClient();
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
 
   const app = <App services={services} queryClient={queryClient} router={router} />;
@@ -156,8 +166,7 @@ export async function renderQuickBar({
   const { bridge } = testBridge();
   if (signedIn) await bridge.auth.signIn();
   const services = await createServices(bridge, await createI18n("de"));
-  const queryClient = createQueryClient();
-  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const queryClient = testQueryClient();
   const shown = new Set<() => void>();
   let clipboardNow = clipboard;
   const quickBarWindow = {
@@ -214,8 +223,7 @@ export async function renderAgentPill({
   if (signedIn) await bridge.auth.signIn();
   await bridge.store.set(STORE_KEYS.desktopAgentNoticeSeen, noticeSeen);
   const services = await createServices(bridge, await createI18n("de"));
-  const queryClient = createQueryClient();
-  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const queryClient = testQueryClient();
   const result = render(<AgentPillApp services={services} queryClient={queryClient} />);
   return { ...result, services, agent };
 }

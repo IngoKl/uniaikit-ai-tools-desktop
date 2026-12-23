@@ -8,6 +8,11 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return error.isNetwork || error.status >= 500;
 }
 
+/**
+ * Nothing waits for Windows to report a connection: signing out, the
+ * recordings and everything else the native core answers work without one,
+ * and a call to the platform fails on its own and says why.
+ */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
@@ -15,8 +20,11 @@ export function createQueryClient(): QueryClient {
         retry: shouldRetry,
         staleTime: 30_000,
         refetchOnWindowFocus: true,
+        networkMode: "always",
+        // Off by default in that mode.
+        refetchOnReconnect: true,
       },
-      mutations: { retry: false },
+      mutations: { retry: false, networkMode: "always" },
     },
   });
 }
