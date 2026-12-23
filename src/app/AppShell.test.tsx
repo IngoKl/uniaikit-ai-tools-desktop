@@ -25,6 +25,14 @@ async function rail() {
   return nav;
 }
 
+/** The nearest box around `element` that scrolls its content. */
+function scroller(element: HTMLElement): HTMLElement | null {
+  for (let box = element.parentElement; box !== null; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY === "auto") return box;
+  }
+  return null;
+}
+
 describe("the rail", () => {
   it("hides the new entries and the Assistenten group while their switches are off", async () => {
     withFeatures({ inbox: false, apps: false, nib: false, learning_assistant: false });
@@ -113,6 +121,16 @@ describe("the rail", () => {
     act(() => events.emitUnreadCount(0));
     expect(await within(nav).findByRole("tab", { name: "Nachrichten" })).toBeVisible();
     expect(within(nav).queryByText("3")).toBeNull();
+  });
+
+  it("scrolls its groups in a short window, never the Einstellungen below them", async () => {
+    await renderApp();
+    const nav = await rail();
+
+    const groups = scroller(within(nav).getByRole("tab", { name: "Start" }));
+
+    expect(nav).toContainElement(groups);
+    expect(groups).not.toContainElement(within(nav).getByRole("tab", { name: "Einstellungen" }));
   });
 
   it("opens the route a clicked toast asks for", async () => {

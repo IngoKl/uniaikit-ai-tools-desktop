@@ -41,7 +41,9 @@ Fluent UI v9 controls, themed after the web app (docs/architecture.md#look-and-f
   tool results and chat answers alike), `visuallyHidden` for
   screen-reader-only text.
 - **Layout:** the view sits on the main card in `AppShell`; nested panels are
-  inset (`colorNeutralBackground3`), not raised again.
+  inset (`colorNeutralBackground3`), not raised again. The window never
+  scrolls, only the rail's groups and the view; a box in the view that scrolls
+  by itself keeps a `minHeight`.
 - **Griffel:** merge with `mergeClasses`; shorthands that Griffel types forbid
   (`borderColor`, …) go through `shorthands.*`.
 - **Server state** in TanStack Query (keys in `src/app/queryClient.ts`);

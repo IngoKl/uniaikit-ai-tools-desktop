@@ -62,7 +62,8 @@ const useStyles = makeStyles({
   },
   messages: {
     flexGrow: 1,
-    minHeight: 0,
+    // In a short window the view scrolls instead of squeezing the messages away.
+    minHeight: "88px",
     overflowY: "auto",
     padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalXS}`,
   },

@@ -36,7 +36,8 @@ const useStyles = makeStyles({
     gap: tokens.spacingVerticalL,
     maxWidth: "820px",
     overflowY: "auto",
-    minHeight: 0,
+    // In a short window the view scrolls instead of squeezing the form away.
+    minHeight: "240px",
     // Room for focus outlines at the edges.
     padding: tokens.spacingHorizontalXXS,
   },

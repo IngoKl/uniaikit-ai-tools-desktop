@@ -65,10 +65,12 @@ const NARROW = "@media (max-width: 900px)";
 const useStyles = makeStyles({
   root: {
     display: "grid",
-    gridTemplateRows: "auto 1fr",
+    // Only the rail and the view scroll, never the window.
+    gridTemplateRows: "auto minmax(0, 1fr)",
     gridTemplateColumns: "auto 1fr",
     columnGap: tokens.spacingHorizontalM,
     height: "100vh",
+    overflow: "hidden",
     boxSizing: "border-box",
     padding: `0 ${tokens.spacingHorizontalM} ${tokens.spacingVerticalM} 0`,
     backgroundColor: tokens.colorNeutralBackground2,
@@ -103,12 +105,21 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
-    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalS} ${tokens.spacingVerticalS}`,
+    padding: `${tokens.spacingVerticalXXS} 0 ${tokens.spacingVerticalSNudge}`,
     minWidth: "184px",
     [NARROW]: { minWidth: "auto" },
   },
   label: { [NARROW]: { display: "none" } },
-  railGroups: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
+  // The groups scroll when they do not fit; Einstellungen below them stays in view.
+  railGroups: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    overflowY: "auto",
+    scrollbarWidth: "thin",
+  },
+  // Room for the focus ring at the edges.
+  railPadding: { padding: `${tokens.spacingVerticalXXS} ${tokens.spacingHorizontalS}` },
   groupHeading: {
     padding: `0 ${tokens.spacingHorizontalM}`,
     color: tokens.colorNeutralForeground3,
@@ -296,7 +307,7 @@ export function AppShell() {
       </header>
 
       <nav className={styles.rail} aria-label={t("nav.label")}>
-        <div className={styles.railGroups}>
+        <div className={mergeClasses(styles.railGroups, styles.railPadding)}>
           <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
             {nav.map(tab)}
           </TabList>
@@ -331,7 +342,12 @@ export function AppShell() {
             </div>
           )}
         </div>
-        <TabList vertical selectedValue={selected} onTabSelect={(_, data) => go(data.value)}>
+        <TabList
+          vertical
+          className={styles.railPadding}
+          selectedValue={selected}
+          onTabSelect={(_, data) => go(data.value)}
+        >
           {tab(SETTINGS)}
         </TabList>
       </nav>

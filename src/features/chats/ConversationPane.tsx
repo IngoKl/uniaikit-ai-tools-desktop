@@ -94,7 +94,8 @@ const useStyles = makeStyles({
     // The hidden labels in it are placed here, so that they scroll along.
     position: "relative",
     flexGrow: 1,
-    minHeight: 0,
+    // In a short window the view scrolls instead of squeezing the messages away.
+    minHeight: "88px",
     overflowY: "auto",
     // Room for focus outlines at the edges.
     padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalXS}`,

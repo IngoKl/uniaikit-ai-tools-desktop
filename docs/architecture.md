@@ -1026,6 +1026,10 @@ are two warm layers, a contact shadow and a faint ambient one.
   view arrives with `enter` when the top-level route changes. Components
   compose these classes instead of writing keyframes; under reduced motion
   a movement keeps its fade and loses its travel.
+- **Size.** The window itself never scrolls, only the rail's groups and the
+  view do: „Einstellungen“ stays in view down to the smallest window
+  (640 × 480), and so does a chat's send row as long as the messages above it
+  keep their minimum height.
 - **Empty states** (`components/EmptyState.tsx`): a sketch that draws
   itself once, a title in the italic display serif and one sentence.
   The sketches (`components/Sketch.tsx`) are read from their SVG files at
