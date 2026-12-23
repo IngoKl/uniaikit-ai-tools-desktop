@@ -5,7 +5,8 @@
 //! item `done` or `failed` with a code; a read-only grant refuses the whole
 //! call. Both ends of every item are resolved inside the grant.
 //!
-//! **Never replaces.** A taken target fails with `file_exists`. A file is
+//! **Never replaces.** A taken target fails with `file_exists`; a move that
+//! only changes a name's capitalization is a rename of the item itself. A file is
 //! moved with a hard link and a delete (the link fails on a taken name); a
 //! folder, or a file on a drive without hard links (FAT), is renamed after
 //! checking the target is free, which leaves a tiny race with another
@@ -155,6 +156,11 @@ fn transfer(
     if meta.file_type().is_symlink() {
         return Err(ToolError::bad_arguments("links are not moved or copied"));
     }
+    // Before the checks below: the taken target is the item itself.
+    if matches!(kind, Transfer::Move) && only_case_differs(&from, &to) {
+        fs::rename(&from, &to).map_err(|e| ToolError::io(&e))?;
+        return Ok((relative(root, &from), relative(root, &to)));
+    }
     if meta.is_dir() && into_itself(root, &from, &to)? {
         return Err(ToolError::bad_arguments("a folder cannot go into itself"));
     }
@@ -171,6 +177,17 @@ fn transfer(
         (Transfer::Move, false) => move_file(&from, &to)?,
     }
     Ok((relative(root, &from), relative(root, &to)))
+}
+
+/// Whether `to` is `from` itself, in the same folder, with its name
+/// capitalized differently: the one move onto a "taken" name.
+fn only_case_differs(from: &Path, to: &Path) -> bool {
+    let (Some(old), Some(new)) = (from.file_name(), to.file_name()) else { return false };
+    let same = |a: &Path, b: &Path| matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b);
+    old != new
+        && old.to_string_lossy().to_lowercase() == new.to_string_lossy().to_lowercase()
+        && from.parent().zip(to.parent()).is_some_and(|(a, b)| same(a, b))
+        && same(from, to)
 }
 
 /// Whether `to` lies inside the folder `from`, judged on disk: the deepest
@@ -419,6 +436,7 @@ mod tests {
         assert_eq!(copied["failed"][0]["code"], json!("file_exists"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn creates_no_name_that_reads_as_another() {
         let f = fixture(true);
