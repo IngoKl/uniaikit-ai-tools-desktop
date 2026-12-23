@@ -56,8 +56,8 @@ before clippy on a fresh checkout.
 | `folders/` | Local folders: `ToolCode`/`ToolError` (the wire's `error_code`), per-instance state |
 | `folders/grants.rs` | `grants.json` (atomic writes), the deny list of never-grantable folders |
 | `folders/resolve.rs` | Relative path → place inside the canonical grant root; the security checks (escapes, links, Windows names) |
-| `folders/tools/` | The tools: `read.rs` (list, read, search, text for diffs), `write.rs` (`write_file`), `ops.rs` (move, copy, make, delete) |
-| `folders/execute.rs` | One `tool_request`: ids, grant, tool and arguments checked (`tools::validate`) → optional download → on a blocking thread, a destructive call (`tools::destructive`) waits for the core's own yes/no dialog (`confirm.rs`, BUG-0351), then the tool → answer posted |
+| `folders/tools/` | The tools: `read.rs` (list, read, search, text for diffs), `write.rs` (`write_file`), `ops.rs` (move, copy, make, delete), `autorun.rs` (places and types that run by themselves) |
+| `folders/execute.rs` | One `tool_request`: ids, grant, tool and arguments checked (`tools::validate`) → optional download → on a blocking thread, a delete, an overwrite or something new that would run by itself (`tools::destructive`) waits for the core's own yes/no dialog (`confirm.rs`, BUG-0351), then the tool → answer posted |
 | `folders/upload.rs` | `postToolResult` (multipart via `http::Form`) and `downloadToolContent` (same-instance URLs only, size-capped) |
 
 ## Rules
@@ -98,7 +98,7 @@ before clippy on a fresh checkout.
 - Local folders: the web view names a folder only by grant id (`folder_add`
   shows the dialog); every tool path is relative and checked in
   `folders/resolve.rs` against the canonical grant root on each call.
-  Compare places on disk through `resolve::real_anchor` (canonical, stored
+  Compare places on disk through `resolve::real_place` (canonical, stored
   case), never raw paths: Windows names are case-insensitive.
   `delete_files` only ever recycles (`trash` >= 5.4.2, which leaves an item
   in place where there is no bin); never add a path that removes outright.

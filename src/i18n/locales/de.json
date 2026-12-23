@@ -318,7 +318,7 @@
       "mode": "Rückfragen",
       "modeAsk": "Nachfragen",
       "modeAuto": "Automatisch",
-      "modeAutoHint": "Der Chat führt alles aus, ohne nachzufragen – auch Änderungen an Dateien und Werkzeuge, die Credits kosten. Bevor er etwas löscht oder überschreibt, fragt die App dich immer. Ordner mit „nur lesen“ bleiben unverändert.",
+      "modeAutoHint": "Der Chat führt alles aus, ohne nachzufragen – auch Änderungen an Dateien und Werkzeuge, die Credits kosten. Bevor er etwas löscht, überschreibt oder etwas ablegt, das unbemerkt Programme starten kann, fragt die App dich immer. Ordner mit „nur lesen“ bleiben unverändert.",
       "activity": {
         "list": "Sieht sich „{{name}}“ an",
         "read": "Liest „{{name}}“",

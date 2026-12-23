@@ -14,6 +14,11 @@
 //! copied into itself, whatever the case of the names (Windows names are
 //! case-insensitive).
 //!
+//! **Never plants unasked.** An item whose target would run by itself
+//! (`autorun.rs`) fails with `not_confirmed` unless the person agreed to
+//! that target. Judged as its turn comes: an earlier item can have moved a
+//! link that leads there.
+//!
 //! **Never deletes outright.** `delete_files` sends files and folders (with
 //! their contents) to the Recycle Bin; where the bin cannot take an item (a
 //! drive without one, a host other than Windows) it fails with
@@ -28,10 +33,10 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use super::{string_arg, walk, ToolOutput};
+use super::{autorun, string_arg, walk, Destructive, ToolOutput};
 use crate::folders::grants::GrantRoot;
 use crate::folders::resolve::{
-    check_inside, check_new_names, real_anchor, relative, resolve, segments,
+    check_inside, check_new_names, real_place, relative, resolve, segments,
 };
 use crate::folders::{ToolCode, ToolError};
 
@@ -49,15 +54,17 @@ enum Transfer {
 pub(super) fn move_files(
     args: &Map<String, Value>,
     grant: &GrantRoot,
+    confirmed: Option<&Destructive>,
 ) -> Result<ToolOutput, ToolError> {
-    transfers(args, grant, "moves", Transfer::Move)
+    transfers(args, grant, "moves", Transfer::Move, confirmed)
 }
 
 pub(super) fn copy_files(
     args: &Map<String, Value>,
     grant: &GrantRoot,
+    confirmed: Option<&Destructive>,
 ) -> Result<ToolOutput, ToolError> {
-    transfers(args, grant, "copies", Transfer::Copy)
+    transfers(args, grant, "copies", Transfer::Copy, confirmed)
 }
 
 pub(super) fn make_folders(
@@ -79,10 +86,10 @@ pub(super) fn make_folders(
 pub(super) fn delete_files(
     args: &Map<String, Value>,
     grant: &GrantRoot,
-    confirmed: bool,
+    confirmed: Option<&Destructive>,
 ) -> Result<ToolOutput, ToolError> {
     let items = batch_items(args, grant, "paths")?;
-    if !confirmed {
+    if !matches!(confirmed, Some(Destructive::Delete(_))) {
         return Err(ToolError::not_confirmed());
     }
     let (mut done, mut failed) = (Vec::new(), Vec::new());
@@ -122,12 +129,13 @@ fn transfers(
     grant: &GrantRoot,
     key: &str,
     kind: Transfer,
+    confirmed: Option<&Destructive>,
 ) -> Result<ToolOutput, ToolError> {
     let items = batch_items(args, grant, key)?;
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     for item in items {
         let fields = item.as_object().cloned().unwrap_or_default();
-        match transfer(&grant.root, &fields, kind) {
+        match transfer(&grant.root, &fields, kind, confirmed) {
             Ok((from, to)) => done.push(json!({"from": from, "to": to})),
             Err(error) => {
                 let from = fields.get("from").cloned().unwrap_or(Value::Null);
@@ -143,9 +151,11 @@ fn transfer(
     root: &Path,
     item: &Map<String, Value>,
     kind: Transfer,
+    confirmed: Option<&Destructive>,
 ) -> Result<(String, String), ToolError> {
+    let target = string_arg(item, "to")?;
     let from_parts = segments(string_arg(item, "from")?)?;
-    let to_parts = segments(string_arg(item, "to")?)?;
+    let to_parts = segments(target)?;
     if from_parts.is_empty() || to_parts.is_empty() {
         return Err(ToolError::bad_arguments("the granted folder itself cannot be moved"));
     }
@@ -156,6 +166,7 @@ fn transfer(
     if meta.file_type().is_symlink() {
         return Err(ToolError::bad_arguments("links are not moved or copied"));
     }
+    autorun::check(root, &to, target, confirmed)?;
     // Before the checks below: the taken target is the item itself.
     if matches!(kind, Transfer::Move) && only_case_differs(&from, &to) {
         fs::rename(&from, &to).map_err(|e| ToolError::io(&e))?;
@@ -190,12 +201,11 @@ fn only_case_differs(from: &Path, to: &Path) -> bool {
         && same(from, to)
 }
 
-/// Whether `to` lies inside the folder `from`, judged on disk: the deepest
-/// existing ancestor of `to`, canonicalised, under `from` canonicalised.
-/// Comparing the raw paths would miss `Scans` → `scans/x` on Windows.
+/// Whether `to` lies inside the folder `from`, judged by where both really
+/// are. Comparing the raw paths would miss `Scans` → `scans/x` on Windows.
 fn into_itself(root: &Path, from: &Path, to: &Path) -> Result<bool, ToolError> {
     let from = fs::canonicalize(from).map_err(|e| ToolError::io(&e))?;
-    Ok(real_anchor(root, to)?.starts_with(&from))
+    Ok(real_place(root, to)?.starts_with(&from))
 }
 
 /// A hard link fails on a taken name, so the move never replaces a file;
@@ -305,6 +315,7 @@ mod tests {
 
     use serde_json::json;
 
+    use crate::folders::tests::link_dir;
     use crate::folders::tools::fixture::{call, call_unconfirmed, code_of, fixture};
 
     #[test]
@@ -398,6 +409,53 @@ mod tests {
         let refused = call_unconfirmed(&f, "delete_files", json!({"paths": ["notiz.md"]}));
         assert_eq!(code_of(refused), Some("not_confirmed"));
         assert!(f.grant.root.join("notiz.md").exists());
+    }
+
+    #[test]
+    fn never_plants_what_would_run_by_itself_unconfirmed() {
+        let f = fixture(true);
+        let root = &f.grant.root;
+        let result =
+            |tool, args| call_unconfirmed(&f, tool, args).map(|o| o.result).unwrap_or_default();
+        let moved = result(
+            "move_files",
+            json!({"moves": [
+                {"from": "notiz.md", "to": ".git/hooks/pre-commit"},
+                {"from": "Scans/a.txt", "to": "b.txt"}
+            ]}),
+        );
+        assert_eq!(moved["failed"], json!([{"from": "notiz.md", "code": "not_confirmed"}]));
+        assert_eq!(moved["done"], json!([{"from": "Scans/a.txt", "to": "b.txt"}]));
+        let copied = result("copy_files", json!({"copies": [{"from": "Scans", "to": ".vscode"}]}));
+        assert_eq!(copied["failed"], json!([{"from": "Scans", "code": "not_confirmed"}]));
+        assert!(root.join("notiz.md").exists());
+        assert!(!root.join(".git").exists() && !root.join(".vscode").exists());
+    }
+
+    /// Before the call `b/tor` is no place on disk; after its first item it
+    /// leads into `.git`.
+    #[test]
+    fn a_link_moved_by_the_same_call_plants_nothing() {
+        let f = fixture(true);
+        let root = &f.grant.root;
+        fs::create_dir_all(root.join(".git")).unwrap_or_default();
+        fs::create_dir_all(root.join("a")).unwrap_or_default();
+        if !link_dir(&root.join("a").join("tor"), &root.join(".git")) {
+            return;
+        }
+        let moved = call(
+            &f,
+            "move_files",
+            json!({"moves": [
+                {"from": "a", "to": "b"},
+                {"from": "notiz.md", "to": "b/tor/hooks/pre-commit"}
+            ]}),
+        )
+        .map(|o| o.result)
+        .unwrap_or_default();
+        assert_eq!(moved["done"], json!([{"from": "a", "to": "b"}]));
+        assert_eq!(moved["failed"], json!([{"from": "notiz.md", "code": "not_confirmed"}]));
+        assert!(!root.join(".git").join("hooks").exists());
     }
 
     #[test]

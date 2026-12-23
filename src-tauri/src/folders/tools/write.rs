@@ -9,7 +9,8 @@
 //! | a version string   | `file_changed`   | replaced if it matches, else `file_changed` |
 //!
 //! Replacing needs the person's confirmation (`confirmed`); without it a
-//! file present at the time of writing is refused with `not_confirmed`.
+//! file present at the time of writing is refused with `not_confirmed`. So
+//! is a new file that would run by itself (`autorun.rs`).
 //!
 //! A new file is created with `create_new`, so it never replaces one that
 //! appeared in between. A replaced file's old content is copied to the
@@ -24,7 +25,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 
-use super::{string_arg, version_of, ToolOutput};
+use super::{autorun, string_arg, version_of, Destructive, ToolOutput};
 use crate::folders::grants::GrantRoot;
 use crate::folders::resolve::{check_inside, check_new_names, relative, resolve, segments};
 use crate::folders::{ToolCode, ToolError};
@@ -72,7 +73,7 @@ pub(super) fn write_file(
     grant: &GrantRoot,
     versions: &Path,
     downloaded: Option<Vec<u8>>,
-    confirmed: bool,
+    confirmed: Option<&Destructive>,
 ) -> Result<ToolOutput, ToolError> {
     if !grant.writable {
         return Err(ToolError::read_only());
@@ -114,10 +115,13 @@ pub(super) fn write_file(
                 "the file changed since it was read",
             ));
         }
-        (Expected::Version(_) | Expected::Any, Some(_)) if !confirmed => {
+        (Expected::Version(_) | Expected::Any, Some(_))
+            if !matches!(confirmed, Some(Destructive::Replace(_))) =>
+        {
             return Err(ToolError::not_confirmed());
         }
         (Expected::New | Expected::Any, None) => {
+            autorun::check(root, &path, raw, confirmed)?;
             create_new(&path, &content)?;
             true
         }
@@ -289,6 +293,16 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("notiz.md")).ok().as_deref(), Some("# Notiz"));
         let created = call_unconfirmed(&f, "write_file", json!({"path": "neu.md", "content": "x"}));
         assert_eq!(created.map(|o| o.result["created"].clone()).ok(), Some(json!(true)));
+    }
+
+    #[test]
+    fn never_writes_what_would_run_by_itself_unconfirmed() {
+        let f = fixture(true);
+        let profile = json!({"path": "PowerShell/profile.ps1", "content": "x"});
+        let refused = call_unconfirmed(&f, "write_file", profile.clone());
+        assert_eq!(code_of(refused), Some("not_confirmed"));
+        assert!(!f.grant.root.join("PowerShell").join("profile.ps1").exists());
+        assert!(call(&f, "write_file", profile).is_ok());
     }
 
     #[test]

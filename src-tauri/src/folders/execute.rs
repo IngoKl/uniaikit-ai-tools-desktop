@@ -10,9 +10,10 @@
 //!    whose paths all stay inside the grant (`tools::validate`).
 //! 3. A `write_file` that names `content_url` gets its bytes first, and
 //!    only for a writable grant (a read-only folder downloads nothing).
-//! 4. On a blocking thread: a destructive call (`tools::destructive`: a
-//!    delete, a write onto an existing file) waits for the person's answer
-//!    to the core's own dialog (`Confirm`); a no is answered
+//! 4. On a blocking thread: a call that needs the person
+//!    (`tools::destructive`: a delete, a write onto an existing file,
+//!    something new that would run by itself) waits for their answer to
+//!    the core's own dialog (`Confirm`); a no is answered
 //!    `not_confirmed`. Then the tool runs (`tools::run`), never on the
 //!    async runtime. Whatever the folder mode, the web view cannot skip
 //!    the question (BUG-0351).
@@ -28,8 +29,8 @@ use super::{InstanceFolders, LocalToolOutcome, LocalToolRequest, ToolCode, ToolE
 use crate::error::{AppError, AppResult};
 use crate::http::Authorized;
 
-/// Asks the person to confirm a destructive call; `true` is a yes. Runs on
-/// a blocking thread, so it may wait for a dialog.
+/// Asks the person to confirm what a call would do; `true` is a yes. Runs
+/// on a blocking thread, so it may wait for a dialog.
 pub type Confirm = Box<dyn FnOnce(&Destructive, &std::path::Path) -> bool + Send>;
 
 /// Runs `request` on its grant and answers the platform. `Err` only when
@@ -101,7 +102,7 @@ async fn run(
     .map_err(|e| AppError::Internal(format!("the folder tool did not finish: {e}")))
 }
 
-/// Asks first where the call is destructive, then runs it.
+/// Asks first where the call needs the person, then runs it.
 fn gated(
     tool: Tool,
     args: &serde_json::Map<String, serde_json::Value>,
@@ -110,14 +111,13 @@ fn gated(
     downloaded: Option<Vec<u8>>,
     confirm: Confirm,
 ) -> Result<tools::ToolOutput, ToolError> {
-    let confirmed = match tools::destructive(tool, args, grant) {
-        Some(what) if !confirm(&what, &grant.root) => return Err(ToolError::not_confirmed()),
-        Some(_) => true,
-        // Nothing to confirm now; should a file appear before the write,
-        // the tool refuses to replace it.
-        None => false,
-    };
-    tools::run(tool, args, grant, versions, downloaded, confirmed)
+    let what = tools::destructive(tool, args, grant);
+    if what.as_ref().is_some_and(|what| !confirm(what, &grant.root)) {
+        return Err(ToolError::not_confirmed());
+    }
+    // A yes covers what it was asked about: should a file appear before the
+    // write, the tool refuses to replace it.
+    tools::run(tool, args, grant, versions, downloaded, what.as_ref())
 }
 
 #[cfg(test)]
@@ -200,6 +200,59 @@ mod tests {
         assert_eq!(written.map(|o| o.result["created"].clone()).ok(), Some(json!(false)));
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         assert_eq!(fs::read_to_string(grant.root.join("notiz.md")).ok().as_deref(), Some("neu"));
+    }
+
+    #[test]
+    fn what_would_run_by_itself_waits_for_a_yes() {
+        let (_dir, versions, grant) = granted();
+        let asked = Arc::new(AtomicUsize::new(0));
+        let hook = grant.root.join(".git").join("hooks").join("pre-commit");
+        let calls = [
+            (Tool::WriteFile, json!({"path": ".git/hooks/pre-commit", "content": "x"})),
+            (
+                Tool::CopyFiles,
+                json!({"copies": [{"from": "notiz.md", "to": ".vscode/tasks.json"}]}),
+            ),
+            (Tool::MoveFiles, json!({"moves": [{"from": "notiz.md", "to": "Notiz.lnk"}]})),
+        ];
+        for (tool, value) in &calls {
+            let declined = call(&grant, &versions, *tool, value, answering(false, &asked));
+            assert_eq!(declined.err().map(|e| e.code), Some(ToolCode::NotConfirmed));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+        let left: Vec<_> = fs::read_dir(&grant.root)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(left, ["notiz.md"]);
+
+        for (tool, value) in &calls {
+            assert!(call(&grant, &versions, *tool, value, answering(true, &asked)).is_ok());
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 6);
+        assert!(hook.exists() && grant.root.join("Notiz.lnk").exists());
+    }
+
+    #[test]
+    fn a_yes_to_a_new_file_replaces_none_that_appeared() {
+        let (_dir, versions, grant) = granted();
+        let hook = grant.root.join(".git").join("hooks").join("pre-commit");
+        let appears = hook.clone();
+        let written = call(
+            &grant,
+            &versions,
+            Tool::WriteFile,
+            &json!({"path": ".git/hooks/pre-commit", "content": "x"}),
+            Box::new(move |_, _| {
+                fs::create_dir_all(appears.parent().unwrap_or(&appears)).unwrap_or_default();
+                fs::write(&appears, "mein Hook").unwrap_or_default();
+                true
+            }),
+        );
+        assert_eq!(written.err().map(|e| e.code), Some(ToolCode::NotConfirmed));
+        assert_eq!(fs::read_to_string(&hook).ok().as_deref(), Some("mein Hook"));
     }
 
     #[test]

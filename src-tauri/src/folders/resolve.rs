@@ -110,21 +110,24 @@ pub fn check_new_names(root: &Path, segments: &[String]) -> Result<(), ToolError
 /// Fails unless the deepest existing ancestor of `path` (or `path`
 /// itself) canonicalises to a place under `root`.
 pub fn check_inside(root: &Path, path: &Path) -> Result<(), ToolError> {
-    if real_anchor(root, path)?.starts_with(root) {
+    if real_place(root, path)?.starts_with(root) {
         Ok(())
     } else {
         Err(ToolError::outside_grant("the path leads out of the folder"))
     }
 }
 
-/// The canonical form of the deepest existing ancestor of `path` (or of
-/// `path` itself): where it really is on disk, links resolved and names in
-/// their stored case. Climbing above `root` is refused.
-pub fn real_anchor(root: &Path, path: &Path) -> Result<PathBuf, ToolError> {
+/// Where `path` really is on disk, or would be: its deepest existing
+/// ancestor in canonical form (links resolved, names in their stored case),
+/// then the names that do not exist yet. Climbing above `root` is refused.
+pub fn real_place(root: &Path, path: &Path) -> Result<PathBuf, ToolError> {
     let mut probe = path;
     loop {
         match fs::canonicalize(probe) {
-            Ok(real) => return Ok(real),
+            Ok(mut real) => {
+                real.extend(path.strip_prefix(probe).into_iter().flatten());
+                return Ok(real);
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 probe = probe
                     .parent()
@@ -153,7 +156,7 @@ pub fn relative(root: &Path, path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::folders::tests::TempDir;
+    use crate::folders::tests::{link_dir, TempDir};
 
     fn code(raw: &str) -> &'static str {
         segments(raw).err().map_or("ok", |e| e.code.as_str())
@@ -213,21 +216,7 @@ mod tests {
         let outside = TempDir::new();
         let dir = TempDir::new();
         let root = dir.canonical();
-        let link = root.join("link");
-        // A directory symlink needs a privilege on Windows; a junction does
-        // not, and std cannot make one, so `mklink /J` does. Skip when
-        // neither works here.
-        #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_dir(outside.canonical(), &link).is_ok()
-            || std::process::Command::new("cmd")
-                .args(["/C", "mklink", "/J"])
-                .arg(&link)
-                .arg(&outside.0)
-                .output()
-                .is_ok_and(|out| out.status.success());
-        #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(outside.canonical(), &link).is_ok();
-        if !made {
+        if !link_dir(&root.join("link"), &outside.0) {
             return;
         }
         let escaped = resolve(&root, &["link".to_owned(), "x.txt".to_owned()]);

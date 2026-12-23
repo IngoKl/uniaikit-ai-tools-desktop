@@ -318,7 +318,7 @@
       "mode": "Confirmations",
       "modeAsk": "Ask First",
       "modeAuto": "Automatic",
-      "modeAutoHint": "The chat does everything without asking – including changes to files and tools that cost credits. Before it deletes or overwrites anything, the app always asks you. Folders marked “read only” stay unchanged.",
+      "modeAutoHint": "The chat does everything without asking – including changes to files and tools that cost credits. Before it deletes or overwrites anything, or saves something that can start programs unnoticed, the app always asks you. Folders marked “read only” stay unchanged.",
       "activity": {
         "list": "Looks at “{{name}}”",
         "read": "Reads “{{name}}”",

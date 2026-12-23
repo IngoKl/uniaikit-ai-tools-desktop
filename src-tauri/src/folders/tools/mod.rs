@@ -19,13 +19,15 @@
 //! instance's `versions/` folder first. A move or copy onto a taken name
 //! fails with `file_exists`. A delete only ever moves to the Recycle Bin.
 //!
-//! **Destructive calls need the person (BUG-0351).** A delete and a write
-//! onto an existing file run only with `confirmed` set, which the caller
-//! sets only after the person said yes in a dialog the core showed
-//! ([`destructive`] says which calls need it). Unconfirmed, a delete is
-//! refused whole and a write that would replace a file (one that appeared
-//! after the check, too) is refused with `not_confirmed`.
+//! **Some calls need the person (BUG-0351).** A delete, a write onto an
+//! existing file, and a write, move or copy to a place where it would run
+//! by itself (`autorun.rs`) run only as `confirmed`: what the person said
+//! yes to in a dialog the core showed ([`destructive`] says which calls
+//! need it). Without that yes a delete is refused whole, and a write that
+//! would replace a file (one that appeared after the check, too) or an item
+//! that would run by itself is refused with `not_confirmed`.
 
+mod autorun;
 mod ops;
 mod read;
 mod write;
@@ -110,37 +112,40 @@ pub fn download_of(tool: Tool, args: &Map<String, Value>) -> Option<Download<'_>
 
 /// Runs `tool` on `grant`. `versions` is where replaced files' old content
 /// goes; `downloaded` holds the bytes of a `write_file` that names
-/// `content_url`, fetched by the caller ([`download_of`]). `confirmed`:
-/// the person agreed to what [`destructive`] named.
+/// `content_url`, fetched by the caller ([`download_of`]). `confirmed` is
+/// what [`destructive`] named and the person agreed to; the yes covers
+/// nothing else.
 pub fn run(
     tool: Tool,
     args: &Map<String, Value>,
     grant: &GrantRoot,
     versions: &Path,
     downloaded: Option<Vec<u8>>,
-    confirmed: bool,
+    confirmed: Option<&Destructive>,
 ) -> Result<ToolOutput, ToolError> {
     match tool {
         Tool::ListFiles => read::list_files(args, &grant.root),
         Tool::ReadFile => read::read_file(args, &grant.root),
         Tool::SearchFiles => read::search_files(args, &grant.root),
         Tool::WriteFile => write::write_file(args, grant, versions, downloaded, confirmed),
-        Tool::MoveFiles => ops::move_files(args, grant),
-        Tool::CopyFiles => ops::copy_files(args, grant),
+        Tool::MoveFiles => ops::move_files(args, grant, confirmed),
+        Tool::CopyFiles => ops::copy_files(args, grant, confirmed),
         Tool::MakeFolders => ops::make_folders(args, grant),
         Tool::DeleteFiles => ops::delete_files(args, grant, confirmed),
     }
 }
 
-/// What a call would destroy: the person confirms it first (BUG-0351).
-/// Moves and copies never replace (a taken name fails), so they never
-/// need it.
+/// What the person confirms before a call runs (BUG-0351). Moves and copies
+/// never replace (a taken name fails), so only where they lead can need it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Destructive {
     /// `delete_files`: the items as the call names them.
     Delete(Vec<String>),
     /// `write_file` onto a file that exists.
     Replace(String),
+    /// `write_file`, `move_files` or `copy_files` to a place where it would
+    /// run by itself: those targets, as the call names them.
+    Autorun(Vec<String>),
 }
 
 /// The confirmation a call needs before it runs, or `None`. Only for a
@@ -165,17 +170,41 @@ pub fn destructive(
             (!items.is_empty()).then_some(Destructive::Delete(items))
         }
         Tool::WriteFile => {
-            // `expected_version: null` creates a new file only.
-            if args.get("expected_version").is_some_and(Value::is_null) {
-                return None;
-            }
             let raw = args.get("path")?.as_str()?;
             let path = resolve(&grant.root, &segments(raw).ok()?).ok()?;
-            fs::metadata(&path)
-                .is_ok_and(|m| m.is_file())
-                .then(|| Destructive::Replace(raw.to_owned()))
+            if fs::metadata(&path).is_ok_and(|m| m.is_file()) {
+                // `expected_version: null` creates a new file only.
+                let new_only = args.get("expected_version").is_some_and(Value::is_null);
+                return (!new_only).then(|| Destructive::Replace(raw.to_owned()));
+            }
+            autorun::lands(&grant.root, &path).then(|| Destructive::Autorun(vec![raw.to_owned()]))
+        }
+        Tool::MoveFiles | Tool::CopyFiles => {
+            let lands = |to: &str| {
+                segments(to)
+                    .and_then(|parts| resolve(&grant.root, &parts))
+                    .is_ok_and(|path| autorun::lands(&grant.root, &path))
+            };
+            let items: Vec<String> = args
+                .get(transfer_key(tool))?
+                .as_array()?
+                .iter()
+                .filter_map(|item| item.get("to")?.as_str())
+                .filter(|to| lands(to))
+                .map(str::to_owned)
+                .collect();
+            (!items.is_empty()).then_some(Destructive::Autorun(items))
         }
         _ => None,
+    }
+}
+
+/// Where a move or a copy lists its `{from, to}` items.
+fn transfer_key(tool: Tool) -> &'static str {
+    if tool == Tool::MoveFiles {
+        "moves"
+    } else {
+        "copies"
     }
 }
 
@@ -198,8 +227,7 @@ pub fn validate(tool: Tool, args: &Map<String, Value>) -> Result<(), ToolError> 
             path("path")
         }
         Tool::MoveFiles | Tool::CopyFiles => {
-            let key = if tool == Tool::MoveFiles { "moves" } else { "copies" };
-            for item in batch(args, key)? {
+            for item in batch(args, transfer_key(tool))? {
                 let fields = item
                     .as_object()
                     .ok_or_else(|| ToolError::bad_arguments("each item is `{from, to}`"))?;
@@ -308,7 +336,7 @@ mod fixture {
 
     use serde_json::{Map, Value};
 
-    use super::{run, Tool, ToolOutput};
+    use super::{destructive, run, Tool, ToolOutput};
     use crate::folders::grants::GrantRoot;
     use crate::folders::tests::TempDir;
     use crate::folders::ToolError;
@@ -336,7 +364,8 @@ mod fixture {
         value.as_object().cloned().unwrap_or_default()
     }
 
-    /// Runs `tool` (by its contract name) on the fixture, as confirmed.
+    /// Runs `tool` (by its contract name) on the fixture; the person says
+    /// yes to whatever it asks.
     pub fn call(f: &Fixture, tool: &str, value: Value) -> Result<ToolOutput, ToolError> {
         call_with(f, tool, value, None)
     }
@@ -348,7 +377,7 @@ mod fixture {
         value: Value,
     ) -> Result<ToolOutput, ToolError> {
         let tool = Tool::parse(tool).ok_or_else(|| ToolError::bad_arguments("unknown tool"))?;
-        run(tool, &args(value), &f.grant, &f.versions.0, None, false)
+        run(tool, &args(value), &f.grant, &f.versions.0, None, None)
     }
 
     pub fn call_with(
@@ -358,7 +387,9 @@ mod fixture {
         downloaded: Option<Vec<u8>>,
     ) -> Result<ToolOutput, ToolError> {
         let tool = Tool::parse(tool).ok_or_else(|| ToolError::bad_arguments("unknown tool"))?;
-        run(tool, &args(value), &f.grant, &f.versions.0, downloaded, true)
+        let args = args(value);
+        let confirmed = destructive(tool, &args, &f.grant);
+        run(tool, &args, &f.grant, &f.versions.0, downloaded, confirmed.as_ref())
     }
 
     /// The code of a failed call, as the contract spells it.
@@ -418,11 +449,46 @@ mod tests {
             (Tool::MoveFiles, json!({"moves": [{"from": "notiz.md", "to": "a.md"}]})),
             (Tool::CopyFiles, json!({"copies": [{"from": "notiz.md", "to": "Scans/a.txt"}]})),
             (Tool::ReadFile, json!({"path": "notiz.md"})),
+            (Tool::WriteFile, json!({"path": "aufraeumen.ps1", "content": "x"})),
         ] {
             assert_eq!(destructive(harmless.0, &args(harmless.1), &f.grant), None);
         }
         let ro = fixture::fixture(false);
         assert_eq!(destructive(Tool::DeleteFiles, &delete, &ro.grant), None);
+    }
+
+    #[test]
+    fn asks_before_something_new_would_run_by_itself() {
+        let f = fixture::fixture(true);
+        let asks = |tool, value| destructive(tool, &args(value), &f.grant);
+        let autorun = |items: &[&str]| {
+            Some(Destructive::Autorun(items.iter().map(|&item| item.to_owned()).collect()))
+        };
+        let hook = ".git/hooks/pre-commit";
+        assert_eq!(asks(Tool::WriteFile, json!({"path": hook, "content": "x"})), autorun(&[hook]));
+        assert_eq!(
+            asks(Tool::WriteFile, json!({"path": hook, "content": "x", "expected_version": null})),
+            autorun(&[hook])
+        );
+        // Only the items that would: the others need no yes.
+        assert_eq!(
+            asks(
+                Tool::MoveFiles,
+                json!({"moves": [
+                    {"from": "notiz.md", "to": "PowerShell/profile.ps1"},
+                    {"from": "Scans/a.txt", "to": "b.txt"},
+                    {"from": "Scans", "to": "Projekt/.vscode"}
+                ]})
+            ),
+            autorun(&["PowerShell/profile.ps1", "Projekt/.vscode"])
+        );
+        assert_eq!(
+            asks(
+                Tool::CopyFiles,
+                json!({"copies": [{"from": "notiz.md", "to": "Rechnung.pdf.lnk"}]})
+            ),
+            autorun(&["Rechnung.pdf.lnk"])
+        );
     }
 
     #[test]

@@ -87,13 +87,19 @@ the result) and for how long is in
   ids, a known tool, the contract's argument shapes and every path inside the
   grant. Links (symbolic links and junctions) are never followed while
   listing, searching or copying.
-- A delete and a write onto an existing file always wait for the person's yes
-  in a dialog the core shows, also in „auto“ mode; the web view cannot answer
-  it. Without a yes the call is answered `not_confirmed`.
+- A delete, a write onto an existing file and something new that would run by
+  itself always wait for the person's yes in a dialog the core shows, also in
+  „auto“ mode; the web view cannot answer it. Without a yes the call is
+  answered `not_confirmed`.
+- What would run by itself: anything in `.git`, `tasks.json` in `.vscode`, a
+  profile or a module in a PowerShell folder, and a file whose ending Explorer
+  never shows (shortcuts such as `.lnk` and `.url`, `.pif` programs). A script
+  anywhere else is written without a question
+  (`src-tauri/src/folders/tools/autorun.rs`).
 - A replaced file's previous content is first copied to
   `<instance key>\versions\` and swept after 30 days.
-- A write that does not name the version it replaces creates a new file only;
-  a move or copy onto a taken name fails.
+- A write that expects no file creates a new one only, and one that names a
+  version replaces only that version; a move or copy onto a taken name fails.
 - Item names in the dialog are shown as plain text and never logged.
 
 ### What the Person Is Told

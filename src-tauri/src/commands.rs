@@ -513,9 +513,10 @@ pub async fn folder_remove(folders: State<'_, Folders>, grant: String) -> AppRes
 }
 
 /// Runs one `tool_request` on its grant and posts the answer to the
-/// platform. A refused call is answered with its code, never run. A
-/// destructive call first asks the person in a dialog shown from here, in
-/// every folder mode (BUG-0351); the web view cannot answer it.
+/// platform. A refused call is answered with its code, never run. A call
+/// that needs the person (`folders::tools::destructive`) first asks in a
+/// dialog shown from here, in every folder mode (BUG-0351); the web view
+/// cannot answer it.
 #[tauri::command]
 pub async fn folder_execute(
     app: AppHandle,
@@ -529,8 +530,8 @@ pub async fn folder_execute(
     folders::execute(folders, &client, request, confirm_dialog(app.clone())).await
 }
 
-/// The core's own yes/no dialog for a destructive folder call, in front of
-/// the main window and in the person's language. Called on a blocking
+/// The core's own yes/no dialog for a folder call that needs the person, in
+/// front of the main window and in their language. Called on a blocking
 /// thread (`blocking_show`).
 fn confirm_dialog(app: AppHandle) -> folders::Confirm {
     Box::new(move |what, root| {

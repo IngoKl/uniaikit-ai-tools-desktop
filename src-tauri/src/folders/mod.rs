@@ -81,8 +81,8 @@ pub enum ToolCode {
     TooLarge,
     /// `delete_files` could not reach the Recycle Bin; nothing was deleted.
     TrashUnavailable,
-    /// A delete or a replacing write the person did not confirm; nothing
-    /// was changed (BUG-0351).
+    /// A delete, a replacing write or something that would run by itself,
+    /// which the person did not confirm; nothing was changed (BUG-0351).
     NotConfirmed,
     UnknownTool,
     BadArguments,
@@ -267,6 +267,23 @@ pub(crate) mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// Makes `link` lead to the folder `target`; `false` where this system
+    /// does not let the test (which then skips). A symbolic link needs a
+    /// privilege on Windows; a junction does not, and std cannot make one,
+    /// so `mklink /J` does.
+    pub fn link_dir(link: &Path, target: &Path) -> bool {
+        #[cfg(windows)]
+        return std::os::windows::fs::symlink_dir(target, link).is_ok()
+            || std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .output()
+                .is_ok_and(|out| out.status.success());
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(target, link).is_ok();
     }
 
     #[test]

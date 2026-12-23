@@ -12,8 +12,8 @@ export const KI_CHAT_ID = "generalchat-v1";
 
 /**
  * `ask` proposes every change; `auto` runs everything the KI-Chat would ask
- * about, except that the native core still asks before a delete or an
- * overwrite (BUG-0351).
+ * about, except that the native core still asks before a delete, an
+ * overwrite or something new that would run by itself (BUG-0351).
  */
 export type FolderMode = "ask" | "auto";
 

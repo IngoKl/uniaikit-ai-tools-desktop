@@ -57,9 +57,9 @@ so the platform's operator is the one party that receives the person's data.
   [Local Data](data-protection/local-data.md),
   [Retention](data-protection/retention.md)).
 - **The person stays in charge.** Nibdive stops on a mouse move, a key or
-  Esc twice and asks before risky steps; a delete or an overwrite in a local
-  folder always asks (`src-tauri/src/screen_agent/guard.rs`,
-  `src-tauri/src/folders/confirm.rs`;
+  Esc twice and asks before risky steps; a delete, an overwrite or a new file
+  that would run by itself in a local folder always asks
+  (`src-tauri/src/screen_agent/guard.rs`, `src-tauri/src/folders/confirm.rs`;
   [Nibdive](data-protection/nibdive.md),
   [Local Folders](data-protection/local-folders.md)).
 - **Secrets stay in the core.** The refresh token is in Windows Credential

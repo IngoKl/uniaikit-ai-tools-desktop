@@ -915,8 +915,18 @@ copies of the meta repo's `assets/` (`fonts/`, `graphics/grain/`,
   onto an existing file always waits for the person's yes in a dialog the
   core shows, in every folder mode, also `Automatisch` (owner decision on
   BUG-0351): the web view could be wrong or misled, and it cannot answer
-  that dialog. Without a yes the call is answered `not_confirmed`, and a
-  write refuses to replace a file that appeared after the check.
+  that dialog. So does something new that would run by itself (the next
+  point). Without a yes the call is answered `not_confirmed`. A yes covers
+  only what it was asked about: a write refuses to replace a file that
+  appeared after the check.
+- What would run by itself once it is in place (`folders/tools/autorun.rs`):
+  everything in `.git` (hooks, and a `config` that can name programs),
+  `tasks.json` in `.vscode`, a profile or a module in a PowerShell folder,
+  and the types whose ending Explorer never shows (shortcuts such as `.lnk`
+  and `.url`, `.pif` programs), which read as the document they are named
+  after. The names of the place decide, resolved on disk, so a folder that
+  takes such a name counts too, whatever it holds. A script anywhere else is
+  written without a question: it runs only when somebody starts it.
 - A `grants.json` that cannot be parsed is never overwritten: it is moved to
   `grants.json.damaged` (then `.damaged-2`, …) and the folders are empty.
   The core remembers it, and the KI-Chat tells the person once, through
