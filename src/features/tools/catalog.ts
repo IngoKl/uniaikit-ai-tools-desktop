@@ -9,7 +9,7 @@ const PAGE_SIZE = 100;
 
 /**
  * What the catalog sorts by: the web catalog's activities (`Tool.activity`),
- * or the technical type (`Tool.category`) on a platform before contract 0.7.0,
+ * or the technical type (`Tool.category`) on an older platform,
  * which sends no activities.
  */
 export type GroupBy = "activity" | "category";

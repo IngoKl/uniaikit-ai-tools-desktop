@@ -67,8 +67,8 @@ how it may change are in [AGENTS.md](../AGENTS.md#rules).
 - **Tool catalog.** Tools are sorted by the web catalog's activities
   (`ToolPage.activities`, `Tool.activity`), named and ordered by the
   instance's operator; the app holds no list of them. A tool in none (a
-  person's own tool) comes last under „Weitere Werkzeuge“. An older(
-  )instance sends no activities; the app then sorts by the
+  person's own tool) comes last under „Weitere Werkzeuge“. An older
+  instance sends no activities; the app then sorts by the
   technical type (`categories`), so an older instance keeps its filters.
 
 ## Instances
