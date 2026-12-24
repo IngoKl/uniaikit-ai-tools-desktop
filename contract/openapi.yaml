@@ -3700,6 +3700,39 @@ components:
           items: { $ref: "#/components/schemas/Field" }
         owned: { type: boolean, description: True for the person's own Workshop tools. }
         web_url: { type: [string, "null"], format: uri }
+        risk:
+          type: array
+          description: >-
+            The risk classifications the tool's web page shows, in its order,
+            for the provider that would run the tool for this person. A client
+            shows them before a run. Orientation, not legal advice. An older
+            platform sends none.
+          items: { $ref: "#/components/schemas/Risk" }
+    Risk:
+      type: object
+      description: One risk classification of a tool; the texts are in the request language.
+      required: [kind, label, level, text]
+      properties:
+        kind:
+          type: string
+          description: >-
+            Open set. `ai_act`: the EU AI Act. `data_protection`: the tool's
+            data-protection risk. `provider`: the data risk of the AI provider
+            that receives the input; absent for a tool that sends it nowhere.
+          examples: [ai_act, data_protection, provider]
+        label:
+          type: string
+          description: >-
+            What is classified and how, in words, e.g. „KI-Verordnung:
+            Begrenzt“; a `provider` entry also names the provider.
+        level:
+          type: string
+          description: >-
+            Open set. `ai_act`: `unacceptable`, `high`, `limited`, `minimal`.
+            The other kinds: `high`, `medium`, `low`. `undefined`: not
+            assessed. A client treats an unknown value as not assessed.
+          examples: [unacceptable, high, limited, medium, low, minimal, undefined]
+        text: { type: string, description: What the level means. }
     ToolInput:
       type: object
       required: [text, files]

@@ -2374,6 +2374,33 @@ export interface components {
       owned?: boolean;
       /** Format: uri */
       web_url?: string | null;
+      /** @description The risk classifications the tool's web page shows, in its order, for the provider that would run the tool for this person. A client shows them before a run. Orientation, not legal advice. An older platform sends none. */
+      risk?: components["schemas"]["Risk"][];
+    };
+    /** @description One risk classification of a tool; the texts are in the request language. */
+    Risk: {
+      /**
+       * @description Open set. `ai_act`: the EU AI Act. `data_protection`: the tool's data-protection risk. `provider`: the data risk of the AI provider that receives the input; absent for a tool that sends it nowhere.
+       * @example ai_act
+       * @example data_protection
+       * @example provider
+       */
+      kind: string;
+      /** @description What is classified and how, in words, e.g. „KI-Verordnung: Begrenzt“; a `provider` entry also names the provider. */
+      label: string;
+      /**
+       * @description Open set. `ai_act`: `unacceptable`, `high`, `limited`, `minimal`. The other kinds: `high`, `medium`, `low`. `undefined`: not assessed. A client treats an unknown value as not assessed.
+       * @example unacceptable
+       * @example high
+       * @example limited
+       * @example medium
+       * @example low
+       * @example minimal
+       * @example undefined
+       */
+      level: string;
+      /** @description What the level means. */
+      text: string;
     };
     ToolInput: {
       /** @description The tool takes typed or pasted text. */

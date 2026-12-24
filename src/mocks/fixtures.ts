@@ -198,6 +198,26 @@ export const tools: Tool[] = [
     ],
     owned: false,
     web_url: "https://platform.mock/tools/summary-v1/",
+    risk: [
+      {
+        kind: "ai_act",
+        label: "KI-Verordnung: Begrenzt",
+        level: "limited",
+        text: "KI-Systeme mit begrenztem Risiko, die Transparenzpflichten unterliegen (z. B. Chatbots, Erstellung von Inhalten).",
+      },
+      {
+        kind: "data_protection",
+        label: "Datenschutz: Mittel",
+        level: "medium",
+        text: "Verarbeitung personenbezogener Daten mit moderatem Risiko (z. B. Textverarbeitung mit potenziell persönlichen Inhalten, temporäre Speicherung).",
+      },
+      {
+        kind: "provider",
+        label: "KI-Anbieter*in: Niedrig (KI:connect.nrw)",
+        level: "low",
+        text: "Eingaben werden von Anbieter*innen mit geringem Datenschutzrisiko verarbeitet (z. B. Verarbeitung innerhalb der EU/des EWR oder rein lokale Verarbeitung ohne Datenweitergabe).",
+      },
+    ],
   },
   {
     id: "proofread-v1",

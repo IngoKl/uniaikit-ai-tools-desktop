@@ -88,7 +88,12 @@
     "acceptsText": "Text",
     "back": "Back to Tools",
     "openInBrowser": "Open in Browser",
-    "notFound": "This tool is not available on the desktop."
+    "notFound": "This tool is not available on the desktop.",
+    "risk": {
+      "title": "Risk Classification",
+      "disclaimer": "The risk classifications are non-binding guidance and not legal advice.",
+      "explain": "What the Ratings Mean"
+    }
   },
   "form": {
     "text": "Text",

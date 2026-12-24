@@ -88,7 +88,12 @@
     "acceptsText": "Text",
     "back": "Zurück zu den Werkzeugen",
     "openInBrowser": "Im Browser öffnen",
-    "notFound": "Dieses Werkzeug ist auf dem Desktop nicht verfügbar."
+    "notFound": "Dieses Werkzeug ist auf dem Desktop nicht verfügbar.",
+    "risk": {
+      "title": "Risikoklassifizierung",
+      "disclaimer": "Die Risikoklassifizierungen sind unverbindliche Orientierungshilfen und keine Rechtsberatung.",
+      "explain": "Was die Einstufungen bedeuten"
+    }
   },
   "form": {
     "text": "Text",

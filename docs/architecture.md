@@ -288,6 +288,16 @@ only the files the person picks in its start form (`features.local_folders` is
 not involved), within the platform's upload limits (`config.upload`) and the
 chatbot's own file types and size; the platform checks every file again.
 
+### Risk Classifications
+
+A tool page shows the classifications of the platform's web page before a run,
+folder runs included: `Tool.risk` (EU AI Act, data protection, the AI
+provider's data risk), one badge per entry under the header
+(`src/features/tools/RiskNotice.tsx`), each level's meaning behind a button.
+The platform rates and words them; the app only colors the levels it knows, so
+an unknown kind or level still reads. A platform that sends none gets no
+section.
+
 ### Tool Folders
 
 For a tool that takes files, the tool page offers „Ordner wählen“ (an input

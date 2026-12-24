@@ -32,6 +32,7 @@ import { FolderSummary } from "./folders/FolderSummary";
 import { filesPerRun, folderZone, planBatch } from "./folders/plan";
 import { combinedState, useFolderRun } from "./folders/useFolderRun";
 import { useFolderSelection } from "./folders/useFolderSelection";
+import { RiskNotice } from "./RiskNotice";
 
 const useStyles = makeStyles({
   root: {
@@ -193,6 +194,8 @@ function ToolRunner({
           )
         }
       />
+
+      <RiskNotice risks={tool.risk} />
 
       {repeated !== null && (
         <MessageBar intent="info">
