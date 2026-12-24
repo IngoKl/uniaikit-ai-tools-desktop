@@ -1214,7 +1214,8 @@ export interface paths {
      *     item id in the person's order (`ordering`) or a map of gap ids to
      *     texts (`cloze`). Any other answer is `400 validation_error`; any
      *     other block answers `409 course_block_in_browser` with its
-     *     `web_url`.
+     *     `web_url`. Sent again with the same `Idempotency-Key`, an answer
+     *     gets its first verdict and uses up no further attempt or credits.
      */
     post: operations["answerCourseBlock"];
     delete?: never;
@@ -2738,6 +2739,10 @@ export interface components {
      *     up to the batch's first `click` or `drag`, and otherwise runs nothing
      *     further (actions before the failed check have run) and answers
      *     `outcome: error`, code `app_changed`. The server then takes a fresh capture and goes on.
+     *     A client may give the same answer without `expect_app`, when the
+     *     person confirmed a call (`confirm`) and another window than the one it
+     *     was meant for, or an unknown one, is in front by then; nothing of the
+     *     batch has run.
      *     In `show` mode a client may refuse any action but ink, `say` and
      *     `wait`, answering `outcome: error`, code `bad_arguments`.
      *     An `Action` (open set by `type`; coordinates are pixels of the last
@@ -2911,7 +2916,7 @@ export interface components {
       result?: {
         [key: string]: unknown;
       };
-      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). A `screen_act` adds `user_took_over` (the person moved the mouse or typed; the turn stops), `stopped` (the person pressed Stopp or Esc twice), `sensitive_window` (a password manager or the like is in front; nothing was captured), `elevated_window` (the window runs with administrator rights; nothing was sent), `capture_failed`, `device_error` (the PC could not carry out the actions) and `app_changed` (another app than `expect_app` was in front; nothing further ran, the turn goes on). The turn's own `error` event adds `device_unanswered` (the app did not answer in time), `no_progress`, `step_limit`, `time_limit`, `no_response` and `mode_violation` (the model asked for an action `show` mode forbids; nothing ran). */
+      /** @description With `outcome: error`. Open set: `outside_grant`, `grant_missing`, `read_only`, `not_found`, `file_exists`, `file_changed`, `too_large`, `unknown_tool`, `bad_arguments`, `io_error`, `trash_unavailable`, `not_confirmed` (the person declined the call in the client; nothing changed). A `screen_act` adds `user_took_over` (the person moved the mouse or typed; the turn stops), `stopped` (the person pressed Stopp or Esc twice), `sensitive_window` (a password manager or the like is in front; nothing was captured), `elevated_window` (the window runs with administrator rights; nothing was sent), `capture_failed`, `device_error` (the PC could not carry out the actions) and `app_changed` (another app than `expect_app` was in front, or another window than the one a confirmed call was meant for; nothing further ran, the turn goes on). The turn's own `error` event adds `device_unanswered` (the app did not answer in time), `no_progress`, `step_limit`, `time_limit`, `no_response` and `mode_violation` (the model asked for an action `show` mode forbids; nothing ran). */
       error_code?: string;
       /** @description For logs and the model; not shown as is. */
       error_message?: string;
@@ -5393,7 +5398,7 @@ export interface operations {
       402: components["responses"]["PaymentRequired"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
-      /** @description The proposal is decided or expired (`error: proposal_not_pending`), a turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`). */
+      /** @description The proposal is decided or expired (`error: proposal_not_pending`), the held call changes a local folder the request does not name as writable (`error: local_folders_unavailable`; the proposal stays pending), a turn is still running in this conversation (`error: turn_in_progress`), or a request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6671,6 +6676,8 @@ export interface operations {
       header?: {
         /** @description `desktop/<semver> (<os>; caps=<cap>,...)`, e.g. `desktop/0.5.0 (windows 10.0.26100; caps=)`. Required with a desktop OAuth token; optional with a `uniaikit_*` API key. The desktop always sends it. */
         "X-UniAiKit-Client"?: components["parameters"]["ClientHeader"];
+        /** @description A UUID per user action. A retried request with the same key returns the first answer instead of starting a second run. While the first request is still being worked on, any request with the key gets 409 `idempotency_in_progress`, since the first may still fail and free the key; once it has answered, another request with the key gets 422 `idempotency_key_reused`. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
       };
       path: {
         /** @description `Course.id`. */
@@ -6705,7 +6712,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
-      /** @description Not started, not on the way, attempts used, already reviewed, or a block done in the browser (`course_block_in_browser`, with `web_url`). */
+      /** @description Not started, not on the way, attempts used, already reviewed, or a block done in the browser (`course_block_in_browser`, with `web_url`), or a request with this `Idempotency-Key` is still being worked on (`error: idempotency_in_progress`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6715,6 +6722,15 @@ export interface operations {
         };
       };
       413: components["responses"]["PayloadTooLarge"];
+      /** @description This `Idempotency-Key` was sent with another request after the first one answered (`error: idempotency_key_reused`). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       426: components["responses"]["ClientOutdated"];
       429: components["responses"]["RateLimited"];
       /** @description The model could not grade the essay; nothing was stored. */
