@@ -8,9 +8,10 @@
  */
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { unwrap } from "@/api/client";
 import { isApiError } from "@/api/errors";
+import { retryWhileAtWork } from "@/api/idempotency";
 import type {
   CourseAdvance,
   CourseAnswer,
@@ -167,6 +168,18 @@ export function useBlockAnswer(
     if (resting) setDraft(undefined);
   }, [resting, setDraft]);
 
+  // The same answer handed in again after a lost reply is the same attempt: it
+  // keeps its key, gets the first verdict and costs nothing more. Another
+  // answer is a new attempt.
+  const unanswered = useRef<{ answer: string; key: string } | null>(null);
+  const attemptKey = (answer: CourseAnswer): string => {
+    const text = JSON.stringify(answer);
+    if (unanswered.current?.answer !== text) {
+      unanswered.current = { answer: text, key: crypto.randomUUID() };
+    }
+    return unanswered.current.key;
+  };
+
   const mutationKey = ["course-answer", courseId, stepId, blockId];
   const handIn = useMutation({
     mutationKey,
@@ -174,12 +187,17 @@ export function useBlockAnswer(
       (
         await unwrap(
           api.POST("/api/v1/courses/{course_id}/steps/{step_id}/blocks/{block_id}/answer/", {
-            params: { path: { course_id: courseId, step_id: stepId, block_id: blockId } },
+            params: {
+              path: { course_id: courseId, step_id: stepId, block_id: blockId },
+              header: { "Idempotency-Key": attemptKey(answer) },
+            },
             body: { answer },
           }),
         )
       ).verdict,
+    ...retryWhileAtWork,
     onSuccess: (verdict, answer) => {
+      unanswered.current = null;
       drafts.handedIn(draftId, answer);
       // The step on screen carries the new state, so a pending mark clears and
       // a reopened block shows its verdict; the course's progress is stale now.

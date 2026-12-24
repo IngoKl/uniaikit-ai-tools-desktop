@@ -711,6 +711,46 @@ describe("Kurse: choosing a way and the essay", () => {
     expect(within(essay).getByRole("button", { name: "Antwort abgeben" })).toBeVisible();
   });
 
+  it("hands the same essay in again under its key and a changed one under a new key", async () => {
+    const user = userEvent.setup();
+    await atStep("s-essay", ["s-start"]);
+    await heading("Schreibe eine Reflexion");
+    const keys: (string | null)[] = [];
+    mockServer.use(
+      http.post(`${API}/:courseId/steps/:stepId/blocks/:blockId/answer/`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        // The second request finds the first still at work and is sent again.
+        return keys.length === 2
+          ? HttpResponse.json(
+              { success: false, error: "idempotency_in_progress", detail: "Einen Moment." },
+              { status: 409 },
+            )
+          : HttpResponse.json(
+              { success: false, error: "server_error", detail: "Gerade geht es nicht." },
+              { status: 503 },
+            );
+      }),
+    );
+    const essay = screen
+      .getByRole("textbox", { name: "Deine Antwort" })
+      .closest("section") as HTMLElement;
+    const handIn = () => within(essay).getByRole("button", { name: "Antwort abgeben" });
+    await user.type(within(essay).getByRole("textbox"), "Eins zwei drei vier fünf sechs");
+    await user.click(handIn());
+    expect(await within(essay).findByRole("alert")).toHaveTextContent("Gerade geht es nicht.");
+    await user.click(handIn());
+    await waitFor(() => expect(keys).toHaveLength(3), { timeout: 3000 });
+    expect(await within(essay).findByRole("alert")).toBeVisible();
+    await user.type(within(essay).getByRole("textbox"), " sieben");
+    await user.click(handIn());
+    await waitFor(() => expect(keys).toHaveLength(4));
+
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).toBe(keys[0]);
+    expect(keys[3]).not.toBe(keys[0]);
+  });
+
   it("marks the question that must be passed when Weiter is refused", async () => {
     const user = userEvent.setup();
     await atStep("s-final", ["s-start"]);
